@@ -46,8 +46,9 @@ Down
 Enter
 Sleep 3s
 
-# 2. Open a host: summary, then every fact, the variables with where each is
-# defined, groups and plays
+# 2. Open a host: summary, then every fact (searched), then the variables with
+# every place each one is defined, in the order Ansible ranks them
+Up@100ms 10
 Down
 Enter
 Sleep 4s
@@ -64,7 +65,23 @@ Sleep 3s
 Escape
 Sleep 500ms
 Tab
-Sleep 9s
+Sleep 3s
+Down@250ms 10
+Sleep 1500ms
+# the winner is on top, the group and the role default it overrides below
+Enter
+Sleep 4s
+Down
+Sleep 1s
+Down
+Sleep 1s
+# Enter on a definition shows the file with the definition marked
+Down
+Sleep 500ms
+Enter
+Sleep 5s
+Escape
+Sleep 1s
 Tab
 Sleep 3s
 Tab

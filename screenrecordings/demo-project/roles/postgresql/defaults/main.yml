@@ -1,0 +1,3 @@
+---
+# Overridden per group and per host, see group_vars/databases.yml
+postgresql_max_connections: 100

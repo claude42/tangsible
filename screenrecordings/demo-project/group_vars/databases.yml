@@ -25,3 +25,4 @@ replication_secret: !vault |
           3832
 
 db_max_connections: 100
+postgresql_max_connections: 150
