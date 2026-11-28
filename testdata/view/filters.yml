@@ -1,0 +1,30 @@
+# Fixture for the view's --tags/--skip-tags/--limit (internal/staticplay,
+# e2e/view_test.go); inventory: filters-inventory.ini.
+- name: Web servers
+  hosts: web
+  gather_facts: false
+  tasks:
+    - name: install web
+      ansible.builtin.debug: msg=1
+      tags: [install]
+    - name: configure web
+      ansible.builtin.debug: msg=2
+      tags: [configure]
+    - name: always web
+      ansible.builtin.debug: msg=3
+      tags: [always]
+    - name: cleanup web
+      ansible.builtin.debug: msg=4
+      tags: [never, cleanup]
+    - name: untagged web
+      ansible.builtin.debug: msg=5
+- name: Database servers
+  hosts: db
+  gather_facts: false
+  tags: [dbplay]
+  tasks:
+    - name: install db
+      ansible.builtin.debug: msg=6
+      tags: [install]
+    - name: tune db
+      ansible.builtin.debug: msg=7

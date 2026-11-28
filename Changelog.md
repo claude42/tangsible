@@ -5,7 +5,7 @@
 ### Added
 
 - The Variables tab of `host`, `hosts` and `inventory` now shows all locations where a variable is defined in order or precedence
-- `tangsible view`: browse a playbook's plays and tasks without running anything
+- `tangsible view`: browse a playbook's plays and tasks without running anything; `--tags`, `--skip-tags` and `--limit` show only what such a run would execute
 - The `run` verb is now optional - `tangsible site.yml` or `tangsible run site.yml` are equivalent, a bare `tangsible` opens the run dialog first.  This makes `#!/usr/bin/env tangsible` even nicer
 - `debug`: `F6` stops a running session after the current task and leaves it in the debugger
 - `debug`: `r` starts over - back to the idle state with nothing run

@@ -199,9 +199,10 @@ Filter by outcome or search task names, source and output. Keyboard and mouse na
 
 ```sh
 tangsible view [playbook.yml]
+tangsible view -i inventory.ini --tags install --limit web1 site.yml
 ```
 
-Shows the playbook's plays and tasks as the run tree does, without host lines and without running anything. The playbook is read the way Ansible reads it (roles, blocks, imports, order), so only what is known statically appears: an `include_tasks` is one row, a templated host pattern is shown as written, handlers are not listed. `Enter` (or a click) on a task opens its **Task** tab (name, role, action, the play's **Hosts**, `when:` and tags), its **Task definition** and the module's **Docs**. `r` opens the usual re-run dialog; confirming it runs the playbook in the same session.
+Shows the playbook's plays and tasks as the run tree does, without host lines and without running anything. The playbook is read the way Ansible reads it (roles, blocks, imports, order), so only what is known statically appears: an `include_tasks` is one row, a templated host pattern is shown as written, handlers are not listed. `Enter` (or a click) on a task opens its **Task** tab (name, role, action, the play's **Hosts**, `when:` and tags), its **Task definition** and the module's **Docs**. `--tags`, `--skip-tags` and `--limit` filter the tree the way they would a run (Ansible's own rules: `always`, `never`, a play's tags, hosts left per play), so you can check what a command line would execute before running it. `r` opens the usual re-run dialog; confirming it runs the playbook in the same session.
 
 ### Where is this variable defined?
 

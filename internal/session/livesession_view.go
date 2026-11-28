@@ -44,16 +44,81 @@ func (s *liveSession) viewTaskInfo(task *playbook.TaskNode) uikit.ViewTask {
 	t := s.view.Tasks[task]
 	info := uikit.ViewTask{Name: task.Name, Path: task.Path, Action: t.Action, Tags: t.Tags, When: t.When}
 	if play := staticplay.PlayOf(s.state, task); play != nil {
-		info.Hosts = s.view.Hosts[play]
+		info.Hosts = viewHostsText(s.view.Hosts[play], s.view.Matched[play])
 	}
 	return info
+}
+
+// viewOptions are the invocation's ansible-playbook options as the loader
+// takes them: the rest, with the tags and the limit that were split out of it
+// put back (a view filters the tree as they would a run).
+func (s *liveSession) viewOptions() []string {
+	opts := append([]string(nil), s.passthroughArgs...)
+	if s.initialTags != "" {
+		opts = append(opts, "--tags", s.initialTags)
+	}
+	if s.initialSkipTags != "" {
+		opts = append(opts, "--skip-tags", s.initialSkipTags)
+	}
+	if s.initialHosts != "" {
+		opts = append(opts, "--limit", s.initialHosts)
+	}
+	return opts
+}
+
+// viewFilterNote says what filters the tree, "" when nothing does:
+// "tags: web  skip: slow  limit: web01".
+func (s *liveSession) viewFilterNote() string {
+	var parts []string
+	if s.initialTags != "" {
+		parts = append(parts, "tags: "+s.initialTags)
+	}
+	if s.initialSkipTags != "" {
+		parts = append(parts, "skip: "+s.initialSkipTags)
+	}
+	if s.initialHosts != "" {
+		parts = append(parts, "limit: "+s.initialHosts)
+	}
+	return strings.Join(parts, "  ")
+}
+
+// viewCounts is "2 plays, 5 tasks", with "of 9" for the tasks the tags took
+// out and "(1 hidden)" for the plays the limit left no host.
+func (s *liveSession) viewCounts() string {
+	tasks := len(uikit.AllTasks(s.state))
+	text := fmt.Sprintf("%d %s, %d", len(s.state.Plays), plural(len(s.state.Plays), "play", "plays"), tasks)
+	if total := s.view.TotalTasks; total > tasks && s.viewFilterNote() != "" {
+		text += fmt.Sprintf(" of %d", total)
+	}
+	text += " " + plural(tasks, "task", "tasks")
+	if h := s.view.HiddenPlays; h > 0 {
+		text += fmt.Sprintf(" (%d hidden)", h)
+	}
+	return text
+}
+
+// viewHostsText is the Hosts line of a task: the play's pattern, and under
+// --limit the hosts it leaves.
+func viewHostsText(pattern string, matched []string) string {
+	if matched == nil {
+		return pattern
+	}
+	shown := matched
+	more := ""
+	if len(shown) > 8 {
+		more = fmt.Sprintf(", +%d more", len(shown)-8)
+		shown = shown[:8]
+	}
+	return fmt.Sprintf("%s  (limited to: %s%s)", pattern, strings.Join(shown, ", "), more)
 }
 
 // viewTopBarLine is the tree's top bar in a view session: no run, so no
 // filter, host list, progress or clock - the playbook and what it holds.
 func (s *liveSession) viewTopBarLine(width int) string {
-	tasks := len(uikit.AllTasks(s.state))
-	left := fmt.Sprintf(" View: %s   %d %s, %d %s", s.topBarName(), len(s.state.Plays), plural(len(s.state.Plays), "play", "plays"), tasks, plural(tasks, "task", "tasks"))
+	left := fmt.Sprintf(" View: %s   %s", s.topBarName(), s.viewCounts())
+	if note := s.viewFilterNote(); note != "" {
+		left += "   " + note
+	}
 	if gap := width - len([]rune(left)); gap > 0 {
 		left += strings.Repeat(" ", gap)
 	}
@@ -65,6 +130,16 @@ func (s *liveSession) viewTopBarLine(width int) string {
 // and task shown there.
 func (s *liveSession) viewSplitHeaderLine(width, treeWidth int) string {
 	left := fmt.Sprintf(" View: %s", s.topBarName())
+	if note := s.viewFilterNote(); note != "" {
+		// what filters the tree, cut to what fits left of the drill-down
+		room := treeWidth - len([]rune(left)) - 3
+		if r := []rune(note); room > 4 {
+			if len(r) > room {
+				r = append(r[:room-1], '…')
+			}
+			left += "   " + string(r)
+		}
+	}
 	if pad := treeWidth + uikit.SplitDividerWidth + 1 - len([]rune(left)); pad > 0 {
 		left += strings.Repeat(" ", pad)
 	} else {
@@ -214,7 +289,7 @@ func (s *liveSession) viewReload() {
 	s.viewReloading = true
 	path := s.targetPlaybook
 	go func() {
-		loaded, err := staticplay.Load(path)
+		loaded, err := staticplay.Load(path, s.viewOptions())
 		if s.quitting.Load() {
 			return
 		}

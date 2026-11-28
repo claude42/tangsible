@@ -22,6 +22,13 @@ task pulled in by *include_tasks* is not expanded (the include itself is a
 row), and a templated host pattern or task name is shown as written.
 Handlers are not listed.
 
+*--tags*/*-t*, *--skip-tags* and *--limit*/*-l* filter the tree as they would
+a run, by Ansible's own rules (*always*, *never*, tags a play or block gives
+its tasks): only the tasks they select are shown, and plays left with no host
+by *--limit* are not (the top bar says how many are hidden). The *Hosts:* line
+of a task then also names the hosts the limit leaves. An inventory (*-i*) is
+only read when one of the three is given.
+
 *Enter* (or a click) on a task opens a view with three tabs:
 
 *Task*

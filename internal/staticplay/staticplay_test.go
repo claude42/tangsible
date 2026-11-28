@@ -62,7 +62,7 @@ func TestLoadFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pb, err := Load(abs)
+	pb, err := Load(abs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,94 @@ func TestLoadParseError(t *testing.T) {
 	if _, err := exec.LookPath("ansible-playbook"); err != nil {
 		t.Skip("ansible-playbook not installed")
 	}
-	if _, err := Load(filepath.Join(t.TempDir(), "missing.yml")); err == nil {
+	if _, err := Load(filepath.Join(t.TempDir(), "missing.yml"), nil); err == nil {
 		t.Error("a missing playbook must be an error")
+	}
+}
+
+// taskNames lists the tasks of every play, "play: task" - what a filter test
+// compares.
+func taskNames(pb Playbook) []string {
+	var out []string
+	for _, p := range pb.Plays {
+		for _, t := range p.Tasks {
+			out = append(out, p.Name+": "+t.Name)
+		}
+	}
+	return out
+}
+
+func sameList(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// TestLoadFilters runs the real loader with tags and a limit: the tasks and
+// plays are what a run would execute, by ansible's own rules (always, never,
+// play tags inherited by its tasks).
+func TestLoadFilters(t *testing.T) {
+	if _, err := exec.LookPath("ansible-playbook"); err != nil {
+		t.Skip("ansible-playbook not installed")
+	}
+	dir, err := filepath.Abs(filepath.Join("..", "..", "testdata", "view"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := filepath.Join(dir, "filters.yml")
+	inv := []string{"-i", filepath.Join(dir, "filters-inventory.ini")}
+	opts := func(extra ...string) []string { return append(append([]string{}, inv...), extra...) }
+
+	for _, c := range []struct {
+		name    string
+		options []string
+		want    []string
+		total   int
+		hidden  int
+	}{
+		{"nothing filters: everything, also never", nil, []string{
+			"Web servers: install web", "Web servers: configure web", "Web servers: always web", "Web servers: cleanup web", "Web servers: untagged web",
+			"Database servers: install db", "Database servers: tune db"}, 7, 0},
+		{"inventory alone filters nothing", opts(), []string{
+			"Web servers: install web", "Web servers: configure web", "Web servers: always web", "Web servers: cleanup web", "Web servers: untagged web",
+			"Database servers: install db", "Database servers: tune db"}, 7, 0},
+		{"--tags install keeps always", opts("--tags", "install"), []string{
+			"Web servers: install web", "Web servers: always web", "Database servers: install db"}, 7, 0},
+		{"-t with the play's tag", opts("-t", "dbplay"), []string{
+			"Web servers: always web", "Database servers: install db", "Database servers: tune db"}, 7, 0},
+		{"--tags never runs the never tasks", opts("--tags", "never"), []string{
+			"Web servers: always web", "Web servers: cleanup web"}, 7, 0},
+		{"--skip-tags", opts("--skip-tags", "install,configure"), []string{
+			"Web servers: always web", "Web servers: untagged web", "Database servers: tune db"}, 7, 0},
+		{"--limit hides plays without hosts", opts("--limit", "db1"), []string{
+			"Database servers: install db", "Database servers: tune db"}, 7, 1},
+		{"-l and a tag together", opts("-l", "web1", "-t", "configure"), []string{
+			"Web servers: configure web", "Web servers: always web"}, 7, 1},
+	} {
+		pb, err := Load(book, c.options)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if got := taskNames(pb); !sameList(got, c.want) {
+			t.Errorf("%s: tasks = %q, want %q", c.name, got, c.want)
+		}
+		if pb.TotalTasks != c.total || pb.HiddenPlays != c.hidden {
+			t.Errorf("%s: total/hidden = %d/%d, want %d/%d", c.name, pb.TotalTasks, pb.HiddenPlays, c.total, c.hidden)
+		}
+	}
+
+	pb, err := Load(book, opts("--limit", "web1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pb.Plays[0].Matched; len(got) != 1 || got[0] != "web1" {
+		t.Errorf("matched = %v, want [web1]", got)
 	}
 }

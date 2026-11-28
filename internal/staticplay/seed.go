@@ -27,6 +27,10 @@ import (
 type View struct {
 	Tasks map[*playbook.TaskNode]Task
 	Hosts map[*playbook.PlayNode]string
+	// Matched are the hosts --limit leaves a play (nil: no limit).
+	Matched map[*playbook.PlayNode][]string
+	// TotalTasks and HiddenPlays are Playbook's, for the top bar.
+	TotalTasks, HiddenPlays int
 }
 
 // Seed builds the same play -> task tree a run builds from events, from the
@@ -35,11 +39,12 @@ type View struct {
 // the state but the tree shows none of them (as for a run).
 func Seed(pb Playbook) (*playbook.PlaybookState, *View) {
 	state := &playbook.PlaybookState{}
-	v := &View{Tasks: map[*playbook.TaskNode]Task{}, Hosts: map[*playbook.PlayNode]string{}}
+	v := &View{Tasks: map[*playbook.TaskNode]Task{}, Hosts: map[*playbook.PlayNode]string{}, Matched: map[*playbook.PlayNode][]string{}, TotalTasks: pb.TotalTasks, HiddenPlays: pb.HiddenPlays}
 	for _, p := range pb.Plays {
 		play := &playbook.PlayNode{Name: p.Name}
 		state.Plays = append(state.Plays, play)
 		v.Hosts[play] = p.Hosts
+		v.Matched[play] = p.Matched
 		for _, t := range p.Tasks {
 			node := &playbook.TaskNode{
 				Name:     t.Name,

@@ -31,6 +31,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/runner"
 )
 
@@ -62,11 +63,20 @@ type Play struct {
 	Name  string `json:"name"`
 	Hosts string `json:"hosts"`
 	Tasks []Task `json:"tasks"`
+	// Matched are the inventory hosts the pattern selects under --limit; nil
+	// when there is no limit or the pattern could not be evaluated.
+	Matched []string `json:"matched"`
 }
 
-// Playbook is everything Load found.
+// Playbook is everything Load found. With --tags/--skip-tags/--limit among
+// its options Plays holds what a run would execute: the tasks they select,
+// and only the plays that have hosts left.
 type Playbook struct {
 	Plays []Play `json:"plays"`
+	// TotalTasks counts the playbook's tasks before the tags filtered any;
+	// HiddenPlays the plays --limit leaves no host.
+	TotalTasks  int `json:"total_tasks"`
+	HiddenPlays int `json:"hidden_plays"`
 }
 
 // Parse decodes the loader script's output.
@@ -78,15 +88,23 @@ func Parse(out []byte) (Playbook, error) {
 	return pb, nil
 }
 
-// Load reads playbook. The interpreter is the one ansible-playbook itself
+// Load reads playbook. options are ansible-playbook's own, of which only
+// --tags/--skip-tags/--limit (and what finding the inventory needs: -i, -e,
+// vault options, ...) matter: with them the result is what that run would
+// execute. Without any of the three the options are not passed to the loader
+// at all, so a missing inventory cannot fail a plain view. The interpreter is the one ansible-playbook itself
 // runs under (so ansible is importable also when it is installed in a
 // virtualenv), python3 inside an execution environment.
-func Load(playbook string) (Playbook, error) {
+func Load(playbook string, options []string) (Playbook, error) {
 	python := "python3"
 	if runner.ExecutionEnvironment() == nil {
 		python = InterpreterOf("ansible-playbook", python)
 	}
-	cmd, err := runner.NewToolCommand(python, []string{"-c", loaderScript, playbook}, runner.ToolOptions{})
+	args := []string{"-c", loaderScript, playbook}
+	if filters(options) {
+		args = append(args, options...)
+	}
+	cmd, err := runner.NewToolCommand(python, args, runner.ToolOptions{})
 	if err != nil {
 		return Playbook{}, err
 	}
@@ -100,6 +118,12 @@ func Load(playbook string) (Playbook, error) {
 		return Playbook{}, fmt.Errorf("couldn't run %s: %w", python, err)
 	}
 	return Parse(stdout.Bytes())
+}
+
+// filters reports whether options hold --tags/-t, --skip-tags or --limit/-l.
+func filters(options []string) bool {
+	p := config.ParsePassthroughArgs(options)
+	return p.Tags != "" || p.SkipTags != "" || p.Hosts != ""
 }
 
 // InterpreterOf returns the interpreter named by tool's shebang line, or

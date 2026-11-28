@@ -100,6 +100,47 @@ func TestE2E_View_BrowsesTasksWithoutRunningAndRunsOnR(t *testing.T) {
 	}
 }
 
+// TestE2E_View_TagsAndLimitFilterTheTree: --tags, --skip-tags and --limit
+// show what a run would execute - the tasks the tags select, the plays that
+// have hosts left - say so in the top bar, and survive a reload (R).
+func TestE2E_View_TagsAndLimitFilterTheTree(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	dir := filepath.Join(repoRoot(t), "testdata", "view")
+	playbook := filepath.Join(dir, "filters.yml")
+	inventory := filepath.Join(dir, "filters-inventory.ini")
+
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s %s view -i %s -t install -l web1 %s", shellQuote(t.TempDir()), e2eCallbackEnv(t), shellQuote(bin), shellQuote(inventory), shellQuote(playbook)), "Enter")
+	tree := s.waitFor("tags: install", 20*time.Second)
+	for _, want := range []string{"1 play, 2 of 7 tasks (1 hidden)", "limit: web1", "install web", "always web"} {
+		if !strings.Contains(tree, want) {
+			t.Errorf("tree lacks %q:\n%s", want, tree)
+		}
+	}
+	for _, gone := range []string{"configure web", "cleanup web", "untagged web", "Database servers", "install db"} {
+		if strings.Contains(tree, gone) {
+			t.Errorf("tree still shows %q:\n%s", gone, tree)
+		}
+	}
+
+	// The task's Hosts line names what the limit leaves.
+	s.send("Down", "Enter")
+	task := s.waitFor("Hosts:", 5*time.Second)
+	if !strings.Contains(task, "Hosts:  web  (limited to: web1)") {
+		t.Errorf("Hosts line lacks the limit:\n%s", task)
+	}
+	if !strings.Contains(task, "tags: install") {
+		t.Errorf("the split header lacks the filter:\n%s", task)
+	}
+
+	s.send("R")
+	s.waitFor("reloaded", 10*time.Second)
+	if after := s.capture(); strings.Contains(after, "configure web") || !strings.Contains(after, "tags: install") {
+		t.Errorf("a reload dropped the filter:\n%s", after)
+	}
+}
+
 // TestE2E_View_UnreadablePlaybookExitsWithTheReason confirms a playbook
 // ansible cannot parse never opens a TUI and its error is shown.
 func TestE2E_View_UnreadablePlaybookExitsWithTheReason(t *testing.T) {

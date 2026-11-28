@@ -82,8 +82,7 @@ layer (plays, roles, vars files).
   that run could not ask later.
 
 **Left out for now**: handlers; the expansion of `include_tasks`/`import_*`
-with a computed name (the include is one row); `--tags`/`--skip-tags`/
-`--limit` do not filter the tree (they are kept for `r`); a templated play
+with a computed name (the include is one row); a templated play
 name or host pattern is shown unexpanded; reloading the playbook after `e`
 returns from the editor - done, see "Reload" below; the "Variables" tab
 (`Variables.md`, which builds on this layer).
@@ -107,3 +106,27 @@ playbook that no longer loads (a half-saved edit) never replaces the tree.
 Overlapping reloads are ignored; a reload that finishes after `r` started a
 run is dropped. A renamed task counts as a gone one - there is no better
 identity to match on in a file that changes.
+
+
+### Filters (2026-11-28)
+
+`--tags`/`-t`, `--skip-tags` and `--limit`/`-l` filter the tree as they would
+a run (they were kept for `r` only before). The loader takes the invocation's
+options and lets ansible do the work: `PlaybookCLI` parses them (so `-i`, `-e`
+and vault options find the inventory and variables), `Block.filter_tagged_tasks`
+selects the tasks (`always`, `never`, `tagged`/`untagged`/`all` and a play's or
+block's tags inherited by its tasks all as in a run), and `inventory.subset`
+plus `get_hosts(pattern)` tells which plays have hosts left.
+
+* Options are passed to the loader only when one of the three is present, so
+  a plain view needs no inventory and shows every task, also `never`-tagged
+  ones (it is a view of the file). With `--tags never` they show.
+* Plays with no host left under `--limit` are not in the tree (`(N hidden)` in
+  the top bar); a play whose pattern is templated stays, its hosts unknown.
+  A play whose tasks the tags all remove stays in the state and, as for a run,
+  has no row.
+* Top bar: counts as `2 of 7 tasks` and the filters (`tags: install  skip: x
+  limit: web1`); the two-pane header shows the filters too, cut to fit.
+  The Task tab's Hosts line adds `(limited to: web1, web2)` under a limit.
+* Reload (`R`) keeps the filters; `r` still starts a real run with them in the
+  dialog. Not filtered: `--start-at-task`, handlers, `when:` (not evaluated).

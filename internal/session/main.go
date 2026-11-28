@@ -395,7 +395,7 @@ func Main(build BuildInfo) {
 		// otherwise hang on --ask-vault-pass and the like.
 		rest = askPasswords(rest)
 		originalArgs = config.ParsePassthroughArgs(rest)
-		loaded, err := staticplay.Load(playbook)
+		loaded, err := staticplay.Load(playbook, rest)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "tangsible: couldn't read %s: %v\n", playbook, err)
 			os.Exit(1)
