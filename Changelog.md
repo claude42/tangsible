@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-28
+
 ### Added
 
 - The Variables tab of `host`, `hosts` and `inventory` now shows all locations where a variable is defined in order or precedence
@@ -277,7 +279,8 @@
 Initial release. A `tview` TUI wrapper for `ansible-playbook` aimed at
 interactive development use.
 
-[Unreleased]: https://code.aw.net/claude/tangsible/compare/v0.5.0...HEAD
+[Unreleased]: https://code.aw.net/claude/tangsible/compare/v0.6.0...HEAD
+[0.6.0]: https://code.aw.net/claude/tangsible/compare/v0.5.0...v0.6.0
 [0.5.0]: https://code.aw.net/claude/tangsible/compare/v0.4.2...v0.5.0
 [0.4.2]: https://code.aw.net/claude/tangsible/compare/v0.4.1...v0.4.2
 [0.4.1]: https://code.aw.net/claude/tangsible/compare/v0.4.0...v0.4.1
