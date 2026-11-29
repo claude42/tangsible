@@ -36,29 +36,23 @@ import (
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
-	"code.aw.net/claude/tangsible/internal/debugverb"
 	"code.aw.net/claude/tangsible/internal/inventory"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/role"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
+	"code.aw.net/claude/tangsible/internal/tuiconfig"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 )
 
-// NewLiveTUIFunc matches tui.go's own NewLiveTUI exactly - injected rather
-// than called directly, since tui.go stays in package main (NewLiveTUI
-// itself doesn't move until Phase 3 breaks it apart) while this package
-// doesn't - the same requestRerun/revisitReturn callback-injection pattern
-// already used one level down (OpenRevisitEntry -> NewLiveTUI's own
-// requestRerun/revisitReturn params), just one level further out. Passing
-// tui.go's NewLiveTUI itself as this parameter's argument needs no adapter:
-// Go's assignability rules only require identical underlying function
-// types, and package-qualified vs. unqualified references to the same
-// imported type (e.g. this file's playbook.PlaybookState vs. tui.go's own,
-// unqualified within package main) are the same type either way.
-type NewLiveTUIFunc func(state *pb.PlaybookState, playbookName string, isRole bool, procH *runner.ProcHandle, processDone, quitting *atomic.Bool, exitCode *atomic.Int32, lastStderr *atomic.Pointer[[]string], outLog *atomic.Pointer[runner.OutputLog], sourceIndex source.TaskSourceIndex, knownTags, knownPlayNames []string, knownGroups *atomic.Pointer[[]string], startExpanded, twoPaneLayout, colorEnabled bool, initialPlay, initialTags, initialSkipTags, initialHosts string, initialRerunDefaults runner.InitialRerunDefaults, startWithRerunDialog, showDialogAtStartup bool, requestRerun func(startAtPlay, tags, skipTags, hosts string), passthroughArgs []string, progH *atomic.Pointer[runner.ProgressTracker], revisitReturn func(), targetPlaybook, targetRole string, pendingSpawned bool, debugCfg debugverb.DebugConfig, statsCSVName string) (app *tview.Application, applyLive func(pb.RawEvent))
+// NewLiveTUIFunc matches internal/session's NewLiveTUI exactly - injected
+// rather than called directly, because internal/session imports this package
+// (the same callback-injection pattern as requestRerun/revisitReturn one
+// level down). Its argument type lives in internal/tuiconfig so both sides
+// can name it. Passing NewLiveTUI itself needs no adapter.
+type NewLiveTUIFunc func(c tuiconfig.Config) (app *tview.Application, applyLive func(pb.RawEvent))
 
 // RunRevisitVerb is "tangsible revisit [<playbook>] [ansible-playbook
 // args...]"'s own entry point. Loops between the list and a selected
@@ -854,34 +848,37 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 		app.Stop()
 	}
 
-	app, applyLive = newLiveTUI(state, displayName, e.Role != "", &procH, &processDone, &quitting, &exitCode, &lastStderr, &outLog,
-		sourceIndex, knownTags, knownPlayNames, &knownGroups, config.DefaultTreeExpanded(settings), config.TwoPaneLayoutEnabled(settings), config.ColorEnabledByUser(settings),
-		// initialPlay is always "" here, unlike Tags/SkipTags/Hosts just
-		// after it - --start-at-play is never recorded into invArgs (see
-		// ExtractStartAtPlay's own doc comment), so there is nothing for a
-		// revisited entry to have remembered in the first place.
-		// initialRerunDefaults is always the zero value here too - state is
-		// already fully populated by the replay above, so NewLiveTUI's own
-		// rebuildRerunForm recomputes the three checkboxes' defaults from
-		// it directly instead (see NewLiveTUI's own doc comment).
-		// showDialogAtStartup is always startWithRerunDialog's own value
-		// here - design-docs/RerunDialog.md is explicitly out of scope for
-		// "revisit" (Phase 2/3): whenever this entry opens straight into
-		// the dialog at all, it should actually render, never auto-submit.
-		"", invArgs.Tags, invArgs.SkipTags, invArgs.Hosts, runner.InitialRerunDefaults{}, startWithRerunDialog, startWithRerunDialog, requestRerun, invArgs.Rest, &progH, revisitReturn,
-		e.Playbook, e.Role,
-		// pendingSpawned doesn't actually matter here: revisitReturn != nil
-		// already forces s.everStarted true on its own (NewLiveTUI's own
-		// doc comment) - true is simply accurate too, a revisited entry's
-		// own run has, by definition, already happened (replayed frozen).
-		true,
-		// debugCfg is always the zero value here - "revisit" never builds
-		// a debug session (design-docs/DebugMode.md's "Stage 2" is "debug"
-		// Verb-only).
-		debugverb.DebugConfig{},
-		// The statistics screen's CSV export is named after the original
-		// run (its name from R, else its start time), not after this replay.
-		ExportFileNameExt(e, ".csv"))
+	app, applyLive = newLiveTUI(tuiconfig.Config{
+		State: state, PlaybookName: displayName, IsRole: e.Role != "",
+		ProcH: &procH, ProcessDone: &processDone, Quitting: &quitting,
+		ExitCode: &exitCode, LastStderr: &lastStderr, OutLog: &outLog, ProgH: &progH,
+		SourceIndex: sourceIndex,
+		KnownTags:   knownTags, KnownPlayNames: knownPlayNames, KnownGroups: &knownGroups,
+		StartExpanded: config.DefaultTreeExpanded(settings), TwoPaneLayout: config.TwoPaneLayoutEnabled(settings), ColorEnabled: config.ColorEnabledByUser(settings),
+		// InitialPlay stays "" here, unlike Tags/SkipTags/Hosts: --start-at-play
+		// is never recorded into invArgs (see ExtractStartAtPlay's own doc
+		// comment), so a revisited entry has nothing to remember.
+		InitialTags: invArgs.Tags, InitialSkipTags: invArgs.SkipTags, InitialHosts: invArgs.Hosts,
+		// InitialRerunDefaults stays the zero value: state is fully populated by
+		// the replay above, so the dialog recomputes its three checkboxes'
+		// defaults from it directly.
+		// ShowDialogAtStartup is always StartWithRerunDialog's own value here:
+		// design-docs/RerunDialog.md is out of scope for "revisit" - whenever
+		// an entry opens straight into the dialog it must render, never
+		// auto-submit.
+		StartWithRerunDialog: startWithRerunDialog, ShowDialogAtStartup: startWithRerunDialog,
+		RequestRerun: requestRerun, PassthroughArgs: invArgs.Rest,
+		RevisitReturn:  revisitReturn,
+		TargetPlaybook: e.Playbook, TargetRole: e.Role,
+		// PendingSpawned does not matter here (a non-nil RevisitReturn already
+		// forces the session to count as started); true is simply accurate: a
+		// revisited entry's run has, by definition, already happened.
+		PendingSpawned: true,
+		// Debug stays the zero value: "revisit" never builds a debug session.
+		// The statistics screen's CSV export is named after the original run
+		// (its name from R, else its start time), not after this replay.
+		StatsCSVName: ExportFileNameExt(e, ".csv"),
+	})
 
 	runErr := uikit.RunWithTitleStack(app)
 	quitting.Store(true) // defensive: same reasoning as main.go's own

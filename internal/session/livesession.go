@@ -60,13 +60,13 @@ type liveSession struct {
 	// --- app-level ---
 	app *tview.Application
 
-	// --- NewLiveTUI's own parameters, copied here read-only (never
-	// reassigned after construction) so rebuild() and the small chrome/
-	// style helpers it calls (livesession_rebuild.go) can reach them once
-	// they're no longer lexically nested inside NewLiveTUI itself. Every
-	// other closure still nested there keeps reading the bare parameter
-	// directly - these fields exist only for the methods that had to
-	// leave that scope, not as a wholesale parameter-to-field rename. ---
+	// --- NewLiveTUI's own inputs (tuiconfig.Config), copied here read-only
+	// (never reassigned after construction) so rebuild() and the small
+	// chrome/style helpers it calls (livesession_rebuild.go) can reach them
+	// once they're no longer lexically nested inside NewLiveTUI itself.
+	// Every other closure still nested there keeps reading the local copy
+	// directly - these fields exist only for the methods that had to leave
+	// that scope, not as a wholesale rename. ---
 	state        *playbook.PlaybookState
 	playbookName string
 	isRole       bool

@@ -357,6 +357,16 @@ possible, and `internal/session` (`main.go`'s `VerbDebug` case,
   `NewLiveTUI` needs from this package (`BPS`, `Cursor`,
   `AllVars`, ...) into one parameter.
 
+## internal/tuiconfig
+
+`tuiconfig.Config`: everything `session.NewLiveTUI` is built from, by name
+(it replaced some forty positional parameters; each field carries the
+documentation its parameter had). A package of its own because
+`internal/revisit` builds live TUIs through the injected `NewLiveTUIFunc` and
+`internal/session` imports `internal/revisit` - the same reason
+`debugverb.DebugConfig` is not in `session`. A view session's static data
+travels in `Config.View`.
+
 ## internal/runner
 
 The "how does one ansible-playbook generation actually run" mechanism -

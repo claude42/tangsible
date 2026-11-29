@@ -50,6 +50,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/staticplay"
 	"code.aw.net/claude/tangsible/internal/template"
 	"code.aw.net/claude/tangsible/internal/termbg"
+	"code.aw.net/claude/tangsible/internal/tuiconfig"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"code.aw.net/claude/tangsible/internal/vault"
 )
@@ -860,7 +861,6 @@ func Main(build BuildInfo) {
 	state := &pb.PlaybookState{}
 	if v == config.VerbView {
 		state = viewState
-		startupView = viewData
 	}
 	if v == config.VerbDebug {
 		// Seeded directly from the skeleton, never grown via Apply - see
@@ -978,7 +978,22 @@ func Main(build BuildInfo) {
 		}
 	}
 	applyColors() // collects the terminal's answer if color_scheme = "auto" - see above
-	app, applyLive := NewLiveTUI(state, displayName, roleDisplayName != "", &procH, &processDone, &quitting, &exitCode, &lastStderr, &outLog, sourceIndex, knownTags, knownPlayNames, &knownGroups, startExpanded, twoPaneLayout, colorEnabled, initialPlay, originalArgs.Tags, originalArgs.SkipTags, originalArgs.Hosts, rerunDefaults, startWithRerunDialog, showDialog, requestRerun, originalArgs.Rest, &progH, nil, targetPlaybook, targetRole, pending != nil, debugCfg, "")
+	app, applyLive := NewLiveTUI(tuiconfig.Config{
+		State: state, PlaybookName: displayName, IsRole: roleDisplayName != "",
+		ProcH: &procH, ProcessDone: &processDone, Quitting: &quitting,
+		ExitCode: &exitCode, LastStderr: &lastStderr, OutLog: &outLog, ProgH: &progH,
+		SourceIndex: sourceIndex,
+		KnownTags:   knownTags, KnownPlayNames: knownPlayNames, KnownGroups: &knownGroups,
+		StartExpanded: startExpanded, TwoPaneLayout: twoPaneLayout, ColorEnabled: colorEnabled,
+		InitialPlay: initialPlay, InitialTags: originalArgs.Tags, InitialSkipTags: originalArgs.SkipTags, InitialHosts: originalArgs.Hosts,
+		InitialRerunDefaults: rerunDefaults,
+		StartWithRerunDialog: startWithRerunDialog, ShowDialogAtStartup: showDialog,
+		PendingSpawned: pending != nil,
+		RequestRerun:   requestRerun, PassthroughArgs: originalArgs.Rest,
+		TargetPlaybook: targetPlaybook, TargetRole: targetRole,
+		View:  viewData,
+		Debug: debugCfg,
+	})
 
 	runDone := make(chan struct{})
 	if pending != nil {

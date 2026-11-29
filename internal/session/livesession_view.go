@@ -26,11 +26,6 @@ import (
 	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
-// startupView is main's hand-over of a view session's static data to
-// NewLiveTUI, which already takes about forty parameters (set once, before
-// NewLiveTUI runs; nil for every other verb).
-var startupView *staticplay.View
-
 // The view verb (design-docs/View.md): the tree of plays and tasks of a
 // playbook nothing has run, kept in the ordinary live session so the tree,
 // the two-pane layout, search and the drill-down are the real ones. While
