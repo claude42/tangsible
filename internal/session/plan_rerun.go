@@ -47,7 +47,10 @@ func planRerun(args []string, env *planEnv) (sessionPlan, *startError) {
 	// --ee/--no-ee: activated only once ResolveRerun below has found what the
 	// earlier run recorded, which sits between the flags and the
 	// configuration.
-	eeOverride, rerunArgs := extractEEFlags(config.VerbRerun, rerunArgs)
+	eeOverride, rerunArgs, serr := extractEEFlags(config.VerbRerun, rerunArgs)
+	if serr != nil {
+		return sessionPlan{}, serr
+	}
 
 	rerunFlags, rerunArgs := config.ExtractRerunFlags(rerunArgs)
 	if rerunFlags.ResumeWhereFailed && initialPlay != "" {
@@ -66,7 +69,9 @@ func planRerun(args []string, env *planEnv) (sessionPlan, *startError) {
 	if !resolved {
 		return sessionPlan{}, startFailure(2, "%s\nno playbook or role given, and nothing has ever been run in this project to rerun", config.UsageLine(config.VerbRerun))
 	}
-	activateExecutionEnvironment(eeOverride, res.EE)
+	if serr := activateExecutionEnvironment(eeOverride, res.EE); serr != nil {
+		return sessionPlan{}, serr
+	}
 
 	// rerunDefaults is what the dialog's three checkboxes need for their very
 	// first appearance (runner.InitialRerunDefaults), replayed from the

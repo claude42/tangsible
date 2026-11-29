@@ -62,7 +62,10 @@ func planRun(args []string, env *planEnv) (sessionPlan, *startError) {
 
 	// --ee/--no-ee also activates the execution environment and pulls its
 	// image before any TUI.
-	rest = setupExecutionEnvironment(config.VerbRun, rest)
+	rest, serr := setupExecutionEnvironment(config.VerbRun, rest)
+	if serr != nil {
+		return sessionPlan{}, serr
+	}
 
 	plan := sessionPlan{playbook: playbook, spawnPlaybook: playbook, initialPlay: startAtPlay, showDialog: showDialog}
 	if showDialog {

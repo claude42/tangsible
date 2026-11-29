@@ -55,7 +55,10 @@ func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 	showDialog := config.ResolveDialogVisibility(dialogOverride, env.runDialog, false)
 
 	// --ee/--no-ee, as for run.
-	rest = setupExecutionEnvironment(config.VerbRole, rest)
+	rest, serr := setupExecutionEnvironment(config.VerbRole, rest)
+	if serr != nil {
+		return sessionPlan{}, serr
+	}
 
 	// The stub is built either way: only the spawn is what a forced dialog
 	// defers. Registered for cleanup at once - the runner calls the set

@@ -37,7 +37,10 @@ func planView(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 	// --ee/--no-ee as for "run": the playbook is read in the same
 	// environment a later 'r' would run it in.
-	rest = setupExecutionEnvironment(config.VerbView, rest)
+	rest, serr := setupExecutionEnvironment(config.VerbView, rest)
+	if serr != nil {
+		return sessionPlan{}, serr
+	}
 	rest = env.askPasswords(rest)
 	loaded, err := staticplay.Load(playbook, rest)
 	if err != nil {
