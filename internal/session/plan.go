@@ -18,7 +18,9 @@ import (
 	"fmt"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/debugverb"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/staticplay"
 )
 
@@ -58,4 +60,20 @@ type sessionPlan struct {
 	state *pb.PlaybookState
 	// view is a view session's static data (Config.View); nil for others.
 	view *staticplay.View
+	// cleanup removes what the session made (a debug shadow copy and its
+	// password files); nil when there is nothing. Main runs it on every exit.
+	cleanup func()
+	// progress is the progress tracker the session starts with, when the
+	// verb probed the playbook's tasks up front (debug); nil otherwise.
+	progress *runner.ProgressTracker
+	// idle marks a session that starts with nothing spawned and no re-run
+	// dialog: debug (until the first F5/F10/F11) and view.
+	idle bool
+	// noRerun disables the 'r' key (debug has its own restart).
+	noRerun bool
+	// titleNote is appended to the playbook's name in the top bar.
+	titleNote string
+	// debug is a debug session's own setup; the zero value (BPS == nil) for
+	// every other verb.
+	debug debugverb.DebugConfig
 }

@@ -51,5 +51,6 @@ func planView(args []string, askPasswords func([]string) []string) (sessionPlan,
 		originalArgs: config.ParsePassthroughArgs(rest),
 		state:        state,
 		view:         view,
+		idle:         true,
 	}, nil
 }

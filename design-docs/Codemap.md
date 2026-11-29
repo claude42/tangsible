@@ -342,7 +342,9 @@ possible, and `internal/session` (`main.go`'s `VerbDebug` case,
   always` splice (`internal/debugcopy`), and probes the spliced copy for
   its task skeleton (`runner.BuildProgressSkeleton`) - everything up
   through having a real, spawnable playbook ready, returned as
-  `SessionPrep` for `internal/session` to build a `liveSession` around.
+  `SessionPrep` for `internal/session` to build a `liveSession` around. A
+  fatal error comes back as a `*StartError` (message + exit status), never
+  an `os.Exit`: `session.planDebug` turns it into its own `startError`.
 - **cursor.go** - `SeedState` pre-builds the whole predicted
   `*playbook.PlaybookState` directly from `PrepareSession`'s own skeleton
   (so breakpoints can be armed before anything has run) - deliberately
@@ -470,12 +472,14 @@ thin constructor/wiring shell.
   activation, image pull) and debug's rejection.
 - **main.go** - `Main()`: verb dispatch, generation lifecycle for
   run/rerun/role. Called by root `main.go`.
-- **plan.go**, **plan_view.go** - what a verb's preparation hands to
-  `Main`: `sessionPlan` (playbook, original args, seeded state, view data)
-  and `startError` (message plus exit status; plan functions never call
-  `os.Exit`, so `Main` can run the cleanup). One `planX` function per verb,
-  `planView` first; the other verbs still prepare inline in `Main`'s switch
-  (the refactoring on the `refactor-main` branch moves them one by one).
+- **plan.go**, **plan_view.go**, **plan_debug.go** - what a verb's
+  preparation hands to `Main`: `sessionPlan` (playbook, original args, seeded
+  state, view data, the debug setup, cleanup, whether the session starts idle
+  or without `r`, a top-bar note) and `startError` (message plus exit status;
+  plan functions never call `os.Exit`, so `Main` can run the cleanup). One
+  `planX` function per verb: `planView`, `planDebug`; run, role and rerun
+  still prepare inline in `Main`'s switch (the refactoring on the
+  `refactor-main` branch moves them one by one).
 - **signals.go** - `watchTermination` (SIGTERM/SIGHUP take the quit path:
   signal the child, stop the app, exit 128+signal after the normal tail),
   `stopAppUntil`, `interruptChildAndWait` (the last resort against an

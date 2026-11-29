@@ -61,21 +61,18 @@ func activateExecutionEnvironment(o config.EEOverride, recorded string) {
 // debug is a separate activity. It returns args without --no-ee, and the
 // configured image's short name when one was ignored (empty otherwise, also
 // for an explicit --no-ee) so the top bar can say debug is not in it.
-func debugExecutionEnvironment(args []string) (rest []string, ignored string) {
+func debugExecutionEnvironment(args []string) (rest []string, ignored string, serr *startError) {
 	o, rest, err := config.ExtractEEFlags(args)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbDebug))
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		return nil, "", startFailure(2, "%s\n%v", config.UsageLine(config.VerbDebug), err)
 	}
 	if o.Image != "" {
-		fmt.Fprintln(os.Stderr, "tangsible: debug does not support execution environments yet (--ee)")
-		os.Exit(2)
+		return nil, "", startFailure(2, "tangsible: debug does not support execution environments yet (--ee)")
 	}
 	if !o.Disable {
 		if ee := config.ResolveEE(config.MergedSettingsConfig(), o); ee != nil {
 			ignored = eepkg.ShortImageName(ee.Image)
 		}
 	}
-	return rest, ignored
+	return rest, ignored, nil
 }

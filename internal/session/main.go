@@ -30,8 +30,6 @@ import (
 	"code.aw.net/claude/tangsible/internal/ansibleconfig"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/credfile"
-	"code.aw.net/claude/tangsible/internal/debugrun"
-	"code.aw.net/claude/tangsible/internal/debugverb"
 	"code.aw.net/claude/tangsible/internal/diff"
 	"code.aw.net/claude/tangsible/internal/eebuild"
 	"code.aw.net/claude/tangsible/internal/eeinit"
@@ -44,7 +42,6 @@ import (
 	"code.aw.net/claude/tangsible/internal/role"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
-	"code.aw.net/claude/tangsible/internal/staticplay"
 	"code.aw.net/claude/tangsible/internal/template"
 	"code.aw.net/claude/tangsible/internal/termbg"
 	"code.aw.net/claude/tangsible/internal/tuiconfig"
@@ -242,24 +239,9 @@ func Main(build BuildInfo) {
 
 	var procH runner.ProcHandle
 	var playbook string
-	// debugPrep is "tangsible debug"'s own setup (debugverb.PrepareSession
-	// - the shadow copy + debugger: always splice + skeleton probe, M0-M2's
-	// headless primitives) - zero value (Skeleton == nil) for every other
-	// Verb. Read after the switch, alongside startExpanded/twoPaneLayout/
-	// colorEnabled, to seed state/progH directly from the skeleton rather
-	// than leaving them empty for Apply to grow incrementally the way a
-	// plain run's do (design-docs/DebugMode.md's "Stage 2": Apply's own
-	// task/play identity resolution can't reuse a pre-built skeleton node
-	// at all).
-	var debugIgnoredEE string // a configured image debug did not use
-	var debugPrep debugverb.SessionPrep
-	// debugNodes/debugNodePlay are debugverb.SeedState's own second/third
-	// return values (skeleton's index parallel: one *TaskNode and its
-	// owning *PlayNode per predicted task) - nil for every other Verb.
-	// Threaded into a debugverb.Cursor below, which the orchestration
-	// goroutine drives.
-	var debugNodes []*pb.TaskNode
-	var debugNodePlay []*pb.PlayNode
+	// plan is what the verbs that have a planX function (view, debug so far)
+	// hand over; the others still fill the locals below directly.
+	var plan sessionPlan
 	// spawnPlaybook is what's actually passed to ansible-playbook for this
 	// session's first generation - normally identical to playbook, but set
 	// to a source.TrimPlaybookToPlay copy by "run"'s own "--start-at-play"
@@ -363,20 +345,15 @@ func Main(build BuildInfo) {
 	// to make that spawn-timing decision.
 	runDialogPref := config.RunDialogPreference(config.MergedSettingsConfig())
 	var showDialog bool
-	// viewState/viewData are "view"'s statically loaded tree (see its case
-	// below); nil for every other verb.
-	var viewState *pb.PlaybookState
-	var viewData *staticplay.View
-
 	switch v {
 	case config.VerbView:
-		plan, serr := planView(args, askPasswords)
+		p, serr := planView(args, askPasswords)
 		if serr != nil {
 			fmt.Fprintln(os.Stderr, serr.msg)
 			exitCleanly(serr.code)
 		}
-		playbook, originalArgs = plan.playbook, plan.originalArgs
-		viewState, viewData = plan.state, plan.view
+		plan = p
+		playbook, originalArgs = p.playbook, p.originalArgs
 
 	case config.VerbRun:
 		// The playbook is the first argument that is neither a flag nor a
@@ -561,31 +538,13 @@ func Main(build BuildInfo) {
 		}
 
 	case config.VerbDebug:
-		// debugverb.PrepareSession does everything "run"'s own switch
-		// branch above does up through resolving a real, spawnable
-		// playbook - resolve the argument, reject --step, build the
-		// shadow copy + debugger: always splice, probe the skeleton -
-		// collapsed into one call since none of it is specific to this
-		// session's own tree-building the way "run"'s --start-at-play/
-		// --dialog handling is. Exits on any fatal error itself (same
-		// convention role.StartRoleSession already uses).
-		var debugCleanup func()
-		args, debugIgnoredEE = debugExecutionEnvironment(args)
-		debugPrep, debugCleanup = debugverb.PrepareSession(args)
-		playbook = debugPrep.Playbook
-		cleanup = func() {
-			debugCleanup()
-			debugPrep.Refresher.Cleanup() // the copy a restart ('r') made, if any
+		p, serr := planDebug(args)
+		if serr != nil {
+			fmt.Fprintln(os.Stderr, serr.msg)
+			exitCleanly(serr.code)
 		}
-		originalArgs = config.ParsedPassthroughArgs{Rest: debugPrep.Rest}
-		// pending stays nil - unlike "run"/"role", nothing is spawned
-		// here: the predicted tree (seeded from debugPrep.Skeleton, after
-		// this switch) is shown idle until the user's first F5/F10/F11
-		// (design-docs/DebugMode.md's "Stage 1" chrome states). No
-		// --dialog/--no-dialog support, no invocation-history recording -
-		// a debug session isn't an "invocation" a later bare "tangsible
-		// rerun" should ever replay, same decision this verb's own former
-		// standalone TUI already made.
+		plan = p
+		playbook, originalArgs, cleanup = p.playbook, p.originalArgs, p.cleanup
 
 	case config.VerbRerun:
 		// "--start-at-play" is pulled out of args before ResolveRerun ever
@@ -809,14 +768,11 @@ func Main(build BuildInfo) {
 			progH.Store(runner.NewProgressTracker(runner.BuildProgressSkeleton(spawnPlaybook, originalArgs.Reassemble())))
 		}()
 	}
-	if v == config.VerbDebug {
-		// Already probed synchronously, in PrepareSession, before the TUI
-		// exists at all - needed right now (not backgrounded the way
-		// run/role's own progress-bar-only probe above is) to seed state
-		// below with the predicted tree. Shared with the progress bar
-		// here too (debugverb.Cursor, wired below, advances the same
-		// tracker a live event resolves against).
-		progH.Store(runner.NewProgressTracker(debugPrep.Skeleton))
+	if plan.progress != nil {
+		// The verb probed the playbook's tasks up front (debug: needed right
+		// now, not backgrounded like the progress-bar-only probe above, to seed
+		// the tree), and the same tracker is the one its event cursor advances.
+		progH.Store(plan.progress)
 	}
 
 	// Read fresh here rather than threading through the "rerun" branch's
@@ -833,18 +789,12 @@ func Main(build BuildInfo) {
 	twoPaneLayout := config.TwoPaneLayoutEnabled(settings)
 	colorEnabled := config.ColorEnabledByUser(settings)
 
-	state := &pb.PlaybookState{}
-	if v == config.VerbView {
-		state = viewState
-	}
-	if v == config.VerbDebug {
-		// Seeded directly from the skeleton, never grown via Apply - see
-		// debugverb.SeedState's own doc comment for exactly why Apply
-		// can't be reused for this. debugNodes (declared above) is kept
-		// for the orchestration goroutine a later checkpoint adds, to
-		// resolve a live event against the exact same nodes this state
-		// already holds.
-		state, debugNodes, debugNodePlay = debugverb.SeedState(debugPrep.Skeleton)
+	// Seeded by the verb (view: the parsed playbook; debug: the predicted
+	// tree - never grown via Apply, see debugverb.SeedState for why), else
+	// empty and grown by events.
+	state := plan.state
+	if state == nil {
+		state = &pb.PlaybookState{}
 	}
 	var processDone, quitting atomic.Bool
 	var exitCode atomic.Int32
@@ -904,15 +854,13 @@ func Main(build BuildInfo) {
 		runner.RunOneGeneration(cmd, stdoutCh, stderrLines, outLog, runID, playbook, roleDisplayName, apply, &exitCode, &processDone, &lastStderr, recordOutcome, peeked...)
 	}
 	requestRerun := runner.NewRequestRerun(playbook, roleDisplayName, originalArgs.Rest, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, &progH, apply, recordOutcome, sourceIndex)
-	if v == config.VerbDebug {
-		// Never wired to the plain SpawnGeneration-based mechanism above:
-		// that would spawn a real ansible-playbook run straight against
-		// the original playbook, bypassing the shadow copy/splice/REPL
-		// entirely. nil disables the 'r' key outright - already a
-		// recognized, handled case (helptables.go/livesession_rebuild.go/
-		// livesession_input.go all already treat a nil requestRerun as
-		// "no rerun available", the same state a revisit session without
-		// one already uses).
+	if plan.noRerun {
+		// debug never uses the plain SpawnGeneration-based mechanism above:
+		// that would spawn a real ansible-playbook run straight against the
+		// original playbook, bypassing the shadow copy/splice/REPL entirely.
+		// nil disables the 'r' key outright - a case helptables.go,
+		// livesession_rebuild.go and livesession_input.go already handle as
+		// "no rerun available", the state a revisit session without one has.
 		requestRerun = nil
 	}
 
@@ -921,13 +869,7 @@ func Main(build BuildInfo) {
 	// its generated stub's own (meaningless) filename instead, so the
 	// role's own name is shown there in that case - design-docs/Tangsible
 	// role.md's own "loose end".
-	displayName := filepath.Base(playbook)
-	if v == config.VerbDebug && debugPrep.ForcedLinear {
-		displayName += " (free → linear)"
-	}
-	if v == config.VerbDebug && debugIgnoredEE != "" {
-		displayName += " (host, not EE: " + debugIgnoredEE + ")"
-	}
+	displayName := filepath.Base(playbook) + plan.titleNote
 	targetPlaybook, targetRole := playbook, ""
 	if roleDisplayName != "" {
 		displayName = roleDisplayName
@@ -935,23 +877,12 @@ func Main(build BuildInfo) {
 	}
 	// startWithRerunDialog is normally just "nothing has spawned yet"
 	// (pending == nil) - true for "rerun" always, and for "run"/"role"
-	// exactly when showDialog deferred the spawn below. "debug" also
-	// has pending == nil (nothing is spawned until the user's first
-	// F5/F10/F11 - design-docs/DebugMode.md's "Stage 1" chrome states: idle
-	// before that, not mid-dialog), but wants no dialog at all, so it's
-	// excluded here rather than let that inference wrongly pop one open.
-	startWithRerunDialog := pending == nil && v != config.VerbDebug && v != config.VerbView
-	var debugCfg debugverb.DebugConfig
-	if v == config.VerbDebug {
-		debugCfg = debugverb.DebugConfig{
-			CopyPlaybookPath: debugPrep.CopyPlaybookPath,
-			BPS:              debugrun.NewBreakpointSet(),
-			Cursor:           debugverb.NewCursor(debugNodes, debugNodePlay, progH.Load(), debugPrep.PathMapping),
-			PlaybookDir:      debugPrep.PlaybookDir,
-			CopyDir:          debugPrep.CopyDir,
-			Refresher:        debugPrep.Refresher,
-		}
-	}
+	// exactly when showDialog deferred the spawn below. An idle session
+	// (view; debug, whose first spawn is the user's F5/F10/F11 -
+	// design-docs/DebugMode.md's "Stage 1" chrome states) also has
+	// pending == nil but wants no dialog at all, so it is excluded here
+	// rather than let that inference wrongly pop one open.
+	startWithRerunDialog := pending == nil && !plan.idle
 	applyColors() // collects the terminal's answer if color_scheme = "auto" - see above
 	app, applyLive := NewLiveTUI(tuiconfig.Config{
 		State: state, PlaybookName: displayName, IsRole: roleDisplayName != "",
@@ -966,8 +897,8 @@ func Main(build BuildInfo) {
 		PendingSpawned: pending != nil,
 		RequestRerun:   requestRerun, PassthroughArgs: originalArgs.Rest,
 		TargetPlaybook: targetPlaybook, TargetRole: targetRole,
-		View:  viewData,
-		Debug: debugCfg,
+		View:  plan.view,
+		Debug: plan.debug,
 	})
 
 	runDone := make(chan struct{})

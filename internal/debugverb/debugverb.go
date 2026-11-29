@@ -29,7 +29,6 @@ package debugverb
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -89,24 +88,36 @@ type SessionPrep struct {
 	Refresher *Refresher
 }
 
+// StartError is a failure to prepare a debug session: what to print on
+// stderr (possibly several lines, no trailing newline) and the exit status.
+// The session's caller prints it and exits - PrepareSession itself never
+// does, so that whatever the caller already set up gets cleaned up first.
+type StartError struct {
+	Code int
+	Msg  string
+}
+
+func (e *StartError) Error() string { return e.Msg }
+
+func startErrorf(code int, format string, a ...any) *StartError {
+	return &StartError{Code: code, Msg: fmt.Sprintf(format, a...)}
+}
+
 // PrepareSession resolves "tangsible debug [<playbook.yml>] [ansible-
 // playbook args...]" and builds the shadow copy + debugger: always
 // splice (internal/debugcopy) + skeleton probe - everything this
 // package's own former RunDebugVerb/runDebugTUI did before constructing
-// its own TUI (M3), minus the TUI itself. Prints to stderr and exits on
-// any fatal error - same convention role.StartRoleSession already uses
-// for its own setup failures: there is no TUI yet at this point for an
-// error to show up inside instead. cleanup removes the shadow copy; the
-// caller is expected to wire it the same way a role stub's own cleanup
-// already is (session/main.go's "cleanup, if non-nil" convention).
-func PrepareSession(args []string) (prep SessionPrep, cleanup func()) {
+// its own TUI (M3), minus the TUI itself. A fatal error is returned as a
+// *StartError - there is no TUI yet at this point for an error to show up
+// inside, so the caller prints it. cleanup removes the shadow copy and the
+// password files; it is nil when an error is returned (everything made so
+// far is already removed then).
+func PrepareSession(args []string) (prep SessionPrep, cleanup func(), serr *StartError) {
 	playbookArg, rest, explicit := config.SplitPlaybookArgsAmongOptions(args)
 	if !explicit {
 		playbookArg, _ = config.ResolvePlaybook()
 		if playbookArg == "" {
-			fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbDebug))
-			fmt.Fprintln(os.Stderr, "no playbook given, and none could be determined from TANGSIBLE_PLAYBOOK, .tangsible/config.toml, $XDG_CONFIG_HOME/tangsible/config.toml, or ./site.yml")
-			os.Exit(2)
+			return SessionPrep{}, nil, startErrorf(2, "%s\nno playbook given, and none could be determined from TANGSIBLE_PLAYBOOK, .tangsible/config.toml, $XDG_CONFIG_HOME/tangsible/config.toml, or ./site.yml", config.UsageLine(config.VerbDebug))
 		}
 	}
 
@@ -121,39 +132,34 @@ func PrepareSession(args []string) (prep SessionPrep, cleanup func()) {
 	// SplitPlaybookArgsAmongOptions' own missing-playbook case above uses.
 	for _, a := range rest {
 		if a == "--step" {
-			fmt.Fprintln(os.Stderr, "tangsible: debug does not support --step - its own breakpoint mechanism (not ansible-playbook's) is what pauses the run")
-			os.Exit(2)
+			return SessionPrep{}, nil, startErrorf(2, "tangsible: debug does not support --step - its own breakpoint mechanism (not ansible-playbook's) is what pauses the run")
 		}
 	}
 
 	absPlaybook, err := filepath.Abs(playbookArg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
-		os.Exit(1)
+		return SessionPrep{}, nil, startErrorf(1, "tangsible: %v", err)
 	}
 
 	locs := source.ListTaskLocations(absPlaybook)
 	if len(locs) == 0 {
-		fmt.Fprintf(os.Stderr, "tangsible: no tasks found in %s\n", playbookArg)
-		os.Exit(1)
+		return SessionPrep{}, nil, startErrorf(1, "tangsible: no tasks found in %s", playbookArg)
 	}
 
 	// --ask-*-pass can't be answered once the TUI runs (F5 spawns after it
 	// owns the terminal): ask now, hand ansible password files instead.
 	rest, credCleanup, err := credfile.Rewrite(rest, credfile.TerminalPrompter)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
-		os.Exit(1)
+		return SessionPrep{}, nil, startErrorf(1, "tangsible: %v", err)
 	}
 
 	prep, shadowCleanup, err := buildCopy(absPlaybook, rest, locs)
 	if err != nil {
 		credCleanup()
-		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
-		os.Exit(1)
+		return SessionPrep{}, nil, startErrorf(1, "tangsible: %v", err)
 	}
 	prep.Refresher = &Refresher{playbook: absPlaybook, latest: shadowCleanup}
-	return prep, func() { shadowCleanup(); credCleanup() }
+	return prep, func() { shadowCleanup(); credCleanup() }, nil
 }
 
 // buildCopy makes one shadow copy of absPlaybook's directory, splices the
