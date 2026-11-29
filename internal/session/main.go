@@ -22,13 +22,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
-	"time"
 
 	"code.aw.net/claude/tangsible/internal/ansibleconfig"
 	"code.aw.net/claude/tangsible/internal/config"
@@ -1008,14 +1005,7 @@ func Main(build BuildInfo) {
 				runGeneration(pending.Cmd, pending.StdoutCh, pending.StderrLines, pending.OutLog, pending.RunID)
 				if pending.NoEvents() && !quitting.Load() {
 					quitting.Store(true)
-					for {
-						app.Stop()
-						select {
-						case <-runDone:
-							return
-						case <-time.After(100 * time.Millisecond):
-						}
-					}
+					stopAppUntil(app, runDone)
 				}
 			}()
 		} else {
@@ -1023,44 +1013,12 @@ func Main(build BuildInfo) {
 		}
 	}
 
-	// SIGTERM (plain kill, a session manager, shutdown) and SIGHUP (the
-	// terminal going away) used to end the process on the spot, orphaning
-	// the running generation - for an execution environment run, a container
-	// that kept going - and leaving the session's temp files behind. They now
-	// take the same path as quitting: signal the child (and, if it ignores
-	// that for the grace period, kill its container), stop the app, and let
-	// everything below run - saved stderr printed, cleanup done - before
-	// exiting with the conventional 128+signal status.
-	var signalExit atomic.Int32
-	sigc := make(chan os.Signal, 1)
-	signal.Notify(sigc, syscall.SIGTERM, syscall.SIGHUP)
-	go func() {
-		var sig os.Signal
-		select {
-		case sig = <-sigc:
-		case <-runDone:
-			return
-		}
-		if s, ok := sig.(syscall.Signal); ok {
-			signalExit.Store(int32(s))
-		}
-		quitting.Store(true)
-		interruptChildAndWait(&procH, &processDone, interruptGraceDefault)
-		// Stop() does nothing before Run has started, so a signal landing
-		// in that instant must keep trying until Run has returned.
-		for {
-			app.Stop()
-			select {
-			case <-runDone:
-				return
-			case <-time.After(100 * time.Millisecond):
-			}
-		}
-	}()
+	// SIGTERM and SIGHUP take the same path as quitting (signals.go).
+	termination := watchTermination(app, &procH, &processDone, &quitting, runDone)
 
 	runErr := uikit.RunWithTitleStack(app)
 	close(runDone)
-	signal.Stop(sigc)
+	termination.Stop()
 	quitting.Store(true) // defensive: also stop the streamer if Run() ever
 	// returns for a reason other than our own Stop()
 
@@ -1093,12 +1051,12 @@ func Main(build BuildInfo) {
 		}
 	}
 
-	if pending.NoEvents() && signalExit.Load() == 0 {
+	if pending.NoEvents() && termination.Signal() == 0 {
 		pending.PrintCaptured()
 	}
 
-	if sig := signalExit.Load(); sig != 0 {
-		exitCleanly(128 + int(sig))
+	if sig := termination.Signal(); sig != 0 {
+		exitCleanly(128 + sig)
 	}
 
 	if runErr != nil {
@@ -1141,65 +1099,3 @@ func Main(build BuildInfo) {
 	// through to a normal return (implicit exit code 0) - neither is a
 	// failure of Tangsible or of the playbook itself.
 }
-
-// interruptChildAndWait is Main's own last resort against orphaning an
-// ansible-playbook child: called only from the runErr != nil branch above,
-// when the TUI itself failed for a genuine reason (not the normal q/Ctrl-C
-// quit, which already signals the child via the exact same os.Interrupt
-// call - livesession_input.go's handleCtrlC/handleGlobalQuit - well before
-// app.Run() ever returns). Without this, a tcell/terminal-level Run()
-// failure would leave whatever generation was in flight running
-// unmonitored, for a tool whose entire purpose is controlling and
-// observing that one process.
-//
-// Best-effort, same tolerance every other cleanup step in this package
-// already has: procH.Load() can be nil (no generation has ever spawned
-// yet - e.g. the "rerun" verb's own dialog was never confirmed), and the
-// grace period below can simply run out while the child is legitimately
-// still mid-task. Deliberately never escalates to SIGKILL after that -
-// nothing else in this codebase does either, so this doesn't invent a new
-// behavior beyond "ask it to stop, wait a bit."
-//
-// The wait is a bounded poll of processDone, not a direct cmd.Wait() -
-// Main only ever holds the *exec.Cmd for this session's very first
-// generation (pending.Cmd); every rerun since spawns its own, known only
-// inside runner.NewRequestRerun's own closure (requestRerun) and never
-// handed back here. processDone is the one signal already shared across
-// every generation regardless (RunOneGeneration sets it true right after
-// cmd.Wait() returns, alongside recording that generation's own outcome/
-// history), so polling it is the only option that works uniformly for
-// "the first generation" and "whichever rerun happens to be current."
-//
-// grace is a parameter (Main's own call site always passes
-// interruptGraceDefault) purely so main_test.go can exercise the
-// bounded-wait path itself without a real multi-second test.
-func interruptChildAndWait(procH *runner.ProcHandle, processDone *atomic.Bool, grace time.Duration) {
-	if processDone.Load() {
-		return
-	}
-	p := procH.Load()
-	if p == nil {
-		return
-	}
-	_ = p.Signal(os.Interrupt) // best-effort; child may race-exit on its own
-
-	deadline := time.Now().Add(grace)
-	for !processDone.Load() && time.Now().Before(deadline) {
-		time.Sleep(interruptPollInterval)
-	}
-	if !processDone.Load() {
-		// Only an execution-environment run has a container to leave
-		// behind if the engine process outlives its grace period.
-		runner.KillActiveContainer()
-	}
-}
-
-// interruptGraceDefault/interruptPollInterval back interruptChildAndWait's
-// real call site - pulled out as named constants (rather than literals
-// inline there) purely so main_test.go can reference the poll interval
-// directly instead of guessing at a sleep granularity that happens to
-// match.
-const (
-	interruptGraceDefault = 5 * time.Second
-	interruptPollInterval = 50 * time.Millisecond
-)

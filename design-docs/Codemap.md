@@ -470,6 +470,10 @@ thin constructor/wiring shell.
   activation, image pull) and debug's rejection.
 - **main.go** - `Main()`: verb dispatch, generation lifecycle for
   run/rerun/role. Called by root `main.go`.
+- **signals.go** - `watchTermination` (SIGTERM/SIGHUP take the quit path:
+  signal the child, stop the app, exit 128+signal after the normal tail),
+  `stopAppUntil`, `interruptChildAndWait` (the last resort against an
+  orphaned child).
 - **tui.go** - `NewLiveTUI`: builds every widget, populates a
   `liveSession`, wires up callbacks, returns `(*tview.Application,
   func(playbook.RawEvent))`. 879 lines (was ~3400 before Phase 3) -

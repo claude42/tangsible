@@ -15,13 +15,61 @@
 package session
 
 import (
+	"os"
 	"os/exec"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/runner"
+	"github.com/rivo/tview"
 )
+
+// A SIGHUP while the session runs is recorded, marks the session as quitting,
+// and ends the watcher once Main closes runDone - and, because the watcher is
+// registered for it, does not take the test process down. processDone is
+// already true, so there is no child to wait for.
+func TestWatchTerminationRecordsTheSignalAndMarksQuitting(t *testing.T) {
+	var procH runner.ProcHandle
+	var processDone, quitting atomic.Bool
+	processDone.Store(true)
+	runDone := make(chan struct{})
+
+	w := watchTermination(tview.NewApplication(), &procH, &processDone, &quitting, runDone)
+	defer w.Stop()
+	if w.Signal() != 0 {
+		t.Fatalf("Signal() = %d before any signal", w.Signal())
+	}
+	if err := syscall.Kill(os.Getpid(), syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for !quitting.Load() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !quitting.Load() {
+		t.Fatal("quitting was not set after SIGHUP")
+	}
+	if got := w.Signal(); got != int(syscall.SIGHUP) {
+		t.Errorf("Signal() = %d, want SIGHUP (%d)", got, int(syscall.SIGHUP))
+	}
+	close(runDone) // Main does this once app.Run has returned; the watcher's stop loop ends
+}
+
+// stopAppUntil returns at once when done is already closed (Run has
+// returned), and does not touch an app that never ran.
+func TestStopAppUntilReturnsOnceDoneIsClosed(t *testing.T) {
+	done := make(chan struct{})
+	close(done)
+	finished := make(chan struct{})
+	go func() { stopAppUntil(tview.NewApplication(), done); close(finished) }()
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stopAppUntil did not return although done was closed")
+	}
+}
 
 // TestInterruptChildAndWait_AlreadyDoneIsANoOp covers the common case at
 // this function's own real call site: processDone already true (the
