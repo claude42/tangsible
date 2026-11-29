@@ -1,0 +1,59 @@
+# Forgejo Actions - the tmux-driven end-to-end suite (e2e/, build tag e2e).
+#
+# Separate from ci.yml on purpose: it needs tmux and a real ansible-core,
+# takes minutes, and a problem in it must never touch the build or the
+# release. Manual only for now ("Run workflow" in the Aktionen tab); once it
+# has run green a few times, add
+#
+#   push:
+#     branches: [main]
+#
+# below. Tests that need podman and an image (TANGSIBLE_EE_IMAGE) skip
+# themselves here, as do those for tools that are not installed.
+
+name: e2e
+
+on:
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: docker
+    container:
+      image: code.forgejo.org/oci/node:20-bookworm
+    env:
+      # tmux draws UTF-8 only when the locale says so; tview wants a color terminal.
+      LANG: C.UTF-8
+      TERM: xterm-256color
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.0"
+          check-latest: true
+
+      - name: Install tmux and ansible-core
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends tmux python3-venv
+          python3 -m venv /opt/ansible
+          /opt/ansible/bin/pip install --quiet ansible-core
+          /opt/ansible/bin/ansible-playbook --version
+
+      - name: End-to-end tests
+        run: |
+          export PATH=/opt/ansible/bin:$PATH
+          tmux -V
+          status=0
+          go test -tags e2e -timeout 30m -v ./e2e/... > /tmp/e2e.log 2>&1 || status=$?
+          # what failed, what was skipped (and why), then the verdict
+          grep -E '^(\s*--- (FAIL|SKIP)|FAIL|ok)' /tmp/e2e.log || true
+          grep -E '^\s+[a-z_0-9]+\.go:[0-9]+: .*(skipping|not found|not set)' /tmp/e2e.log | sort | uniq -c || true
+          exit $status
+
+      - name: Show the log of a failed run
+        if: failure()
+        run: tail -n 300 /tmp/e2e.log
