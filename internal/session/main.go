@@ -237,30 +237,6 @@ func Main(build BuildInfo) {
 	}
 
 	var procH runner.ProcHandle
-	var playbook string
-	// plan is what the verbs that have a planX function (view, debug so far)
-	// hand over; the others still fill the locals below directly.
-	var plan sessionPlan
-	// spawnPlaybook is what's actually passed to ansible-playbook for this
-	// session's first generation - normally identical to playbook, but set
-	// to a source.TrimPlaybookToPlay copy by "run"'s own "--start-at-play"
-	// handling below (design-docs/StartWithPlay.md's CLI form). Left "" by
-	// every other Verb and defaulted to playbook right after the switch -
-	// playbook itself always remains the identity AppendInvocation/
-	// BuildTaskSourceIndex/history are recorded and built against; a
-	// trimmed copy is a spawn-time detail only, exactly as it already is
-	// for a mid-session rerun (runner.NewRequestRerun).
-	var spawnPlaybook string
-	// roleDisplayName is set only for a role-based session ("tangsible
-	// role", or "tangsible rerun" resolving to one - design-docs/Tangsible
-	// role.md): the role's own name, used in place of playbook's (here,
-	// the generated stub's own meaningless filename) for the TUI's top bar
-	// and for recording history under role rather than playbook. Captured
-	// once, up front, and never changes for the rest of the process's
-	// lifetime - a session's role-ness never changes mid-session (a
-	// re-run reuses the same stub, see cleanup below, rather than ever
-	// regenerating one for a different role).
-	var roleDisplayName string
 	// cleanups holds what this session must remove when it ends: the role
 	// stub, a trimmed playbook copy, the debug shadow copy, the password
 	// files askPasswords generated. Deferred so every normal return path
@@ -294,111 +270,37 @@ func Main(build BuildInfo) {
 		cleanups.add(c)
 		return out
 	}
-	// originalArgs is this session's baseline invocation, split into its
-	// Tags/Hosts (pre-fills the re-run dialog's fields the first time each
-	// is opened - Rerun.md's "if tags were already specified in the
-	// previous run... pre-filled") and Rest - everything else (inventory,
-	// extra-vars, verbosity, ...), which every rerun since carries forward
-	// unedited, since the dialog only ever exposes Task/Tags/Hosts. Set by
-	// whichever Verb's branch below runs; read the same way by both.
-	var originalArgs config.ParsedPassthroughArgs
-	// initialPlay is this session's own --start-at-play, if any (empty for
-	// "role", which has no concept of it) - threaded through to
-	// NewLiveTUI's own initialPlay param to pre-fill the re-run dialog's
-	// Play field the first time it's opened, the same way originalArgs.Tags/
-	// Hosts already pre-fill Tags/Hosts. Never itself recorded into
-	// .tangsible/state.toml (see ExtractStartAtPlay's own doc comment), so
-	// there is nothing for a later bare "tangsible rerun" to fall back to -
-	// only an explicit --start-at-play on the "run"/"rerun" command line
-	// that started *this* session ever populates it.
-	var initialPlay string
-	// rerunDefaults is design-docs/Rerun.md's "Extend rerun dialog" own
-	// data for the "rerun" verb's very first dialog open - see
-	// runner.InitialRerunDefaults' own doc comment. Zero value (never
-	// touched) for "run"/"role", which never has anything to compute this
-	// from at session start.
-	var rerunDefaults runner.InitialRerunDefaults
-	// pending is non-nil only for "run" and "role" - see PendingGeneration's
-	// own doc comment.
-	var pending *runner.PendingGeneration
-	// showDialog is design-docs/RerunDialog.md's own resolved decision -
-	// combining this invocation's --dialog/--no-dialog (if any), the
-	// run_dialog config preference, and the Verb's own built-in default -
-	// for whether the re-run dialog should open at this session's startup.
-	// Set by whichever Verb's branch below runs, same as originalArgs/
-	// initialPlay; consulted both here (for "run"/"role", to decide
-	// whether to spawn the first generation eagerly at all, below) and
-	// after the switch (passed to NewLiveTUI). Read once, up front rather
-	// than after the switch alongside startExpanded/twoPaneLayout/
-	// colorEnabled: unlike those, "run"/"role" need it *during* the switch
-	// to make that spawn-timing decision.
 	runDialogPref := config.RunDialogPreference(config.MergedSettingsConfig())
 	env := &planEnv{askPasswords: askPasswords, cleanup: cleanups, procH: &procH, runDialog: runDialogPref}
-	var showDialog bool
+	// Each verb prepares itself: its planX function parses its arguments,
+	// sets up what its session needs (stubs, password files, an execution
+	// environment, a first generation) and hands back a sessionPlan; a failure
+	// comes back as a startError, so the cleanup can run before the exit.
+	var planVerb func(args []string, env *planEnv) (sessionPlan, *startError)
 	switch v {
 	case config.VerbView:
-		p, serr := planView(args, env)
-		if serr != nil {
-			fmt.Fprintln(os.Stderr, serr.msg)
-			exitCleanly(serr.code)
-		}
-		plan = p
-		playbook, originalArgs = p.playbook, p.originalArgs
-
+		planVerb = planView
 	case config.VerbRun:
-		p, serr := planRun(args, env)
-		if serr != nil {
-			fmt.Fprintln(os.Stderr, serr.msg)
-			exitCleanly(serr.code)
-		}
-		plan = p
-		if p.done {
-			return
-		}
-		playbook, spawnPlaybook, originalArgs = p.playbook, p.spawnPlaybook, p.originalArgs
-		showDialog, pending, initialPlay = p.showDialog, p.pending, p.initialPlay
-
+		planVerb = planRun
 	case config.VerbRole:
-		p, serr := planRole(args, env)
-		if serr != nil {
-			fmt.Fprintln(os.Stderr, serr.msg)
-			exitCleanly(serr.code)
-		}
-		plan = p
-		if p.done {
-			return
-		}
-		playbook, originalArgs, roleDisplayName = p.playbook, p.originalArgs, p.roleName
-		showDialog, pending = p.showDialog, p.pending
-
+		planVerb = planRole
 	case config.VerbDebug:
-		p, serr := planDebug(args, env)
-		if serr != nil {
-			fmt.Fprintln(os.Stderr, serr.msg)
-			exitCleanly(serr.code)
-		}
-		plan = p
-		playbook, originalArgs = p.playbook, p.originalArgs
-
+		planVerb = planDebug
 	case config.VerbRerun:
-		p, serr := planRerun(args, env)
-		if serr != nil {
-			fmt.Fprintln(os.Stderr, serr.msg)
-			exitCleanly(serr.code)
-		}
-		plan = p
-		playbook, originalArgs, roleDisplayName = p.playbook, p.originalArgs, p.roleName
-		showDialog, initialPlay, rerunDefaults = p.showDialog, p.initialPlay, p.rerunDefaults
-		// pending stays nil: nothing is spawned yet - the re-run dialog opens
-		// immediately (NewLiveTUI's startWithRerunDialog below), and the very
-		// first generation starts once the user confirms it, via the same
-		// requestRerun every later re-run goes through.
+		planVerb = planRerun
 	}
-
-	// spawnPlaybook is only ever set above, by "run"'s own "--start-at-play"
-	// handling - every other Verb spawns against playbook itself.
-	if spawnPlaybook == "" {
-		spawnPlaybook = playbook
+	plan, serr := planVerb(args, env)
+	if serr != nil {
+		fmt.Fprintln(os.Stderr, serr.msg)
+		exitCleanly(serr.code)
+	}
+	if plan.done {
+		return
+	}
+	// Only run spawns against anything but the playbook itself (a trimmed
+	// copy for --start-at-play).
+	if plan.spawnPlaybook == "" {
+		plan.spawnPlaybook = plan.playbook
 	}
 
 	// Built synchronously - parsing a project's own YAML files is expected
@@ -415,8 +317,8 @@ func Main(build BuildInfo) {
 	// playbook path/parse error doesn't pay for it - "rerun" has no such
 	// gate to be after (see pending's own case above), so it's simply
 	// built before anything else instead.
-	sourceIndex, knownTags, _ := source.BuildTaskSourceIndex(playbook)
-	knownPlayNames := source.ListTopLevelPlayNames(playbook)
+	sourceIndex, knownTags, _ := source.BuildTaskSourceIndex(plan.playbook)
+	knownPlayNames := source.ListTopLevelPlayNames(plan.playbook)
 	// knownGroups backs the re-run dialog's own "Limit hosts to:" field
 	// autocomplete alongside its live state.AllHosts (rerunFieldSync.
 	// matchHosts) - unlike AllHosts, group names are never reported by any
@@ -431,14 +333,14 @@ func Main(build BuildInfo) {
 	// since the dialog only reads it per keystroke): typing a group name
 	// within the first moments just gets no suggestion yet.
 	var knownGroups atomic.Pointer[[]string]
-	invArgs := originalArgs.Rest
+	invArgs := plan.originalArgs.Rest
 	go func() {
 		if raw, err := inventory.ListInventoryRaw(invArgs); err == nil {
 			groups := inventory.GroupNames(raw)
 			knownGroups.Store(&groups)
 		}
 	}()
-	if spawnPlaybook != playbook {
+	if plan.spawnPlaybook != plan.playbook {
 		// "--start-at-play" spawns this first generation against a trimmed
 		// copy, not playbook itself - every RawEvent.Task.Path for a task
 		// defined directly in the top-level playbook (as opposed to one
@@ -447,7 +349,7 @@ func Main(build BuildInfo) {
 		// which sourceIndex (built from playbook, above) can't contain.
 		// See MergeSourceIndex's own doc comment - same fix
 		// runner.NewRequestRerun applies for a later, interactive rerun.
-		source.MergeSourceIndex(sourceIndex, spawnPlaybook)
+		source.MergeSourceIndex(sourceIndex, plan.spawnPlaybook)
 	}
 
 	// progH holds the current (or about-to-run) generation's own
@@ -477,9 +379,9 @@ func Main(build BuildInfo) {
 	// dialog is actually confirmed, using whatever args the user ends up
 	// submitting.
 	var progH atomic.Pointer[runner.ProgressTracker]
-	if pending != nil {
+	if plan.pending != nil {
 		go func() {
-			progH.Store(runner.NewProgressTracker(runner.BuildProgressSkeleton(spawnPlaybook, originalArgs.Reassemble())))
+			progH.Store(runner.NewProgressTracker(runner.BuildProgressSkeleton(plan.spawnPlaybook, plan.originalArgs.Reassemble())))
 		}()
 	}
 	if plan.progress != nil {
@@ -525,10 +427,10 @@ func Main(build BuildInfo) {
 	// (NewRequestRerun), so the view only ever shows the current
 	// generation. Stays nil until something has actually spawned.
 	var outLog atomic.Pointer[runner.OutputLog]
-	if pending != nil {
-		outLog.Store(pending.OutLog)
+	if plan.pending != nil {
+		outLog.Store(plan.pending.OutLog)
 	}
-	if pending == nil {
+	if plan.pending == nil {
 		// "rerun": no generation is in flight yet, or ever has been - true
 		// is what's accurate here, and what NewLiveTUI's
 		// startWithRerunDialog handling expects (see its own doc comment
@@ -565,9 +467,9 @@ func Main(build BuildInfo) {
 	// playbook/roleDisplayName/state/procH/processDone/exitCode/progH/
 	// apply/recordOutcome are just what it closes over here.
 	runGeneration := func(cmd *exec.Cmd, stdoutCh <-chan runner.StreamItem, stderrLines <-chan []string, outLog *runner.OutputLog, runID string, peeked ...runner.StreamItem) {
-		runner.RunOneGeneration(cmd, stdoutCh, stderrLines, outLog, runID, playbook, roleDisplayName, apply, &exitCode, &processDone, &lastStderr, recordOutcome, peeked...)
+		runner.RunOneGeneration(cmd, stdoutCh, stderrLines, outLog, runID, plan.playbook, plan.roleName, apply, &exitCode, &processDone, &lastStderr, recordOutcome, peeked...)
 	}
-	requestRerun := runner.NewRequestRerun(playbook, roleDisplayName, originalArgs.Rest, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, &progH, apply, recordOutcome, sourceIndex)
+	requestRerun := runner.NewRequestRerun(plan.playbook, plan.roleName, plan.originalArgs.Rest, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, &progH, apply, recordOutcome, sourceIndex)
 	if plan.noRerun {
 		// debug never uses the plain SpawnGeneration-based mechanism above:
 		// that would spawn a real ansible-playbook run straight against the
@@ -583,11 +485,11 @@ func Main(build BuildInfo) {
 	// its generated stub's own (meaningless) filename instead, so the
 	// role's own name is shown there in that case - design-docs/Tangsible
 	// role.md's own "loose end".
-	displayName := filepath.Base(playbook) + plan.titleNote
-	targetPlaybook, targetRole := playbook, ""
-	if roleDisplayName != "" {
-		displayName = roleDisplayName
-		targetPlaybook, targetRole = "", roleDisplayName
+	displayName := filepath.Base(plan.playbook) + plan.titleNote
+	targetPlaybook, targetRole := plan.playbook, ""
+	if plan.roleName != "" {
+		displayName = plan.roleName
+		targetPlaybook, targetRole = "", plan.roleName
 	}
 	// startWithRerunDialog is normally just "nothing has spawned yet"
 	// (pending == nil) - true for "rerun" always, and for "run"/"role"
@@ -596,43 +498,43 @@ func Main(build BuildInfo) {
 	// design-docs/DebugMode.md's "Stage 1" chrome states) also has
 	// pending == nil but wants no dialog at all, so it is excluded here
 	// rather than let that inference wrongly pop one open.
-	startWithRerunDialog := pending == nil && !plan.idle
+	startWithRerunDialog := plan.pending == nil && !plan.idle
 	applyColors() // collects the terminal's answer if color_scheme = "auto" - see above
 	app, applyLive := NewLiveTUI(tuiconfig.Config{
-		State: state, PlaybookName: displayName, IsRole: roleDisplayName != "",
+		State: state, PlaybookName: displayName, IsRole: plan.roleName != "",
 		ProcH: &procH, ProcessDone: &processDone, Quitting: &quitting,
 		ExitCode: &exitCode, LastStderr: &lastStderr, OutLog: &outLog, ProgH: &progH,
 		SourceIndex: sourceIndex,
 		KnownTags:   knownTags, KnownPlayNames: knownPlayNames, KnownGroups: &knownGroups,
 		StartExpanded: startExpanded, TwoPaneLayout: twoPaneLayout, ColorEnabled: colorEnabled,
-		InitialPlay: initialPlay, InitialTags: originalArgs.Tags, InitialSkipTags: originalArgs.SkipTags, InitialHosts: originalArgs.Hosts,
-		InitialRerunDefaults: rerunDefaults,
-		StartWithRerunDialog: startWithRerunDialog, ShowDialogAtStartup: showDialog,
-		PendingSpawned: pending != nil,
-		RequestRerun:   requestRerun, PassthroughArgs: originalArgs.Rest,
+		InitialPlay: plan.initialPlay, InitialTags: plan.originalArgs.Tags, InitialSkipTags: plan.originalArgs.SkipTags, InitialHosts: plan.originalArgs.Hosts,
+		InitialRerunDefaults: plan.rerunDefaults,
+		StartWithRerunDialog: startWithRerunDialog, ShowDialogAtStartup: plan.showDialog,
+		PendingSpawned: plan.pending != nil,
+		RequestRerun:   requestRerun, PassthroughArgs: plan.originalArgs.Rest,
 		TargetPlaybook: targetPlaybook, TargetRole: targetRole,
 		View:  plan.view,
 		Debug: plan.debug,
 	})
 
 	runDone := make(chan struct{})
-	if pending != nil {
-		if pending.Waiting {
+	if plan.pending != nil {
+		if plan.pending.Waiting {
 			// The first event hadn't come yet when the TUI went up (a slow
 			// container start). Should the process end without ever
 			// producing one - --list-tasks, a bad playbook - there is
 			// nothing to show: leave the TUI and print what it wrote, as
 			// the pre-flight gate would have.
-			apply = pending.Adopt(apply)
+			apply = plan.pending.Adopt(apply)
 			go func() {
-				runGeneration(pending.Cmd, pending.StdoutCh, pending.StderrLines, pending.OutLog, pending.RunID)
-				if pending.NoEvents() && !quitting.Load() {
+				runGeneration(plan.pending.Cmd, plan.pending.StdoutCh, plan.pending.StderrLines, plan.pending.OutLog, plan.pending.RunID)
+				if plan.pending.NoEvents() && !quitting.Load() {
 					quitting.Store(true)
 					stopAppUntil(app, runDone)
 				}
 			}()
 		} else {
-			go runGeneration(pending.Cmd, pending.StdoutCh, pending.StderrLines, pending.OutLog, pending.RunID, pending.First)
+			go runGeneration(plan.pending.Cmd, plan.pending.StdoutCh, plan.pending.StderrLines, plan.pending.OutLog, plan.pending.RunID, plan.pending.First)
 		}
 	}
 
@@ -674,8 +576,8 @@ func Main(build BuildInfo) {
 		}
 	}
 
-	if pending.NoEvents() && termination.Signal() == 0 {
-		pending.PrintCaptured()
+	if plan.pending.NoEvents() && termination.Signal() == 0 {
+		plan.pending.PrintCaptured()
 	}
 
 	if sig := termination.Signal(); sig != 0 {

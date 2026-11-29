@@ -470,8 +470,11 @@ thin constructor/wiring shell.
 
 - **ee.go** - `setupExecutionEnvironment` (run/rerun/role startup: flags,
   activation, image pull) and debug's rejection.
-- **main.go** - `Main()`: verb dispatch, generation lifecycle for
-  run/rerun/role. Called by root `main.go`.
+- **main.go** - `Main()`: verb dispatch (the standalone verbs, then one
+  `planX` per live-session verb) and the live session's lifecycle: the
+  first generation, `requestRerun`, `NewLiveTUI`, the tail after `app.Run()`
+  returns. Everything verb-specific is in the plan functions. Called by root
+  `main.go`.
 - **plan.go**, **plan_view.go**, **plan_debug.go**, **plan_role.go**, **plan_rerun.go**, **plan_run.go** - what
   a verb's preparation hands to `Main`: `sessionPlan` (playbook, original
   args, seeded state, view data, the debug setup, the role name, the first
