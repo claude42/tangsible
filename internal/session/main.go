@@ -39,7 +39,6 @@ import (
 	"code.aw.net/claude/tangsible/internal/inventory"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/revisit"
-	"code.aw.net/claude/tangsible/internal/role"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
 	"code.aw.net/claude/tangsible/internal/template"
@@ -489,140 +488,18 @@ func Main(build BuildInfo) {
 		playbook, originalArgs = p.playbook, p.originalArgs
 
 	case config.VerbRerun:
-		// "--start-at-play" is pulled out of args before ResolveRerun ever
-		// sees the rest - same reasoning and same helper as "run"'s own
-		// handling above: it's Tangsible's own synthetic flag, understood
-		// by no real ansible-playbook, so it must never survive into
-		// ResolveRerun's own Rest (which a later bare "tangsible rerun"
-		// would otherwise replay verbatim, straight at ansible-playbook,
-		// which would reject it as unrecognized). Unlike "run", it's never
-		// resolved/validated here - there's no generation to spawn yet,
-		// just the dialog to pre-fill (see initialPlay below); the exact
-		// same TrimPlaybookToPlay validation "run" does synchronously here
-		// instead runs at dialog-confirm time, in requestRerun
-		// (runner.NewRequestRerun), whether the Play field's value came
-		// from this pre-fill or was typed by hand.
-		var rerunArgs []string
-		initialPlay, rerunArgs = config.ExtractStartAtPlay(args)
-
-		// --dialog/--no-dialog (design-docs/RerunDialog.md) - same
-		// "synthetic flag, strip before ResolveRerun ever sees it"
-		// reasoning as --start-at-play just above.
-		var dialogOverride config.DialogOverride
-		var dialogOK bool
-		dialogOverride, rerunArgs, dialogOK = config.ExtractDialogFlag(rerunArgs)
-		if !dialogOK {
-			fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbRerun))
-			fmt.Fprintln(os.Stderr, "--dialog and --no-dialog cannot be combined")
-			os.Exit(2)
+		p, serr := planRerun(args, env)
+		if serr != nil {
+			fmt.Fprintln(os.Stderr, serr.msg)
+			exitCleanly(serr.code)
 		}
-		showDialog = config.ResolveDialogVisibility(dialogOverride, runDialogPref, true)
-
-		// --ee/--no-ee: see "run" above - but activated only once
-		// ResolveRerun below has found what the earlier run recorded,
-		// which sits between the flags and the configuration.
-		var eeOverride config.EEOverride
-		eeOverride, rerunArgs = extractEEFlags(config.VerbRerun, rerunArgs)
-
-		// --only-failed/--only-unreachable/--resume-where-failed
-		// (design-docs/Rerun.md's "Extend rerun dialog", item 7) are
-		// Tangsible's own synthetic flags too, same reasoning as
-		// --start-at-play just above: stripped before ResolveRerun ever
-		// sees rerunArgs, so none of them can leak into a later bare
-		// "tangsible rerun"'s own replayed Rest.
-		var rerunFlags config.RerunFlags
-		rerunFlags, rerunArgs = config.ExtractRerunFlags(rerunArgs)
-		if rerunFlags.ResumeWhereFailed && initialPlay != "" {
-			fmt.Fprintln(os.Stderr, "tangsible: --resume-where-failed cannot be combined with --start-at-play")
-			os.Exit(2)
-		}
-
-		// PruneMissingRunLogs first (same as RunRevisitVerb already does)
-		// so a dangling RunID (saved run log deleted, evicted from
-		// history, ...) is already normalized back to "" by the time
-		// ResolveRerun reads it below - everything after this only ever
-		// has to handle "RunID is empty" as the one not-available case,
-		// never a stale one.
-		cfg, err := config.PruneMissingRunLogs(config.TangsibleStatePath)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "tangsible: couldn't update invocation history in %s: %v\n", config.TangsibleStatePath, err)
-		}
-		res, resolved := config.ResolveRerun(rerunArgs, cfg)
-		if !resolved {
-			fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbRerun))
-			fmt.Fprintln(os.Stderr, "no playbook or role given, and nothing has ever been run in this project to rerun")
-			os.Exit(2)
-		}
-		activateExecutionEnvironment(eeOverride, res.EE)
-
-		// rerunDefaults (runner.InitialRerunDefaults) is what the re-run
-		// dialog's three checkboxes need for their very first appearance -
-		// see its own doc comment. Computed by replaying the resolved
-		// target's own last saved run log (res.RunID, empty if none was
-		// ever saved or PruneMissingRunLogs just cleared a stale one) -
-		// nothing has run yet in this process for PlaybookState itself to
-		// answer this from, unlike every other Verb/dialog-reopen case.
-		if res.RunID != "" {
-			jsonlPath, _ := config.RunLogPaths(config.TangsibleStatePath, res.RunID)
-			replayed, err := runner.ReplayRunLog(jsonlPath)
-			if err != nil {
-				if rerunFlags.OnlyFailed || rerunFlags.OnlyUnreachable || rerunFlags.ResumeWhereFailed {
-					fmt.Fprintf(os.Stderr, "tangsible: couldn't read saved run data to resolve --only-failed/--only-unreachable/--resume-where-failed: %v\n", err)
-					os.Exit(2)
-				}
-				// Otherwise: no flag asked for this data, so a failed
-				// replay just means the checkboxes end up with nothing to
-				// offer (rerunDefaults stays at its zero value) - not
-				// fatal to the rerun itself.
-			} else {
-				rerunDefaults.FailedHosts = replayed.FailedHosts()
-				rerunDefaults.UnreachableHosts = replayed.UnreachableHosts()
-				rerunDefaults.ResumePlay = replayed.EarliestFailingPlay()
-			}
-		}
-		// Each flag is validated against the data actually available -
-		// design-docs/Rerun.md item 7's "if a flag asks for unavailable
-		// data, fail with a corresponding error message" - never a silent
-		// ignore, unlike a plain missing-data checkbox omission.
-		if rerunFlags.OnlyFailed && len(rerunDefaults.FailedHosts) == 0 {
-			fmt.Fprintln(os.Stderr, "tangsible: --only-failed given, but no failed hosts are recorded from the last run (or no run data is available)")
-			os.Exit(2)
-		}
-		if rerunFlags.OnlyUnreachable && len(rerunDefaults.UnreachableHosts) == 0 {
-			fmt.Fprintln(os.Stderr, "tangsible: --only-unreachable given, but no unreachable hosts are recorded from the last run (or no run data is available)")
-			os.Exit(2)
-		}
-		if rerunFlags.ResumeWhereFailed && rerunDefaults.ResumePlay == "" {
-			fmt.Fprintln(os.Stderr, "tangsible: --resume-where-failed given, but no failures are recorded from the last run (or no run data is available)")
-			os.Exit(2)
-		}
-		rerunDefaults.CheckOnlyFailed = rerunFlags.OnlyFailed
-		rerunDefaults.CheckOnlyUnreachable = rerunFlags.OnlyUnreachable
-		rerunDefaults.CheckResumeWhereFailed = rerunFlags.ResumeWhereFailed
-		// res.Role set (rather than res.Playbook) means the most recent
-		// invocation in this project was "tangsible role", not
-		// "tangsible run" (design-docs/Tangsible role.md) - only possible
-		// when no playbook was given explicitly (see RerunResolution's own
-		// doc comment: an explicit positional argument to "rerun" always
-		// means a playbook, there's no "tangsible rerun <role>" form). A
-		// role rerun always starts from a brand new stub - the previous
-		// session's own was already deleted when that process exited -
-		// exactly like "tangsible role" itself, via the same
-		// StartRoleSession helper.
-		if res.Role != "" {
-			var stubCleanup func()
-			playbook, stubCleanup = role.StartRoleSession(res.Role)
-			cleanups.add(stubCleanup)
-			roleDisplayName = res.Role
-		} else {
-			playbook = res.Playbook
-		}
-		originalArgs = config.ParsedPassthroughArgs{Tags: res.Tags, SkipTags: res.SkipTags, Hosts: res.Hosts, Rest: askPasswords(res.Rest)}
-		// pending stays nil: unlike "run"/"role", nothing is spawned yet -
-		// the re-run dialog opens immediately instead (NewLiveTUI's
-		// startWithRerunDialog below), and the very first generation only
-		// starts once the user confirms it, via the exact same
-		// requestRerun path every later re-run already goes through.
+		plan = p
+		playbook, originalArgs, roleDisplayName = p.playbook, p.originalArgs, p.roleName
+		showDialog, initialPlay, rerunDefaults = p.showDialog, p.initialPlay, p.rerunDefaults
+		// pending stays nil: nothing is spawned yet - the re-run dialog opens
+		// immediately (NewLiveTUI's startWithRerunDialog below), and the very
+		// first generation starts once the user confirms it, via the same
+		// requestRerun every later re-run goes through.
 	}
 
 	// spawnPlaybook is only ever set above, by "run"'s own "--start-at-play"

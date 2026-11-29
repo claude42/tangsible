@@ -472,7 +472,7 @@ thin constructor/wiring shell.
   activation, image pull) and debug's rejection.
 - **main.go** - `Main()`: verb dispatch, generation lifecycle for
   run/rerun/role. Called by root `main.go`.
-- **plan.go**, **plan_view.go**, **plan_debug.go**, **plan_role.go** - what
+- **plan.go**, **plan_view.go**, **plan_debug.go**, **plan_role.go**, **plan_rerun.go** - what
   a verb's preparation hands to `Main`: `sessionPlan` (playbook, original
   args, seeded state, view data, the debug setup, the role name, the first
   generation if one was spawned, whether the session starts idle or without
@@ -482,8 +482,10 @@ thin constructor/wiring shell.
   `askPasswords`, the process handle and the `run_dialog` setting), which
   `Main` runs on every way out and the runner runs when its pre-flight gate
   ends the process. One `planX` function per verb: `planView`, `planDebug`,
-  `planRole`; run and rerun still prepare inline in `Main`'s switch (the
-  refactoring on the `refactor-main` branch moves them one by one).
+  `planRole`, `planRerun` (history resolution, the checkboxes' data replayed
+  from the last run log, a role's new stub); run still prepares inline in
+  `Main`'s switch (the refactoring on the `refactor-main` branch moves them
+  one by one).
 - **signals.go** - `watchTermination` (SIGTERM/SIGHUP take the quit path:
   signal the child, stop the app, exit 128+signal after the normal tail),
   `stopAppUntil`, `interruptChildAndWait` (the last resort against an

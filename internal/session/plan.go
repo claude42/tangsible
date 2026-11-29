@@ -121,6 +121,13 @@ type sessionPlan struct {
 	// idle marks a session that starts with nothing spawned and no re-run
 	// dialog: debug (until the first F5/F10/F11) and view.
 	idle bool
+	// initialPlay is the --start-at-play the session was invoked with
+	// (run, rerun), pre-filling the re-run dialog's Play field. Never
+	// recorded in history.
+	initialPlay string
+	// rerunDefaults is the "rerun" verb's data for the dialog's checkboxes at
+	// their first appearance; zero for every other verb.
+	rerunDefaults runner.InitialRerunDefaults
 	// noRerun disables the 'r' key (debug has its own restart).
 	noRerun bool
 	// titleNote is appended to the playbook's name in the top bar.
