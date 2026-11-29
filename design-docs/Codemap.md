@@ -422,15 +422,35 @@ run/rerun/role session and by revisit's own rerun.
 
 ## internal/host
 
-- **host.go** - the "host"/"hosts" verbs: a standalone five-tab view
-  of everything Tangsible can determine about one host (live facts, all
-  facts as YAML, inventory variables with their origin, inventory group chain, which plays would run; a host_vars tab
-  exists but is hidden).
+The "host"/"hosts" verbs: a standalone five-tab view of everything
+Tangsible can determine about one host (live facts, all facts as YAML,
+inventory variables with their origin, inventory group chain, which plays
+would run; a host_vars tab exists but is hidden). One package, split by
+concern (it was a single 2,700-line `host.go`):
+
+- **host.go** - `ParseHostArgs`, `RunHostVerb`, `RunHostsVerb`.
+- **groups.go** - inventory group membership (`HostGroupChain`,
+  `FetchHostGroups`) and the inventory-path helpers.
+- **vars.go** - host_vars/group_vars discovery and the Variables-adjacent
+  fetch (`FetchHostVars`, `DiscoverHostVarsFiles`).
+- **plays.go** - which plays run for the host (`FetchHostPlayEntries`,
+  `RenderHostPlays`), `RunAnsibleInventoryHost`, the heading helpers.
+- **stubs.go** - the stub playbooks (setup, summary, ping) and
+  `FetchHostPing`.
+- **facts.go** - fetching facts: `runHostStub*`, `FetchHostFacts` (fact-cache
+  fast path), extra mounts.
+- **factformat.go** - formatting them: RAM, processors, mounts,
+  virtualization, host keys, the characteristics block.
+- **recent.go** - the Summary tab's recent-runs section
+  (`StreamRecentRuns`).
+- **detail.go** - the tabbed detail view (`BuildHostDetailPrimitive`,
+  `HostDetailCache`, `RunHostDetailStandalone`).
+- **hostslist.go** - the "hosts" list (`HostRowText`, `RunHostsListTUI`).
 - **lastplayrun.go** - the Plays tab's per-play "last ran" line: replays
   the playbook's saved run logs newest first (`LastPlayRuns`).
 - **inventory.go** - the "inventory" verb: a collapsible tree view of the
-  whole inventory (groups as nodes, hosts as leaves), reusing host.go's
-  own stub-playbook/ping/five-tab detail machinery to open a host.
+  whole inventory (groups as nodes, hosts as leaves), reusing the
+  host package's own stub-playbook/ping/five-tab detail machinery to open a host.
 - **helptables.go** - shared by all three verbs: help tables and bottom
   bars.
 

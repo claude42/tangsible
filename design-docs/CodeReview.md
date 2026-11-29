@@ -56,13 +56,12 @@ new standalone verb of this layout is planned. First step if started: diff
 the six input handlers (read-only). Do not start while `view-lint` is
 unmerged (it touches `uikit` heavily).
 
-### 4. `host/host.go` is a 2,724-line grab bag - open
+### 4. `host/host.go` is a 2,724-line grab bag - done (on `refactor-main`)
 
 Argument parsing, ansible fetchers, fact formatting, run-history collection
 and TUI code in one file; many functions exported only for tests.
 
-Fix: split into `args`, `fetch`, `facts`, `recent` and `tui` files.
-Mechanical and low-risk.
+Split into ten files by concern (see Codemap); a pure move, no code changed.
 
 ### 5. CI covered less than the repo can test - partly
 
@@ -131,7 +130,7 @@ spawn goes through `runner.NewToolCommand`; not audited whether that holds.
    the nightly matrix). *Mostly done.*
 2. The `NewLiveTUI` config struct and the `.gitignore` line. *Done.*
 3. Move the editor helper and `InterpreterOf` (item 8). *Done.*
-4. The `host.go` split (item 4). *Next, mechanical.*
+4. The `host.go` split (item 4). *Done.*
 5. Split `Main` by verb (item 1). *Done on `refactor-main`.*
 6. The `uikit` scaffold and the `liveSession` sub-structs (items 3 and 2),
    opportunistically.
