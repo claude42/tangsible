@@ -70,6 +70,11 @@ callback-tests/__pycache__/
 # removal), not because it's expected to ever actually be found on disk.
 .tangsible-startplay-*.yml
 
+# "tangsible role" (design-docs/Tangsible role.md) writes its stub playbook
+# into the current directory and removes it on exit - same defensive guard
+# for a crash that skipped the removal.
+.tangsible-role-*.yml
+
 # Go workspace file
 go.work
 go.work.sum
