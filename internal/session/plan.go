@@ -91,6 +91,10 @@ type sessionPlan struct {
 	// playbook is the path the session is about: what history, the source
 	// index and the re-run dialog are keyed on.
 	playbook string
+	// spawnPlaybook is what the first generation is spawned against when that
+	// is not playbook itself: run's trimmed copy for --start-at-play. Equal
+	// to playbook otherwise.
+	spawnPlaybook string
 	// originalArgs is the session's baseline invocation, split into the
 	// tags/hosts that pre-fill the re-run dialog and the rest every later run
 	// carries forward unedited.

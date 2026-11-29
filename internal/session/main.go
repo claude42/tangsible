@@ -346,124 +346,17 @@ func Main(build BuildInfo) {
 		playbook, originalArgs = p.playbook, p.originalArgs
 
 	case config.VerbRun:
-		// The playbook is the first argument that is neither a flag nor a
-		// flag's value (SplitPlaybookArgsAmongOptions); none given
-		// positionally means ResolvePlaybook takes over (see resolve.go for
-		// the full TANGSIBLE_PLAYBOOK/.tangsible/config.toml/
-		// $XDG_CONFIG_HOME/site.yml cascade).
-		var rest []string
-		var explicit bool
-		playbook, rest, explicit = config.SplitPlaybookArgsAmongOptions(args)
-		if !explicit {
-			playbook, _ = config.ResolvePlaybook()
-			if playbook == "" {
-				fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbRun))
-				fmt.Fprintln(os.Stderr, "no playbook given, and none could be determined from TANGSIBLE_PLAYBOOK, .tangsible/config.toml, $XDG_CONFIG_HOME/tangsible/config.toml, or ./site.yml")
-				os.Exit(2)
-			}
+		p, serr := planRun(args, env)
+		if serr != nil {
+			fmt.Fprintln(os.Stderr, serr.msg)
+			exitCleanly(serr.code)
 		}
-
-		// "--start-at-play" (design-docs/StartWithPlay.md's CLI form) is
-		// Tangsible's own synthetic flag, understood by no real
-		// ansible-playbook - ExtractStartAtPlay pulls it (and its value)
-		// out of rest before anything else touches rest, so it never
-		// reaches AppendInvocation's own history string (a future bare
-		// "tangsible rerun" replays Rest verbatim, straight at
-		// ansible-playbook, which would reject an unrecognized flag) or
-		// SpawnGeneration itself.
-		var startAtPlay string
-		startAtPlay, rest = config.ExtractStartAtPlay(rest)
-		initialPlay = startAtPlay
-
-		// --dialog/--no-dialog (design-docs/RerunDialog.md) - stripped
-		// before AppendInvocation below for the same reason
-		// --start-at-play just above already is: neither is a real
-		// ansible-playbook flag, so neither may ever reach a recorded
-		// history string a later bare "tangsible rerun" would replay
-		// verbatim.
-		var dialogOverride config.DialogOverride
-		var dialogOK bool
-		dialogOverride, rest, dialogOK = config.ExtractDialogFlag(rest)
-		if !dialogOK {
-			fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbRun))
-			fmt.Fprintln(os.Stderr, "--dialog and --no-dialog cannot be combined")
-			os.Exit(2)
+		plan = p
+		if p.done {
+			return
 		}
-		// A bare "tangsible" asks first (design-docs/ImplicitRun.md).
-		showDialog = config.ResolveDialogVisibility(dialogOverride, runDialogPref, config.IsBareInvocation(os.Args[1:]))
-
-		// --ee/--no-ee, same stripping reasoning; also activates the
-		// execution environment and pulls its image before any TUI.
-		rest = setupExecutionEnvironment(config.VerbRun, rest)
-
-		spawnPlaybook = playbook
-		if showDialog {
-			// Deferred start (design-docs/RerunDialog.md): mirror "rerun"'s
-			// own startup below rather than "run"'s usual eager spawn -
-			// nothing is recorded into history or spawned here at all.
-			// pending stays nil; the re-run dialog opens immediately
-			// instead (NewLiveTUI's startWithRerunDialog), and the first
-			// generation only starts once the user confirms it, via the
-			// exact same requestRerun path a later re-run already goes
-			// through - including its own --start-at-play trimming
-			// (runner.NewRequestRerun) and its own AppendInvocation, once
-			// there's an actual invocation to record.
-			rest = askPasswords(rest)
-			originalArgs = config.ParsePassthroughArgs(rest)
-		} else {
-			if startAtPlay != "" {
-				// Resolved - and any failure reported - before
-				// AppendInvocation below, same as the "no playbook could
-				// be resolved" failure above: an invocation that's invalid
-				// before ansible-playbook is ever involved isn't worth
-				// recording into history at all.
-				tempPath, cleanupTemp, ok, err := source.TrimPlaybookToPlay(playbook, startAtPlay)
-				switch {
-				case err != nil:
-					fmt.Fprintf(os.Stderr, "tangsible: couldn't prepare a trimmed copy of %s for play %q: %v\n", playbook, startAtPlay, err)
-					os.Exit(1)
-				case !ok:
-					fmt.Fprintf(os.Stderr, "tangsible: no play named %q found in %s\n", startAtPlay, playbook)
-					os.Exit(1)
-				default:
-					spawnPlaybook = tempPath
-					// Registered with the session's cleanup set, like a role
-					// stub: the temp file lives as long as the process, not
-					// just this first generation - simpler than the
-					// per-generation cleanup runner.NewRequestRerun uses for a
-					// later, interactive rerun, and harmless at this project's
-					// interactive, short-lived-process scale.
-					cleanups.add(cleanupTemp)
-				}
-			}
-
-			rest = askPasswords(rest)
-
-			// Recorded unconditionally, before ansible-playbook is even
-			// started - same "an invocation is an invocation" semantics as
-			// shell history, independent of whether the run itself goes on to
-			// succeed, fail, or never gets past ansible-playbook's own
-			// pre-flight checks. Non-fatal: losing the ability to pre-fill a
-			// future rerun dialog is never worth aborting the run the user
-			// actually asked for. Unlike "rerun" (see below), "run" always
-			// records immediately - there's no confirmation step to wait for,
-			// the invocation already happened by definition. Recorded against
-			// rest (startAtPlay already stripped out above, if it was there at
-			// all) and playbook (the original path, never spawnPlaybook) - a
-			// future "tangsible rerun" should replay the real playbook with
-			// real ansible-playbook args, not reach for a temp file that may
-			// already be gone.
-			if err := config.AppendInvocationEE(config.TangsibleStatePath, playbook, "", config.ArgsToHistoryString(rest), runner.EEHistoryValue()); err != nil {
-				fmt.Fprintf(os.Stderr, "tangsible: couldn't record invocation history in %s: %v\n", config.TangsibleStatePath, err)
-			}
-			originalArgs = config.ParsePassthroughArgs(rest)
-
-			var showTUI bool
-			pending, showTUI = runner.StartFirstGeneration(spawnPlaybook, rest, &procH, playbook, "", cleanups.run)
-			if !showTUI {
-				return
-			}
-		}
+		playbook, spawnPlaybook, originalArgs = p.playbook, p.spawnPlaybook, p.originalArgs
+		showDialog, pending, initialPlay = p.showDialog, p.pending, p.initialPlay
 
 	case config.VerbRole:
 		p, serr := planRole(args, env)
