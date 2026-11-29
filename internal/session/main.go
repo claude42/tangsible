@@ -370,35 +370,13 @@ func Main(build BuildInfo) {
 
 	switch v {
 	case config.VerbView:
-		// design-docs/View.md: the plays and tasks of a playbook, nothing
-		// run. The session is "rerun"'s idle one - no generation, nothing
-		// spawned, the 'r' dialog starts a real run through the ordinary
-		// requestRerun - with the tree seeded from the playbook as ansible
-		// parses it (internal/staticplay) instead of from events.
-		var rest []string
-		var explicit bool
-		playbook, rest, explicit = config.SplitPlaybookArgsAmongOptions(args)
-		if !explicit {
-			playbook, _ = config.ResolvePlaybook()
-			if playbook == "" {
-				fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbView))
-				fmt.Fprintln(os.Stderr, "no playbook given, and none could be determined from TANGSIBLE_PLAYBOOK, .tangsible/config.toml, $XDG_CONFIG_HOME/tangsible/config.toml, or ./site.yml")
-				os.Exit(2)
-			}
+		plan, serr := planView(args, askPasswords)
+		if serr != nil {
+			fmt.Fprintln(os.Stderr, serr.msg)
+			exitCleanly(serr.code)
 		}
-		// --ee/--no-ee as for "run": the playbook is read in the same
-		// environment a later 'r' would run it in.
-		rest = setupExecutionEnvironment(config.VerbView, rest)
-		// A password prompt is only possible before the TUI; 'r' would
-		// otherwise hang on --ask-vault-pass and the like.
-		rest = askPasswords(rest)
-		originalArgs = config.ParsePassthroughArgs(rest)
-		loaded, err := staticplay.Load(playbook, rest)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "tangsible: couldn't read %s: %v\n", playbook, err)
-			os.Exit(1)
-		}
-		viewState, viewData = staticplay.Seed(loaded)
+		playbook, originalArgs = plan.playbook, plan.originalArgs
+		viewState, viewData = plan.state, plan.view
 
 	case config.VerbRun:
 		// The playbook is the first argument that is neither a flag nor a
