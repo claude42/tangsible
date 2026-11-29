@@ -164,7 +164,9 @@ func TestE2E_EE_RerunDialogSwitchesToHostAndBack(t *testing.T) {
 	// Open the dialog; the EE field starts as the image this session runs in.
 	s.send("r")
 	dialog := s.waitFor("Re-run (enter: run, esc: cancel, F1: help)", 5*time.Second)
-	s.waitForFieldValue("Execution environment:", "ghcr", 3*time.Second) // the field is narrower than the image
+	// The field is narrower than a long image name, so only its beginning is
+	// on screen: look for that, whatever the image is called.
+	s.waitForFieldValue("Execution environment:", image[:min(len(image), 12)], 3*time.Second)
 
 	// Move to the EE field, clear it, run on the host.
 	s.tabs(tabsToEEField(dialog))
