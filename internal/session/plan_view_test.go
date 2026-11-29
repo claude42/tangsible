@@ -27,12 +27,18 @@ func planViewEnv(t *testing.T) {
 	})
 }
 
-func noPasswords(t *testing.T) func([]string) []string {
-	return func(rest []string) []string {
+// testPlanEnv is a planEnv for a test: the given prompt stand-in, an empty
+// cleanup set and process handle, and the default run_dialog setting.
+func testPlanEnv(ask func([]string) []string) *planEnv {
+	return &planEnv{askPasswords: ask, cleanup: &cleanupSet{}, procH: &runner.ProcHandle{}}
+}
+
+func noPasswords(t *testing.T) *planEnv {
+	return testPlanEnv(func(rest []string) []string {
 		t.Helper()
 		t.Error("askPasswords called, but the plan failed before it")
 		return rest
-	}
+	})
 }
 
 func TestPlanViewWithoutAPlaybookIsAUsageError(t *testing.T) {
@@ -57,7 +63,7 @@ func TestPlanViewUnreadablePlaybookFailsAfterThePasswordPrompt(t *testing.T) {
 	requireAnsiblePlaybook(t)
 	planViewEnv(t)
 	asked := 0
-	_, serr := planView([]string{"missing.yml"}, func(rest []string) []string { asked++; return rest })
+	_, serr := planView([]string{"missing.yml"}, testPlanEnv(func(rest []string) []string { asked++; return rest }))
 	if serr == nil {
 		t.Fatal("no error for a playbook that does not exist")
 	}
@@ -77,10 +83,10 @@ func TestPlanViewSeedsTheTreeAndKeepsTheAnsweredArguments(t *testing.T) {
 	}
 	planViewEnv(t)
 	var asked []string
-	plan, serr := planView([]string{playbook, "-i", "localhost,"}, func(rest []string) []string {
+	plan, serr := planView([]string{playbook, "-i", "localhost,"}, testPlanEnv(func(rest []string) []string {
 		asked = append([]string(nil), rest...)
 		return append(rest, "-v") // what a prompt's file swap would change
-	})
+	}))
 	if serr != nil {
 		t.Fatal(serr)
 	}

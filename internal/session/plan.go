@@ -31,6 +31,46 @@ import (
 // returning a plan or a startError, instead of in a branch of Main that sets
 // a dozen local variables only some verbs use.
 
+// cleanupSet collects what a session has to remove when it ends: a role stub,
+// a trimmed playbook copy, the debug shadow copy, password files. Plan
+// functions add theirs as they create it; Main runs the set on every way out
+// (its deferred call, and every exit through exitCleanly), and the runner runs
+// it too when its own pre-flight gate ends the process. run is safe to call
+// again: the first call empties the set.
+type cleanupSet struct{ fns []func() }
+
+func (c *cleanupSet) add(f func()) {
+	if f != nil {
+		c.fns = append(c.fns, f)
+	}
+}
+
+// run calls what was added, last first.
+func (c *cleanupSet) run() {
+	fns := c.fns
+	c.fns = nil
+	for i := len(fns) - 1; i >= 0; i-- {
+		fns[i]()
+	}
+}
+
+// planEnv is what Main provides to every plan function: the things that
+// depend on state only Main has.
+type planEnv struct {
+	// askPasswords answers --ask-*-pass once, before any TUI exists, and hands
+	// back arguments with password files in their place (internal/credfile; a
+	// prompt after the TUI starts would hang). Its files are added to cleanup.
+	askPasswords func(rest []string) []string
+	// cleanup is the session's cleanup set (see cleanupSet).
+	cleanup *cleanupSet
+	// procH is the session's current ansible-playbook process, which a plan
+	// that spawns the first generation fills.
+	procH *runner.ProcHandle
+	// runDialog is the run_dialog setting, for the verbs that have the re-run
+	// dialog at startup.
+	runDialog config.DialogPreference
+}
+
 // startError is a failure before the TUI exists: what to print on stderr,
 // and the exit status. Main prints it, runs the session's cleanup (password
 // files, role stub) and exits - a plan function never calls os.Exit itself,
@@ -60,9 +100,21 @@ type sessionPlan struct {
 	state *pb.PlaybookState
 	// view is a view session's static data (Config.View); nil for others.
 	view *staticplay.View
-	// cleanup removes what the session made (a debug shadow copy and its
-	// password files); nil when there is nothing. Main runs it on every exit.
-	cleanup func()
+	// roleName is set for a "tangsible role" session: the role's name, shown
+	// in the top bar and recorded in history in place of the generated stub
+	// playbook's own meaningless name (design-docs/Tangsible role.md).
+	roleName string
+	// showDialog is the resolved decision whether the re-run dialog opens at
+	// startup (design-docs/RerunDialog.md), for verbs that have it.
+	showDialog bool
+	// pending is the first generation, already spawned and past the
+	// pre-flight gate, for verbs that start one at once (run, role); nil when
+	// nothing is spawned yet (the dialog, view, debug, rerun).
+	pending *runner.PendingGeneration
+	// done is set when the plan ended the session itself: the pre-flight gate
+	// found nothing to show (a clean --list-tasks, say) and already printed
+	// what there was. Main just returns, after its cleanup.
+	done bool
 	// progress is the progress tracker the session starts with, when the
 	// verb probed the playbook's tasks up front (debug); nil otherwise.
 	progress *runner.ProgressTracker

@@ -262,26 +262,16 @@ func Main(build BuildInfo) {
 	// re-run reuses the same stub, see cleanup below, rather than ever
 	// regenerating one for a different role).
 	var roleDisplayName string
-	// cleanup, if non-nil, removes this session's generated role stub -
-	// nil for a plain playbook session, nothing to clean up. Deferred
-	// unconditionally below so every normal return path (including main's
-	// own implicit end) runs it; os.Exit skips deferred functions, so
-	// every os.Exit call below the point cleanup might be set instead
-	// goes through exitCleanly, which calls it explicitly first.
-	var cleanup func()
-	// credCleanup removes the password files askPasswords generated.
-	var credCleanup func()
-	allCleanup := func() {
-		if cleanup != nil {
-			cleanup()
-		}
-		if credCleanup != nil {
-			credCleanup()
-		}
-	}
-	defer allCleanup()
+	// cleanups holds what this session must remove when it ends: the role
+	// stub, a trimmed playbook copy, the debug shadow copy, the password
+	// files askPasswords generated. Deferred so every normal return path
+	// (including Main's own implicit end) runs it; os.Exit skips deferred
+	// functions, so every exit below the point something might be added goes
+	// through exitCleanly, which runs it explicitly first.
+	cleanups := &cleanupSet{}
+	defer cleanups.run()
 	exitCleanly := func(code int) {
-		allCleanup()
+		cleanups.run()
 		os.Exit(code)
 	}
 	// askPasswords answers --ask-become-pass/--ask-vault-pass/--ask-pass once,
@@ -302,7 +292,7 @@ func Main(build BuildInfo) {
 			fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
 			exitCleanly(1)
 		}
-		credCleanup = c
+		cleanups.add(c)
 		return out
 	}
 	// originalArgs is this session's baseline invocation, split into its
@@ -344,10 +334,11 @@ func Main(build BuildInfo) {
 	// colorEnabled: unlike those, "run"/"role" need it *during* the switch
 	// to make that spawn-timing decision.
 	runDialogPref := config.RunDialogPreference(config.MergedSettingsConfig())
+	env := &planEnv{askPasswords: askPasswords, cleanup: cleanups, procH: &procH, runDialog: runDialogPref}
 	var showDialog bool
 	switch v {
 	case config.VerbView:
-		p, serr := planView(args, askPasswords)
+		p, serr := planView(args, env)
 		if serr != nil {
 			fmt.Fprintln(os.Stderr, serr.msg)
 			exitCleanly(serr.code)
@@ -437,17 +428,13 @@ func Main(build BuildInfo) {
 					os.Exit(1)
 				default:
 					spawnPlaybook = tempPath
-					// Reuses the same cleanup/defer machinery already in place
-					// for a role session's own stub playbook (see cleanup's own
-					// doc comment above) - this session has nothing else that
-					// would ever set it, "run" never being a role session
-					// itself. Ties the temp file's lifetime to the whole
-					// process, not just this first generation, exactly like the
-					// role stub's own lifetime - simpler than the per-generation
-					// cleanup runner.NewRequestRerun uses for a later,
-					// interactive rerun, and harmless at this project's
+					// Registered with the session's cleanup set, like a role
+					// stub: the temp file lives as long as the process, not
+					// just this first generation - simpler than the
+					// per-generation cleanup runner.NewRequestRerun uses for a
+					// later, interactive rerun, and harmless at this project's
 					// interactive, short-lived-process scale.
-					cleanup = cleanupTemp
+					cleanups.add(cleanupTemp)
 				}
 			}
 
@@ -473,78 +460,33 @@ func Main(build BuildInfo) {
 			originalArgs = config.ParsePassthroughArgs(rest)
 
 			var showTUI bool
-			pending, showTUI = runner.StartFirstGeneration(spawnPlaybook, rest, &procH, playbook, "", allCleanup)
+			pending, showTUI = runner.StartFirstGeneration(spawnPlaybook, rest, &procH, playbook, "", cleanups.run)
 			if !showTUI {
 				return
 			}
 		}
 
 	case config.VerbRole:
-		// The role name is always required, positionally - unlike "run"'s
-		// playbook, there's no config/env fallback cascade for it
-		// (design-docs/Tangsible role.md only ever specifies
-		// "tangsible role <role_name>"). The role name is found like
-		// "run"'s playbook (SplitPlaybookArgsAmongOptions): the first
-		// argument that is neither a flag nor a flag's value.
-		roleName, rest, explicit := config.SplitPlaybookArgsAmongOptions(args)
-		if !explicit {
-			fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbRole))
-			os.Exit(2)
-		}
-
-		// --dialog/--no-dialog (design-docs/RerunDialog.md) - same
-		// reasoning and same helper as "run"'s own handling above: stripped
-		// before AppendInvocation below, never a real ansible-playbook flag.
-		var dialogOverride config.DialogOverride
-		var dialogOK bool
-		dialogOverride, rest, dialogOK = config.ExtractDialogFlag(rest)
-		if !dialogOK {
-			fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbRole))
-			fmt.Fprintln(os.Stderr, "--dialog and --no-dialog cannot be combined")
-			os.Exit(2)
-		}
-		showDialog = config.ResolveDialogVisibility(dialogOverride, runDialogPref, false)
-
-		// --ee/--no-ee: see "run" above.
-		rest = setupExecutionEnvironment(config.VerbRole, rest)
-
-		// StartRoleSession's own stub playbook is built unconditionally
-		// either way - only the actual ansible-playbook spawn below is what
-		// a forced dialog defers.
-		playbook, cleanup = role.StartRoleSession(roleName)
-		roleDisplayName = roleName
-		rest = askPasswords(rest)
-
-		if showDialog {
-			// Deferred start - see "run"'s own doc comment above for the
-			// full reasoning; identical here.
-			originalArgs = config.ParsePassthroughArgs(rest)
-		} else {
-			// Recorded unconditionally, before ansible-playbook is even
-			// started - same "an invocation is an invocation" semantics "run"
-			// already has, and for the same reason: losing the ability to
-			// pre-fill a future rerun is never worth aborting the run the user
-			// actually asked for.
-			if err := config.AppendInvocationEE(config.TangsibleStatePath, "", roleName, config.ArgsToHistoryString(rest), runner.EEHistoryValue()); err != nil {
-				fmt.Fprintf(os.Stderr, "tangsible: couldn't record invocation history in %s: %v\n", config.TangsibleStatePath, err)
-			}
-			originalArgs = config.ParsePassthroughArgs(rest)
-
-			var showTUI bool
-			pending, showTUI = runner.StartFirstGeneration(playbook, rest, &procH, "", roleName, allCleanup)
-			if !showTUI {
-				return
-			}
-		}
-
-	case config.VerbDebug:
-		p, serr := planDebug(args)
+		p, serr := planRole(args, env)
 		if serr != nil {
 			fmt.Fprintln(os.Stderr, serr.msg)
 			exitCleanly(serr.code)
 		}
 		plan = p
-		playbook, originalArgs, cleanup = p.playbook, p.originalArgs, p.cleanup
+		if p.done {
+			return
+		}
+		playbook, originalArgs, roleDisplayName = p.playbook, p.originalArgs, p.roleName
+		showDialog, pending = p.showDialog, p.pending
+
+	case config.VerbDebug:
+		p, serr := planDebug(args, env)
+		if serr != nil {
+			fmt.Fprintln(os.Stderr, serr.msg)
+			exitCleanly(serr.code)
+		}
+		plan = p
+		playbook, originalArgs = p.playbook, p.originalArgs
 
 	case config.VerbRerun:
 		// "--start-at-play" is pulled out of args before ResolveRerun ever
@@ -668,7 +610,9 @@ func Main(build BuildInfo) {
 		// exactly like "tangsible role" itself, via the same
 		// StartRoleSession helper.
 		if res.Role != "" {
-			playbook, cleanup = role.StartRoleSession(res.Role)
+			var stubCleanup func()
+			playbook, stubCleanup = role.StartRoleSession(res.Role)
+			cleanups.add(stubCleanup)
 			roleDisplayName = res.Role
 		} else {
 			playbook = res.Playbook

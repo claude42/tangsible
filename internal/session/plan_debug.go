@@ -28,7 +28,7 @@ import (
 // shadow copy with the debugger: always splice, probe the skeleton - in one
 // call, since none of it is specific to the session's own tree-building the
 // way run's --start-at-play/--dialog handling is. It also asks for passwords
-// itself (hence no askPasswords parameter), and its cleanup removes them
+// itself (so it does not use env.askPasswords), and its cleanup removes them
 // along with the copy.
 //
 // Nothing is spawned here: the predicted tree, seeded from the skeleton
@@ -37,7 +37,7 @@ import (
 // until the first F5/F10/F11 (DebugMode.md's "Stage 1" chrome states). No
 // --dialog/--no-dialog and no invocation history: a debug session is not an
 // "invocation" a later bare "tangsible rerun" should replay.
-func planDebug(args []string) (sessionPlan, *startError) {
+func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	args, ignoredEE, serr := debugExecutionEnvironment(args)
 	if serr != nil {
 		return sessionPlan{}, serr
@@ -46,6 +46,11 @@ func planDebug(args []string) (sessionPlan, *startError) {
 	if perr != nil {
 		return sessionPlan{}, startFailure(perr.Code, "%s", perr.Msg)
 	}
+
+	env.cleanup.add(func() {
+		prepCleanup()
+		prep.Refresher.Cleanup() // the copy a restart ('r') made, if any
+	})
 
 	state, nodes, nodePlay := debugverb.SeedState(prep.Skeleton)
 	// One tracker for the progress bar and the cursor that advances it as
@@ -63,14 +68,10 @@ func planDebug(args []string) (sessionPlan, *startError) {
 		playbook:     prep.Playbook,
 		originalArgs: config.ParsedPassthroughArgs{Rest: prep.Rest},
 		state:        state,
-		cleanup: func() {
-			prepCleanup()
-			prep.Refresher.Cleanup() // the copy a restart ('r') made, if any
-		},
-		progress:  progress,
-		idle:      true,
-		noRerun:   true,
-		titleNote: note,
+		progress:     progress,
+		idle:         true,
+		noRerun:      true,
+		titleNote:    note,
 		debug: debugverb.DebugConfig{
 			CopyPlaybookPath: prep.CopyPlaybookPath,
 			BPS:              debugrun.NewBreakpointSet(),

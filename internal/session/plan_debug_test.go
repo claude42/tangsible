@@ -48,7 +48,7 @@ func TestPlanDebugRejectsWhatDebugCannotDo(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			planViewEnv(t)
-			_, serr := planDebug(tc.args)
+			_, serr := planDebug(tc.args, testPlanEnv(nil))
 			if serr == nil {
 				t.Fatal("no error")
 			}
@@ -64,16 +64,12 @@ func TestPlanDebugBuildsAnIdleSeededSessionAndCleansUp(t *testing.T) {
 	planViewEnv(t)
 	abs := planDebugProject(t)
 
-	plan, serr := planDebug([]string{"site.yml", "-i", "localhost,"})
+	env := testPlanEnv(nil)
+	plan, serr := planDebug([]string{"site.yml", "-i", "localhost,"}, env)
 	if serr != nil {
 		t.Fatal(serr)
 	}
-	cleaned := false
-	defer func() {
-		if !cleaned {
-			plan.cleanup()
-		}
-	}()
+	defer env.cleanup.run() // a second run does nothing
 
 	if plan.playbook != abs {
 		t.Errorf("playbook = %q, want %q", plan.playbook, abs)
@@ -101,8 +97,7 @@ func TestPlanDebugBuildsAnIdleSeededSessionAndCleansUp(t *testing.T) {
 		t.Fatalf("shadow copy %q is not there: %v", d.CopyDir, err)
 	}
 
-	plan.cleanup()
-	cleaned = true
+	env.cleanup.run()
 	if _, err := os.Stat(d.CopyDir); err == nil {
 		t.Errorf("shadow copy %q still there after cleanup", d.CopyDir)
 	}
@@ -123,11 +118,12 @@ func TestPlanDebugNamesAConfiguredImageItIgnores(t *testing.T) {
 		t.Fatalf("project config not where tangsible reads it: %v", err)
 	}
 
-	plan, serr := planDebug([]string{"site.yml", "-i", "localhost,"})
+	env := testPlanEnv(nil)
+	plan, serr := planDebug([]string{"site.yml", "-i", "localhost,"}, env)
 	if serr != nil {
 		t.Fatal(serr)
 	}
-	defer plan.cleanup()
+	defer env.cleanup.run()
 	if !strings.Contains(plan.titleNote, "(host, not EE: ") {
 		t.Errorf("titleNote = %q, want it to say debug runs on the host", plan.titleNote)
 	}

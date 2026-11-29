@@ -25,11 +25,9 @@ import (
 // ordinary requestRerun - with the tree seeded from the playbook as ansible
 // parses it (internal/staticplay) instead of from events.
 //
-// askPasswords answers --ask-*-pass once, before any TUI exists (a prompt
-// after it would hang the 'r' run); Main supplies it because it also has to
-// clean up what it creates, which is why a failure here is returned and not
-// exited on.
-func planView(args []string, askPasswords func([]string) []string) (sessionPlan, *startError) {
+// A failure is returned, not exited on: the password files env.askPasswords
+// created must be cleaned up first, which Main does.
+func planView(args []string, env *planEnv) (sessionPlan, *startError) {
 	playbook, rest, explicit := config.SplitPlaybookArgsAmongOptions(args)
 	if !explicit {
 		playbook, _ = config.ResolvePlaybook()
@@ -40,7 +38,7 @@ func planView(args []string, askPasswords func([]string) []string) (sessionPlan,
 	// --ee/--no-ee as for "run": the playbook is read in the same
 	// environment a later 'r' would run it in.
 	rest = setupExecutionEnvironment(config.VerbView, rest)
-	rest = askPasswords(rest)
+	rest = env.askPasswords(rest)
 	loaded, err := staticplay.Load(playbook, rest)
 	if err != nil {
 		return sessionPlan{}, startFailure(1, "tangsible: couldn't read %s: %v", playbook, err)
