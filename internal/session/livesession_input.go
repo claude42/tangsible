@@ -20,7 +20,7 @@ import (
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/diff"
-	"code.aw.net/claude/tangsible/internal/template"
+	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 )
@@ -476,7 +476,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		if s.outputTask != nil {
 			if file := uikit.TaskSourceFile(s.outputTask.Path); file != "" {
 				s.app.Suspend(func() {
-					cmd := exec.Command(template.PreferredEditor(), file)
+					cmd := exec.Command(editor.Preferred(), file)
 					cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 					_ = cmd.Run()
 				})

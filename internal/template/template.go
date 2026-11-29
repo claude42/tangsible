@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/inventory"
 	"code.aw.net/claude/tangsible/internal/playbook"
@@ -392,18 +393,6 @@ func RenderTemplate(ctx context.Context, stubPath, outputPath, hostname string, 
 		return TemplateResult{Failed: true, ErrMsg: fmt.Sprintf("the template task reported success but the rendered file couldn't be read: %v", err)}, nil
 	}
 	return TemplateResult{Content: string(content)}, nil
-}
-
-// PreferredEditor implements the standard Unix convention: $VISUAL, then
-// $EDITOR, then a bare "vi" as the last-resort default.
-func PreferredEditor() string {
-	if v := os.Getenv("VISUAL"); v != "" {
-		return v
-	}
-	if v := os.Getenv("EDITOR"); v != "" {
-		return v
-	}
-	return "vi"
 }
 
 // removeScratchDir removes RunTemplateVerb's scratch directory, retrying
@@ -1001,7 +990,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 			// whether or not anything was actually saved - simplest, and
 			// matches how e.g. git commit/crontab -e behave.
 			app.Suspend(func() {
-				cmd := exec.Command(PreferredEditor(), templatePath)
+				cmd := exec.Command(editor.Preferred(), templatePath)
 				cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 				_ = cmd.Run()
 			})

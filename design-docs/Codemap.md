@@ -123,6 +123,17 @@ package reads.
   `ansible-config dump`, built-in defaults as fallback), `Find` a role by
   name, `FromPath` the role a file belongs to.
 
+## internal/editor and internal/shebang
+
+Two tiny helpers that used to live inside a verb's package, so that
+unrelated packages imported it only for them.
+
+- **editor/editor.go** - `Preferred`: `$VISUAL`, then `$EDITOR`, then `vi`.
+  Used by `template`, `vault`, `variables` and `session`.
+- **shebang/shebang.go** - `InterpreterOf`: the interpreter named on a
+  tool's first line (how the embedded Python helpers find the Python that
+  has ansible installed). Used by `staticplay` and `varscrawl`.
+
 ## internal/eeinit
 
 `tangsible ee init` (`design-docs/EEInit.md`): drafts an

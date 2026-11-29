@@ -1,0 +1,145 @@
+# Code review: weaknesses and suggested order
+
+A review of the whole code base (November 2026), kept here with the status of
+each item. The complexity figures come from an AST script, so they are
+approximate; error handling and most of the ~50k lines were not audited line
+by line.
+
+Status: **done**, **partly**, **open**, **declined**.
+
+## What is in good shape
+
+- `gofmt` and `go vet` clean, no cycles in the package graph.
+- The pure cores are well tested: `ee` 97%, `playbook` 94%, `varscrawl` 94%,
+  `config` 92%.
+- Production code is race-clean; the invariants in `CLAUDE.md` (one
+  event-loop goroutine, atomics for outcomes) are real and followed.
+
+## Weaknesses, most important first
+
+### 1. `session.Main` is a god function - done (on `refactor-main`)
+
+It ran 1,072 lines at complexity 87 with about 30 closure-captured locals,
+each verb's setup interleaved with the others; `NewLiveTUI` had 879 lines and
+about 35 positional parameters.
+
+- `NewLiveTUI` takes a `tuiconfig.Config` (main, c295400).
+- Each live-session verb prepares itself in a `planX` function
+  (`plan_view/debug/role/rerun/run.go`) and `Main` dispatches (626 lines);
+  cleanup is one `cleanupSet`, and no plan function calls `os.Exit`.
+- Known gap: SIGTERM/SIGHUP before the TUI exists leaves the role stub,
+  trimmed copy and debug shadow copy behind (`watchTermination` only covers
+  the TUI phase; documented in `CLAUDE.md`).
+- To do: merge `refactor-main` into main once it has been used for a while.
+
+### 2. `liveSession` is a god object - open
+
+154 fields and 151 methods, split over `livesession_*.go` by topic, but one
+namespace. Debug alone has 26 methods; `view`, `watch` and `stats` 8-16 each.
+
+Fix: group per-mode state into embedded sub-structs (`debugState`,
+`viewState`, ...) so a mode's fields are visibly its own.
+
+### 3. The standalone verbs each reimplement a TUI - open (opportunistic)
+
+Six `tview.NewApplication()` sites outside `session` (`revisit.go`,
+`host/inventory.go`, `host/host.go` x2, `diff.go`, `template.go`), with about
+24 input/mouse/draw hooks between them repeating the key order, mouse rules,
+resize redraw and `SetScreen`-before-`EnableMouse`.
+
+Fix: a shared list-plus-detail scaffold in `uikit`. The largest design job on
+the list, and not urgent: no bug points at it, coverage there is thin, and the
+screens differ (tree+detail, editor-like `template`, plain list `revisit`).
+Prefer extracting only the identical parts as plain helpers (mouse-capture
+rule, resize redraw) when a verb is touched; build a full scaffold only if a
+new standalone verb of this layout is planned. First step if started: diff
+the six input handlers (read-only). Do not start while `view-lint` is
+unmerged (it touches `uikit` heavily).
+
+### 4. `host/host.go` is a 2,724-line grab bag - open
+
+Argument parsing, ansible fetchers, fact formatting, run-history collection
+and TUI code in one file; many functions exported only for tests.
+
+Fix: split into `args`, `fetch`, `facts`, `recent` and `tui` files.
+Mechanical and low-risk.
+
+### 5. CI covered less than the repo can test - partly
+
+- Done: the racy `TestWatchStartWithoutACommandOrALog` (timings are
+  parameters now); the e2e workflow (`.forgejo/workflows/e2e.yml`, on every
+  push to main and by hand).
+- Open: a `-race` and a `gofmt` step in `ci.yml`; the Python callback tests;
+  CI builds with Go 1.27 while `go.mod` says 1.24.4, so the stated minimum is
+  never exercised.
+- Declined for now (one developer): a nightly run against the newest
+  ansible-core. It would be the early warning for private-API breakage
+  (item 7).
+
+### 6. Test coverage is lowest where the most code lives - partly
+
+`session` was at 29%, `template` 35%, `revisit` 37%, `variables` 37.5%,
+`host` 48%, `diff` 50%. The TUI glue relies on e2e, and 16 e2e tests skip
+silently when a tool is missing. The plan functions now have unit tests and
+e2e runs in CI; the rest is open.
+
+### 7. The private-Ansible surface is spread out - open
+
+Three embedded Python scripts use ansible internals (`staticplay/loader.py`,
+`varscrawl/loader.py`, `session/resolve_condition.py`) plus the callback
+plugin; the two loaders repeat the same boilerplate (plugin loader init,
+`PlaybookCLI` parse, events-helper import). `AnsibleInternals.md` lists 23
+entries.
+
+Fix: one shared Python module for the boilerplate; the nightly matrix (item 5)
+as the early warning.
+
+### 8. A few package-layering edges are wrong - partly
+
+None forces a cycle, but they show code in the wrong place:
+
+- Done: `vault` and `variables` imported `template` only for
+  `PreferredEditor`, and `varscrawl` imported `staticplay` only for
+  `InterpreterOf`; they are now `internal/editor` and `internal/shebang`.
+- `uikit`, which should be generic, imports `config` for colors and
+  notifications.
+- `diff` imports `revisit`, and `revisit` imports `debugverb`.
+
+The `uikit` -> `config` and `diff` -> `revisit` -> `debugverb` edges are
+open.
+
+### 9. Subprocess hygiene - open
+
+35 `exec.Command` calls have no context or timeout, against 6
+`CommandContext`. Display-only spawns (`ansible-doc`, inventory listing,
+probes) can hang the UI that waits for them. `CLAUDE.md` says every display
+spawn goes through `runner.NewToolCommand`; not audited whether that holds.
+
+### 10. Smaller items
+
+- Done: `.gitignore` now excludes the role stub `.tangsible-role-*.yml`
+  (protects this repo only, not users' projects).
+- Open: 29 mutable package-level variables in `uikit` (colors; documented,
+  but makes tests order-dependent); 9 functions take 9 or more parameters;
+  test helpers duplicated across packages (`writeFile` x3, `fakeBin`,
+  `fileExists`); 3 `time.Sleep` calls in production code
+  (`livesession_view.go`, `main.go`, `template.go`).
+
+## Suggested order
+
+1. CI: `-race` and `gofmt` steps, the racy test, then the e2e job (and, later,
+   the nightly matrix). *Mostly done.*
+2. The `NewLiveTUI` config struct and the `.gitignore` line. *Done.*
+3. Move the editor helper and `InterpreterOf` (item 8). *Done.*
+4. The `host.go` split (item 4). *Next, mechanical.*
+5. Split `Main` by verb (item 1). *Done on `refactor-main`.*
+6. The `uikit` scaffold and the `liveSession` sub-structs (items 3 and 2),
+   opportunistically.
+
+The lint work on `view-lint` stays out of any restructuring until it is merged,
+since it touches `session` and `uikit` heavily.
+
+## Parked, not from the review
+
+- The `view-lint` branch (local only) and the project-wide scope of the lint.
+- The EE inspect design (four open questions).

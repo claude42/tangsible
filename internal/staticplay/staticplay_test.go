@@ -20,22 +20,6 @@ import (
 	"testing"
 )
 
-func TestShebangInterpreter(t *testing.T) {
-	for _, c := range []struct{ head, want string }{
-		{"#!/usr/bin/python3\nimport x", "/usr/bin/python3"},
-		{"#!/usr/bin/python3 -s\n", "/usr/bin/python3"},
-		{"#!/usr/bin/env python3\n", "python3"},
-		{"#!/usr/bin/env -S python3 -s\n", "fb"},
-		{"#!/opt/venv/bin/python\n", "/opt/venv/bin/python"},
-		{"not a script\n", "fb"},
-		{"", "fb"},
-	} {
-		if got := shebangInterpreter(c.head, "fb"); got != c.want {
-			t.Errorf("shebangInterpreter(%q) = %q, want %q", c.head, got, c.want)
-		}
-	}
-}
-
 func TestParse(t *testing.T) {
 	pb, err := Parse([]byte(`{"plays":[{"name":"p","hosts":"web:!db1","tasks":[{"name":"t","action":"ansible.builtin.debug","path":"/x/site.yml","line":4,"role":"","tags":[],"when":["a"]}]}]}`))
 	if err != nil {

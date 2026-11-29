@@ -347,27 +347,3 @@ func TestConfirmManyHosts(t *testing.T) {
 		})
 	}
 }
-
-func TestPreferredEditor(t *testing.T) {
-	t.Run("VISUAL wins over EDITOR", func(t *testing.T) {
-		t.Setenv("VISUAL", "myvisual")
-		t.Setenv("EDITOR", "myeditor")
-		if got := PreferredEditor(); got != "myvisual" {
-			t.Errorf("preferredEditor() = %q, want myvisual", got)
-		}
-	})
-	t.Run("falls back to EDITOR", func(t *testing.T) {
-		t.Setenv("VISUAL", "")
-		t.Setenv("EDITOR", "myeditor")
-		if got := PreferredEditor(); got != "myeditor" {
-			t.Errorf("preferredEditor() = %q, want myeditor", got)
-		}
-	})
-	t.Run("falls back to vi when neither is set", func(t *testing.T) {
-		t.Setenv("VISUAL", "")
-		t.Setenv("EDITOR", "")
-		if got := PreferredEditor(); got != "vi" {
-			t.Errorf("preferredEditor() = %q, want vi", got)
-		}
-	})
-}
