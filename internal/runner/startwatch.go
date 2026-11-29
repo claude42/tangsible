@@ -14,8 +14,8 @@ import (
 // event arrives nothing is on screen (before the TUI) or in the tree (a
 // re-run). watchStart breaks that silence: after startNotice a line saying
 // what we are waiting for, and every startNoticeEvery another, each with what
-// the engine has printed so far. Variables only so tests can shorten them.
-var (
+// the engine has printed so far. Tests shorten them through watchStartTimed.
+const (
 	startNotice      = 2 * time.Second
 	startNoticeEvery = 15 * time.Second
 )
@@ -27,9 +27,15 @@ var (
 // command that tests the image on its own; log supplies the engine's messages:
 // the lines after index from.
 func watchStart(w io.Writer, cmdline, tryLine string, log *OutputLog, from int, done <-chan struct{}) {
+	watchStartTimed(w, cmdline, tryLine, log, from, done, startNotice, startNoticeEvery)
+}
+
+// watchStartTimed is watchStart with its delays given: the first notice after
+// first, every later one after every.
+func watchStartTimed(w io.Writer, cmdline, tryLine string, log *OutputLog, from int, done <-chan struct{}, first, every time.Duration) {
 	started := time.Now()
-	wait := startNotice
-	first := true
+	wait := first
+	firstNotice := true
 	seen := from
 	for {
 		select {
@@ -38,7 +44,7 @@ func watchStart(w io.Writer, cmdline, tryLine string, log *OutputLog, from int, 
 		case <-time.After(wait):
 		}
 		elapsed := time.Since(started).Round(time.Second)
-		if first {
+		if firstNotice {
 			fmt.Fprintf(w, "tangsible: waiting for ansible-playbook to start in the container (%s) - the first start of a newly pulled or built image can take a while\n", elapsed)
 			if cmdline != "" {
 				fmt.Fprintf(w, "tangsible: command: %s\n", cmdline)
@@ -49,7 +55,7 @@ func watchStart(w io.Writer, cmdline, tryLine string, log *OutputLog, from int, 
 		} else {
 			fmt.Fprintf(w, "tangsible: still waiting for ansible-playbook in the container (%s)\n", elapsed)
 		}
-		first = false
+		firstNotice = false
 		if log != nil {
 			lines := log.LinesFrom(seen)
 			seen += len(lines)
@@ -60,7 +66,7 @@ func watchStart(w io.Writer, cmdline, tryLine string, log *OutputLog, from int, 
 				fmt.Fprintf(w, "tangsible: the engine said: %s\n", strings.TrimRight(l, "\r\n"))
 			}
 		}
-		wait = startNoticeEvery
+		wait = every
 	}
 }
 

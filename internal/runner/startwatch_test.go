@@ -33,12 +33,9 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-func fastWatch(t *testing.T) {
-	t.Helper()
-	oldFirst, oldEvery := startNotice, startNoticeEvery
-	startNotice, startNoticeEvery = 40*time.Millisecond, 40*time.Millisecond
-	t.Cleanup(func() { startNotice, startNoticeEvery = oldFirst, oldEvery })
-}
+// The delays the tests give watchStartTimed: short, and passed in, so no
+// package variable is touched while a watcher goroutine may still read it.
+const fastFirst, fastEvery = 40 * time.Millisecond, 40 * time.Millisecond
 
 func TestQuoteArgAndCommandLine(t *testing.T) {
 	for in, want := range map[string]string{
@@ -64,11 +61,13 @@ func TestQuoteArgAndCommandLine(t *testing.T) {
 }
 
 func TestWatchStartQuietWhenTheStartIsQuick(t *testing.T) {
-	fastWatch(t)
 	var out syncBuffer
 	done := make(chan struct{})
 	finished := make(chan struct{})
-	go func() { watchStart(&out, "podman run x", "podman try", NewOutputLog(), 0, done); close(finished) }()
+	go func() {
+		watchStartTimed(&out, "podman run x", "podman try", NewOutputLog(), 0, done, fastFirst, fastEvery)
+		close(finished)
+	}()
 	close(done) // the first event arrived at once
 	select {
 	case <-finished:
@@ -82,7 +81,6 @@ func TestWatchStartQuietWhenTheStartIsQuick(t *testing.T) {
 }
 
 func TestWatchStartReportsASlowStart(t *testing.T) {
-	fastWatch(t)
 	var out syncBuffer
 	log := NewOutputLog()
 	fmt.Fprintln(log.Stderr(), "tangsible: running: podman run x") // before the snapshot index: not "said by the engine"
@@ -90,7 +88,7 @@ func TestWatchStartReportsASlowStart(t *testing.T) {
 	done := make(chan struct{})
 	finished := make(chan struct{})
 	go func() {
-		watchStart(&out, "podman run --rm x", "podman run --rm --userns=keep-id img true", log, from, done)
+		watchStartTimed(&out, "podman run --rm x", "podman run --rm --userns=keep-id img true", log, from, done, fastFirst, fastEvery)
 		close(finished)
 	}()
 
@@ -131,10 +129,9 @@ func TestWatchStartReportsASlowStart(t *testing.T) {
 }
 
 func TestWatchStartWithoutACommandOrALog(t *testing.T) {
-	fastWatch(t)
 	var out syncBuffer
 	done := make(chan struct{})
-	go watchStart(&out, "", "podman try", nil, 0, done) // the re-run form: the command is already in the log
+	go watchStartTimed(&out, "", "podman try", nil, 0, done, fastFirst, fastEvery) // the re-run form: the command is already in the log
 	time.Sleep(90 * time.Millisecond)
 	close(done)
 	if got := out.String(); !strings.Contains(got, "waiting for ansible-playbook") || strings.Contains(got, "command:") || !strings.Contains(got, "podman try") {
