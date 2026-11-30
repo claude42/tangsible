@@ -23,13 +23,19 @@ type Rule struct {
 	// there, and so is it for a module whose action plugin runs on the
 	// controller whatever the host (synchronize).
 	ControllerOnly bool
+	// Binaries are what the System packages provide. When the base image
+	// already has all of them, the System packages are not added: an image
+	// may carry the binary without the collection's bindep.txt ever having
+	// matched its platform (ansible.posix lists rsync for redhat only).
+	// ImpliedPackages is told which binaries the base image lacks.
+	Binaries []string
 }
 
 // Rules is the embedded table (design-docs/EEInit.md, "The rules table").
 var Rules = []Rule{
 	{Plugin: "community.general.dig", Kind: "lookup", Pip: []string{"dnspython"}, Why: "the dig lookup needs dnspython"},
 	{Plugin: "community.hashi_vault.hashi_vault", Kind: "lookup", Pip: []string{"hvac"}, Why: "the hashi_vault lookup needs hvac"},
-	{Plugin: "ansible.posix.synchronize", Kind: "module", System: []string{"rsync"}, Why: "synchronize runs rsync on the controller"},
+	{Plugin: "ansible.posix.synchronize", Kind: "module", System: []string{"rsync"}, Binaries: []string{"rsync"}, Why: "synchronize runs rsync on the controller"},
 }
 
 // StanzaEntry is one line of a commented stanza: the package and the comment
@@ -43,9 +49,43 @@ type Implied struct {
 	Pip, System []StanzaEntry
 }
 
+// systemWanted reports whether the rule's System packages are needed: unless
+// the image has every binary they provide (missing is what the probe found
+// absent).
+func (r Rule) systemWanted(missing []string) bool {
+	if len(r.Binaries) == 0 {
+		return true
+	}
+	for _, b := range r.Binaries {
+		if contains(missing, b) {
+			return true
+		}
+	}
+	return false
+}
+
+// RuleBinaries are the binaries the rules of the plugins in use want probed
+// in the base image (Rule.Binaries), without duplicates.
+func RuleBinaries(plugins []Plugin) []string {
+	var out []string
+	for _, p := range plugins {
+		rule, ok := ruleFor(p.Kind, p.FQCN)
+		if !ok || (rule.ControllerOnly && !p.Controller) {
+			continue
+		}
+		for _, b := range rule.Binaries {
+			if !contains(out, b) {
+				out = append(out, b)
+			}
+		}
+	}
+	return out
+}
+
 // ImpliedPackages applies Rules to the plugins the playbook uses. A package
-// asked for by several is listed once, with all the evidence.
-func ImpliedPackages(plugins []Plugin) Implied {
+// asked for by several is listed once, with all the evidence. missing are the
+// binaries of RuleBinaries that the base image lacks.
+func ImpliedPackages(plugins []Plugin, missing []string) Implied {
 	type key struct{ kind, fqcn string }
 	locs := map[key][]string{}
 	label := map[key]string{}
@@ -70,6 +110,9 @@ func ImpliedPackages(plugins []Plugin) Implied {
 		comment := label[k] + " (" + locsText(l) + "): " + rule.Why
 		for _, p := range rule.Pip {
 			pip[p] = append(pip[p], comment)
+		}
+		if !rule.systemWanted(missing) {
+			continue
 		}
 		for _, p := range rule.System {
 			sys[p] = append(sys[p], comment)

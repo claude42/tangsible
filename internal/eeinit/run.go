@@ -191,11 +191,38 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	uses, todos, commands, lookups, roles := proj.Uses, proj.Todos, proj.Commands, proj.Lookups, proj.Roles
 	templatedLookups := proj.TemplatedLookups
 
+	moduleDocs, err := LookupPlugins("module", UniqueCandidates(uses))
+	if err != nil {
+		return err
+	}
+	found := collectionsOfDocs(moduleDocs)
+	needed, unresolved := Resolve(uses, roles, found)
+	todos = append(todos, unresolved...)
+	plugins := ModulePlugins(uses, found)
+
+	// Lookups: their collections join the needed ones, and the rules look at
+	// them and at the modules.
+	lookupDocs, err := LookupPlugins("lookup", LookupCandidates(lookups))
+	if err != nil {
+		return err
+	}
+	lookupNeeded, lookupPlugins, lookupTodos := ResolveLookups(lookups, lookupDocs)
+	needed = MergeNeeded(needed, lookupNeeded)
+	todos = append(todos, lookupTodos...)
+	plugins = append(plugins, lookupPlugins...)
+
 	// The base image, asked about the binaries controller-side tasks run.
 	binaries, templatedCommands := ScanBinaries(commands, filepath.Dir(abs))
 	names := make([]string, len(binaries))
 	for i, b := range binaries {
 		names[i] = b.Name
+	}
+	// ... and about the binaries the rules' packages provide (an image that
+	// has rsync needs no rsync package for synchronize).
+	for _, n := range RuleBinaries(plugins) {
+		if !contains(names, n) {
+			names = append(names, n)
+		}
 	}
 	facts, err := ProbeBase(settings.Engine, base, names)
 	if err != nil {
@@ -223,26 +250,6 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 			missing[i].Packages = pkgs[missing[i].Name]
 		}
 	}
-	moduleDocs, err := LookupPlugins("module", UniqueCandidates(uses))
-	if err != nil {
-		return err
-	}
-	found := collectionsOfDocs(moduleDocs)
-	needed, unresolved := Resolve(uses, roles, found)
-	todos = append(todos, unresolved...)
-	plugins := ModulePlugins(uses, found)
-
-	// Lookups: their collections join the needed ones, and the rules look at
-	// them and at the modules.
-	lookupDocs, err := LookupPlugins("lookup", LookupCandidates(lookups))
-	if err != nil {
-		return err
-	}
-	lookupNeeded, lookupPlugins, lookupTodos := ResolveLookups(lookups, lookupDocs)
-	needed = MergeNeeded(needed, lookupNeeded)
-	todos = append(todos, lookupTodos...)
-	plugins = append(plugins, lookupPlugins...)
-
 	installed, err := InstalledCollections()
 	if err != nil {
 		fmt.Fprintf(stderr, "tangsible: no versions to pin: %v\n", err)
@@ -275,7 +282,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		PackagesFailed:    packagesFailed,
 		TemplatedCommands: templatedCommands,
 
-		Implied:          ImpliedPackages(plugins),
+		Implied:          ImpliedPackages(plugins, facts.Missing),
 		TemplatedLookups: templatedLookups,
 	})
 	// The file operations come last, after all the slow work: an interrupt
