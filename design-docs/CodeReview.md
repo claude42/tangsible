@@ -97,19 +97,27 @@ also inside an execution-environment container, for about eight lines. Done
 instead: a comment in both loaders pointing at each other. The real
 protection is the nightly ansible matrix (item 5, declined for now).
 
-### 8. A few package-layering edges are wrong - partly
+### 8. A few package-layering edges - checked, left as is
 
 None forces a cycle, but they show code in the wrong place:
 
 - Done: `vault` and `variables` imported `template` only for
   `PreferredEditor`, and `varscrawl` imported `staticplay` only for
   `InterpreterOf`; they are now `internal/editor` and `internal/shebang`.
-- `uikit`, which should be generic, imports `config` for colors and
-  notifications.
-- `diff` imports `revisit`, and `revisit` imports `debugverb`.
+- `uikit`, which should be generic, imports `config` for two things only:
+  the `ColorsConfig` struct (`ApplyColorConfig`'s parameter) and the
+  `NotificationKind` enum (`notify.go`). `config` is a lower layer and does
+  not import `uikit`, so the edge points downward; it only costs `uikit` a
+  dependency on the settings package.
+- `diff` imports `revisit` (for its run-list picker `RunRevisitListTUI` and
+  `RevisitEntry`); this is a real use, not a misplaced helper. The review's
+  third edge, `revisit` -> `debugverb`, does not exist (checked with
+  `go list`, November 2026).
 
-The `uikit` -> `config` and `diff` -> `revisit` -> `debugverb` edges are
-open.
+Verdict after the check: nothing is broken and nothing needs moving. If the
+`uikit` -> `config` edge ever matters (reusing `uikit` elsewhere), move
+`ColorsConfig` and `NotificationKind` into a leaf package and keep type
+aliases in `config`, so no caller changes. Status: not worth doing now.
 
 ### 9. Subprocess hygiene - audited, fix parked
 
