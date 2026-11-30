@@ -17,6 +17,8 @@ type Project struct {
 	Todos    []Todo
 	Commands []Command
 	Lookups  []LookupUse
+	// Filters are the uses of the filters the rules know (ScanFilters).
+	Filters []Plugin
 	// TemplatedLookups counts lookup() calls whose plugin name isn't a literal.
 	TemplatedLookups int
 	// Roles are the roles that came from collections.
@@ -58,12 +60,14 @@ func ScanProject(playbook, cwd string) (*Project, error) {
 		lu, lt := ScanLookups(displayPath(f.Path, cwd), data, own)
 		p.Lookups = append(p.Lookups, lu...)
 		p.TemplatedLookups += lt
+		p.Filters = append(p.Filters, ScanFilters(displayPath(f.Path, cwd), data)...)
 	}
 	for _, path := range TemplateFiles(filepath.Dir(abs)) {
 		if data, err := os.ReadFile(path); err == nil {
 			lu, lt := ScanTemplate(displayPath(path, cwd), string(data))
 			p.Lookups = append(p.Lookups, lu...)
 			p.TemplatedLookups += lt
+			p.Filters = append(p.Filters, ScanTemplateFilters(displayPath(path, cwd), string(data))...)
 		}
 	}
 	// A pipe lookup runs its command in a shell on the controller, like a

@@ -210,6 +210,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	needed = MergeNeeded(needed, lookupNeeded)
 	todos = append(todos, lookupTodos...)
 	plugins = append(plugins, lookupPlugins...)
+	plugins = append(plugins, proj.Filters...)
 
 	// The base image, asked about the binaries controller-side tasks run.
 	binaries, templatedCommands := ScanBinaries(commands, filepath.Dir(abs))

@@ -1,0 +1,68 @@
+package eeinit
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestScanFilters(t *testing.T) {
+	yml := `- hosts: all
+  vars:
+    a: "{{ data | json_query('x[*].y') }}"
+    b: "{{ pw | ansible.builtin.password_hash('sha512') }}"
+    c: "{{ d|community.general.json_query('z') }}"
+    d: "{{ e | to_json }}"
+    e: "{{ 'x' | json_queryish }}"
+  tasks:
+    - debug:
+        msg: >-
+          {{ f
+          | password_hash }}
+`
+	got := ScanFilters("p.yml", []byte(yml))
+	var labels, locs []string
+	for _, p := range got {
+		labels = append(labels, p.FQCN+"="+p.Label)
+		locs = append(locs, p.Loc)
+		if p.Kind != "filter" || !p.Controller {
+			t.Errorf("a filter runs on the controller: %+v", p)
+		}
+	}
+	wantLabels := []string{
+		"community.general.json_query=json_query",
+		"ansible.builtin.password_hash=ansible.builtin.password_hash",
+		"community.general.json_query=community.general.json_query",
+		"ansible.builtin.password_hash=password_hash",
+	}
+	if !reflect.DeepEqual(labels, wantLabels) {
+		t.Errorf("labels = %v\nwant     %v", labels, wantLabels)
+	}
+	if !reflect.DeepEqual(locs, []string{"p.yml:3", "p.yml:4", "p.yml:5", "p.yml:11"}) {
+		t.Errorf("locs = %v", locs)
+	}
+}
+
+func TestScanTemplateFilters(t *testing.T) {
+	got := ScanTemplateFilters("t.j2", "{# {{ a | json_query('x') }} #}\nuser: {{ pw | password_hash }}\n")
+	if len(got) != 1 || got[0].FQCN != "ansible.builtin.password_hash" || got[0].Loc != "t.j2:2" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestFilterRulesImplyPackages(t *testing.T) {
+	plugins := ScanFilters("p.yml", []byte("a: \"{{ x | json_query('y') }}\"\nb: \"{{ p | password_hash }}\"\n"))
+	if got := RuleProbes(plugins); !reflect.DeepEqual(got, []string{"py:jmespath", "py:passlib"}) {
+		t.Errorf("RuleProbes = %v", got)
+	}
+	got := ImpliedPackages(plugins, lacking)
+	want := []StanzaEntry{
+		{"jmespath", "filter json_query (p.yml:1): the json_query filter needs jmespath"},
+		{"passlib", "filter password_hash (p.yml:2): the password_hash filter uses passlib (without it, Python's crypt module, gone in 3.13)"},
+	}
+	if !reflect.DeepEqual(got.Pip, want) {
+		t.Errorf("got %+v\nwant %+v", got.Pip, want)
+	}
+	if got := ImpliedPackages(plugins, BaseFacts{}); len(got.Pip) != 0 {
+		t.Errorf("the image imports both: %+v", got)
+	}
+}

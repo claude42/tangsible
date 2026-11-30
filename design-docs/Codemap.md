@@ -150,8 +150,11 @@ execution-environment.yml. The drafting is pure; host/probe/run do the I/O.
   shell tokenizer: segments, quotes, builtins, wrappers, heredocs).
 - **lookups.go** - `ScanLookups`/`ScanTemplate`: the lookup plugins used (in
   YAML strings, `with_*` keys and Jinja templates), `TemplateFiles`.
-- **rules.go** - `Rules` (the embedded table of packages a used lookup or
-  module needs but its collection doesn't declare) and `ImpliedPackages`.
+- **filters.go** - `ScanFilters`/`ScanTemplateFilters`: the uses of the
+  filters the rules name (`json_query`, `password_hash`).
+- **rules.go** - `Rules` (the embedded table of packages a used lookup,
+  module or filter needs but its collection doesn't declare), `RuleProbes`
+  (what to ask the base image) and `ImpliedPackages`.
 - **packages.go** - `ParsePackages`, `ResolvePackages`: which package
   provides a missing binary (`--resolve-packages`; dnf / apt-file in a
   throw-away container).

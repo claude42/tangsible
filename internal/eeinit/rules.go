@@ -10,7 +10,8 @@ import (
 // requirements.txt and bindep.txt, so this table only holds the gaps). Add a
 // rule once it is checked against the plugin's documentation.
 type Rule struct {
-	// Plugin is the fully qualified name; Kind "module" or "lookup".
+	// Plugin is the fully qualified name; Kind "module", "lookup" or
+	// "filter" (a filter always runs on the controller, wherever the task).
 	Plugin, Kind string
 	// Pip are Python requirements (pip syntax), System system packages
 	// (bindep syntax).
@@ -40,6 +41,8 @@ var Rules = []Rule{
 	{Plugin: "community.general.dig", Kind: "lookup", Pip: []string{"dnspython"}, Modules: []string{"dns"}, Why: "the dig lookup needs dnspython"},
 	{Plugin: "community.hashi_vault.hashi_vault", Kind: "lookup", Pip: []string{"hvac"}, Modules: []string{"hvac"}, Why: "the hashi_vault lookup needs hvac"},
 	{Plugin: "ansible.posix.synchronize", Kind: "module", System: []string{"rsync"}, Binaries: []string{"rsync"}, Why: "synchronize runs rsync on the controller"},
+	{Plugin: "community.general.json_query", Kind: "filter", Pip: []string{"jmespath"}, Modules: []string{"jmespath"}, Why: "the json_query filter needs jmespath"},
+	{Plugin: "ansible.builtin.password_hash", Kind: "filter", Pip: []string{"passlib"}, Modules: []string{"passlib"}, Why: "the password_hash filter uses passlib (without it, Python's crypt module, gone in 3.13)"},
 }
 
 // StanzaEntry is one line of a commented stanza: the package and the comment
@@ -115,8 +118,8 @@ func ImpliedPackages(plugins []Plugin, facts BaseFacts) Implied {
 		}
 		if label[k] == "" {
 			label[k] = p.Label
-			if p.Kind == "lookup" {
-				label[k] = "lookup " + p.Label
+			if p.Kind == "lookup" || p.Kind == "filter" {
+				label[k] = p.Kind + " " + p.Label
 			}
 		}
 		if !contains(locs[k], p.Loc) {

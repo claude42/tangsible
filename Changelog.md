@@ -4,6 +4,7 @@
 
 ### Changed
 
+- `ee init`: a `json_query` filter adds `jmespath` and a `password_hash` filter adds `passlib` to the draft (skipped when the base image already imports them)
 - `template`: an undefined variable no longer replaces the whole render with an error - the rest of the template is shown and each unresolved `{{ expression }}` appears as its own, underlined text (an undefined variable in `{% if %}`/`{% for %}` or in an included file still shows the error)
 
 ### Fixed

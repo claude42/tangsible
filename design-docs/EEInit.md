@@ -516,6 +516,12 @@ becomes redundant.
   the controller whatever the task's host is not `ControllerOnly`:
   `synchronize` needs `rsync` on the controller for every task ("`rsync` must
   be installed on both the local and remote host").
+- A `filter` rule (`json_query` -> `jmespath`, `password_hash` -> `passlib`)
+  fires on `| name` (short or qualified) in any string scalar or template
+  (`filters.go`); a filter always runs on the controller. Only the rules'
+  own names are looked for, and the filter's collection is not added to
+  `dependencies.galaxy`. A hit in a string that is not Jinja (a shell command
+  with `| json_query`) is possible; the draft shows where it was found.
 - A rule may name `Binaries` (what its `System` packages provide) and
   `Modules` (what its `Pip` packages provide, as the name to import:
   `dnspython` -> `dns`). They are added to the base-image probe (`py:<module>`
@@ -1357,11 +1363,12 @@ check says so), `config.toml` entries for a registry or credentials, docker.
 
 - `ee push -t <name>` for one name of several, and `ee build --push`.
 - **Implied-dependency rules table**: specified above for lookups and
-  controller-side modules. Later: filters (`json_query` -> `jmespath`,
-  `password_hash` -> `passlib`), `sshpass` for password SSH, and whether the
-  table is user-extensible (config or `.tangsible/`).
-- Filters and tests (regex out of templates/vars, map via
-  `ansible-doc -t filter --list`); lookups are specified above.
+  controller-side modules. Later: `sshpass` for password SSH, more
+  filter rules, and whether the table is user-extensible (config or `.tangsible/`).
+- Filters and tests beyond the rule table's own: filters are found only by
+  the names of the `filter` rules (a regex over string scalars and templates,
+  `filters.go`), not mapped to collections via `ansible-doc -t filter
+  --list`; lookups are specified above.
 - `requires_ansible` check against the pinned ansible-core.
 - Binaries used by `command`/`shell` (now specified above, as "Controller-side
   binaries").
