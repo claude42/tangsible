@@ -85,7 +85,7 @@ Yes, I think it makes sense. As far as I know, nothing generates an EE definitio
 - This feeds `package_manager_path`, `python_interpreter`, and the choice of bindep selectors.
 
 **Where the draft gets its value**
-- **Implied-dependency rules**: `json_query` → `jmespath`, `password_hash` → `passlib`, `synchronize` → `rsync`, `sshpass` for password SSH. It's a small, editable rule table.
+- **Implied-dependency rules**: `json_query` → `jmespath`, `password_hash` → `passlib`, `synchronize` → `rsync`, `sshpass` for password SSH. It's a small rule table. *(Implemented, plus `dig` → `dnspython` and `hashi_vault` → `hvac`: an embedded table in `internal/eeinit/rules.go`, not user-editable; a package is left out when the base image already provides it. See `EEInit.md`, "The rules table".)*
 - **Compatibility check**: compare each collection's `requires_ansible` (in `meta/runtime.yml`) with the ansible-core version you pin, and warn on conflicts.
 - **Review hints**: binaries found as the first word of `command`/`shell` tasks should be listed as commented suggestions, not added automatically. Static analysis can't tell whether they're needed in the EE or on the target host.
 - **Unresolvable items**: dynamic module names and variable `include_tasks` paths should appear as `# TODO` comments in the output, so nobody mistakes the draft for complete.
