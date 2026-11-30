@@ -217,9 +217,9 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	for i, b := range binaries {
 		names[i] = b.Name
 	}
-	// ... and about the binaries the rules' packages provide (an image that
-	// has rsync needs no rsync package for synchronize).
-	for _, n := range RuleBinaries(plugins) {
+	// ... and about the binaries and Python modules the rules' packages
+	// provide (an image that has rsync needs no rsync package).
+	for _, n := range RuleProbes(plugins) {
 		if !contains(names, n) {
 			names = append(names, n)
 		}
@@ -282,7 +282,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		PackagesFailed:    packagesFailed,
 		TemplatedCommands: templatedCommands,
 
-		Implied:          ImpliedPackages(plugins, facts.Missing),
+		Implied:          ImpliedPackages(plugins, facts),
 		TemplatedLookups: templatedLookups,
 	})
 	// The file operations come last, after all the slow work: an interrupt

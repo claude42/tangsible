@@ -516,11 +516,14 @@ becomes redundant.
   the controller whatever the task's host is not `ControllerOnly`:
   `synchronize` needs `rsync` on the controller for every task ("`rsync` must
   be installed on both the local and remote host").
-- A rule may name `Binaries`, what its `System` packages provide. They are
-  added to the base-image probe, and when the image has them all the System
-  packages are left out (`synchronize` -> `rsync`: ansible.posix's bindep.txt
-  lists rsync for `platform:redhat` only, so a Debian-based image needs the
-  entry and an RPM one doesn't). `Pip` packages are always added.
+- A rule may name `Binaries` (what its `System` packages provide) and
+  `Modules` (what its `Pip` packages provide, as the name to import:
+  `dnspython` -> `dns`). They are added to the base-image probe (`py:<module>`
+  arguments are tried with the image's `python3`; no python3 counts as
+  missing), and when the image has them all the packages are left out.
+  `synchronize` -> `rsync` is why: ansible.posix's bindep.txt lists rsync for
+  `platform:redhat` only, so a Debian-based image needs the entry and an RPM
+  one doesn't.
 - Names are matched after resolution, so `dig` and `community.general.dig`
   both hit the same rule.
 - Not user-extensible in v1 (see "Later").

@@ -29,12 +29,16 @@ type Rule struct {
 	// matched its platform (ansible.posix lists rsync for redhat only).
 	// ImpliedPackages is told which binaries the base image lacks.
 	Binaries []string
+	// Modules are what the Pip packages provide, as the names to import
+	// (dnspython -> dns): when the base image's python3 can import all of
+	// them, the Pip packages are not added. Same reasoning as Binaries.
+	Modules []string
 }
 
 // Rules is the embedded table (design-docs/EEInit.md, "The rules table").
 var Rules = []Rule{
-	{Plugin: "community.general.dig", Kind: "lookup", Pip: []string{"dnspython"}, Why: "the dig lookup needs dnspython"},
-	{Plugin: "community.hashi_vault.hashi_vault", Kind: "lookup", Pip: []string{"hvac"}, Why: "the hashi_vault lookup needs hvac"},
+	{Plugin: "community.general.dig", Kind: "lookup", Pip: []string{"dnspython"}, Modules: []string{"dns"}, Why: "the dig lookup needs dnspython"},
+	{Plugin: "community.hashi_vault.hashi_vault", Kind: "lookup", Pip: []string{"hvac"}, Modules: []string{"hvac"}, Why: "the hashi_vault lookup needs hvac"},
 	{Plugin: "ansible.posix.synchronize", Kind: "module", System: []string{"rsync"}, Binaries: []string{"rsync"}, Why: "synchronize runs rsync on the controller"},
 }
 
@@ -53,39 +57,54 @@ type Implied struct {
 // the image has every binary they provide (missing is what the probe found
 // absent).
 func (r Rule) systemWanted(missing []string) bool {
-	if len(r.Binaries) == 0 {
-		return true
-	}
-	for _, b := range r.Binaries {
-		if contains(missing, b) {
+	return len(r.Binaries) == 0 || anyIn(r.Binaries, missing)
+}
+
+// pipWanted is systemWanted for the Pip packages and the modules they
+// provide.
+func (r Rule) pipWanted(missing []string) bool {
+	return len(r.Modules) == 0 || anyIn(r.Modules, missing)
+}
+
+func anyIn(wanted, have []string) bool {
+	for _, w := range wanted {
+		if contains(have, w) {
 			return true
 		}
 	}
 	return false
 }
 
-// RuleBinaries are the binaries the rules of the plugins in use want probed
-// in the base image (Rule.Binaries), without duplicates.
-func RuleBinaries(plugins []Plugin) []string {
+// RuleProbes are the arguments the rules of the plugins in use add to the
+// base-image probe (ProbeScript): each binary of Rule.Binaries, and each
+// module of Rule.Modules as "py:<module>", without duplicates.
+func RuleProbes(plugins []Plugin) []string {
 	var out []string
+	add := func(a string) {
+		if !contains(out, a) {
+			out = append(out, a)
+		}
+	}
 	for _, p := range plugins {
 		rule, ok := ruleFor(p.Kind, p.FQCN)
 		if !ok || (rule.ControllerOnly && !p.Controller) {
 			continue
 		}
 		for _, b := range rule.Binaries {
-			if !contains(out, b) {
-				out = append(out, b)
-			}
+			add(b)
+		}
+		for _, m := range rule.Modules {
+			add("py:" + m)
 		}
 	}
 	return out
 }
 
 // ImpliedPackages applies Rules to the plugins the playbook uses. A package
-// asked for by several is listed once, with all the evidence. missing are the
-// binaries of RuleBinaries that the base image lacks.
-func ImpliedPackages(plugins []Plugin, missing []string) Implied {
+// asked for by several is listed once, with all the evidence. facts is what
+// probing the base image with RuleProbes found: a rule's packages are left
+// out when the image already provides what they do.
+func ImpliedPackages(plugins []Plugin, facts BaseFacts) Implied {
 	type key struct{ kind, fqcn string }
 	locs := map[key][]string{}
 	label := map[key]string{}
@@ -108,10 +127,12 @@ func ImpliedPackages(plugins []Plugin, missing []string) Implied {
 	for k, l := range locs {
 		rule, _ := ruleFor(k.kind, k.fqcn)
 		comment := label[k] + " (" + locsText(l) + "): " + rule.Why
-		for _, p := range rule.Pip {
-			pip[p] = append(pip[p], comment)
+		if rule.pipWanted(facts.MissingModules) {
+			for _, p := range rule.Pip {
+				pip[p] = append(pip[p], comment)
+			}
 		}
-		if !rule.systemWanted(missing) {
+		if !rule.systemWanted(facts.Missing) {
 			continue
 		}
 		for _, p := range rule.System {
