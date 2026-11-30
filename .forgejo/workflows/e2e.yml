@@ -50,6 +50,9 @@ jobs:
           apt-get install -y --no-install-recommends tmux python3-venv
           python3 -m venv /opt/ansible
           /opt/ansible/bin/pip install --quiet ansible-core
+          # the callback tests compare our plugin with ansible.posix.jsonl, run
+          # as a black box; without the collection they skip
+          /opt/ansible/bin/ansible-galaxy collection install ansible.posix
           /opt/ansible/bin/ansible-playbook --version
 
       - name: Callback plugin tests

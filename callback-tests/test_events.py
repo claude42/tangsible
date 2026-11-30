@@ -775,11 +775,20 @@ def _normalise(value, key=None):
     return value
 
 
-@unittest.skipUnless(
-    shutil.which("ansible-doc")
-    and subprocess.run(["ansible-doc", "-t", "callback", REFERENCE],
-                       capture_output=True).returncode == 0,
-    "%s not available" % REFERENCE)
+def _reference_available():
+    """Whether the reference plugin is installed.
+
+    ansible-doc exits 0 for a plugin it cannot find (a warning on stderr,
+    nothing on stdout), so its documentation text is what tells.
+    """
+    if not shutil.which("ansible-doc"):
+        return False
+    result = subprocess.run(["ansible-doc", "-t", "callback", REFERENCE],
+                            capture_output=True)
+    return result.returncode == 0 and bool(result.stdout.strip())
+
+
+@unittest.skipUnless(_reference_available(), "%s not available" % REFERENCE)
 class ParityTests(Base):
     """Compare event streams with the reference plugin run as a black box."""
 
