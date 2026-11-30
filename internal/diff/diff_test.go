@@ -15,7 +15,6 @@
 package diff
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -652,18 +651,5 @@ func TestApplyColorConfig(t *testing.T) {
 	}
 	if _, bg, _ := DiffChromeStyle.Decompose(); bg != tcell.GetColor("orange") {
 		t.Errorf("DiffChromeStyle's own background wasn't rebuilt from the overridden DiffChromeColor")
-	}
-}
-
-// diff_chrome is the one color key whose default lives here rather than in
-// uikit; the example theme's flat value must equal it (uikit's own test
-// covers every other key).
-func TestExampleThemeDiffChromeMatchesDefault(t *testing.T) {
-	theme, err := config.ParseThemeFile(filepath.Join("..", "..", "examples", "themes", "example-theme.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := theme.Flat["diff_chrome"]; got != DiffChromeColor {
-		t.Errorf("example theme diff_chrome = %q, hardcoded default is %q", got, DiffChromeColor)
 	}
 }

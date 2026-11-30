@@ -49,7 +49,7 @@ import (
 // terminal themes - see design-docs/Colors.md. var, not const:
 // design-docs/ColorConfig.md's own diff_chrome config key, resolved by
 // ApplyColorConfig below, needs to be able to overwrite it.
-var DiffChromeColor = "fuchsia"
+var DiffChromeColor = config.DefaultColor("diff_chrome")
 
 // DiffChromeStyle is DiffChromeColor's own tcell.Style form - white
 // foreground (design-docs/ColorConfig.md's own Open questions #8: the

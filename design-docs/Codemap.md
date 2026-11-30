@@ -72,6 +72,9 @@ package reads.
 - **resolve.go** - `SettingsConfig`, `Verb` parsing, the playbook
   resolution cascade (env var → project config → XDG config →
   `site.yml`).
+- **colordefaults.go** - `ColorDefaults`: the built-in palette, one dark
+  and (where it differs) light value per `[colors]` key; `uikit`/`diff`
+  initialize their color vars from it (`ColorConfig.md`).
 - **ee.go** - `[execution_environment]`: `EESettings`/`EEFromSettings`
   (defaults), `--ee`/`--no-ee` (`ExtractEEFlags`, `HasEEFlag`),
   `ResolveEE`, `QueueWarning`.

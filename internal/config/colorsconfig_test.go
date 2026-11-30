@@ -14,7 +14,11 @@
 
 package config
 
-import "testing"
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
 
 func strPtr(s string) *string { return &s }
 
@@ -133,34 +137,65 @@ func TestResolveEffectiveColorsBuiltinLight(t *testing.T) {
 	}
 }
 
-const exampleThemePath = "../../examples/themes/example-theme.toml"
-
-// The example theme is the template people copy, and its [light] table is
-// documented as the built-in light palette: they must not drift apart.
-func TestExampleThemeLightMatchesBuiltinLight(t *testing.T) {
-	theme, err := ParseThemeFile(exampleThemePath)
+// The example theme is the template people copy: it must be ColorDefaults
+// as a theme file (a key with no light value is flat, the rest are in
+// [dark]/[light]), and ColorDefaults must cover exactly ColorsConfig's keys.
+func TestExampleThemeMatchesColorDefaults(t *testing.T) {
+	theme, err := ParseThemeFile("../../examples/themes/example-theme.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range builtinLight {
-		if got, ok := theme.Light[key]; !ok || got != want {
-			t.Errorf("example theme [light] %s = %q (present %v), builtinLight has %q", key, got, ok, want)
+
+	want := map[string]bool{}
+	rt := reflect.TypeOf(ColorsConfig{})
+	for i := 0; i < rt.NumField(); i++ {
+		key, _, _ := strings.Cut(rt.Field(i).Tag.Get("toml"), ",")
+		if key != "" && key != "dark" && key != "light" {
+			want[key] = true
 		}
 	}
-	for key := range theme.Light {
-		if _, ok := builtinLight[key]; !ok {
-			t.Errorf("example theme [light] has %s, builtinLight does not", key)
+
+	for _, d := range ColorDefaults {
+		if !want[d.Key] {
+			t.Errorf("ColorDefaults has %q, ColorsConfig does not", d.Key)
+		}
+		delete(want, d.Key)
+
+		if d.Light == "" {
+			if got := theme.Flat[d.Key]; got != d.Dark {
+				t.Errorf("example theme %s = %q (flat), ColorDefaults has %q", d.Key, got, d.Dark)
+			}
+			if _, ok := theme.Dark[d.Key]; ok {
+				t.Errorf("example theme has %s in [dark] but it is the same in both schemes", d.Key)
+			}
+			if _, ok := theme.Light[d.Key]; ok {
+				t.Errorf("example theme has %s in [light] but it is the same in both schemes", d.Key)
+			}
+			continue
+		}
+		if got := theme.Dark[d.Key]; got != d.Dark {
+			t.Errorf("example theme [dark] %s = %q, ColorDefaults has %q", d.Key, got, d.Dark)
+		}
+		if got := theme.Light[d.Key]; got != d.Light {
+			t.Errorf("example theme [light] %s = %q, ColorDefaults has %q", d.Key, got, d.Light)
+		}
+		if _, ok := theme.Flat[d.Key]; ok {
+			t.Errorf("example theme has %s flat but it differs by scheme", d.Key)
 		}
 	}
-	// Every key with a light value needs a dark counterpart and vice versa.
-	for key := range theme.Light {
-		if _, ok := theme.Dark[key]; !ok {
-			t.Errorf("example theme: %s is in [light] but not in [dark]", key)
-		}
+	for key := range want {
+		t.Errorf("ColorsConfig key %q has no row in ColorDefaults", key)
 	}
-	for key := range theme.Dark {
-		if _, ok := theme.Light[key]; !ok {
-			t.Errorf("example theme: %s is in [dark] but not in [light]", key)
+
+	known := map[string]bool{}
+	for _, d := range ColorDefaults {
+		known[d.Key] = true
+	}
+	for _, tbl := range []map[string]string{theme.Flat, theme.Dark, theme.Light} {
+		for key := range tbl {
+			if !known[key] {
+				t.Errorf("example theme has unknown key %q", key)
+			}
 		}
 	}
 }
