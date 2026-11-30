@@ -82,16 +82,20 @@ Split into ten files by concern (see Codemap); a pure move, no code changed.
 silently when a tool is missing. The plan functions now have unit tests and
 e2e runs in CI; the rest is open.
 
-### 7. The private-Ansible surface is spread out - open
+### 7. The private-Ansible surface is spread out - parked
 
 Three embedded Python scripts use ansible internals (`staticplay/loader.py`,
 `varscrawl/loader.py`, `session/resolve_condition.py`) plus the callback
-plugin; the two loaders repeat the same boilerplate (plugin loader init,
-`PlaybookCLI` parse, events-helper import). `AnsibleInternals.md` lists 23
-entries.
+plugin; `AnsibleInternals.md` lists 23 entries.
 
-Fix: one shared Python module for the boilerplate; the nightly matrix (item 5)
-as the early warning.
+On a closer look the shared boilerplate is small: only the
+`init_plugin_loader()` + `PlaybookCLI(...).parse()` + `_play_prereqs()` idiom,
+in the two loaders (`resolve_condition.py` does not use `PlaybookCLI`). A
+shared module is not worth it: the scripts are passed to `python -c` as
+strings, so it would mean embedding a second file onto the interpreter's path,
+also inside an execution-environment container, for about eight lines. Done
+instead: a comment in both loaders pointing at each other. The real
+protection is the nightly ansible matrix (item 5, declined for now).
 
 ### 8. A few package-layering edges are wrong - partly
 

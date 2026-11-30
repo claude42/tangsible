@@ -48,6 +48,11 @@ def count(items):
 
 
 def main():
+    # This init_plugin_loader() + PlaybookCLI(...).parse() + _play_prereqs()
+    # sequence is private ansible API and is repeated in
+    # ../varscrawl/loader.py (the scripts are passed to `python -c` one by
+    # one, so they cannot share a module): if ansible changes it, fix both.
+    # See design-docs/AnsibleInternals.md.
     init_plugin_loader()
     options = sys.argv[2:]
     if options:
