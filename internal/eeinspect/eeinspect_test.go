@@ -1,0 +1,271 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package eeinspect
+
+import (
+	"errors"
+	"os/exec"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestProbeScriptOutputParses(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not found")
+	}
+	out, err := exec.Command(py, append([]string{"-c", ProbeScript}, "sh", "no-such-binary-xyz")...).Output()
+	if err != nil {
+		t.Fatalf("probe failed: %v", err)
+	}
+	p, err := ParseProbe(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.PyVer == "" || p.Python == "" {
+		t.Errorf("python missing: %+v", p)
+	}
+	if p.Binaries["sh"] == "" || p.Binaries["no-such-binary-xyz"] != "" {
+		t.Errorf("binaries = %v", p.Binaries)
+	}
+}
+
+func TestParseProbe(t *testing.T) {
+	out := `{"os":{"PRETTY_NAME":"Fedora 44","ID":"fedora","ID_LIKE":"","VERSION_ID":"44"},
+"package_managers":["dnf","microdnf"],"package_family":"rpm",
+"packages":[{"name":"zlib","version":"1-1","installed":5},{"name":"bash","version":"5-1","installed":0}],
+"python":{"path":"/usr/bin/python3","version":"3.14.1"},
+"pip":[{"name":"Zeta","version":"1"},{"name":"alpha","version":"2"}],
+"ansible":{"core":"2.21.6","runner":null},
+"collections":[{"name":"b.c","version":"2","path":"/x"},{"name":"a.b","version":"1","path":"/x"}],
+"binaries":{"ssh":"/usr/bin/ssh","git":""},"env":{"ANSIBLE_X":"1"},"ansible_cfg":[],
+"identity":{"uid":1000,"home":"/h","home_writable":true},"errors":["pip list: boom"]}`
+	p, err := ParseProbe([]byte(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.OSName != "Fedora 44" || p.PackageManager != "dnf" || p.Family != "rpm" || p.Core != "2.21.6" || p.Runner != "" {
+		t.Errorf("%+v", p)
+	}
+	if p.Packages[0].Name != "bash" || p.Pip[0].Name != "Zeta" || p.Collections[0].Name != "a.b" {
+		t.Errorf("not sorted by name: %+v %+v %+v", p.Packages, p.Pip, p.Collections)
+	}
+	if !p.HomeWrites || p.UID != 1000 || len(p.Errors) != 1 {
+		t.Errorf("%+v", p)
+	}
+	if _, err := ParseProbe([]byte("not json")); err == nil {
+		t.Error("expected an error")
+	}
+}
+
+func TestParseImageInspect(t *testing.T) {
+	out := `[{"Id":"abc","RepoTags":["x:1"],"Created":"2026-11-24T10:00:00.5Z","Size":1048576,"Architecture":"amd64","Os":"linux",
+"Labels":{"org.opencontainers.image.title":"T"},"Config":{"User":"1000","Entrypoint":["/e"],"Cmd":["bash"],"WorkingDir":"/w","Env":["A=1"]},
+"RootFS":{"Layers":["l1","l2"]}}]`
+	i, err := ParseImageInspect([]byte(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i.ID != "abc" || i.User != "1000" || i.WorkingDir != "/w" || !reflect.DeepEqual(i.Layers, []string{"l1", "l2"}) || i.Created.Year() != 2026 || i.Labels[LabelTitle] != "T" {
+		t.Errorf("%+v", i)
+	}
+	if _, err := ParseImageInspect([]byte("[]")); err == nil {
+		t.Error("an empty array is an error")
+	}
+	i, _ = ParseImageInspect([]byte(`[{"Annotations":{"org.opencontainers.image.base.name":"b:1"},"Labels":{"org.opencontainers.image.title":"T"}}]`))
+	if i.Meta(LabelBase) != "b:1" || i.Meta(LabelTitle) != "T" {
+		t.Errorf("%+v", i)
+	}
+	// labels also come from Config when the top level has none
+	i, _ = ParseImageInspect([]byte(`[{"Config":{"Labels":{"k":"v"}}}]`))
+	if i.Labels["k"] != "v" {
+		t.Errorf("%+v", i)
+	}
+}
+
+func TestIsBaseOf(t *testing.T) {
+	img := &ImageInfo{Layers: []string{"a", "b", "c"}}
+	for name, c := range map[string]struct {
+		base *ImageInfo
+		want bool
+	}{
+		"prefix":      {&ImageInfo{Layers: []string{"a", "b"}}, true},
+		"other layer": {&ImageInfo{Layers: []string{"a", "x"}}, false},
+		"itself":      {&ImageInfo{Layers: []string{"a", "b", "c"}}, false},
+		"longer":      {&ImageInfo{Layers: []string{"a", "b", "c", "d"}}, false},
+		"no layers":   {&ImageInfo{}, false},
+		"nil":         {nil, false},
+	} {
+		if got := IsBaseOf(c.base, img); got != c.want {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
+
+func TestBaseCandidatesAndFindBase(t *testing.T) {
+	// buildah records base.name as an annotation, not a label
+	img := &ImageInfo{Layers: []string{"a", "b", "c"}, Annotations: map[string]string{LabelBase: "lbl:1"}}
+	cands := BaseCandidates("flag:1", "cfg:1", "flag:1", img)
+	var names []string
+	for _, c := range cands {
+		names = append(names, c.Image)
+	}
+	if !reflect.DeepEqual(names, []string{"flag:1", "cfg:1", "lbl:1"}) {
+		t.Errorf("candidates = %v", names)
+	}
+	local := map[string]*ImageInfo{
+		"cfg:1": {Layers: []string{"a", "x"}},
+		"lbl:1": {Layers: []string{"a", "b"}},
+	}
+	inspect := func(n string) (*ImageInfo, error) {
+		if i, ok := local[n]; ok {
+			return i, nil
+		}
+		return nil, errors.New("absent")
+	}
+	base, note := FindBase(cands, img, inspect)
+	if base == nil || base.Name != "lbl:1" || base.Source != "the image's base.name label" || note != "" {
+		t.Errorf("base = %+v, note %q", base, note)
+	}
+	base, note = FindBase(cands[:2], img, inspect)
+	if base != nil || !strings.Contains(note, "flag:1 (--base): not present locally") || !strings.Contains(note, "cfg:1 (base_image in config.toml): the image was not built on it") {
+		t.Errorf("base = %+v, note %q", base, note)
+	}
+	if _, note := FindBase(nil, img, inspect); !strings.Contains(note, "--base") {
+		t.Errorf("note %q", note)
+	}
+}
+
+func TestDefinitionBase(t *testing.T) {
+	for in, want := range map[string]string{
+		"version: 3\nimages:\n  base_image:\n    name: a/b:1\n": "a/b:1",
+		"images:\n  base_image: c/d:2\n":                        "c/d:2",
+		"version: 3\n":                                          "",
+		": not yaml":                                            "",
+	} {
+		if got := DefinitionBase([]byte(in)); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestCompare(t *testing.T) {
+	img := &Probe{
+		Packages: []Package{{"a", "1", 0}, {"b", "2", 0}, {"c", "3", 0}},
+		Pip:      []Pip{{"Foo_Bar", "1"}, {"baz", "2"}},
+	}
+	base := &Probe{
+		Packages: []Package{{"a", "1", 0}, {"b", "1", 0}, {"gone", "9", 0}},
+		Pip:      []Pip{{"foo-bar", "1"}},
+	}
+	sys, py, _ := Compare(img, base)
+	var got []string
+	for _, r := range sys.Rows {
+		got = append(got, r.Name+":"+map[Status]string{Same: "same", Added: "added", Changed: "changed"}[r.Status])
+	}
+	if !reflect.DeepEqual(got, []string{"b:changed", "c:added", "a:same"}) {
+		t.Errorf("rows = %v", got)
+	}
+	if sys.Rows[0].BaseVersion != "1" || !reflect.DeepEqual(sys.Removed, []Removed{{"gone", "9"}}) {
+		t.Errorf("%+v", sys)
+	}
+	// pip names compare case-insensitively, _ and - alike
+	if py.Rows[0].Name != "baz" || py.Rows[0].Status != Added || py.Rows[1].Status != Same {
+		t.Errorf("pip rows = %+v", py.Rows)
+	}
+}
+
+func TestByInstallTime(t *testing.T) {
+	rows := []Row{{Name: "old", Installed: 1}, {Name: "none"}, {Name: "new", Installed: 9}}
+	got := ByInstallTime(rows)
+	if got[0].Name != "new" || got[1].Name != "old" || got[2].Name != "none" || rows[0].Name != "old" {
+		t.Errorf("got %+v (input must stay as it was: %+v)", got, rows)
+	}
+}
+
+func TestParseArgs(t *testing.T) {
+	o, err := ParseArgs([]string{"--base", "b:1", "img:2"})
+	if err != nil || o.Image != "img:2" || o.Base != "b:1" {
+		t.Errorf("%+v %v", o, err)
+	}
+	if o, _ := ParseArgs([]string{"--base=x"}); o.Base != "x" || o.Image != "" {
+		t.Errorf("%+v", o)
+	}
+	for _, bad := range [][]string{{"--base"}, {"--nope"}, {"a", "b"}, {"--base", "-x"}} {
+		if _, err := ParseArgs(bad); err == nil {
+			t.Errorf("%v should fail", bad)
+		}
+	}
+}
+
+func TestHumanSizeAndAge(t *testing.T) {
+	if HumanSize(929<<20) != "929 MB" || HumanSize(3<<30) != "3.00 GB" || HumanSize(0) != "" {
+		t.Errorf("%q %q %q", HumanSize(929<<20), HumanSize(3<<30), HumanSize(0))
+	}
+	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	for d, want := range map[time.Duration]string{24 * time.Hour: "today or yesterday", 10 * 24 * time.Hour: "10 days", 420 * 24 * time.Hour: "14 months", 800 * 24 * time.Hour: "2 years"} {
+		if got := Age(now.Add(-d), now); got != want {
+			t.Errorf("%v: %q, want %q", d, got, want)
+		}
+	}
+	if Age(time.Time{}, now) != "" {
+		t.Error("unknown")
+	}
+}
+
+func TestRenderTabs(t *testing.T) {
+	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	res := &Result{Image: "img:1", Info: &ImageInfo{Tags: []string{"img:1"}, User: "1000", Architecture: "amd64", OS: "linux"},
+		BaseNote: "No base image to compare with: pass --base."}
+	if got := RenderGeneral(res, now); !strings.Contains(got, "1000") || !strings.Contains(got, "No base image") || strings.Contains(got, "Fit for") {
+		t.Errorf("before the probe:\n%s", got)
+	}
+	if got := RenderAnsible(res); got != "" {
+		t.Errorf("no probe, no error: %q", got)
+	}
+	res.ProbeErr = "The image has no python3"
+	if got := RenderPython(res); !strings.Contains(got, "no python3") {
+		t.Errorf("%q", got)
+	}
+
+	res.ProbeErr = ""
+	res.Probe = &Probe{PyVer: "3.14.1", Python: "/usr/bin/python3", Core: "2.21.6", Binaries: map[string]string{"git": "", "ssh": "/usr/bin/ssh"},
+		Packages: []Package{{"gcc", "16", 5}, {"bash", "5", 1}}, Pip: []Pip{{"docker", "7"}}, Collections: []Collection{{"a.b", "1", "/x"}}}
+	general := RenderGeneral(res, now)
+	for _, want := range []string{"Fit for tangsible", "2.21.6", "git", "missing", "/usr/bin/ssh"} {
+		if !strings.Contains(general, want) {
+			t.Errorf("General lacks %q:\n%s", want, general)
+		}
+	}
+	system := RenderSystem(res)
+	if !strings.Contains(system, "No base image was found") || strings.Index(system, "gcc") > strings.Index(system, "bash") {
+		t.Errorf("without a base: latest installed first\n%s", system)
+	}
+
+	res.Base = &BaseImage{Name: "base:1", Source: "--base", Probe: &Probe{Packages: []Package{{"bash", "4", 0}}}}
+	res.Compare()
+	if !res.Compared {
+		t.Fatal("not compared")
+	}
+	system = RenderSystem(res)
+	if !strings.Contains(system, "added on top of the base image (base:1)") || !strings.Contains(system, "(base: 4)") {
+		t.Errorf("with a base:\n%s", system)
+	}
+	if !strings.Contains(RenderPython(res), "docker") || !strings.Contains(RenderAnsible(res), "a.b") {
+		t.Error("python/ansible tabs lack their rows")
+	}
+}

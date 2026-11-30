@@ -182,6 +182,7 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible ee verify` | Build and check an EE definition against a playbook |
 | `tangsible ee build` | Build an execution-environment image |
 | `tangsible ee push` | Push configured image tags to their registries |
+| `tangsible ee inspect` | Look inside an execution-environment image |
 
 ## Run and debug playbooks
 
@@ -362,6 +363,14 @@ Once the definition is ready, build the image with:
 ```sh
 tangsible ee build
 ```
+
+### Inspect an image
+
+```sh
+tangsible ee inspect [--base <image>] [image]
+```
+
+Opens a tabbed view of an existing image (default: `image` under `[execution_environment]`): what it is, its ansible-core and collections, Python packages and system packages, and whether it suits tangsible's own runs. When the image's base image is present locally, the lists mark what was added on top of it. Nothing is pulled and the image is not changed.
 
 ### Push the image
 

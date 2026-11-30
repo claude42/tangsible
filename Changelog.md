@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `tangsible ee inspect [--base image] [image]`: a tabbed view of an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, and, when its base image is local, what was added on top of it
+
 ### Changed
 
 - `ee init`: an `ansible_password`/`ansible_ssh_pass`/`ansible_ssh_password` variable in the project's YAML or its `group_vars`/`host_vars` adds `sshpass` to the draft (skipped when the base image has it)

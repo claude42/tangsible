@@ -62,7 +62,7 @@ The verb *run* is optional. An invocation whose first argument is not a verb is 
 	Browse a playbook's plays and tasks, with each task's definition and docs, without running anything.
 
 *tangsible-ee*(1)
-	Draft an execution-environment.yml for *ansible-builder*(1) from a playbook (*ee init*): the collections it uses, the base image's facts, and a *# TODO* for everything that can't be determined. *ee verify* builds a definition into a throw-away image and checks it against the playbook; *ee build* builds it into the image it names; *ee push* uploads that image to its registry.
+	Draft an execution-environment.yml for *ansible-builder*(1) from a playbook (*ee init*): the collections it uses, the base image's facts, and a *# TODO* for everything that can't be determined. *ee verify* builds a definition into a throw-away image and checks it against the playbook; *ee build* builds it into the image it names; *ee push* uploads that image to its registry; *ee inspect* shows what an existing image contains, in tabs.
 
 *tangsible version*
 	Print version information about tangsible and all components it's using.

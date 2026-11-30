@@ -5,15 +5,15 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-ee" "1" "2026-11-24" "Tangsible" "Tangsible Manual"
+.TH "tangsible-ee" "1" "2026-11-30" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
-tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, build it, or push it
+tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, build it, push it, or inspect an image
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible ee\fR <init | verify | build | push> [\fIoptions\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible ee\fR <init | verify | build | push | inspect> [\fIoptions\fR .\&.\&.\&] [\fIplaybook.\&yml\fR | \fIimage\fR]
 .PP
 \fBtangsible ee init\fR [--base \fIimage\fR] [--resolve-packages] [--no-backup] [--offline] [--latest] [-t \fItag\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .br
@@ -22,13 +22,16 @@ tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, b
 \fBtangsible ee build\fR [-f \fIfile\fR] [-t \fItag\fR .\&.\&.\&] [--no-cache] [--show-output]
 .br
 \fBtangsible ee push\fR [-f \fIfile\fR] [-y | --yes]
+.br
+\fBtangsible ee inspect\fR [--base \fIimage\fR] [\fIimage\fR]
 .PP
 .SH DESCRIPTION
 .PP
 \fBee init\fR drafts an execution-environment.\&yml; \fBee verify\fR builds one into a
 throw-away image and checks it (see \fBVERIFY\fR below); \fBee build\fR builds it into
 the image it names and keeps it (see \fBBUILD\fR below); \fBee push\fR uploads the
-image names a definition lists to their registry (see \fBPUSH\fR below).\&
+image names a definition lists to their registry (see \fBPUSH\fR below); \fBee inspect\fR
+shows what an existing image contains (see \fBINSPECT\fR below).\&
 .PP
 .SS INIT
 .PP
@@ -321,17 +324,76 @@ The definition whose names are pushed, instead of
 Do not ask for confirmation.\&
 .PP
 .RE
+.SH INSPECT
+.PP
+\fBee inspect\fR describes an existing execution-environment \fIimage\fR (default:
+\fBimage\fR under \fB[execution_environment]\fR) in a screen of four tabs:
+.PP
+\fBGeneral\fR
+.RS 4
+The image'\&s own details (name, version, documentation and URL from its OCI
+labels, size, age, tags, architecture, entrypoint, user, working directory),
+its operating system and package manager, its base image, whether it suits
+tangsible'\&s own runs (\fBpython3\fR, \fBansible-core\fR, \fBmkfifo\fR, a writable
+home), which of a few common binaries it has (\fBssh\fR, \fBsshpass\fR, \fBgit\fR,
+\fBrsync\fR, \fBkubectl\fR, .\&.\&.\&), and any ANSIBLE_ variables or \fBansible.\&cfg\fR
+baked into it.\&
+.PP
+.RE
+\fBAnsible\fR
+.RS 4
+\fBansible-core\fR and \fBansible-runner\fR versions and every installed collection.\&
+.PP
+.RE
+\fBPython\fR
+.RS 4
+The Python version and every installed package.\&
+.PP
+.RE
+\fBSystem packages\fR
+.RS 4
+Every package of the image'\&s package database (\fBrpm\fR, \fBdpkg\fR or \fBapk\fR).\&
+.PP
+.RE
+The image'\&s own details come from \fBpodman image inspect\fR; everything else
+from one throw-away container that runs a small Python script in the image
+(with the same user and container options a real run uses, and no change to
+the image).\& An image without \fBpython3\fR therefore shows only the General tab'\&s
+first part and says so.\& An image that is not present locally is reported, never
+pulled.\&
+.PP
+When the image'\&s base image is present locally, the three lists mark what
+was added on top of it (\fB+\fR) and what has another version (\fB~\fR), and list
+what the base has and the image lacks.\& The base is found by its layers: an
+image starts with its base'\&s layers unchanged, so a candidate is the base
+exactly when its layers are a prefix of the image'\&s (a moved tag such as
+\fB:latest\fR is not mistaken for it).\& The candidates, in order, are \fB--base\fR,
+\fBbase_image\fR under \fB[execution_environment]\fR, \fBimages.\&base_image\fR of an
+\fBexecution-environment.\&yml\fR in the current directory, and the image'\&s
+\fBorg.\&opencontainers.\&image.\&base.\&name\fR label or annotation (buildah records it as an annotation).\& A base is never pulled.\& Without
+one, System packages are listed latest installed first, which is a guess at
+what was added.\&
+.PP
+\fB--base\fR \fIimage\fR
+.RS 4
+The image to compare with, instead of looking for one.\&
+.PP
+.RE
+The keys are those of the other tabbed screens: \fBTab\fR and \fBShift-Tab\fR switch
+tabs, \fB/\fR searches, \fBn\fR and \fBN\fR step through matches, \fBy\fR copies the tab,
+\fB?\&\fR shows the help, \fBq\fR quits.\&
+.PP
 .SH EXIT STATUS
 .PP
 \fB0\fR
 .RS 4
-\fBee init\fR: the draft was written.\& \fBee verify\fR: the build and every check
+\fBee inspect\fR: the screen was shown.\& \fBee init\fR: the draft was written.\& \fBee verify\fR: the build and every check
 passed.\& \fBee build\fR: the image was built.\& \fBee push\fR: every name was pushed.\&
 .PP
 .RE
 \fB1\fR
 .RS 4
-\fBee init\fR: no draft was written (the file is a symlink or a directory, \fBpodman\fR is
+\fBee inspect\fR: the image is not present locally, or \fBpodman\fR is missing.\& \fBee init\fR: no draft was written (the file is a symlink or a directory, \fBpodman\fR is
 missing, the base image couldn'\&t be pulled or inspected, or the playbook
 couldn'\&t be read).\& \fBee verify\fR: the build or a check failed, or it
 couldn'\&t start (a missing tool or file).\&

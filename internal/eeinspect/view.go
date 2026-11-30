@@ -1,0 +1,331 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package eeinspect
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"code.aw.net/claude/tangsible/internal/uikit"
+	"github.com/rivo/tview"
+)
+
+// TabNames are the tabs, in order.
+var TabNames = []string{"General", "Ansible", "Python", "System packages"}
+
+func tag(color, text string) string { return "[" + color + "]" + text + "[-]" }
+
+func heading(text string) string {
+	return "[" + uikit.HeadingColor + "::b]" + tview.Escape(text) + "[-::-]\n"
+}
+
+func field(label, value string) string {
+	if value == "" {
+		value = tag(uikit.AnnotationColor, "not set")
+	} else {
+		value = tview.Escape(value)
+	}
+	return fmt.Sprintf("  [%s]%-18s[-] %s\n", uikit.KeyHighlightColor, label, value)
+}
+
+func note(text string) string { return tag(uikit.AnnotationColor, tview.Escape(text)) + "\n" }
+
+func errorText(text string) string {
+	return "[" + uikit.AsyncErrorColor + "::b]Error[-::-]\n\n" + tview.Escape(text) + "\n"
+}
+
+// HumanSize is a byte count in MB/GB.
+func HumanSize(n int64) string {
+	switch {
+	case n <= 0:
+		return ""
+	case n >= 1<<30:
+		return fmt.Sprintf("%.2f GB", float64(n)/(1<<30))
+	default:
+		return fmt.Sprintf("%.0f MB", float64(n)/(1<<20))
+	}
+}
+
+// Age says how long ago t was ("14 months"), "" for a zero time.
+func Age(t, now time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	d := now.Sub(t)
+	switch {
+	case d < 48*time.Hour:
+		return "today or yesterday"
+	case d < 60*24*time.Hour:
+		return fmt.Sprintf("%d days", int(d.Hours()/24))
+	case d < 2*365*24*time.Hour:
+		return fmt.Sprintf("%d months", int(d.Hours()/24/30))
+	}
+	return fmt.Sprintf("%d years", int(d.Hours()/24/365))
+}
+
+// displayName is the image's own name for itself: its title label, else its
+// first tag, else a short ID.
+func displayName(i *ImageInfo, asked string) string {
+	switch {
+	case i == nil:
+		return asked
+	case i.Meta(LabelTitle) != "":
+		return i.Meta(LabelTitle)
+	case len(i.Tags) > 0:
+		return i.Tags[0]
+	}
+	return asked
+}
+
+func shortID(id string) string {
+	id = strings.TrimPrefix(id, "sha256:")
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}
+
+// RenderGeneral is the General tab.
+func RenderGeneral(r *Result, now time.Time) string {
+	var b strings.Builder
+	i := r.Info
+	b.WriteString(heading("Image"))
+	b.WriteString(field("Name", displayName(i, r.Image)))
+	b.WriteString(field("Reference", r.Image))
+	if i != nil {
+		b.WriteString(field("Version", i.Meta(LabelVersion)))
+		b.WriteString(field("Documentation", i.Meta(LabelDocs)))
+		b.WriteString(field("URL", firstNonEmpty(i.Meta(LabelURL), i.Meta(LabelSource))))
+		b.WriteString(field("Size", HumanSize(i.Size)))
+		created := ""
+		if !i.Created.IsZero() {
+			created = i.Created.Format("2006-01-02") + " (" + Age(i.Created, now) + " ago)"
+		}
+		b.WriteString(field("Created", created))
+		b.WriteString(field("Tags", strings.Join(i.Tags, ", ")))
+		b.WriteString(field("Digest", shortID(i.ID)))
+		b.WriteString(field("Architecture", i.OS+"/"+i.Architecture))
+		b.WriteString(field("Entrypoint", strings.Join(i.Entrypoint, " ")))
+		b.WriteString(field("Command", strings.Join(i.Cmd, " ")))
+		b.WriteString(field("Working directory", i.WorkingDir))
+		b.WriteString(field("User", i.User))
+	}
+	if p := r.Probe; p != nil {
+		b.WriteString(field("Operating system", p.OSName))
+		pm := p.PackageManager
+		if pm == "" {
+			pm = "unknown"
+		}
+		b.WriteString(field("Package manager", pm))
+	}
+
+	b.WriteString("\n" + heading("Base image"))
+	switch {
+	case r.Base != nil:
+		b.WriteString(field("Name", displayName(r.Base.Info, r.Base.Name)))
+		b.WriteString(field("Reference", r.Base.Name))
+		if r.Base.Info != nil {
+			b.WriteString(field("URL", firstNonEmpty(r.Base.Info.Meta(LabelURL), r.Base.Info.Meta(LabelSource))))
+		}
+		b.WriteString(field("Found through", r.Base.Source+", its layers are the image's first ones"))
+	default:
+		b.WriteString(note(r.BaseNote))
+	}
+
+	if r.Probe != nil {
+		b.WriteString("\n" + heading("Fit for tangsible's own runs"))
+		b.WriteString(checkLine(r.Probe.Python != "", "python3", r.Probe.Python+" ("+r.Probe.PyVer+")"))
+		b.WriteString(checkLine(r.Probe.Core != "", "ansible-core", r.Probe.Core))
+		b.WriteString(checkLine(r.Probe.Binaries["mkfifo"] != "", "mkfifo", r.Probe.Binaries["mkfifo"]))
+		b.WriteString(checkLine(r.Probe.HomeWrites, "writable home", r.Probe.Home))
+		b.WriteString("\n" + heading("Binaries"))
+		names := make([]string, 0, len(r.Probe.Binaries))
+		for n := range r.Probe.Binaries {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			b.WriteString(checkLine(r.Probe.Binaries[n] != "", n, r.Probe.Binaries[n]))
+		}
+		b.WriteString("\n" + heading("Configuration baked into the image"))
+		b.WriteString(field("ansible.cfg", strings.Join(r.Probe.AnsibleCfg, ", ")))
+		keys := make([]string, 0, len(r.Probe.Env))
+		for k := range r.Probe.Env {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			b.WriteString(field(k, r.Probe.Env[k]))
+		}
+		if len(keys) == 0 {
+			b.WriteString(note("  no ANSIBLE_* variables in the image's environment"))
+		}
+	}
+	if r.ProbeErr != "" {
+		b.WriteString("\n" + heading("Contents"))
+		b.WriteString(note(r.ProbeErr))
+	}
+	if r.Probe != nil && len(r.Probe.Errors) > 0 {
+		b.WriteString("\n" + heading("Things the probe could not read"))
+		for _, e := range r.Probe.Errors {
+			b.WriteString("  " + tview.Escape(e) + "\n")
+		}
+	}
+	return b.String()
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func checkLine(ok bool, what, detail string) string {
+	mark := tag(uikit.OutcomeOKColor, "✔")
+	if !ok {
+		mark, detail = tag(uikit.WarningColor, "✘"), "missing"
+	}
+	return fmt.Sprintf("  %s %-18s %s\n", mark, what, tview.Escape(detail))
+}
+
+// unavailable is what a tab says when the probe didn't run.
+func unavailable(r *Result) string {
+	if r.ProbeErr != "" {
+		return errorText(r.ProbeErr)
+	}
+	return ""
+}
+
+// legend explains the markers of a compared list.
+func legend(r *Result) string {
+	if !r.Compared {
+		return ""
+	}
+	return fmt.Sprintf("%s added on top of the base image (%s)   %s other version than in the base\n\n",
+		tag(uikit.OutcomeChangedColor, "+"), tview.Escape(r.Base.Name), tag(uikit.WarningColor, "~"))
+}
+
+func rowLines(rows []Row, withTime bool) string {
+	width := 0
+	for _, x := range rows {
+		width = max(width, len(x.Name))
+	}
+	var b strings.Builder
+	for _, x := range rows {
+		mark, name := " ", tview.Escape(x.Name)
+		pad := strings.Repeat(" ", width-len(x.Name))
+		switch x.Status {
+		case Added:
+			mark, name = tag(uikit.OutcomeChangedColor, "+"), tag(uikit.OutcomeChangedColor, name)
+		case Changed:
+			mark = tag(uikit.WarningColor, "~")
+		}
+		line := fmt.Sprintf("%s %s%s  %s", mark, name, pad, tview.Escape(x.Version))
+		if x.Status == Changed {
+			line += "  " + note(" (base: " + x.BaseVersion + ")")[:0] + tag(uikit.AnnotationColor, "(base: "+tview.Escape(x.BaseVersion)+")")
+		}
+		if withTime && x.Installed > 0 {
+			line += "  " + tag(uikit.AnnotationColor, time.Unix(x.Installed, 0).UTC().Format("2006-01-02"))
+		}
+		b.WriteString(line + "\n")
+	}
+	return b.String()
+}
+
+func removedLines(rs []Removed) string {
+	if len(rs) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n" + heading("In the base image, not in this one"))
+	for _, x := range rs {
+		b.WriteString("  " + tview.Escape(x.Name) + "  " + tview.Escape(x.Version) + "\n")
+	}
+	return b.String()
+}
+
+// RenderAnsible is the Ansible tab.
+func RenderAnsible(r *Result) string {
+	if r.Probe == nil {
+		return unavailable(r)
+	}
+	p := r.Probe
+	var b strings.Builder
+	b.WriteString(heading("Ansible"))
+	b.WriteString(field("ansible-core", p.Core))
+	b.WriteString(field("ansible-runner", p.Runner))
+	b.WriteString("\n" + heading(fmt.Sprintf("Collections (%d)", len(p.Collections))))
+	b.WriteString(legend(r))
+	rows := p.CollectionRows()
+	if r.Compared {
+		rows = r.Colls.Rows
+	}
+	b.WriteString(rowLines(rows, false))
+	if r.Compared {
+		b.WriteString(removedLines(r.Colls.Removed))
+	}
+	return b.String()
+}
+
+// RenderPython is the Python tab.
+func RenderPython(r *Result) string {
+	if r.Probe == nil {
+		return unavailable(r)
+	}
+	p := r.Probe
+	var b strings.Builder
+	b.WriteString(heading("Python"))
+	b.WriteString(field("Version", p.PyVer))
+	b.WriteString(field("Interpreter", p.Python))
+	b.WriteString("\n" + heading(fmt.Sprintf("Packages (%d)", len(p.Pip))))
+	b.WriteString(legend(r))
+	rows := p.PipRows()
+	if r.Compared {
+		rows = r.Python.Rows
+	}
+	b.WriteString(rowLines(rows, false))
+	if r.Compared {
+		b.WriteString(removedLines(r.Python.Removed))
+	}
+	return b.String()
+}
+
+// RenderSystem is the System packages tab.
+func RenderSystem(r *Result) string {
+	if r.Probe == nil {
+		return unavailable(r)
+	}
+	p := r.Probe
+	var b strings.Builder
+	b.WriteString(heading(fmt.Sprintf("System packages (%d)", len(p.Packages))))
+	if len(p.Packages) == 0 {
+		b.WriteString(note("The image has no package database tangsible can read (rpm, dpkg or apk)."))
+		return b.String()
+	}
+	rows := p.SystemRows()
+	if r.Compared {
+		b.WriteString(legend(r))
+		b.WriteString(rowLines(r.System.Rows, true))
+		b.WriteString(removedLines(r.System.Removed))
+		return b.String()
+	}
+	b.WriteString(note("No base image was found, so the packages are not compared with one. Latest installed first, which is a guess at what was added on top:\n"))
+	rows = ByInstallTime(rows)
+	b.WriteString(rowLines(rows, true))
+	return b.String()
+}

@@ -1,0 +1,127 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package eeinspect
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"strings"
+
+	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/execerr"
+	"code.aw.net/claude/tangsible/internal/runner"
+)
+
+// Run is `tangsible ee inspect` (args are what follows "inspect"); it returns
+// the exit code. The image's own details come first, before the screen
+// opens; the container probes (the image, then its base) fill the tabs in
+// afterwards.
+func Run(args []string) int {
+	opts, err := ParseArgs(args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, Usage)
+		return 2
+	}
+	settings := config.EEFromSettings(config.MergedSettingsConfig())
+	image := opts.Image
+	if image == "" {
+		image = settings.Image
+	}
+	if image == "" {
+		fmt.Fprintf(os.Stderr, "tangsible: no image given, and no [execution_environment] image configured\n%s\n", Usage)
+		return 2
+	}
+	info, err := InspectImage(settings.Engine, image)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		return 1
+	}
+	definition := ""
+	if data, err := os.ReadFile("execution-environment.yml"); err == nil {
+		definition = DefinitionBase(data)
+	}
+	res := &Result{Image: image, Info: info}
+	cands := BaseCandidates(opts.Base, settings.BaseImage, definition, info)
+	runTUI(res, func(apply func(change func())) {
+		collect(res, settings, cands, apply)
+	})
+	return 0
+}
+
+// collect probes the image and its base. Every change to res is handed to
+// apply, which runs it on the screen's event loop and redraws: res is only
+// ever touched there, never from this goroutine.
+func collect(res *Result, settings config.EESettings, cands []Candidate, apply func(change func())) {
+	probe, probeErr := runProbe(settings, res.Image)
+	apply(func() { res.Probe, res.ProbeErr = probe, probeErr })
+
+	inspect := func(name string) (*ImageInfo, error) { return InspectImage(settings.Engine, name) }
+	base, note := FindBase(cands, res.Info, inspect)
+	apply(func() { res.Base, res.BaseNote = base, note })
+	if base == nil || probe == nil {
+		return
+	}
+	baseProbe, baseErr := runProbe(settings, base.Name)
+	apply(func() {
+		base.Probe, base.ProbeErr = baseProbe, baseErr
+		res.Compare()
+	})
+}
+
+// runProbe runs the probe script in image the way a real run would see it
+// (the same user, home and container options, through runner.NewToolCommand)
+// with no pull: the image is local, or it isn't an image to inspect.
+func runProbe(settings config.EESettings, image string) (*Probe, string) {
+	settings.Image = image
+	settings.PullPolicy = "never"
+	runner.SetExecutionEnvironment(&settings)
+	if _, err := runner.ValidateExecutionEnvironment(); err != nil {
+		return nil, err.Error()
+	}
+	cmd, err := runner.NewToolCommand("python3", append([]string{"-c", ProbeScript}, Binaries...), runner.ToolOptions{})
+	if err != nil {
+		return nil, err.Error()
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, probeFailure(settings.Engine, err, stderr.String())
+	}
+	p, err := ParseProbe(stdout.Bytes())
+	if err != nil {
+		return nil, err.Error()
+	}
+	return p, ""
+}
+
+// probeFailure explains a failed probe run: the usual cause is an image with
+// no python3.
+func probeFailure(engine string, err error, stderr string) string {
+	if msg := execerr.NotFoundMessage(engine, err); msg != "" {
+		return msg
+	}
+	stderr = strings.TrimSpace(stderr)
+	if strings.Contains(stderr, "python3") && (strings.Contains(stderr, "not found") || strings.Contains(stderr, "No such file")) {
+		return "The image has no python3, so its contents can't be listed here (the details above come from the image itself)."
+	}
+	if i := strings.LastIndexByte(stderr, '\n'); i >= 0 {
+		stderr = stderr[i+1:]
+	}
+	if stderr == "" {
+		return fmt.Sprintf("the probe container failed: %v", err)
+	}
+	return fmt.Sprintf("the probe container failed: %v: %s", err, stderr)
+}

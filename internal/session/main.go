@@ -33,6 +33,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/diff"
 	"code.aw.net/claude/tangsible/internal/eebuild"
 	"code.aw.net/claude/tangsible/internal/eeinit"
+	"code.aw.net/claude/tangsible/internal/eeinspect"
 	"code.aw.net/claude/tangsible/internal/eepush"
 	"code.aw.net/claude/tangsible/internal/eeverify"
 	"code.aw.net/claude/tangsible/internal/host"
@@ -179,7 +180,8 @@ func Main(build BuildInfo) {
 	// program, with its own separate, smaller TUI - it's a liveSession
 	// now, same as run/role, so it's handled in the switch below instead.
 	// "ee" (design-docs/EEInit.md: init, verify, build, push) is one too, but a batch one:
-	// no TUI, so no colors to resolve either.
+	// no TUI, so no colors to resolve either - except "ee inspect"
+	// (design-docs/EEinspect.md), which has tabs.
 	if v == config.VerbEE {
 		var code int
 		switch {
@@ -189,6 +191,9 @@ func Main(build BuildInfo) {
 			code = eebuild.Run(args[1:])
 		case len(args) > 0 && args[0] == "push":
 			code = eepush.Run(args[1:])
+		case len(args) > 0 && args[0] == "inspect":
+			applyColors() // the one ee verb with a screen
+			code = eeinspect.Run(args[1:])
 		default:
 			code = eeinit.RunEEVerb(args)
 		}

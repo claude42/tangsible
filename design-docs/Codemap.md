@@ -211,6 +211,20 @@ the build step `ee verify` shares with it.
 - **args.go** - `ParseArgs`, `Usage`. **run.go** - `Run`: the verb (check,
   confirm, `podman push` per name in its own process group).
 
+## internal/eeinspect
+
+`tangsible ee inspect` (`design-docs/EEinspect.md`): a tabbed view of an
+existing image. Parsers, comparison and the tabs' text are pure.
+
+- **probe.py** / **probe.go** - the script run in the image (one JSON
+  document; embedded) and `ParseProbe`/`Probe`.
+- **image.go** - `ParseImageInspect`, `InspectImage` (`podman image inspect`).
+- **base.go** - `IsBaseOf` (layer prefix), `BaseCandidates`, `FindBase`,
+  `DefinitionBase`. **diff.go** - `Compare`, `ByInstallTime`.
+- **result.go** - `Result`. **view.go** - `Render*` (a tab's text).
+- **args.go**, **run.go** (`Run`, `collect`, `runProbe`), **tui.go**,
+  **helptables.go** (`inspectHelp`, `inspectBar`).
+
 ## internal/eeverify
 
 `tangsible ee verify` (`design-docs/EEInit.md`, "Verifying a definition"):
