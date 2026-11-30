@@ -107,12 +107,42 @@ None forces a cycle, but they show code in the wrong place:
 The `uikit` -> `config` and `diff` -> `revisit` -> `debugverb` edges are
 open.
 
-### 9. Subprocess hygiene - open
+### 9. Subprocess hygiene - audited, fix parked
 
-35 `exec.Command` calls have no context or timeout, against 6
-`CommandContext`. Display-only spawns (`ansible-doc`, inventory listing,
-probes) can hang the UI that waits for them. `CLAUDE.md` says every display
-spawn goes through `runner.NewToolCommand`; not audited whether that holds.
+Read-only audit (all 57 non-test spawn sites grepped, about ten read in
+context; a survey, not a line-by-line audit).
+
+- The `CLAUDE.md` claim holds: in the live-session paths every display spawn
+  of an ansible tool goes through `runner.NewToolCommand` (File, Resolved,
+  Docs, context help, condition resolver, progress probe, `view`'s loader).
+  The ones that bypass it are exactly the documented host-side ones: the
+  standalone verbs, `debug`, `ansible-config dump`, the re-run dialog's group
+  scan. No accidental bypass found.
+- Must stay unbounded (a timeout would be a bug): the real run, the EE
+  container run and image pull, the debug driver, the editor spawns.
+  `ee build`, `ee push` and `template` already use a context.
+- About 30 short one-shots have no timeout: the live session's background
+  fetchers and group scan; `host`/`hosts`/`inventory` (facts, ping, plays,
+  groups, `varscrawl`); the `eeinit`/`eeverify` probes; `podman` inspect.
+- Synchronous before the TUI exists: `staticplay.Load` (`view`), debug's
+  skeleton probe (fatal on failure), `image exists`. A hang freezes the
+  terminal, but Ctrl-C still works there (cooked mode, reaches the child).
+- **The real gap: no kill on exit.** Only the main generation and the EE
+  container are killed when the user quits; a one-shot still running is
+  orphaned until it finishes by itself, forever if it never does (a dynamic
+  inventory script that blocks). Not a UI hang (the fetchers run on
+  goroutines; a stuck one leaves its tab on "loading" and quit still works),
+  and unlikely in practice (ansible has its own SSH timeouts). Not checked:
+  whether SIGHUP / a closed terminal also kills them via the process group.
+- Unchecked observation: only `eebuild`/`eepush` set `Setpgid`, none sets
+  `Setsid`; whether a child opening `/dev/tty` (an ssh prompt) could write
+  into the TUI was not investigated.
+
+Parked fix: one helper in `runner` - a registry of short-lived children with
+an optional generous timeout (30-60 s), killed when `Main` exits;
+`NewToolCommand` already sits in the right place for the live session, the
+standalone verbs need a few call-site changes, the unbounded group above is
+excluded explicitly. Leave the pre-TUI spawns alone (Ctrl-C covers them).
 
 ### 10. Smaller items
 
