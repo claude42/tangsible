@@ -57,6 +57,25 @@ func TopBarLabel(isRole, checkMode bool) string {
 	return "Playbook"
 }
 
+// TopBarInfo is what the top bar functions render: one struct instead of a
+// dozen positional arguments. Each function reads only the fields it needs:
+// Hosts is the tree-only bar's host list (TopBarText, ComposeTopBarLine),
+// HostAndTask and TreeWidth the split header's (ComposeSplitHeaderLine),
+// BgColorName only TopBarText's progress fill.
+type TopBarInfo struct {
+	PlaybookName, Label string
+	Hosts               []string
+	HostAndTask         string
+	Elapsed             time.Duration
+	Frozen              bool
+	Filter              FilterQuery
+	ProgressPos         int
+	ProgressTotal       int
+	Width, TreeWidth    int
+	BgColorName         string
+	ShowElapsed         bool
+}
+
 // TopBarText renders the top bar: label (TopBarLabel's "Playbook"/"Role"/
 // "Check"/"Check role"), the currently active filter (see Filters.md's "title bar shows
 // the currently selected filter" requirement; shown unconditionally,
@@ -85,10 +104,8 @@ func TopBarLabel(isRole, checkMode bool) string {
 // mode uses its own, separately-composed composeSplitHeaderLine instead
 // of this one (see its own doc comment for why a shared tree-only
 // composer isn't reused there).
-func TopBarText(playbookName, label string, hosts []string, elapsed time.Duration, frozen bool, filter FilterQuery, progressPos, progressTotal int, width int, bgColorName string, showElapsed bool) string {
-	return ProgressFillLine(
-		ComposeTopBarLine(playbookName, label, hosts, elapsed, frozen, filter, progressPos, progressTotal, width, showElapsed),
-		progressPos, progressTotal, frozen, bgColorName)
+func TopBarText(in TopBarInfo) string {
+	return ProgressFillLine(ComposeTopBarLine(in), in.ProgressPos, in.ProgressTotal, in.Frozen, in.BgColorName)
 }
 
 // progressPercentPrefix renders progressPos/progressTotal as a plain
@@ -130,7 +147,9 @@ func progressPercentPrefix(progressPos, progressTotal int, frozen bool) string {
 // progressPrefix to show (never the case for a revisit session in
 // practice, since replay never builds a progress skeleton either, but
 // this function doesn't assume that - the two are independent knobs).
-func ComposeTopBarLine(playbookName, label string, hosts []string, elapsed time.Duration, frozen bool, filter FilterQuery, progressPos, progressTotal int, width int, showElapsed bool) string {
+func ComposeTopBarLine(in TopBarInfo) string {
+	playbookName, label, hosts, elapsed, frozen, filter := in.PlaybookName, in.Label, in.Hosts, in.Elapsed, in.Frozen, in.Filter
+	progressPos, progressTotal, width, showElapsed := in.ProgressPos, in.ProgressTotal, in.Width, in.ShowElapsed
 	mm, ss := MinutesSeconds(elapsed)
 	progressPrefix := progressPercentPrefix(progressPos, progressTotal, frozen)
 	var right string
@@ -189,7 +208,9 @@ func ComposeTopBarLine(playbookName, label string, hosts []string, elapsed time.
 // right side - the progress percentage (temporarily reinstated, see
 // progressPercentPrefix's own doc comment) and the heartbeat (spinner +
 // elapsed, or just elapsed once frozen).
-func ComposeSplitHeaderLine(playbookName, label string, hostAndTask string, elapsed time.Duration, frozen bool, filter FilterQuery, progressPos, progressTotal int, width, treeWidth int, showElapsed bool) string {
+func ComposeSplitHeaderLine(in TopBarInfo) string {
+	playbookName, label, hostAndTask, elapsed, frozen, filter := in.PlaybookName, in.Label, in.HostAndTask, in.Elapsed, in.Frozen, in.Filter
+	progressPos, progressTotal, width, treeWidth, showElapsed := in.ProgressPos, in.ProgressTotal, in.Width, in.TreeWidth, in.ShowElapsed
 	mm, ss := MinutesSeconds(elapsed)
 	progressPrefix := progressPercentPrefix(progressPos, progressTotal, frozen)
 	var right string

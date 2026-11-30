@@ -48,7 +48,7 @@ func extractTopBarFill(t *testing.T, s string) (filled, unfilled string, hasFill
 
 func TestTopBarTextProgressFill(t *testing.T) {
 	call := func(pos, total int, frozen bool) string {
-		return TopBarText("site.yml", "Playbook", nil, 0, frozen, FilterQuery{}, pos, total, 100, "navy", true)
+		return TopBarText(TopBarInfo{PlaybookName: "site.yml", Label: "Playbook", Frozen: frozen, ProgressPos: pos, ProgressTotal: total, Width: 100, BgColorName: "navy", ShowElapsed: true})
 	}
 
 	t.Run("no skeleton at all: plain, no fill color used", func(t *testing.T) {
@@ -111,7 +111,7 @@ func TestTopBarTextProgressFill(t *testing.T) {
 	})
 
 	t.Run("external content shaped like a tag is escaped, not corrupted", func(t *testing.T) {
-		got := TopBarText("weird[name]", "Playbook", nil, 0, false, FilterQuery{}, 0, 0, 100, "navy", true)
+		got := TopBarText(TopBarInfo{PlaybookName: "weird[name]", Label: "Playbook", Width: 100, BgColorName: "navy", ShowElapsed: true})
 		if strings.Contains(got, "weird[name]") {
 			t.Errorf("topBarText() = %q, contains an un-escaped tag-shaped bracket", got)
 		}
@@ -121,14 +121,14 @@ func TestTopBarTextProgressFill(t *testing.T) {
 	})
 
 	t.Run("showElapsed false drops the clock entirely - design-docs/Revisit.md", func(t *testing.T) {
-		got := TopBarText("site.yml", "Playbook", nil, 0, true, FilterQuery{}, 0, 0, 100, "navy", false)
+		got := TopBarText(TopBarInfo{PlaybookName: "site.yml", Label: "Playbook", Frozen: true, Width: 100, BgColorName: "navy"})
 		if strings.Contains(got, "00:00") {
 			t.Errorf("topBarText(showElapsed=false) = %q, want no elapsed clock at all", got)
 		}
 	})
 
 	t.Run("showElapsed false still shows a real percentage prefix if there is one", func(t *testing.T) {
-		got := TopBarText("site.yml", "Playbook", nil, 0, true, FilterQuery{}, 3, 10, 100, "navy", false)
+		got := TopBarText(TopBarInfo{PlaybookName: "site.yml", Label: "Playbook", Frozen: true, ProgressPos: 3, ProgressTotal: 10, Width: 100, BgColorName: "navy"})
 		if !strings.Contains(got, "100%") {
 			t.Errorf("topBarText(showElapsed=false) = %q, want the percentage prefix kept (clamped to 100%%, frozen=true)", got)
 		}
@@ -138,7 +138,7 @@ func TestTopBarTextProgressFill(t *testing.T) {
 	})
 
 	t.Run("percentage prefix is not clamped while still running", func(t *testing.T) {
-		got := TopBarText("site.yml", "Playbook", nil, 0, false, FilterQuery{}, 3, 10, 100, "navy", true)
+		got := TopBarText(TopBarInfo{PlaybookName: "site.yml", Label: "Playbook", ProgressPos: 3, ProgressTotal: 10, Width: 100, BgColorName: "navy", ShowElapsed: true})
 		if !strings.Contains(got, "30%") {
 			t.Errorf("topBarText() = %q, want the honest, un-clamped '30%%' text while the run is still going", got)
 		}

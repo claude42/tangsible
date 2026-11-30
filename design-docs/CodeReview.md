@@ -168,15 +168,23 @@ an optional generous timeout (30-60 s), killed when `Main` exits;
 standalone verbs need a few call-site changes, the unbounded group above is
 excluded explicitly. Leave the pre-TUI spawns alone (Ctrl-C covers them).
 
-### 10. Smaller items
+### 10. Smaller items - partly
 
 - Done: `.gitignore` now excludes the role stub `.tangsible-role-*.yml`
   (protects this repo only, not users' projects).
-- Open: 29 mutable package-level variables in `uikit` (colors; documented,
-  but makes tests order-dependent); 9 functions take 9 or more parameters;
-  test helpers duplicated across packages (`writeFile` x3, `fakeBin`,
-  `fileExists`); 3 `time.Sleep` calls in production code
-  (`livesession_view.go`, `main.go`, `template.go`).
+- Done: `TopBarText`, `ComposeTopBarLine` and `ComposeSplitHeaderLine` (10-11
+  positional parameters each) take one `uikit.TopBarInfo`.
+- Checked, left as is: the 3 `time.Sleep` calls in production code are
+  deliberate (a delayed notice clear in `livesession_view.go`, a deadline poll
+  in `signals.go`, a bounded retry in `template.go`). The duplicated test
+  helpers have different signatures (`writeFile` with and without `t`, two
+  `fakeBin` shapes), so sharing them would need a new package for about 20
+  lines. The 29 mutable `uikit` color variables are the documented design
+  (`ApplyColorConfig` at startup); a palette struct would touch nearly every
+  `uikit` file.
+- Open, optional: long parameter lists on `FlattenRows` (11), `NewRequestRerun`
+  (11), `TaskLabel` (9), `BuildHostDetailPrimitive` (9) and
+  `walkMappingForTaskLists` (9); each needs its own options struct.
 
 ## Suggested order
 

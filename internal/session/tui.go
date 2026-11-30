@@ -256,7 +256,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// Moved up here (was previously declared after rebuild/hooks) - s.rebuild()
 	// now updates it on every call, so it must exist first.
 	s.topBar = tview.NewTextView().SetDynamicColors(true).
-		SetText(uikit.TopBarText(s.playbookName, s.topBarLabel(), s.state.AllHosts, 0, false, s.currentFilter, 0, 0, 20, s.chromeColorName(), s.showElapsed()))
+		SetText(uikit.TopBarText(uikit.TopBarInfo{PlaybookName: s.playbookName, Label: s.topBarLabel(), Hosts: s.state.AllHosts, Filter: s.currentFilter, Width: 20, BgColorName: s.chromeColorName(), ShowElapsed: s.showElapsed()}))
 	s.topBar.SetTextStyle(s.chromeStyle)
 
 	// The cursor row's actual look (black-on-light-gray title, black bold

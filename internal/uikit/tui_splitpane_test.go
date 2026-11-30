@@ -54,7 +54,7 @@ func TestSplitTreeWidth(t *testing.T) {
 // than lining up with it.
 func TestComposeSplitHeaderLine_HostsAlignsWithOutputPane(t *testing.T) {
 	width := 207
-	line := ComposeSplitHeaderLine("site.yml", "Playbook", "zen   bootstrap : Check if host key is already known", 2*time.Second, false, FilterQuery{}, 0, 10, width, SplitTreeWidth(width), true)
+	line := ComposeSplitHeaderLine(TopBarInfo{PlaybookName: "site.yml", Label: "Playbook", HostAndTask: "zen   bootstrap : Check if host key is already known", Elapsed: 2 * time.Second, ProgressTotal: 10, Width: width, TreeWidth: SplitTreeWidth(width), ShowElapsed: true})
 
 	wantCol := SplitTreeWidth(width) + SplitDividerWidth + 1
 	gotCol := strings.Index(line, "Hosts:")

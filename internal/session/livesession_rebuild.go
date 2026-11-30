@@ -407,7 +407,7 @@ func (s *liveSession) rebuild() {
 				s.splitHeader.SetText(uikit.ProgressFillLine(s.viewSplitHeaderLine(totalWidth, s.splitTreeWidth(totalWidth)), 0, 0, false, s.chromeColorName()))
 			} else {
 				s.splitHeader.SetText(uikit.ProgressFillLine(
-					uikit.ComposeSplitHeaderLine(s.topBarName(), s.topBarLabel(), hostAndTask, elapsed, frozen, s.currentFilter, progressPos, progressTotal, totalWidth, s.splitTreeWidth(totalWidth), s.showElapsed()),
+					uikit.ComposeSplitHeaderLine(uikit.TopBarInfo{PlaybookName: s.topBarName(), Label: s.topBarLabel(), HostAndTask: hostAndTask, Elapsed: elapsed, Frozen: frozen, Filter: s.currentFilter, ProgressPos: progressPos, ProgressTotal: progressTotal, Width: totalWidth, TreeWidth: s.splitTreeWidth(totalWidth), ShowElapsed: s.showElapsed()}),
 					progressPos, progressTotal, frozen, s.chromeColorName()))
 			}
 		} else {
@@ -517,7 +517,7 @@ func (s *liveSession) rebuild() {
 		if s.view.data != nil {
 			s.topBar.SetText(uikit.ProgressFillLine(s.viewTopBarLine(width), 0, 0, false, s.chromeColorName()))
 		} else {
-			s.topBar.SetText(uikit.TopBarText(s.topBarName(), s.topBarLabel(), s.state.AllHosts, elapsed, frozen, s.currentFilter, progressPos, progressTotal, width, s.chromeColorName(), s.showElapsed()))
+			s.topBar.SetText(uikit.TopBarText(uikit.TopBarInfo{PlaybookName: s.topBarName(), Label: s.topBarLabel(), Hosts: s.state.AllHosts, Elapsed: elapsed, Frozen: frozen, Filter: s.currentFilter, ProgressPos: progressPos, ProgressTotal: progressTotal, Width: width, BgColorName: s.chromeColorName(), ShowElapsed: s.showElapsed()}))
 		}
 	}
 
