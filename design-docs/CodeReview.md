@@ -63,16 +63,14 @@ and TUI code in one file; many functions exported only for tests.
 
 Split into ten files by concern (see Codemap); a pure move, no code changed.
 
-### 5. CI covered less than the repo can test - partly
+### 5. CI covered less than the repo can test - done (nightly matrix declined)
 
 - Done: the racy `TestWatchStartWithoutACommandOrALog` (timings are
   parameters now); the e2e workflow (`.forgejo/workflows/e2e.yml`, on every
   push to main and by hand).
-- Done: a `gofmt` check and `go test -race` in `ci.yml` (not yet seen
-  running on Forgejo).
-- Open: the Python callback tests;
-  CI builds with Go 1.27 while `go.mod` says 1.24.4, so the stated minimum is
-  never exercised.
+- Done: a `gofmt` check and `go test -race` in `ci.yml` (seen green on
+  Forgejo); the Python callback tests (in `e2e.yml`, which has ansible-core);
+  a `go-minimum` job building and testing with the Go version from `go.mod`.
 - Declined for now (one developer): a nightly run against the newest
   ansible-core. It would be the early warning for private-API breakage
   (item 7).

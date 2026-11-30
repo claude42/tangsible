@@ -1,5 +1,6 @@
 # Forgejo Actions — gofmt / build / vet / test (-race) on every push to main, plus a
-# GoReleaser dry run so release config problems surface before a tag.
+# GoReleaser dry run so release config problems surface before a tag, and a
+# second job that builds and tests with the minimum Go version from go.mod.
 #
 # Doc-only pushes are skipped (see paths-ignore). Tag pushes are handled
 # by release.yml, not here.
@@ -61,3 +62,31 @@ jobs:
           go install github.com/goreleaser/goreleaser/v2@latest
           goreleaser check
           goreleaser release --snapshot --clean
+
+  # go.mod says 1.24.4, the job above builds with the newest Go: this one
+  # builds and tests with the stated minimum, so a newer language feature or
+  # standard-library API creeping in fails here instead of for a user.
+  go-minimum:
+    runs-on: docker
+    container:
+      image: code.forgejo.org/oci/node:20-bookworm
+    env:
+      GOTOOLCHAIN: local   # never let go.mod's version trigger a newer toolchain
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go (the minimum from go.mod)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
