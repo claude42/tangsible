@@ -5,6 +5,7 @@
 ### Fixed
 
 - `color_scheme = "light"` (and `"auto"` on a light terminal) now gives a built-in light palette instead of staying dark unless a theme was installed
+- `install.sh`: the download is no longer installed when neither `sha256sum` nor `shasum` is available (it used to warn and skip the check), and the checksum entry is matched by exact file name
 - `view`: a playbook that fails to load after a password prompt (`--ask-become-pass`, `--ask-vault-pass`) no longer leaves the typed password in a file in the runtime directory
 
 ## [0.6.0] - 2026-11-28

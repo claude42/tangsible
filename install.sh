@@ -311,7 +311,11 @@ else
 	fetch "$DL_BASE/$SUMS" "$TMP/$SUMS"
 
 	say "Verifying SHA-256..."
-	grep " ${ARCHIVE}\$" "$TMP/$SUMS" >"$TMP/$SUMS.one" ||
+	# Exact file-name match (a plain grep would treat the dots as wildcards
+	# and match a name that merely ends the same way). The name field may
+	# carry a leading "*" (binary-mode marker).
+	awk -v f="$ARCHIVE" '$2 == f || $2 == "*" f' "$TMP/$SUMS" >"$TMP/$SUMS.one"
+	[ -s "$TMP/$SUMS.one" ] ||
 		err "no checksum entry for $ARCHIVE in $SUMS"
 	if command -v sha256sum >/dev/null 2>&1; then
 		(cd "$TMP" && sha256sum -c "$SUMS.one" >/dev/null) ||
@@ -320,7 +324,7 @@ else
 		(cd "$TMP" && shasum -a 256 -c "$SUMS.one" >/dev/null) ||
 			err "SHA-256 mismatch — refusing to install"
 	else
-		say "warning: no sha256sum/shasum found — skipping verification"
+		err "no sha256sum or shasum found, so the download can't be verified — refusing to install"
 	fi
 
 	(cd "$TMP" && tar -xzf "$ARCHIVE")
