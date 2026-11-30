@@ -575,7 +575,7 @@ func (s *liveSession) submitRerun() {
 	}
 	s.closeDialogs()
 
-	if s.view != nil {
+	if s.view.data != nil {
 		s.endView() // the view session becomes a run
 	}
 	s.requestRerun(startAtPlay, tags, skipTags, hosts) // resets

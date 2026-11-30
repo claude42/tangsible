@@ -453,7 +453,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		s.search.open()
 		return nil
 	case uikit.IsHelpKey(event):
-		if s.view != nil {
+		if s.view.data != nil {
 			s.help.Open(viewOutputHelp, nil)
 			return nil
 		}
@@ -484,7 +484,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 			}
 		}
 		return nil
-	case s.view != nil && event.Key() == tcell.KeyRune && event.Rune() == 'R':
+	case s.view.data != nil && event.Key() == tcell.KeyRune && event.Rune() == 'R':
 		s.viewReload()
 		return nil
 	}
@@ -509,13 +509,13 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 		}
 		s.jumpingToEnd = false
 		return nil
-	case s.view != nil && event.Key() == tcell.KeyRune && event.Rune() == 'R':
+	case s.view.data != nil && event.Key() == tcell.KeyRune && event.Rune() == 'R':
 		s.viewReload()
 		return nil
-	case s.view != nil && event.Key() == tcell.KeyRune && strings.ContainsRune("fosdEC", event.Rune()):
+	case s.view.data != nil && event.Key() == tcell.KeyRune && strings.ContainsRune("fosdEC", event.Rune()):
 		return nil // belong to a run; nothing to show in a static view
 	case uikit.IsHelpKey(event):
-		if s.view != nil {
+		if s.view.data != nil {
 			s.help.Open(viewTreeHelp, nil)
 			return nil
 		}

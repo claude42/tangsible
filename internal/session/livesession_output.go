@@ -309,7 +309,7 @@ func (s *liveSession) navigateOutputTask(delta int) {
 	if s.outputTask == nil {
 		return
 	}
-	if s.view != nil {
+	if s.view.data != nil {
 		s.viewNavigateTask(delta)
 		return
 	}
@@ -344,7 +344,7 @@ func (s *liveSession) navigateOutputHost(delta int) {
 	if s.outputTask == nil {
 		return
 	}
-	if s.view != nil { // a static task has no hosts: ←/→ step through tasks like n/N
+	if s.view.data != nil { // a static task has no hosts: ←/→ step through tasks like n/N
 		s.viewNavigateTask(delta)
 		return
 	}

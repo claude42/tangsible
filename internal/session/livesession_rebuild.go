@@ -173,8 +173,8 @@ func (s *liveSession) revealExpandedTask(t *playbook.TaskNode) {
 // rebuild's own split-mode toggle), and each of those call sites should
 // see s.revisitActive's current value, not a snapshot from construction.
 func (s *liveSession) currentMainBottomBarText() string {
-	if s.view != nil {
-		return viewTreeBar + s.viewNotice
+	if s.view.data != nil {
+		return viewTreeBar + s.view.notice
 	}
 	text := treeBar
 	if s.requestRerun == nil {
@@ -196,7 +196,7 @@ func (s *liveSession) currentMainBottomBarText() string {
 // topBarLabel is the top/split bars' first field name - see
 // uikit.TopBarLabel.
 func (s *liveSession) topBarLabel() string {
-	if s.view != nil {
+	if s.view.data != nil {
 		return "View"
 	}
 	return uikit.TopBarLabel(s.isRole, s.checkMode)
@@ -258,7 +258,7 @@ func (s *liveSession) chromeColorName() string {
 // about the run. Read fresh on every call, same reasoning as
 // chromeColorName/currentMainBottomBarText just above.
 func (s *liveSession) showElapsed() bool {
-	return !s.revisitActive && !s.debug.mode && s.view == nil
+	return !s.revisitActive && !s.debug.mode && s.view.data == nil
 }
 
 // outputBottomBarNormalStyle resolves s.outputBottomBar's own non-search
@@ -399,11 +399,11 @@ func (s *liveSession) rebuild() {
 			hostAndTask := s.outputHost
 			if s.outputTask != nil {
 				hostAndTask = s.outputHost + "   " + s.outputTask.Name
-				if s.view != nil {
+				if s.view.data != nil {
 					hostAndTask = s.outputTask.Name // a static task has no host
 				}
 			}
-			if s.view != nil {
+			if s.view.data != nil {
 				s.splitHeader.SetText(uikit.ProgressFillLine(s.viewSplitHeaderLine(totalWidth, s.splitTreeWidth(totalWidth)), 0, 0, false, s.chromeColorName()))
 			} else {
 				s.splitHeader.SetText(uikit.ProgressFillLine(
@@ -514,7 +514,7 @@ func (s *liveSession) rebuild() {
 		// mode, where s.splitHeader (above) shows this same information
 		// instead - s.topBar itself sits unused, off-page, for the
 		// duration of a split session.
-		if s.view != nil {
+		if s.view.data != nil {
 			s.topBar.SetText(uikit.ProgressFillLine(s.viewTopBarLine(width), 0, 0, false, s.chromeColorName()))
 		} else {
 			s.topBar.SetText(uikit.TopBarText(s.topBarName(), s.topBarLabel(), s.state.AllHosts, elapsed, frozen, s.currentFilter, progressPos, progressTotal, width, s.chromeColorName(), s.showElapsed()))
@@ -602,7 +602,7 @@ func (s *liveSession) rebuild() {
 	durationLayout := uikit.ComputeDurationLayout(s.state, treeAllHosts)
 
 	s.currentRows = uikit.FlattenRows(s.state, s.expanded, width, layout, durationLayout, treeAllHosts, activeTasks, uikit.SpinnerAt(elapsed), s.currentFilter, s.sourceIndex, s.showOutput, s.useColor, s.debugArmed, s.debugIsPaused)
-	if s.view != nil {
+	if s.view.data != nil {
 		s.viewSelectRows(s.currentRows)
 	}
 	if s.everStarted && !frozen && len(s.state.Plays) == 0 {

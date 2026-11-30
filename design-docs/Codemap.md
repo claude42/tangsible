@@ -582,7 +582,9 @@ thin constructor/wiring shell.
     shortcuts" section for the tier breakdown).
   - **livesession_mouse.go** - `handleMouse`, the mouse dispatcher, and
     its 7 named sub-methods (same per-mode split as the keyboard side).
-  - **livesession_view.go** - the `view` verb's session part: `s.view`
+  - **livesession_viewstate.go** - `viewState` (`s.view`: `data`, `notice`,
+    `reloading`).
+  - **livesession_view.go** - the `view` verb's session part: `s.view.data`
     (non-nil while the playbook is shown without having been run, set from
     `startupView`), Enter on a task row opens `showViewTask` (Task / Task
     definition / Docs, `uikit.BuildViewTabs`), `viewNavigateTask`,

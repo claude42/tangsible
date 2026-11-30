@@ -93,7 +93,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.debug.playbookDir = debugCfg.PlaybookDir
 	s.debug.copyDir = debugCfg.CopyDir
 	s.debug.refresher = debugCfg.Refresher
-	s.view = c.View
+	s.view.data = c.View
 	if s.debug.mode {
 		// debug keeps -t/--skip-tags/-l inside its passthrough arguments;
 		// the restart dialog shows them as its fields' starting values.
@@ -136,7 +136,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// back to the cursor on every call - including the heartbeat ticker's,
 	// every 200ms, while a run is still live, fighting any mouse-wheel
 	// panning the user just did. See RestoreCurrentItem's own doc comment.
-	s.following = s.view == nil // auto-follow the newest row until the user navigates away (a static view has no newest row)
+	s.following = s.view.data == nil // auto-follow the newest row until the user navigates away (a static view has no newest row)
 	// s.everStarted is false whenever nothing has actually been spawned yet
 	// (pendingSpawned false - main.go's own ground truth, pending != nil
 	// there) - see s.rebuild()'s own use of it below: processDone starts

@@ -23,7 +23,6 @@ import (
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
-	"code.aw.net/claude/tangsible/internal/staticplay"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -394,13 +393,8 @@ type liveSession struct {
 	moduleDocs           map[string]*moduleDocEntry
 	keywordDocs          map[string]ansibledoc.KeywordDoc
 	keywordDocsRequested bool
-	// view is the view verb's static data (livesession_view.go); non-nil
-	// while the session shows the playbook without having run it.
-	view *staticplay.View
-	// viewNotice is a transient note after the view bars' hints (reload
-	// result); viewReloading guards against overlapping reloads.
-	viewNotice    string
-	viewReloading bool
+	// view is the view verb's own part (livesession_view.go): see viewState.
+	view viewState
 }
 
 // debugVarsKey identifies one captured task_vars snapshot - see
