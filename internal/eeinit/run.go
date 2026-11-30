@@ -211,6 +211,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	todos = append(todos, lookupTodos...)
 	plugins = append(plugins, lookupPlugins...)
 	plugins = append(plugins, proj.Filters...)
+	plugins = append(plugins, proj.Vars...)
 	needed = MergeNeeded(needed, FilterNeeded(proj.Filters))
 
 	// The base image, asked about the binaries controller-side tasks run.

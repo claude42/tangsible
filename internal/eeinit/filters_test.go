@@ -2,6 +2,7 @@ package eeinit
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -76,5 +77,46 @@ func TestFilterNeeded(t *testing.T) {
 	}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestScanVariableKeys(t *testing.T) {
+	yml := `all:
+  vars:
+    ansible_user: bob
+  hosts:
+    web:
+      ansible_password: "{{ vault_pw }}"
+    db:
+      ansible_ssh_pass: x
+      note: ansible_password
+`
+	got := ScanVariableKeys("inv.yml", []byte(yml))
+	var locs []string
+	for _, p := range got {
+		locs = append(locs, p.FQCN+"@"+p.Loc)
+		if p.Kind != "variable" || !p.Controller {
+			t.Errorf("%+v", p)
+		}
+	}
+	if !reflect.DeepEqual(locs, []string{"ansible_password@inv.yml:6", "ansible_ssh_pass@inv.yml:8"}) {
+		t.Errorf("got %v", locs)
+	}
+	if got := ScanVariableKeys("x.yml", []byte("not: [valid")); got != nil {
+		t.Errorf("unparseable: %v", got)
+	}
+}
+
+func TestPasswordVariableImpliesSshpass(t *testing.T) {
+	plugins := ScanVariableKeys("group_vars/all.yml", []byte("ansible_password: x\n"))
+	if got := RuleProbes(plugins); !reflect.DeepEqual(got, []string{"sshpass"}) {
+		t.Errorf("RuleProbes = %v", got)
+	}
+	got := ImpliedPackages(plugins, lacking)
+	if len(got.System) != 1 || got.System[0].Package != "sshpass" || !strings.Contains(got.System[0].Comment, "variable ansible_password (group_vars/all.yml:1)") {
+		t.Errorf("got %+v", got.System)
+	}
+	if got := ImpliedPackages(plugins, BaseFacts{}); len(got.System) != 0 {
+		t.Errorf("the image has sshpass: %+v", got)
 	}
 }

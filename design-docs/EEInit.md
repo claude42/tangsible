@@ -523,6 +523,15 @@ becomes redundant.
   qualified name, no host lookup; `ansible.builtin` is dropped) is added to
   `dependencies.galaxy` like a module's (`FilterNeeded`). A hit in a string that is not Jinja (a shell command
   with `| json_query`) is possible; the draft shows where it was found.
+- A `variable` rule (`ansible_password`, `ansible_ssh_pass`,
+  `ansible_ssh_password` -> `sshpass`) fires on that name as a *key* in a
+  YAML file: the project's own YAML (play vars, a YAML inventory beside the
+  playbook) and `group_vars/`/`host_vars/` next to the playbook
+  (`connvars.go`). The value is never read or shown. It is a guess that the
+  connection is ssh (`winrm` also uses `ansible_password`; the comment says
+  so), and it cannot see a password given on the command line (`-k`), in an
+  INI inventory, outside the playbook's directory, or in a vault-encrypted
+  file. The probe skips the package when the image has `sshpass`.
 - A rule may name `Binaries` (what its `System` packages provide) and
   `Modules` (what its `Pip` packages provide, as the name to import:
   `dnspython` -> `dns`). They are added to the base-image probe (`py:<module>`
@@ -1364,8 +1373,7 @@ check says so), `config.toml` entries for a registry or credentials, docker.
 
 - `ee push -t <name>` for one name of several, and `ee build --push`.
 - **Implied-dependency rules table**: specified above for lookups and
-  controller-side modules. Later: `sshpass` for password SSH, more
-  filter rules, and whether the table is user-extensible (config or `.tangsible/`).
+  controller-side modules. Later: more filter and variable rules, and whether the table is user-extensible (config or `.tangsible/`).
 - Filters and tests beyond the rule table's own: filters are found only by
   the names of the `filter` rules (a regex over string scalars and templates,
   `filters.go`), not mapped to collections via `ansible-doc -t filter

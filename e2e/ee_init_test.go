@@ -189,6 +189,26 @@ func TestE2E_EEInit_FilterNeedsItsPackageAndCollection(t *testing.T) {
 	}
 }
 
+func TestE2E_EEInit_PasswordVariableNeedsSshpass(t *testing.T) {
+	e := newEEInitEnv(t, eeInitPlaybook)
+	if err := os.MkdirAll(filepath.Join(e.dir, "group_vars"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.dir, "group_vars", "all.yml"), []byte("ansible_password: secret\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, errOut, code := e.run("--offline", "--base", "b:1", "site.yml"); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	}
+	def := e.draft()
+	if !strings.Contains(def, "sshpass") || !strings.Contains(def, "variable ansible_password (group_vars/all.yml:1)") {
+		t.Errorf("draft:\n%s", def)
+	}
+	if strings.Contains(def, "secret") {
+		t.Errorf("the value must never reach the draft:\n%s", def)
+	}
+}
+
 func TestE2E_EEInit_OfflineUsesTheBuiltInDefault(t *testing.T) {
 	e := newEEInitEnv(t, eeInitPlaybook)
 	if out, errOut, code := e.run("--offline", "site.yml"); code != 0 {

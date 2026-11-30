@@ -152,6 +152,8 @@ execution-environment.yml. The drafting is pure; host/probe/run do the I/O.
   YAML strings, `with_*` keys and Jinja templates), `TemplateFiles`.
 - **filters.go** - `ScanFilters`/`ScanTemplateFilters`: the uses of the
   filters the rules name (`json_query`, `password_hash`).
+- **connvars.go** - `ScanVariableKeys`: the variables the rules name (a
+  password for ssh) set as a YAML key; `varsFiles` (group_vars/host_vars).
 - **rules.go** - `Rules` (the embedded table of packages a used lookup,
   module or filter needs but its collection doesn't declare), `RuleProbes`
   (what to ask the base image) and `ImpliedPackages`.

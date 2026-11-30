@@ -6,7 +6,7 @@ import (
 )
 
 // lacking is a base image that has none of what the rules would provide.
-var lacking = BaseFacts{Missing: []string{"rsync"}, MissingModules: []string{"dns", "hvac", "jmespath", "passlib"}}
+var lacking = BaseFacts{Missing: []string{"rsync", "sshpass"}, MissingModules: []string{"dns", "hvac", "jmespath", "passlib"}}
 
 func TestImpliedPackages(t *testing.T) {
 	plugins := []Plugin{
@@ -52,10 +52,10 @@ func TestImpliedPackagesControllerOnlyRule(t *testing.T) {
 func TestRulesAreWellFormed(t *testing.T) {
 	seen := map[string]bool{}
 	for _, r := range Rules {
-		if r.Plugin == "" || (r.Kind != "module" && r.Kind != "lookup" && r.Kind != "filter") || r.Why == "" || len(r.Pip)+len(r.System) == 0 {
+		if r.Plugin == "" || (r.Kind != "module" && r.Kind != "lookup" && r.Kind != "filter" && r.Kind != "variable") || r.Why == "" || len(r.Pip)+len(r.System) == 0 {
 			t.Errorf("malformed rule %+v", r)
 		}
-		if _, ok := fqcnCollection(r.Plugin); !ok {
+		if _, ok := fqcnCollection(r.Plugin); !ok && r.Kind != "variable" {
 			t.Errorf("%q is not fully qualified", r.Plugin)
 		}
 		if k := r.Kind + " " + r.Plugin; seen[k] {

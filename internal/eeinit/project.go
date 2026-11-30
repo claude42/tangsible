@@ -19,6 +19,9 @@ type Project struct {
 	Lookups  []LookupUse
 	// Filters are the uses of the filters the rules know (ScanFilters).
 	Filters []Plugin
+	// Vars are the uses of the variables the rules know (ScanVariableKeys),
+	// in the project's YAML and in group_vars/host_vars next to the playbook.
+	Vars []Plugin
 	// TemplatedLookups counts lookup() calls whose plugin name isn't a literal.
 	TemplatedLookups int
 	// Roles are the roles that came from collections.
@@ -61,6 +64,12 @@ func ScanProject(playbook, cwd string) (*Project, error) {
 		p.Lookups = append(p.Lookups, lu...)
 		p.TemplatedLookups += lt
 		p.Filters = append(p.Filters, ScanFilters(displayPath(f.Path, cwd), data)...)
+		p.Vars = append(p.Vars, ScanVariableKeys(displayPath(f.Path, cwd), data)...)
+	}
+	for _, path := range varsFiles(filepath.Dir(abs)) {
+		if data, err := os.ReadFile(path); err == nil {
+			p.Vars = appendNew(p.Vars, ScanVariableKeys(displayPath(path, cwd), data))
+		}
 	}
 	for _, path := range TemplateFiles(filepath.Dir(abs)) {
 		if data, err := os.ReadFile(path); err == nil {
@@ -78,4 +87,22 @@ func ScanProject(playbook, cwd string) (*Project, error) {
 		}
 	}
 	return p, nil
+}
+
+// appendNew appends the plugins of add that dst doesn't already hold (the
+// same file can be reached twice).
+func appendNew(dst, add []Plugin) []Plugin {
+	for _, a := range add {
+		dup := false
+		for _, d := range dst {
+			if d == a {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			dst = append(dst, a)
+		}
+	}
+	return dst
 }

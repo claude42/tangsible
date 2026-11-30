@@ -10,8 +10,9 @@ import (
 // requirements.txt and bindep.txt, so this table only holds the gaps). Add a
 // rule once it is checked against the plugin's documentation.
 type Rule struct {
-	// Plugin is the fully qualified name; Kind "module", "lookup" or
-	// "filter" (a filter always runs on the controller, wherever the task).
+	// Plugin is the fully qualified name; Kind "module", "lookup",
+	// "filter" (a filter always runs on the controller, wherever the task) or
+	// "variable" (Plugin is a variable name, such as ansible_password).
 	Plugin, Kind string
 	// Pip are Python requirements (pip syntax), System system packages
 	// (bindep syntax).
@@ -43,6 +44,9 @@ var Rules = []Rule{
 	{Plugin: "ansible.posix.synchronize", Kind: "module", System: []string{"rsync"}, Binaries: []string{"rsync"}, Why: "synchronize runs rsync on the controller"},
 	{Plugin: "community.general.json_query", Kind: "filter", Pip: []string{"jmespath"}, Modules: []string{"jmespath"}, Why: "the json_query filter needs jmespath"},
 	{Plugin: "ansible.builtin.password_hash", Kind: "filter", Pip: []string{"passlib"}, Modules: []string{"passlib"}, Why: "the password_hash filter uses passlib (without it, Python's crypt module, gone in 3.13)"},
+	{Plugin: "ansible_password", Kind: "variable", System: []string{"sshpass"}, Binaries: []string{"sshpass"}, Why: "a password for ssh is passed through sshpass (not needed when the connection is not ssh)"},
+	{Plugin: "ansible_ssh_pass", Kind: "variable", System: []string{"sshpass"}, Binaries: []string{"sshpass"}, Why: "a password for ssh is passed through sshpass (not needed when the connection is not ssh)"},
+	{Plugin: "ansible_ssh_password", Kind: "variable", System: []string{"sshpass"}, Binaries: []string{"sshpass"}, Why: "a password for ssh is passed through sshpass (not needed when the connection is not ssh)"},
 }
 
 // StanzaEntry is one line of a commented stanza: the package and the comment
@@ -118,7 +122,7 @@ func ImpliedPackages(plugins []Plugin, facts BaseFacts) Implied {
 		}
 		if label[k] == "" {
 			label[k] = p.Label
-			if p.Kind == "lookup" || p.Kind == "filter" {
+			if p.Kind != "module" {
 				label[k] = p.Kind + " " + p.Label
 			}
 		}
