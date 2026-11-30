@@ -38,6 +38,10 @@ jobs:
         with:
           go-version: "1.27.0"
           check-latest: true
+          # The cache is off: the container has no zstd, so saving its ~2 GB
+          # meant gzip-compressing it for three minutes, longer than the cold
+          # build it saves (same reasoning as e2e.yml).
+          cache: false
 
       - name: Format
         run: |
