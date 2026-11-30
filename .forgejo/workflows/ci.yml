@@ -1,4 +1,4 @@
-# Forgejo Actions — build / vet / test on every push to main, plus a
+# Forgejo Actions — gofmt / build / vet / test (-race) on every push to main, plus a
 # GoReleaser dry run so release config problems surface before a tag.
 #
 # Doc-only pushes are skipped (see paths-ignore). Tag pushes are handled
@@ -38,6 +38,15 @@ jobs:
           go-version: "1.27.0"
           check-latest: true
 
+      - name: Format
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt would change:"
+            echo "$unformatted"
+            exit 1
+          fi
+
       - name: Build
         run: go build ./...
 
@@ -45,7 +54,7 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test ./...   # unit suite only; ansible-vault interop tests self-skip when the binary is absent
+        run: go test -race ./...   # unit suite only; ansible-vault interop tests self-skip when the binary is absent
 
       - name: GoReleaser dry run
         run: |

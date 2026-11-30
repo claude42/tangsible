@@ -68,7 +68,9 @@ Split into ten files by concern (see Codemap); a pure move, no code changed.
 - Done: the racy `TestWatchStartWithoutACommandOrALog` (timings are
   parameters now); the e2e workflow (`.forgejo/workflows/e2e.yml`, on every
   push to main and by hand).
-- Open: a `-race` and a `gofmt` step in `ci.yml`; the Python callback tests;
+- Done: a `gofmt` check and `go test -race` in `ci.yml` (not yet seen
+  running on Forgejo).
+- Open: the Python callback tests;
   CI builds with Go 1.27 while `go.mod` says 1.24.4, so the stated minimum is
   never exercised.
 - Declined for now (one developer): a nightly run against the newest
