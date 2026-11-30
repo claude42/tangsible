@@ -54,8 +54,12 @@ jobs:
 
       - name: Callback plugin tests
         # callback-tests/ imports ansible, so it runs under the interpreter
-        # that has it (the venv above), not the system python3.
-        run: /opt/ansible/bin/python -m unittest discover -s callback-tests
+        # that has it (the venv above), not the system python3; and it starts
+        # ansible-playbook/-doc/-vault by name, so the venv is on PATH (the
+        # tests skip, or fail on ansible-vault, without it).
+        run: |
+          export PATH=/opt/ansible/bin:$PATH
+          python -m unittest discover -s callback-tests
 
       - name: End-to-end tests
         run: |
