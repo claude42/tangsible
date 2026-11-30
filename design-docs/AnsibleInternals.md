@@ -53,6 +53,7 @@ series unless a line says so; "Tested releases" at the end has the results of
 | 18 | Variable names ansible provides itself | E | `tangsible_events.py` (`_BUILTIN_VARS`) | a variable labelled wrongly |
 | 19 | Exit codes and the `ansible-playbook` flag table | B/E | `internal/runner/process.go`, `internal/config/playbookargs.go` | wrong status line; a flag with a value misread as the playbook |
 | 20 | Execution-environment image conventions, Galaxy API | D | `internal/ee`, `internal/runner/ee.go`, `internal/eeinit/galaxy.go` | EE runs fail to start; collection versions unresolved |
+| 22 | Rendering a template whose variables are undefined: the wording of ansible's error, and `default()` on an undefined expression | C/D | `internal/template/template.go`, `internal/jinjawrap` | no tolerant render: the tab shows ansible's own error, as before |
 | 21 | The variable sources, one at a time: `PlaybookCLI._play_prereqs`, `get_vars_from_path`, `Group`/`Host`/`Role` variable methods, `VARIABLE_PRECEDENCE` | A | `internal/varscrawl/loader.py` | the host views' Variables tab shows the error; or the order is wrong (the check against ansible's own answer marks it) |
 
 ## 1. The callback plugin: hooks and objects (class B, A)
@@ -428,6 +429,27 @@ Not ansible-core, but the same kind of risk:
   collections/index/<ns>/<name>/versions/`) for `requires_ansible`, and the
   registry (ghcr.io) for image tags. Best effort; never fails the command
   (`EEInit.md`).
+
+## 22. Undefined variables in a template (class C/D) - `template`
+
+`tangsible template` renders a rewritten copy of the template when the plain
+render fails on an undefined variable (`Tangsible template.md`, "Undefined
+variables"). It assumes:
+
+* **The wording** (class C): the failure message contains `'name' is
+  undefined` (the name is what the retry keeps verbatim) or `has no
+  attribute`. A reworded message means the retry doesn't happen (or stops
+  early): the tab shows ansible's own error.
+* **`default()` rescues an undefined expression** (class D), also through a
+  filter chain: `{{ (x | upper) | default("...") }}` renders the fallback for
+  an undefined `x`. Probed on 2.19.11 and 2.22.0. An expression that raises
+  *inside itself* (`a ~ b`) is not rescued - the reason for the
+  keep-verbatim rounds.
+* **The template module's search path** includes the template's own directory,
+  so a copy beside the original resolves `include`/`extends` the same way.
+* Ansible's own switch for this, `error_on_undefined_vars`, is ignored from
+  2.19 (deprecated, scheduled for removal in 2.23); before 2.19 it renders an
+  undefined expression as written, which this feature doesn't rely on.
 
 ## Keeping this current
 

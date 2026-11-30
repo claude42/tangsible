@@ -69,12 +69,30 @@ func TestE2E_Template_RendersAndShowsTheSource(t *testing.T) {
 	s.quitWithStatus(0)
 }
 
+// An undefined variable in a {% if %} can't be shown as itself (it is not an
+// expression), so the render error stays the tab's content.
 func TestE2E_Template_RenderErrorIsShownInTheTab(t *testing.T) {
 	requireE2ETools(t)
-	s := startVerbSession(t, map[string]string{"t.j2": "{{ no_such_variable }}\n"}, "template t.j2 host1 -i inventory.ini")
+	s := startVerbSession(t, map[string]string{"t.j2": "{% if no_such_variable %}x{% endif %}\n"}, "template t.j2 host1 -i inventory.ini")
 	got := s.waitFor("undefined", 30*time.Second)
 	if !strings.Contains(got, "no_such_variable") {
 		t.Errorf("the error should name the variable:\n%s", got)
+	}
+	s.quitWithStatus(0)
+}
+
+// An undefined variable in a {{ }} expression is shown as its own text and
+// the rest of the template still renders (design-docs/Tangsible template.md,
+// "Undefined variables").
+func TestE2E_Template_UndefinedVariableIsShownAsItself(t *testing.T) {
+	requireE2ETools(t)
+	s := startVerbSession(t, map[string]string{"t.j2": "Hello {{ inventory_hostname }}, port {{ no_such_variable }}, {{ other | default('d') }}\n"}, "template t.j2 host1 -i inventory.ini")
+	got := s.waitFor("port {{ no_such_variable }}", 30*time.Second)
+	if !strings.Contains(got, "Hello host1") || !strings.Contains(got, ", d") {
+		t.Errorf("the rest of the template should render, a default() should apply:\n%s", got)
+	}
+	if strings.Contains(got, "Error") {
+		t.Errorf("an undefined variable in an expression is not an error:\n%s", got)
 	}
 	s.quitWithStatus(0)
 }

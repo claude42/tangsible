@@ -460,7 +460,17 @@ concern (it was a single 2,700-line `host.go`):
 ## internal/template
 
 - **template.go** - the "template" verb: standalone Jinja2 template
-  debugger, one synchronous render per host switch.
+  debugger, one synchronous render per host switch. `RenderTemplateTolerant`
+  re-renders a rewritten copy when the plain render fails on an undefined
+  variable ("Undefined variables" in `Tangsible template.md`).
+
+## internal/jinjawrap
+
+- **wrap.go** - pure: `WrapUndefined` rewrites a Jinja template so each
+  `{{ expr }}` falls back to its own marked text instead of failing on an
+  undefined variable (a small Jinja tag scanner: comments, `{% raw %}`,
+  statements, string literals, nested braces, whitespace control);
+  `Split`/`Count` find the marked text again in the rendered output.
 
 ## internal/ansibledoc
 

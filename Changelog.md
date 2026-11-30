@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `template`: an undefined variable no longer replaces the whole render with an error - the rest of the template is shown and each unresolved `{{ expression }}` appears as its own, underlined text (an undefined variable in `{% if %}`/`{% for %}` or in an included file still shows the error)
+
 ### Fixed
 
 - `color_scheme = "light"` (and `"auto"` on a light terminal) now gives a built-in light palette instead of staying dark unless a theme was installed

@@ -16,6 +16,7 @@ package template
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -236,5 +237,234 @@ func TestRunTemplateVerb_ManyHostsNeedConfirmation(t *testing.T) {
 	msg := captureStderr(t, func() { code = RunTemplateVerb([]string{tmpl, "g"}) })
 	if code != 0 || !strings.Contains(msg, "cancelled") {
 		t.Errorf("declining must cancel with exit 0: code %d, stderr %q", code, msg)
+	}
+}
+
+// eventFile writes one ansible-playbook event line to a file the fake
+// scripts below cat (shell quoting of JSON holding single quotes is a trap).
+func eventFile(t *testing.T, event string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "event")
+	if err := os.WriteFile(path, []byte(event+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func failedEvent(msg string) string {
+	b, _ := json.Marshal(map[string]any{"_event": "v2_runner_on_failed", "hosts": map[string]any{"h1": map[string]any{"failed": true, "msg": msg}}})
+	return string(b)
+}
+
+const okEvent = `{"_event":"v2_runner_on_ok","hosts":{"h1":{}}}`
+
+// tolerantFake installs a fake ansible-playbook for RenderTemplateTolerant:
+// a render of the original stub reports firstEvent and fails; a render of the
+// stub for the rewritten copy (its src is a .tangsible-undefined-* file)
+// saves that copy to savedCopy and reports retryEvent. Every call is logged
+// to calls.
+func tolerantFake(t *testing.T, firstEvent, retryEvent, calls, savedCopy string) {
+	t.Helper()
+	first, retry := eventFile(t, firstEvent), eventFile(t, retryEvent)
+	fakeBin(t, "ansible-playbook", `echo "$1" >> `+calls+`
+case "$(cat "$1")" in
+*tangsible-undefined-*)
+	src=$(sed -n 's/.*src: //p' "$1")
+	cp "$src" `+savedCopy+`
+	cat `+retry+`
+	;;
+*)
+	cat `+first+`
+	exit 2
+	;;
+esac`)
+}
+
+func writeTemplate(t *testing.T, content string) (dir, path string) {
+	t.Helper()
+	dir = t.TempDir()
+	path = filepath.Join(dir, "t.j2")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, path
+}
+
+func TestRenderTemplateTolerant_UndefinedVariableIsShownNotFatal(t *testing.T) {
+	dir, tpl := writeTemplate(t, "port = {{ http_port }}\n")
+	calls := filepath.Join(t.TempDir(), "calls")
+	saved := filepath.Join(t.TempDir(), "saved")
+	out := filepath.Join(t.TempDir(), "out")
+	os.WriteFile(out, []byte("port = {{ http_port }}\n"), 0o600)
+	tolerantFake(t, failedEvent("Task failed: 'http_port' is undefined"), okEvent, calls, saved)
+
+	stub, err := WriteTemplateStub(tpl, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := RenderTemplateTolerant(context.Background(), tpl, stub, out, "h1", nil)
+	if err != nil || res.Failed || res.Undefined != 1 {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	if !strings.Contains(res.Content, "{{ http_port }}") {
+		t.Errorf("content = %q", res.Content)
+	}
+	// The rewritten copy is what was rendered, and it is gone afterwards.
+	copyText, _ := os.ReadFile(saved)
+	if !strings.Contains(string(copyText), "default(") {
+		t.Errorf("the rendered copy wasn't rewritten: %q", copyText)
+	}
+	if entries, _ := filepath.Glob(filepath.Join(dir, ".tangsible-*")); len(entries) != 0 {
+		t.Errorf("temporary copy left behind: %v", entries)
+	}
+	if orig, _ := os.ReadFile(tpl); string(orig) != "port = {{ http_port }}\n" {
+		t.Errorf("the template itself was changed: %q", orig)
+	}
+	if n := strings.Count(readFile(t, calls), "\n"); n != 2 {
+		t.Errorf("ansible-playbook ran %d times, want 2 (original, then the rewrite)", n)
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, _ := os.ReadFile(path)
+	return string(b)
+}
+
+func TestRenderTemplateTolerant_OriginalErrorWhenTheRewriteFailsToo(t *testing.T) {
+	_, tpl := writeTemplate(t, "{% if http_port %}x{% endif %}\n")
+	calls := filepath.Join(t.TempDir(), "calls")
+	out := filepath.Join(t.TempDir(), "out")
+	// The rewrite fails with the same name again (a statement can't be
+	// rescued): the user must get the first, real error.
+	tolerantFake(t, failedEvent("Task failed: 'http_port' is undefined"), failedEvent("Task failed: 'http_port' is undefined"), calls, filepath.Join(t.TempDir(), "saved"))
+	stub, _ := WriteTemplateStub(tpl, out)
+
+	res, err := RenderTemplateTolerant(context.Background(), tpl, stub, out, "h1", nil)
+	if err != nil || !res.Failed || !strings.Contains(res.ErrMsg, "'http_port' is undefined") || res.Undefined != 0 {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+}
+
+func TestRenderTemplateTolerant_KeepsRetryingWithNewNames(t *testing.T) {
+	// The rewrite reports a *different* undefined name: that's progress, so
+	// it is rendered again (with that name's expressions kept verbatim).
+	_, tpl := writeTemplate(t, "{{ a ~ b }}\n")
+	calls := filepath.Join(t.TempDir(), "calls")
+	out := filepath.Join(t.TempDir(), "out")
+	count := filepath.Join(t.TempDir(), "count")
+	first := eventFile(t, failedEvent("Task failed: 'a' is undefined"))
+	other := eventFile(t, failedEvent("Task failed: 'other' is undefined"))
+	good := eventFile(t, okEvent)
+	fakeBin(t, "ansible-playbook", `echo "$1" >> `+calls+`
+case "$(cat "$1")" in
+*tangsible-undefined-*)
+	echo x >> `+count+`
+	if [ "$(wc -l < `+count+`)" -lt 2 ]; then
+		cat `+other+`; exit 2
+	fi
+	cat `+good+`
+	;;
+*)
+	cat `+first+`; exit 2
+	;;
+esac`)
+	os.WriteFile(out, []byte("{{ a ~ b }}\n"), 0o600)
+	stub, _ := WriteTemplateStub(tpl, out)
+
+	res, err := RenderTemplateTolerant(context.Background(), tpl, stub, out, "h1", nil)
+	if err != nil || res.Failed || res.Undefined != 1 {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	if n := strings.Count(readFile(t, calls), "\n"); n != 3 {
+		t.Errorf("ansible-playbook ran %d times, want 3", n)
+	}
+}
+
+func TestRenderTemplateTolerant_OtherFailuresAreNotRetried(t *testing.T) {
+	_, tpl := writeTemplate(t, "{{ 1 + }}\n")
+	calls := filepath.Join(t.TempDir(), "calls")
+	out := filepath.Join(t.TempDir(), "out")
+	tolerantFake(t, failedEvent("Task failed: unexpected end of print statement"), okEvent, calls, filepath.Join(t.TempDir(), "saved"))
+	stub, _ := WriteTemplateStub(tpl, out)
+
+	res, err := RenderTemplateTolerant(context.Background(), tpl, stub, out, "h1", nil)
+	if err != nil || !res.Failed || !strings.Contains(res.ErrMsg, "unexpected end") {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	if n := strings.Count(readFile(t, calls), "\n"); n != 1 {
+		t.Errorf("ansible-playbook ran %d times, want 1 (no retry)", n)
+	}
+}
+
+func TestRenderTemplateTolerant_SuccessIsLeftAlone(t *testing.T) {
+	dir, tpl := writeTemplate(t, "plain\n")
+	out := filepath.Join(t.TempDir(), "out")
+	os.WriteFile(out, []byte("plain\n"), 0o600)
+	fakeBin(t, "ansible-playbook", `echo '`+okEvent+`'`)
+	stub, _ := WriteTemplateStub(tpl, out)
+
+	res, err := RenderTemplateTolerant(context.Background(), tpl, stub, out, "h1", nil)
+	if err != nil || res.Failed || res.Undefined != 0 || res.Content != "plain\n" {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("a successful render must not create files next to the template: %v", entries)
+	}
+}
+
+func TestRenderTemplateTolerant_ReadOnlyDirectoryFallsBackToTheError(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	dir, tpl := writeTemplate(t, "{{ a }}\n")
+	os.Chmod(dir, 0o555)
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	out := filepath.Join(t.TempDir(), "out")
+	calls := filepath.Join(t.TempDir(), "calls")
+	tolerantFake(t, failedEvent("Task failed: 'a' is undefined"), okEvent, calls, filepath.Join(t.TempDir(), "saved"))
+	stub, _ := WriteTemplateStub(tpl, out)
+
+	res, err := RenderTemplateTolerant(context.Background(), tpl, stub, out, "h1", nil)
+	if err != nil || !res.Failed || !strings.Contains(res.ErrMsg, "'a' is undefined") {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+}
+
+func TestKeepFor(t *testing.T) {
+	if keepFor(nil) != nil {
+		t.Error("no names must keep nothing")
+	}
+	keep := keepFor(map[string]bool{"a": true})
+	for expr, want := range map[string]bool{
+		"a ~ b":                        true,
+		"hostvars[a].x":                true,
+		"b":                            false,
+		"abc":                          false, // a different name
+		"a | default('x')":             false, // handles it itself
+		"a | d('x')":                   false,
+		"a is defined":                 false,
+		"x if a is not defined else y": false,
+	} {
+		if got := keep(expr); got != want {
+			t.Errorf("keep(%q) = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+func TestRenderedText(t *testing.T) {
+	in := "a [b] " + "{{ x['k'] }}" + " z"
+	got := renderedText(in)
+	if !strings.Contains(got, "::u]{{ x[\"k\"] }}") && !strings.Contains(got, "::u]{{ x['k'[] }}") {
+		// tview.Escape turns "[k]"-looking brackets into "[k[]"; accept its form.
+		if !strings.Contains(got, "::u]") || !strings.Contains(got, "{{ x[") {
+			t.Errorf("marked text not styled: %q", got)
+		}
+	}
+	if strings.ContainsAny(got, "") {
+		t.Errorf("marker characters leaked into the view text: %q", got)
+	}
+	if !strings.HasPrefix(got, "a [b[] ") {
+		t.Errorf("plain text must stay escaped: %q", got)
 	}
 }

@@ -304,6 +304,8 @@ Tangsible renders the template through Ansible's own templating system, using th
 
 For templates in a conventional role template directory, the role's variables are made available automatically. Press `e` to edit the template in `$VISUAL` or `$EDITOR`; Tangsible renders it again after you save.
 
+A variable that is undefined doesn't stop the render: the rest of the template is shown, and each unresolved `{{ expression }}` appears as its own text, underlined (the host's tab name is colored too). Only expressions can be shown this way - an undefined variable in a `{% if %}` or `{% for %}`, or in an included file, still shows ansible's error.
+
 ### Edit individual Vault-encrypted variables
 
 ```sh

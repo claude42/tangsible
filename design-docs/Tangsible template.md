@@ -147,6 +147,49 @@ single trailing "reprocess everything" once the current one finishes
 (simple and always safe, even if occasionally slightly more work than
 strictly necessary).
 
+## Undefined variables
+
+Ansible fails a render on the first undefined variable, and (since 2.19) has
+no switch to render anyway (`error_on_undefined_vars` is deprecated and
+ignored). The tab would show only the error, with the rest of the template
+unseen. So `RenderTemplateTolerant` does a second step, only after a plain
+render failed with `'x' is undefined` (or `has no attribute`):
+
+1. `jinjawrap.WrapUndefined` rewrites a copy of the template: every
+   `{{ expr }}` becomes `{{ (expr) | default("<{{ expr }}>") }}` (the
+   parentheses matter: a filter binds tighter than `~` or an inline `if`).
+   The same idea as the Resolved tab's, but a real tag scanner instead of a
+   regex: `{# #}` comments, `{% raw %}` blocks and `{% %}` statements are
+   left alone, string literals and nested braces don't end a tag early,
+   `{{-`/`-}}` whitespace control is kept. A `#jinja2:` header that changes
+   the delimiters, or an unterminated tag, means no rewrite at all.
+2. The copy is written next to the template as a hidden
+   `.tangsible-undefined-*.j2` (so `include`/`extends` still resolve) and
+   removed again before the render returns; a read-only directory just means
+   no tolerant render. Only the template's own tags are rewritten: an
+   *included* file with an undefined variable still fails.
+3. An expression that raises on an undefined name *inside itself* (`a ~ b`,
+   `hostvars[x].y`) is never seen by `default()`. When the rewritten copy
+   fails with another `'name' is undefined`, the render is repeated with
+   every expression mentioning that name emitted as its marked text
+   verbatim (a `{{ "..." }}` literal, so whitespace control still works) -
+   up to 4 renders in all, like the Resolved tab. An expression that handles
+   an undefined value itself (`default(`, `is defined`) is never kept: it
+   must not be shown as unresolved, so such a template falls back to the
+   error instead of a wrong picture.
+
+The marked text is wrapped in two private-use characters
+(`jinjawrap.MarkStart`/`MarkEnd`); the view shows it underlined in the
+warning color and strips the characters, so search and copy see the plain
+`{{ expr }}`. A host tab that rendered with unresolved expressions gets the
+warning color too (a red tab is still a failed render).
+
+When the second step cannot get through - a `{% if x %}` or `{% for i in x %}`
+on an undefined name, an undefined name in an included file, anything the
+rewrite is unsure about - the tab shows the **original** error, the one a
+real run gives. A template without undefined variables is rendered once, as
+before, and nothing is written next to it. See `AnsibleInternals.md` #22.
+
 ## Editing
 
 Pressing `e` opens the user's preferred editor ($VISUAL, falling back to
