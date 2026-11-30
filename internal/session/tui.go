@@ -60,7 +60,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// reading the bare parameter directly - unaffected by this.
 	s.state = state
 	s.playbookName = playbookName
-	s.statsCSVName = statsCSVName
+	s.stats.csvName = statsCSVName
 	s.isRole = isRole
 	s.procH = procH
 	s.processDone = processDone
@@ -333,33 +333,33 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 
 	// The statistics screen ('s', livesession_stats.go): own page and bars,
 	// a tab pane over one TextView per statistic.
-	s.statsOverviewView = tview.NewTextView().SetDynamicColors(true)
-	s.statsOverviewView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsHostsView = tview.NewTextView().SetDynamicColors(true)
-	s.statsHostsView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsPlaysView = tview.NewTextView().SetDynamicColors(true)
-	s.statsPlaysView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsTimelineView = tview.NewTextView().SetDynamicColors(true)
-	s.statsTimelineView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsTasksView = tview.NewTextView().SetDynamicColors(true)
-	s.statsTasksView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsAllTasksView = tview.NewTextView().SetDynamicColors(true)
-	s.statsAllTasksView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.overviewView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.overviewView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.hostsView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.hostsView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.playsView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.playsView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.timelineView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.timelineView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.tasksView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.tasksView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.allTasksView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.allTasksView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 	// The label's P carries a combining low line: the hint for the p key.
-	s.statsPlayPicker = uikit.StyleDropDown(tview.NewDropDown().SetLabel("P\u0332lay: "))
-	s.statsTabs = uikit.NewTabbedPane()
-	s.statsTabs.SetHeaderStyle(s.chromeStyle, s.chromeColorName())
-	s.statsTabs.SetTabs(statsTabNames, []tview.Primitive{s.statsOverviewView, s.statsHostsView, s.statsPlaysView, s.statsTimelineView,
-		s.statsAllTasksView, uikit.NewHeaderedText(s.statsPlayPicker, s.statsTasksView)})
-	s.statsTopBar = tview.NewTextView().SetDynamicColors(true)
-	s.statsTopBar.SetTextStyle(s.chromeStyle)
-	s.statsBottomBar = tview.NewTextView().SetText(statsBar)
-	s.statsBottomBar.SetTextStyle(s.chromeStyle)
+	s.stats.playPicker = uikit.StyleDropDown(tview.NewDropDown().SetLabel("P\u0332lay: "))
+	s.stats.tabs = uikit.NewTabbedPane()
+	s.stats.tabs.SetHeaderStyle(s.chromeStyle, s.chromeColorName())
+	s.stats.tabs.SetTabs(statsTabNames, []tview.Primitive{s.stats.overviewView, s.stats.hostsView, s.stats.playsView, s.stats.timelineView,
+		s.stats.allTasksView, uikit.NewHeaderedText(s.stats.playPicker, s.stats.tasksView)})
+	s.stats.topBar = tview.NewTextView().SetDynamicColors(true)
+	s.stats.topBar.SetTextStyle(s.chromeStyle)
+	s.stats.bottomBar = tview.NewTextView().SetText(statsBar)
+	s.stats.bottomBar.SetTextStyle(s.chromeStyle)
 	statsFlex := tview.NewFlex().
 		SetDirection(tview.FlexRow).
-		AddItem(s.statsTopBar, 1, 0, false).
-		AddItem(s.statsTabs.Primitive(), 0, 1, true).
-		AddItem(s.statsBottomBar, 1, 0, false)
+		AddItem(s.stats.topBar, 1, 0, false).
+		AddItem(s.stats.tabs.Primitive(), 0, 1, true).
+		AddItem(s.stats.bottomBar, 1, 0, false)
 
 	s.outputFlex = tview.NewFlex().
 		SetDirection(tview.FlexRow).

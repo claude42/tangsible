@@ -344,31 +344,10 @@ type liveSession struct {
 	stdoutBottomBar *tview.TextView
 	stdoutSearch    *tabSearchPanel
 	viewingStdout   bool
-	// The statistics screen ('s', livesession_stats.go): own page, bars and
-	// tab pane; statsHostsView/statsPlaysView are the tabs' bodies.
-	viewingStats      bool
-	statsTopBar       *tview.TextView
-	statsBottomBar    *tview.TextView
-	statsTabs         *uikit.TabbedPane
-	statsOverviewView *tview.TextView
-	statsHostsView    *tview.TextView
-	statsPlaysView    *tview.TextView
-	statsTimelineView *tview.TextView
-	statsTasksView    *tview.TextView
-	statsAllTasksView *tview.TextView
-	// statsPlayPicker chooses the play the Tasks tab shows;
-	// statsSyncing guards its selected callback while renderStats
-	// refills the options.
-	statsPlayPicker *tview.DropDown
-	statsSyncing    bool
-	// The CSV export dialog ('c'); statsCSVName is the file name it suggests
-	// when set (a revisited run's own name) - "" names it after this run
-	// (timingCSVFileName), and a re-run from the session clears it.
-	statsExportOpen  bool
-	statsExportInput *tview.InputField
-	statsExportFlex  *tview.Flex
-	statsCSVName     string
-	stdoutFollowing  bool
+	// The statistics screen ('s', livesession_stats.go): see statsState.
+	viewingStats    bool
+	stats           statsState
+	stdoutFollowing bool
 	// stdoutShownLog/stdoutShown: which log stdoutView currently holds
 	// lines from, and how many - syncStdoutView's "what's new" bookmark.
 	stdoutShownLog *runner.OutputLog

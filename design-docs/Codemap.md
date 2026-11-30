@@ -559,6 +559,8 @@ thin constructor/wiring shell.
   - **livesession_stdout.go** - the raw-output view (`o`):
     `openStdoutView`/`syncStdoutView`/`handleStdoutViewKey`, following
     and holding lines back during a search.
+  - **livesession_statsstate.go** - `statsState` (`s.stats`: the page's bars,
+    tab views, play picker and CSV export dialog).
   - **livesession_stats.go**/**stats.go** - the statistics screen (`s`,
     `design-docs/Stats.md`): a page with a tab per statistic. `stats.go`
     is the tview-free part (`computeRunStats`, `renderHostsTab`,

@@ -416,7 +416,7 @@ func TestTimingCSVFileName(t *testing.T) {
 	if !strings.HasSuffix(got, "_run_site_-i_hosts.csv") {
 		t.Errorf("name = %q", got)
 	}
-	s.statsCSVName = "night_run.csv"
+	s.stats.csvName = "night_run.csv"
 	if got := s.timingCSVFileName(); got != "night_run.csv" {
 		t.Errorf("a revisited run's name = %q", got)
 	}
