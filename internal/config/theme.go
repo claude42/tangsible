@@ -108,10 +108,21 @@ func LoadTheme(name string) (ThemeFile, bool) {
 		return ThemeFile{}, false
 	}
 
-	var raw map[string]interface{}
-	if _, err := toml.DecodeFile(path, &raw); err != nil {
+	theme, err := ParseThemeFile(path)
+	if err != nil {
 		pendingWarnings = append(pendingWarnings, fmt.Sprintf("tangsible: couldn't parse theme file %s: %v - no theme applied", path, err))
 		return ThemeFile{}, false
+	}
+	return theme, true
+}
+
+// ParseThemeFile parses the theme file at path, without any lookup or
+// warning collection (LoadTheme's job); also what the tests use to check
+// examples/themes/example-theme.toml against the built-in defaults.
+func ParseThemeFile(path string) (ThemeFile, error) {
+	var raw map[string]interface{}
+	if _, err := toml.DecodeFile(path, &raw); err != nil {
+		return ThemeFile{}, err
 	}
 
 	theme := ThemeFile{
@@ -131,7 +142,7 @@ func LoadTheme(name string) (ThemeFile, bool) {
 			}
 		}
 	}
-	return theme, true
+	return theme, nil
 }
 
 // pendingWarnings collects LoadTheme's own config-validation messages

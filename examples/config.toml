@@ -164,10 +164,9 @@ search_current_match_background = "orange"
 # addendum) hold only the keys that actually need to differ by
 # general.color_scheme - commented out here since none of the defaults
 # above actually need a light-mode override yet; shown as an example of
-# the shape, not a recommendation. Note there's no built-in light
-# palette: setting general.color_scheme = "light" alone changes nothing
-# unless [colors.light] (or a theme's own [light] table) actually sets
-# something, background included:
+# the shape, not a recommendation. general.color_scheme = "light"
+# already brings a built-in light palette (white background, darker text
+# colors); these tables only override it:
 # [colors.dark]
 # selected_row_text = "#1a1a1a"
 #

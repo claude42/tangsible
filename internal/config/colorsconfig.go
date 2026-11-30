@@ -38,10 +38,8 @@ type ColorsConfig struct {
 	// across its own rect - tview's own hardcoded default is
 	// tcell.ColorBlack, which this app never overrode before this field
 	// existed, so an unconfigured background was always black regardless
-	// of General.ColorScheme. No built-in light-mode value is set here
-	// deliberately - see design-docs/ColorConfig.md's own note on why
-	// this doesn't make color_scheme = "light" produce a light UI by
-	// itself.
+	// of General.ColorScheme. The light scheme's own "white" comes from
+	// builtinLight (below), not from this field.
 	Background *string `toml:"background"`
 
 	OutcomeOK          *string `toml:"outcome_ok"`
@@ -183,6 +181,28 @@ func mergeColors(project, global, system ColorsConfig) ColorsConfig {
 	}
 }
 
+// builtinLight is the built-in light palette: the keys whose dark default
+// is plain foreground text on the bare background and so would vanish on a
+// light one (same set and values as examples/themes/example-theme.toml's
+// [light] table). It is the last layer under a theme and [colors], and only
+// consulted when the scheme is "light". Every other key keeps its hardcoded
+// default, which already carries its own background wherever it is drawn.
+// The dark scheme needs no table: the hardcoded defaults are the dark values.
+var builtinLight = map[string]string{
+	"background":          "white",
+	"outcome_changed":     "darkgoldenrod",
+	"diff_unmatched_task": "darkgoldenrod",
+	"status_benign":       "darkgoldenrod",
+	"task_title":          "dimgray",
+	"play_title":          "#1a1a1a",
+	"standard_text":       "#1a1a1a",
+	"dialog_border":       "dimgray",
+	"warning":             "mediumvioletred",
+	"ignored":             "saddlebrown",
+	"selection":           "darkcyan",
+	"value_highlight":     "steelblue",
+}
+
 // ResolveEffectiveColors combines cfg's own [colors] (flat keys plus
 // General.ColorScheme's active [colors.dark]/[colors.light] sub-table)
 // with cfg.General.Theme's own loaded ThemeFile (design-docs/
@@ -191,7 +211,7 @@ func mergeColors(project, global, system ColorsConfig) ColorsConfig {
 // scheme+theme+config combination - Dark/Light left nil on the result,
 // unused from here on. This is the one place the addendum's own "full
 // precedence chain" (config.toml's [colors.<scheme>] -> flat [colors] ->
-// theme's own [<scheme>] -> theme's own flat keys -> hardcoded default)
+// theme's own [<scheme>] -> theme's own flat keys -> builtinLight (light only) -> hardcoded default)
 // is actually implemented; everything downstream (uikit.ApplyColorConfig/
 // diff.ApplyColorConfig) needs no changes at all to consume it, since a
 // ColorsConfig with every field already resolved is exactly what those
@@ -234,6 +254,11 @@ func resolveEffectiveColorsWithTheme(cfg SettingsConfig, theme ThemeFile) Colors
 		}
 		if v, ok := theme.Flat[key]; ok {
 			return &v
+		}
+		if scheme == "light" {
+			if v, ok := builtinLight[key]; ok {
+				return &v
+			}
 		}
 		return nil
 	}

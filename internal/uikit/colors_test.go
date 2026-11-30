@@ -15,6 +15,7 @@
 package uikit
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -118,5 +119,104 @@ func TestApplyColorConfig(t *testing.T) {
 	}
 	if DialogBorderColor != "aqua" {
 		t.Errorf("DialogBorderColor = %q, want %q", DialogBorderColor, "aqua")
+	}
+}
+
+// defaultsAtInit snapshots the hardcoded defaults before any test can
+// override them with ApplyColorConfig.
+var defaultsAtInit map[string]string
+
+func init() {
+	defaultsAtInit = map[string]string{
+		"background":                      BackgroundColor,
+		"outcome_ok":                      OutcomeOKColor,
+		"outcome_changed":                 OutcomeChangedColor,
+		"outcome_skipped":                 OutcomeSkippedColor,
+		"outcome_failed":                  OutcomeFailedColor,
+		"outcome_unreachable":             OutcomeUnreachableColor,
+		"nothing_reported":                NothingReportedColor,
+		"annotation":                      AnnotationColor,
+		"task_title":                      TaskTitleColor,
+		"play_title":                      PlayTitleColor,
+		"standard_text":                   StandardTextColor,
+		"dialog_border":                   DialogBorderColor,
+		"control_text":                    ControlTextColor,
+		"control_background":              ControlBackgroundColor,
+		"progress_text":                   ProgressTextColor,
+		"tab_text":                        TabTextColor,
+		"chrome_live":                     ChromeLiveColor,
+		"chrome_revisit":                  ChromeRevisitColor,
+		"chrome_check":                    ChromeCheckColor,
+		"chrome_debug_running":            ChromeDebugRunningColor,
+		"chrome_debug_paused":             ChromeDebugPausedColor,
+		"selected_row_text":               SelectedRowTextColor,
+		"selected_row_background":         SelectedRowBackgroundColor,
+		"progress_fill":                   ProgressFillColor,
+		"warning":                         WarningColor,
+		"ignored":                         IgnoredColor,
+		"selection":                       SelectionColor,
+		"async_error":                     AsyncErrorColor,
+		"diff_added":                      DiffAddedColor,
+		"diff_removed":                    DiffRemovedColor,
+		"diff_hunk":                       DiffHunkColor,
+		"diff_unmatched_task":             DiffUnmatchedTaskColor,
+		"status_benign":                   StatusBenignColor,
+		"key_highlight":                   KeyHighlightColor,
+		"value_highlight":                 ValueHighlightColor,
+		"heading":                         HeadingColor,
+		"summary_failed":                  SummaryFailedColor,
+		"search_match_foreground":         searchMatchForegroundColor,
+		"search_match_background":         searchMatchBackgroundColor,
+		"search_current_match_foreground": searchCurrentMatchForegroundColor,
+		"search_current_match_background": searchCurrentMatchBackgroundColor,
+	}
+}
+
+// diff_chrome's default lives in internal/diff, which imports uikit; its
+// own test covers it.
+const defaultsElsewhere = "diff_chrome"
+
+// examples/themes/example-theme.toml is the template people copy; its flat
+// keys and [dark] table are documented as exactly the hardcoded defaults,
+// so the two must not drift apart. Also guards the table above: every
+// ColorsConfig key must be in the theme, so a new color can't be forgotten.
+func TestExampleThemeDarkAndFlatMatchDefaults(t *testing.T) {
+	theme, err := config.ParseThemeFile("../../examples/themes/example-theme.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	example := map[string]string{}
+	for k, v := range theme.Flat {
+		example[k] = v
+	}
+	for k, v := range theme.Dark {
+		if _, dup := example[k]; dup {
+			t.Errorf("example theme: %s is both flat and in [dark]", k)
+		}
+		example[k] = v
+	}
+
+	rt := reflect.TypeOf(config.ColorsConfig{})
+	for i := 0; i < rt.NumField(); i++ {
+		key, _, _ := strings.Cut(rt.Field(i).Tag.Get("toml"), ",")
+		if key == "" || key == "dark" || key == "light" || key == defaultsElsewhere {
+			continue
+		}
+		if _, ok := defaultsAtInit[key]; !ok {
+			t.Errorf("color key %q is missing from defaultsAtInit in this test", key)
+		}
+		if _, ok := example[key]; !ok {
+			t.Errorf("color key %q is missing from the example theme", key)
+		}
+	}
+	for key, want := range defaultsAtInit {
+		if got, ok := example[key]; ok && got != want {
+			t.Errorf("example theme %s = %q, hardcoded default is %q", key, got, want)
+		}
+	}
+	for key := range example {
+		if _, ok := defaultsAtInit[key]; !ok && key != defaultsElsewhere {
+			t.Errorf("example theme has unknown key %q", key)
+		}
 	}
 }

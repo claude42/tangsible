@@ -366,14 +366,20 @@ check per key before falling through to the next config tier.
 
 `background` is one of the 42 keys this applies to like any other - it
 can be set flat, or split via `[colors.dark]`/`[colors.light]`, same as
-every other key. Worth being explicit about what this does and doesn't
-give you: setting `color_scheme = "light"` alone changes nothing about
-the background (or anything else) by itself - there's no built-in light
-palette shipped with this mechanism, only the *ability* to define one.
-An actual light-mode experience needs `[colors.light] background =
-"white"` (or similar) set explicitly, in `config.toml` or in a theme's
-own `[light]` table - the same as every other color choice this doc
-covers.
+every other key. There is a built-in light palette
+(`builtinLight`, `internal/config/colorsconfig.go`; the same values as
+`examples/themes/example-theme.toml`'s `[light]` table): `color_scheme =
+"light"` (or `"auto"` on a light terminal) alone gives a white background
+and re-colors the keys that are plain foreground text on the bare
+background. Every other key keeps its hardcoded default, which is already
+paired with its own background where drawn. It is the last layer before
+the hardcoded default, so a theme or `[colors]` entry still wins per key;
+dark needs no table, the hardcoded defaults are the dark values.
+`examples/themes/example-theme.toml` is the template people copy, so it
+must say the same: tests fail if its `[light]` table differs from
+`builtinLight`, or if its flat keys and `[dark]` table differ from the
+hardcoded defaults (or lack a key `ColorsConfig` has). A new color needs
+a line in `uikit`'s `defaultsAtInit` (that test), plus the theme file.
 
 ### Named themes
 
@@ -491,7 +497,7 @@ sends no query) after a measurement showed the cost is negligible: hidden
 behind existing startup work for `run`/`rerun`/`role`/`debug`, a few ms
 elsewhere - only a terminal that answers neither OSC 11 nor DA1 costs the
 full 500 ms. It only picks between `[colors.dark]` and `[colors.light]`;
-as noted above, `"light"` doesn't change the base palette by itself.
+a light result selects the built-in light palette (see above).
 
 * **DA1 as the end marker.** A DA1 query (`ESC [ c`) is sent right behind
   the OSC 11 one. Terminals answer in order and every terminal answers DA1,

@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- `color_scheme = "light"` (and `"auto"` on a light terminal) now gives a built-in light palette instead of staying dark unless a theme was installed
 - `view`: a playbook that fails to load after a password prompt (`--ask-become-pass`, `--ask-vault-pass`) no longer leaves the typed password in a file in the runtime directory
 
 ## [0.6.0] - 2026-11-28

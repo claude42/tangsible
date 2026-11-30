@@ -104,3 +104,63 @@ func TestResolveEffectiveColorsLightScheme(t *testing.T) {
 		t.Errorf("OutcomeOK = %v, want a pointer to %q (color_scheme=light must use [colors.light], not [colors.dark])", got.OutcomeOK, "from-light")
 	}
 }
+
+func TestResolveEffectiveColorsBuiltinLight(t *testing.T) {
+	var light SettingsConfig
+	light.General.ColorScheme = "light"
+	got := resolveEffectiveColorsWithTheme(light, ThemeFile{})
+	if got.Background == nil || *got.Background != "white" {
+		t.Fatalf("light background = %v, want white", got.Background)
+	}
+	if got.StandardText == nil || *got.StandardText != "#1a1a1a" {
+		t.Fatalf("light standard_text = %v", got.StandardText)
+	}
+	if got.OutcomeOK != nil {
+		t.Errorf("outcome_ok should keep the hardcoded default, got %q", *got.OutcomeOK)
+	}
+
+	// A user's own [colors] still wins over the built-in layer.
+	bg := "ivory"
+	light.Colors.Background = &bg
+	if got := resolveEffectiveColorsWithTheme(light, ThemeFile{}); *got.Background != "ivory" {
+		t.Errorf("config override lost: %q", *got.Background)
+	}
+
+	// Dark gets no built-in layer.
+	dark := resolveEffectiveColorsWithTheme(SettingsConfig{}, ThemeFile{})
+	if dark.Background != nil || dark.StandardText != nil {
+		t.Error("dark scheme should resolve to nil (hardcoded defaults)")
+	}
+}
+
+const exampleThemePath = "../../examples/themes/example-theme.toml"
+
+// The example theme is the template people copy, and its [light] table is
+// documented as the built-in light palette: they must not drift apart.
+func TestExampleThemeLightMatchesBuiltinLight(t *testing.T) {
+	theme, err := ParseThemeFile(exampleThemePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range builtinLight {
+		if got, ok := theme.Light[key]; !ok || got != want {
+			t.Errorf("example theme [light] %s = %q (present %v), builtinLight has %q", key, got, ok, want)
+		}
+	}
+	for key := range theme.Light {
+		if _, ok := builtinLight[key]; !ok {
+			t.Errorf("example theme [light] has %s, builtinLight does not", key)
+		}
+	}
+	// Every key with a light value needs a dark counterpart and vice versa.
+	for key := range theme.Light {
+		if _, ok := theme.Dark[key]; !ok {
+			t.Errorf("example theme: %s is in [light] but not in [dark]", key)
+		}
+	}
+	for key := range theme.Dark {
+		if _, ok := theme.Light[key]; !ok {
+			t.Errorf("example theme: %s is in [dark] but not in [light]", key)
+		}
+	}
+}
