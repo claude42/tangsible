@@ -783,8 +783,14 @@ def _reference_available():
     """
     if not shutil.which("ansible-doc"):
         return False
-    result = subprocess.run(["ansible-doc", "-t", "callback", REFERENCE],
-                            capture_output=True)
+    # Under the environment the tests themselves run in (run_play): no
+    # ANSIBLE_* variables and a private ANSIBLE_HOME, so a collection that is
+    # only under ~/.ansible does not count - the tests could not load it.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANSIBLE_")}
+    with tempfile.TemporaryDirectory(prefix="events-ref-") as home:
+        env["ANSIBLE_HOME"] = home
+        result = subprocess.run(["ansible-doc", "-t", "callback", REFERENCE],
+                                capture_output=True, env=env)
     return result.returncode == 0 and bool(result.stdout.strip())
 
 
