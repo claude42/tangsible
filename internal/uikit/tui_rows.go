@@ -141,6 +141,27 @@ func LastFailedTaskAndHost(state *playbook.PlaybookState) (*playbook.TaskNode, s
 	return nil, ""
 }
 
+// RowContext is what the tree's row renderers share (FlattenRows, TaskLabel):
+// one struct instead of a dozen positional arguments. TaskLabel reads only
+// the layout half (Width is its avail); FlattenRows reads everything.
+type RowContext struct {
+	Width          int
+	Layout         HostColumnLayout
+	DurationLayout DurationLayout
+	AllHosts       []string
+	ActiveTasks    map[*playbook.TaskNode]bool
+	Frame          rune
+	UseColor       bool
+	Filter         FilterQuery
+	SourceIndex    map[string]string
+	// ShowOutput is called when a host row is selected (Enter).
+	ShowOutput func(task *playbook.TaskNode, host string)
+	// Armed and IsPaused are debug mode's own hooks (nil elsewhere); see
+	// the notes on FlattenRows.
+	Armed    func(*playbook.TaskNode) bool
+	IsPaused func(*playbook.TaskNode, string) bool
+}
+
 // FlattenRows walks state's play/task/host tree into an ordered row list,
 // respecting which tasks are currently expanded and (per filter) currently
 // visible at all. Rebuilt fresh on every event - cheap at this project's
@@ -174,7 +195,9 @@ func LastFailedTaskAndHost(state *playbook.PlaybookState) (*playbook.TaskNode, s
 // currently paused on with PausedHostMarkerText() instead of HostLabel's
 // own usual warning/indent prefix - same nil-for-every-other-caller
 // shape as armed.
-func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]bool, width int, layout HostColumnLayout, durationLayout DurationLayout, allHosts []string, activeTasks map[*playbook.TaskNode]bool, frame rune, filter FilterQuery, sourceIndex map[string]string, showOutput func(task *playbook.TaskNode, host string), useColor bool, armed func(*playbook.TaskNode) bool, isPaused func(*playbook.TaskNode, string) bool) []Row {
+func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]bool, ctx RowContext) []Row {
+	activeTasks, filter, sourceIndex, armed, isPaused := ctx.ActiveTasks, ctx.Filter, ctx.SourceIndex, ctx.Armed, ctx.IsPaused
+	durationLayout, showOutput := ctx.DurationLayout, ctx.ShowOutput
 	var rows []Row
 	for _, play := range state.Plays {
 		var playRows []Row
@@ -188,7 +211,7 @@ func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]
 				marker = BreakpointMarkerText()
 			}
 			playRows = append(playRows, Row{
-				Text:     TaskLabel(t, allHosts, layout, width, activeTasks[t], frame, false, useColor, marker),
+				Text:     TaskLabel(t, ctx, activeTasks[t], false, marker),
 				ID:       t,
 				Selected: func() { expanded[t] = !expanded[t] },
 			})

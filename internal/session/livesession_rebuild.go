@@ -601,7 +601,13 @@ func (s *liveSession) rebuild() {
 	// "computed once per rebuild" reasoning (ComputeDurationLayout).
 	durationLayout := uikit.ComputeDurationLayout(s.state, treeAllHosts)
 
-	s.currentRows = uikit.FlattenRows(s.state, s.expanded, width, layout, durationLayout, treeAllHosts, activeTasks, uikit.SpinnerAt(elapsed), s.currentFilter, s.sourceIndex, s.showOutput, s.useColor, s.debugArmed, s.debugIsPaused)
+	rowCtx := uikit.RowContext{
+		Width: width, Layout: layout, DurationLayout: durationLayout, AllHosts: treeAllHosts,
+		ActiveTasks: activeTasks, Frame: uikit.SpinnerAt(elapsed), UseColor: s.useColor,
+		Filter: s.currentFilter, SourceIndex: s.sourceIndex, ShowOutput: s.showOutput,
+		Armed: s.debugArmed, IsPaused: s.debugIsPaused,
+	}
+	s.currentRows = uikit.FlattenRows(s.state, s.expanded, rowCtx)
 	if s.view.data != nil {
 		s.viewSelectRows(s.currentRows)
 	}
@@ -757,7 +763,7 @@ func (s *liveSession) rebuild() {
 		if s.debugArmed(id) {
 			marker = uikit.BreakpointMarkerText()
 		}
-		s.currentRows[selectedIndex].Text = uikit.TaskLabel(id, treeAllHosts, layout, width, activeTasks[id], uikit.SpinnerAt(elapsed), true, s.useColor, marker)
+		s.currentRows[selectedIndex].Text = uikit.TaskLabel(id, rowCtx, activeTasks[id], true, marker)
 	case uikit.HostRowID:
 		var hostMarker string
 		if s.debugIsPaused(id.Task, id.Host) {

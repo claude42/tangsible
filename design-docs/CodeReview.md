@@ -182,9 +182,12 @@ excluded explicitly. Leave the pre-TUI spawns alone (Ctrl-C covers them).
   lines. The 29 mutable `uikit` color variables are the documented design
   (`ApplyColorConfig` at startup); a palette struct would touch nearly every
   `uikit` file.
-- Open, optional: long parameter lists on `FlattenRows` (11), `NewRequestRerun`
-  (11), `TaskLabel` (9), `BuildHostDetailPrimitive` (9) and
-  `walkMappingForTaskLists` (9); each needs its own options struct.
+- Done: `FlattenRows` (14 parameters) and `TaskLabel` (9) take a shared
+  `uikit.RowContext`.
+- Open, optional, not worth it unless touched anyway: long parameter lists on
+  `NewRequestRerun` (11), `BuildHostDetailPrimitive` (9) and
+  `walkMappingForTaskLists` (9; internal recursion). (The earlier counts
+  undercounted grouped parameters like `a, b int`.)
 
 ## Suggested order
 

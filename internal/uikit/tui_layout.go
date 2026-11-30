@@ -827,7 +827,8 @@ func HostColorTag(task *playbook.TaskNode, host string, o playbook.Outcome, done
 // itself fixes both: same column, same total width, as a plain
 // run/rerun/role tree. avail needs no adjustment of its own for it on
 // either count, same as every other caller.
-func TaskLabel(task *playbook.TaskNode, allHosts []string, layout HostColumnLayout, avail int, active bool, frame rune, selected bool, useColor bool, marker string) string {
+func TaskLabel(task *playbook.TaskNode, ctx RowContext, active, selected bool, marker string) string {
+	allHosts, layout, avail, frame, useColor := ctx.AllHosts, ctx.Layout, ctx.Width, ctx.Frame, ctx.UseColor
 	// One prefix fills taskIndent's single slot (see its own doc comment) -
 	// the active spinner takes priority over marker (a window too narrow
 	// to matter in practice - see TaskLabel's own caller in debugverb for
