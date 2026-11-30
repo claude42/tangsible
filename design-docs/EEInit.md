@@ -519,8 +519,9 @@ becomes redundant.
 - A `filter` rule (`json_query` -> `jmespath`, `password_hash` -> `passlib`)
   fires on `| name` (short or qualified) in any string scalar or template
   (`filters.go`); a filter always runs on the controller. Only the rules'
-  own names are looked for, and the filter's collection is not added to
-  `dependencies.galaxy`. A hit in a string that is not Jinja (a shell command
+  own names are looked for. The filter's collection (from the rule's
+  qualified name, no host lookup; `ansible.builtin` is dropped) is added to
+  `dependencies.galaxy` like a module's (`FilterNeeded`). A hit in a string that is not Jinja (a shell command
   with `| json_query`) is possible; the draft shows where it was found.
 - A rule may name `Binaries` (what its `System` packages provide) and
   `Modules` (what its `Pip` packages provide, as the name to import:

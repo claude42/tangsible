@@ -66,3 +66,15 @@ func TestFilterRulesImplyPackages(t *testing.T) {
 		t.Errorf("the image imports both: %+v", got)
 	}
 }
+
+func TestFilterNeeded(t *testing.T) {
+	plugins := ScanFilters("p.yml", []byte("a: \"{{ x | json_query('y') }}\"\nb: \"{{ x | community.general.json_query('z') }}\"\nc: \"{{ p | password_hash }}\"\n"))
+	got := FilterNeeded(plugins)
+	want := []Needed{{Collection: "community.general", Items: []Item{
+		{"filter community.general.json_query", []string{"p.yml:2"}},
+		{"filter json_query", []string{"p.yml:1"}},
+	}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v\nwant %+v", got, want)
+	}
+}
