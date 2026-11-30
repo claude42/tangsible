@@ -473,7 +473,7 @@ func (s *liveSession) rebuild() {
 		if gap := totalWidth - len([]rune(full)); gap > 0 {
 			full += strings.Repeat(" ", gap)
 		}
-		s.stdoutTopBar.SetText(uikit.ProgressFillLine(full, progressPos, progressTotal, frozen, s.chromeColorName()))
+		s.stdout.topBar.SetText(uikit.ProgressFillLine(full, progressPos, progressTotal, frozen, s.chromeColorName()))
 	}
 
 	// width is derived from totalWidth/s.splitMode (both already decided

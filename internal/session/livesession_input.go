@@ -116,7 +116,7 @@ func (s *liveSession) handleCtrlC(event *tcell.EventKey) (*tcell.EventKey, bool)
 	}
 	s.closeDialogs()          // harmless no-op if neither dialog is open
 	s.search.closeComposing() // ditto if the tab-search prompt isn't open
-	s.stdoutSearch.closeComposing()
+	s.stdout.search.closeComposing()
 	if s.processDone.Load() {
 		s.quitting.Store(true) // before Stop() - see main.go's race note
 		s.app.Stop()

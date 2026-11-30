@@ -556,6 +556,8 @@ thin constructor/wiring shell.
     bottom bar string - the place to edit a binding's help text and bar
     hint. Every other verb package has its own `helptables.go` the same
     way (revisit, diff, host, template).
+  - **livesession_stdoutstate.go** - `stdoutState` (`s.stdout`: the `o`
+    view's text view, bars, search panel, follow flag and sync bookmark).
   - **livesession_stdout.go** - the raw-output view (`o`):
     `openStdoutView`/`syncStdoutView`/`handleStdoutViewKey`, following
     and holding lines back during a search.

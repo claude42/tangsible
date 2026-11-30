@@ -32,13 +32,25 @@ about 35 positional parameters.
   the TUI phase; documented in `CLAUDE.md`).
 - To do: merge `refactor-main` into main once it has been used for a while.
 
-### 2. `liveSession` is a god object - open
+### 2. `liveSession` is a god object - partly (on `refactor-main`)
 
 154 fields and 151 methods, split over `livesession_*.go` by topic, but one
-namespace. Debug alone has 26 methods; `view`, `watch` and `stats` 8-16 each.
+namespace. Debug alone had 26 methods; `view`, `watch` and `stats` 8-16 each.
 
-Fix: group per-mode state into embedded sub-structs (`debugState`,
-`viewState`, ...) so a mode's fields are visibly its own.
+Done: the per-mode fields are grouped into sub-structs, each in its own file
+(pure renames, no behavior change; unit and e2e tests green):
+
+- `debugState` (`s.debug`, 20 fields), `viewState` (`s.view`, 3),
+  `statsState` (`s.stats`, 15), `stdoutState` (`s.stdout`, 7).
+- `watch`, `search` and `rerunFields` were already separate types. The
+  `s.watch*` methods are glue over live session state, so they stay methods
+  of `liveSession`.
+- The mode flags `viewingStats` and `viewingStdout` stay on `liveSession`
+  (read from many unrelated places).
+
+Open, optional: the shared core (tree/render state, pages and dialogs, the
+output drill-down, the rerun dialog) is still one namespace, and the methods
+are still all on `liveSession`. No obvious single-mode cluster is left.
 
 ### 3. The standalone verbs each reimplement a TUI - open (opportunistic)
 

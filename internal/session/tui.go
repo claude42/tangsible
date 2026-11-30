@@ -315,21 +315,21 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 
 	// The raw-output view ('o', livesession_stdout.go) - its own page,
 	// own bars, and its own search panel over its one TextView.
-	s.stdoutView = tview.NewTextView().SetDynamicColors(true) // wraps, like a terminal
+	s.stdout.view = tview.NewTextView().SetDynamicColors(true) // wraps, like a terminal
 	// ansible's own uncolored lines (banners, and everything with color
 	// off) would otherwise be tview's default white.
-	s.stdoutView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.stdoutTopBar = tview.NewTextView().SetDynamicColors(true)
-	s.stdoutTopBar.SetTextStyle(s.chromeStyle)
-	s.stdoutBottomBar = tview.NewTextView().SetText(stdoutBar)
-	s.stdoutBottomBar.SetTextStyle(s.chromeStyle)
-	s.stdoutSearch = newTextSearchPanel(s.app, func() (*tview.TextView, bool) { return s.stdoutView, true },
-		stdoutBar, "esc/o/q: back", s.stdoutBottomBar, s.stdoutView, s.outputBottomBarNormalStyle)
+	s.stdout.view.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stdout.topBar = tview.NewTextView().SetDynamicColors(true)
+	s.stdout.topBar.SetTextStyle(s.chromeStyle)
+	s.stdout.bottomBar = tview.NewTextView().SetText(stdoutBar)
+	s.stdout.bottomBar.SetTextStyle(s.chromeStyle)
+	s.stdout.search = newTextSearchPanel(s.app, func() (*tview.TextView, bool) { return s.stdout.view, true },
+		stdoutBar, "esc/o/q: back", s.stdout.bottomBar, s.stdout.view, s.outputBottomBarNormalStyle)
 	stdoutFlex := tview.NewFlex().
 		SetDirection(tview.FlexRow).
-		AddItem(s.stdoutTopBar, 1, 0, false).
-		AddItem(s.stdoutView, 0, 1, true).
-		AddItem(s.stdoutSearch.footer, 1, 0, false)
+		AddItem(s.stdout.topBar, 1, 0, false).
+		AddItem(s.stdout.view, 0, 1, true).
+		AddItem(s.stdout.search.footer, 1, 0, false)
 
 	// The statistics screen ('s', livesession_stats.go): own page and bars,
 	// a tab pane over one TextView per statistic.
@@ -766,7 +766,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// time (what the pre-refactor code did here, safely, by accident) -
 	// this fixes it up now that a real one exists.
 	s.search.app = s.app
-	s.stdoutSearch.app = s.app
+	s.stdout.search.app = s.app
 	s.help = uikit.NewHelpOverlay(s.app, s.pages)
 
 	// Terminal color-capability probe, design-docs/Morehosts.md:

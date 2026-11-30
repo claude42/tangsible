@@ -30,7 +30,7 @@ import (
 // as they arrive while the run is live, the same way the tree follows new
 // rows: any navigation stops following, only 'F' resumes it.
 //
-// Lines are appended to stdoutView incrementally (syncStdoutView, from every
+// Lines are appended to s.stdout.view incrementally (syncStdoutView, from every
 // rebuild() while the view is open - the heartbeat drives that while the run
 // is live), never re-set wholesale, so a long verbose run doesn't re-parse
 // everything every 200ms.
@@ -77,20 +77,20 @@ func (s *liveSession) openStdoutView() {
 		return
 	}
 	s.viewingStdout = true
-	s.stdoutFollowing = true
-	s.stdoutBottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
-	s.stdoutBottomBar.SetText(stdoutBar)
+	s.stdout.following = true
+	s.stdout.bottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
+	s.stdout.bottomBar.SetText(stdoutBar)
 	s.syncStdoutView()
-	s.stdoutView.ScrollToEnd()
+	s.stdout.view.ScrollToEnd()
 	s.switchPage("stdout")
-	s.app.SetFocus(s.stdoutView)
+	s.app.SetFocus(s.stdout.view)
 	s.rebuild() // top bar
 }
 
 // closeStdoutView returns to the tree. The view's own content is kept, so
 // reopening it doesn't re-render everything from scratch.
 func (s *liveSession) closeStdoutView() {
-	s.stdoutSearch.clear()
+	s.stdout.search.clear()
 	s.viewingStdout = false
 	s.switchPage("main")
 	s.app.SetFocus(s.list)
@@ -103,16 +103,16 @@ func (s *liveSession) closeStdoutView() {
 // it only ever shows the current generation.
 func (s *liveSession) syncStdoutView() {
 	log := s.outLog.Load()
-	if log != s.stdoutShownLog {
-		s.stdoutSearch.clear()
-		s.stdoutView.Clear()
-		s.stdoutShownLog = log
-		s.stdoutShown = 0
+	if log != s.stdout.shownLog {
+		s.stdout.search.clear()
+		s.stdout.view.Clear()
+		s.stdout.shownLog = log
+		s.stdout.shown = 0
 	}
-	if log == nil || s.stdoutSearch.active != nil {
+	if log == nil || s.stdout.search.active != nil {
 		return
 	}
-	lines := log.LinesFrom(s.stdoutShown)
+	lines := log.LinesFrom(s.stdout.shown)
 	if len(lines) == 0 {
 		return
 	}
@@ -120,24 +120,24 @@ func (s *liveSession) syncStdoutView() {
 	for i, line := range lines {
 		// Newline *before* every line but the very first, not after each:
 		// a trailing newline would leave a permanently blank last row.
-		if s.stdoutShown > 0 || i > 0 {
+		if s.stdout.shown > 0 || i > 0 {
 			b.WriteByte('\n')
 		}
 		b.WriteString(stdoutLineText(line, s.useColor))
 	}
-	s.stdoutShown += len(lines)
+	s.stdout.shown += len(lines)
 
 	// TextView follows appended text on its own whenever its internal
 	// trackEnd flag is set - which End/G/scrolling to the bottom also set,
 	// natively. Only 'F' means "follow" here (same as the tree), so when
 	// not following, pin the viewport where it is: ScrollTo also clears
 	// trackEnd.
-	row, col := s.stdoutView.GetScrollOffset()
-	fmt.Fprint(s.stdoutView, b.String())
-	if s.stdoutFollowing {
-		s.stdoutView.ScrollToEnd()
+	row, col := s.stdout.view.GetScrollOffset()
+	fmt.Fprint(s.stdout.view, b.String())
+	if s.stdout.following {
+		s.stdout.view.ScrollToEnd()
 	} else {
-		s.stdoutView.ScrollTo(row, col)
+		s.stdout.view.ScrollTo(row, col)
 	}
 }
 
@@ -148,13 +148,13 @@ func (s *liveSession) stdoutTopBarPlainText() string {
 	log := s.outLog.Load()
 	switch {
 	case log == nil:
-	case s.stdoutSearch.active != nil:
-		if held := log.Len() - s.stdoutShown; held > 0 {
+	case s.stdout.search.active != nil:
+		if held := log.Len() - s.stdout.shown; held > 0 {
 			text += fmt.Sprintf("   +%d new lines (shown once the search is cleared)", held)
 		}
-	case s.stdoutFollowing && !s.processDone.Load():
+	case s.stdout.following && !s.processDone.Load():
 		text += "   following"
-	case !s.stdoutFollowing && !s.processDone.Load():
+	case !s.stdout.following && !s.processDone.Load():
 		text += "   paused - F: follow"
 	}
 	return text
@@ -173,40 +173,40 @@ func (s *liveSession) handleStdoutViewKey(event *tcell.EventKey) *tcell.EventKey
 			s.rebuild()
 		}
 	}()
-	if s.stdoutSearch.composing {
-		s.stdoutSearch.handleComposingKey(event)
+	if s.stdout.search.composing {
+		s.stdout.search.handleComposingKey(event)
 		return nil
 	}
 	switch {
-	case event.Key() == tcell.KeyEscape && s.stdoutSearch.active != nil:
-		s.stdoutSearch.clear()
+	case event.Key() == tcell.KeyEscape && s.stdout.search.active != nil:
+		s.stdout.search.clear()
 		return nil
 	case event.Key() == tcell.KeyEscape,
 		event.Key() == tcell.KeyRune && (event.Rune() == 'o' || event.Rune() == 'q'):
 		s.closeStdoutView()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'F':
-		s.stdoutSearch.clear() // following and a held-back search don't mix
-		s.stdoutFollowing = true
+		s.stdout.search.clear() // following and a held-back search don't mix
+		s.stdout.following = true
 		s.syncStdoutView()
-		s.stdoutView.ScrollToEnd()
+		s.stdout.view.ScrollToEnd()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == '/':
-		s.stdoutFollowing = false
-		s.stdoutSearch.open()
+		s.stdout.following = false
+		s.stdout.search.open()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'n':
-		s.stdoutSearch.next()
+		s.stdout.search.next()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'N':
-		s.stdoutSearch.prev()
+		s.stdout.search.prev()
 		return nil
 	case uikit.IsHelpKey(event):
 		s.help.Open(stdoutHelp, nil)
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'y':
-		s.stdoutBottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
-		s.stdoutBottomBar.SetText(copyTextViewStatus(s.stdoutView))
+		s.stdout.bottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
+		s.stdout.bottomBar.SetText(copyTextViewStatus(s.stdout.view))
 		return nil
 	}
 	if translated, ok := s.translateKeyAlias(event); ok {
@@ -215,12 +215,12 @@ func (s *liveSession) handleStdoutViewKey(event *tcell.EventKey) *tcell.EventKey
 	switch event.Key() {
 	case tcell.KeyUp, tcell.KeyDown, tcell.KeyPgUp, tcell.KeyPgDn,
 		tcell.KeyHome, tcell.KeyEnd, tcell.KeyLeft, tcell.KeyRight:
-		s.stdoutFollowing = false
+		s.stdout.following = false
 		// Called directly rather than returned for tview's own focus-
 		// driven dispatch - same reasoning as tabSearchPanel.
 		// handleComposingKey: that path has proven unreliable for
 		// primitives nested inside this app's Pages.
-		if handler := s.stdoutView.InputHandler(); handler != nil {
+		if handler := s.stdout.view.InputHandler(); handler != nil {
 			handler(event, func(p tview.Primitive) { s.app.SetFocus(p) })
 		}
 	}
@@ -232,17 +232,17 @@ func (s *liveSession) handleStdoutViewKey(event *tcell.EventKey) *tcell.EventKey
 // search prompt is swallowed, so a click on a bar can't steal focus.
 func (s *liveSession) handleStdoutViewMouse(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
 	x, y := event.Position()
-	if s.stdoutSearch.composing {
-		if uikit.InRect(x, y, s.stdoutSearch.input) {
+	if s.stdout.search.composing {
+		if uikit.InRect(x, y, s.stdout.search.input) {
 			return event, action
 		}
 		return nil, action
 	}
-	if !uikit.InRect(x, y, s.stdoutView) {
+	if !uikit.InRect(x, y, s.stdout.view) {
 		return nil, action
 	}
-	if (action == tview.MouseScrollUp || action == tview.MouseScrollDown) && s.stdoutFollowing {
-		s.stdoutFollowing = false
+	if (action == tview.MouseScrollUp || action == tview.MouseScrollDown) && s.stdout.following {
+		s.stdout.following = false
 		s.rebuild()
 	}
 	return event, action

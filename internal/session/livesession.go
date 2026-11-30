@@ -338,20 +338,12 @@ type liveSession struct {
 	// check.
 	watch *watchPanel
 
-	// --- raw-output view ('o', livesession_stdout.go) ---
-	stdoutView      *tview.TextView
-	stdoutTopBar    *tview.TextView
-	stdoutBottomBar *tview.TextView
-	stdoutSearch    *tabSearchPanel
-	viewingStdout   bool
+	// --- raw-output view ('o', livesession_stdout.go): see stdoutState ---
+	viewingStdout bool
+	stdout        stdoutState
 	// The statistics screen ('s', livesession_stats.go): see statsState.
-	viewingStats    bool
-	stats           statsState
-	stdoutFollowing bool
-	// stdoutShownLog/stdoutShown: which log stdoutView currently holds
-	// lines from, and how many - syncStdoutView's "what's new" bookmark.
-	stdoutShownLog *runner.OutputLog
-	stdoutShown    int
+	viewingStats bool
+	stats        statsState
 
 	// help is the '?'/F1 help dialog (design-docs/Help.md), opened with
 	// whichever screen's table (helptables.go) is frontmost.
