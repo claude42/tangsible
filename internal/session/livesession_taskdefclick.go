@@ -69,7 +69,7 @@ func (s *liveSession) openContextPopup(x, y int) bool {
 	if c.isKey {
 		return s.openKeyHelp(c, x, y)
 	}
-	if s.debugMode {
+	if s.debug.mode {
 		return s.openVarPopup(c.word, x, y)
 	}
 	return false

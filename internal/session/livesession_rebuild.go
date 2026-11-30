@@ -76,7 +76,7 @@ func (s *liveSession) updateTerminalProgress(progressPos, progressTotal int, fro
 		return
 	}
 	failed := frozen && uikit.GenuineFailure(int(s.exitCode.Load()), s.state.HadUnreachable, runner.AnsibleUserInterruptedExitCode)
-	paused := s.debugMode && s.debugPausedHost != ""
+	paused := s.debug.mode && s.debug.pausedHost != ""
 	p := uikit.ComputeTerminalProgress(s.everStarted, s.progH.Load() == nil, frozen, failed, paused, progressPos, progressTotal)
 	seq := p.Sequence()
 	if seq == s.lastTerminalProgress {
@@ -103,14 +103,14 @@ func (s *liveSession) updateTerminalProgress(progressPos, progressTotal int, fro
 // task the old CurrentTask()-based version tracked.
 //
 // Debug mode additionally keeps the task the debugger is currently
-// driving into spinning for as long as s.debugDriving stays true, even
+// driving into spinning for as long as s.debug.driving stays true, even
 // after ansible's own result event already cleared it from InFlight
 // (debugverb.Cursor.Apply's own terminal-event branch) - reported live:
 // the spinner froze the instant the real task finished, even though
 // debugOnPause then spends real time on two more debugger-REPL
 // round-trips (task_vars, then task.register/result._return_data,
 // livesession_debug.go) before the pause actually surfaces.
-// s.debugDriving only goes false once that work is done and the pause
+// s.debug.driving only goes false once that work is done and the pause
 // is about to render (debugApplyPauseResult), so it's already exactly
 // the right signal - nothing new to track, just one more task folded
 // into the same set.
@@ -119,8 +119,8 @@ func (s *liveSession) activeTasks() map[*playbook.TaskNode]bool {
 		return nil
 	}
 	active := uikit.TaskSet(s.state.IncompleteTasks()) // always non-nil
-	if s.debugMode && s.debugDriving && s.debugCursor != nil && s.debugCursor.CurrentTask != nil {
-		active[s.debugCursor.CurrentTask] = true
+	if s.debug.mode && s.debug.driving && s.debug.cursor != nil && s.debug.cursor.CurrentTask != nil {
+		active[s.debug.cursor.CurrentTask] = true
 	}
 	return active
 }
@@ -185,7 +185,7 @@ func (s *liveSession) currentMainBottomBarText() string {
 	if s.revisitActive {
 		text += " Esc: back to the list "
 	}
-	if s.debugMode {
+	if s.debug.mode {
 		// design-docs/DebugMode.md's "Stage 1" keys - no existing tree
 		// binding to collide with/replace, so just appended.
 		text += s.debugBottomBarHint()
@@ -209,7 +209,7 @@ func (s *liveSession) topBarLabel() string {
 // revisit replay shows the plain name - the setting says nothing about the
 // run on screen.
 func (s *liveSession) topBarName() string {
-	if ee := runner.ExecutionEnvironment(); ee != nil && !s.revisitActive && !s.debugMode {
+	if ee := runner.ExecutionEnvironment(); ee != nil && !s.revisitActive && !s.debug.mode {
 		return s.playbookName + " (EE: " + eepkg.ShortImageName(ee.Image) + ")"
 	}
 	return s.playbookName
@@ -234,11 +234,11 @@ func (s *liveSession) chromeColorName() string {
 	if s.revisitActive {
 		return uikit.ChromeRevisitColor
 	}
-	if s.debugMode {
+	if s.debug.mode {
 		switch {
-		case s.debugDriving:
+		case s.debug.driving:
 			return uikit.ChromeDebugRunningColor
-		case s.debugPausedHost != "":
+		case s.debug.pausedHost != "":
 			return uikit.ChromeDebugPausedColor
 		}
 		// Idle (before the first Start/Continue/Step) and finished both
@@ -258,7 +258,7 @@ func (s *liveSession) chromeColorName() string {
 // about the run. Read fresh on every call, same reasoning as
 // chromeColorName/currentMainBottomBarText just above.
 func (s *liveSession) showElapsed() bool {
-	return !s.revisitActive && !s.debugMode && s.view == nil
+	return !s.revisitActive && !s.debug.mode && s.view == nil
 }
 
 // outputBottomBarNormalStyle resolves s.outputBottomBar's own non-search
@@ -274,7 +274,7 @@ func (s *liveSession) outputBottomBarNormalStyle() tcell.Style {
 	if s.revisitActive {
 		return s.chromeStyle
 	}
-	if s.debugMode {
+	if s.debug.mode {
 		return s.debugChromeStyle()
 	}
 	return s.liveChromeStyle
@@ -432,7 +432,7 @@ func (s *liveSession) rebuild() {
 	// watched value only ever changes because the surrounding selection
 	// changed, and every navigation already calls rebuild(). A no-op for
 	// every non-debug Verb (s.watch.entries/open can only ever become
-	// non-zero/true via handleWatchKey, itself gated on s.debugMode).
+	// non-zero/true via handleWatchKey, itself gated on s.debug.mode).
 	//
 	// watchWidth is the panel's own current column count - totalWidth
 	// itself for the tree-only/output-single-pane cases (the panel is a
@@ -673,7 +673,7 @@ func (s *liveSession) rebuild() {
 	// (shouldn't happen - nothing is ever removed - but not indexing
 	// out of range if it somehow did).
 	selectedIndex := 0
-	if s.following && s.debugMode {
+	if s.following && s.debug.mode {
 		// "The newest row" means something different here: a plain run's
 		// own state.Plays grows incrementally, so "the last row" and "the
 		// currently active task" are the same thing for that row's whole
@@ -681,16 +681,16 @@ func (s *liveSession) rebuild() {
 		// tree is fully pre-built up front (debugverb.SeedState), so the
 		// literal last row is just whatever the playbook's own last task
 		// happens to be, almost never the right one to follow. Pin to
-		// debugCursor's own CurrentTask instead; before the very first
+		// debug.cursor's own CurrentTask instead; before the very first
 		// task has started (CurrentTask nil - this session's idle
 		// startup), land on the first interactive row instead of the
 		// last - confirmed live as a real bug otherwise: the cursor (and
 		// so the whole viewport) opened on the last task, not the first,
 		// before anything had even run.
 		selectedIndex = -1
-		if s.debugCursor != nil && s.debugCursor.CurrentTask != nil {
+		if s.debug.cursor != nil && s.debug.cursor.CurrentTask != nil {
 			for i, r := range s.currentRows {
-				if r.ID == s.debugCursor.CurrentTask {
+				if r.ID == s.debug.cursor.CurrentTask {
 					selectedIndex = i
 					break
 				}

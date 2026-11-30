@@ -476,8 +476,8 @@ func (r *rerunFieldSync) rebuild() {
 // after that leaves the field alone, whatever it now contains.
 func (s *liveSession) openRerunDialog() {
 	s.rerunDialogOpen = true
-	if s.debugMode {
-		if s.debugSess != nil && !s.processDone.Load() {
+	if s.debug.mode {
+		if s.debug.sess != nil && !s.processDone.Load() {
 			s.rerunForm.SetTitle(" Restart - ends the paused run (enter/esc) ")
 		} else {
 			s.rerunForm.SetTitle(" Restart (enter: restart, esc: cancel) ")
@@ -553,7 +553,7 @@ func (s *liveSession) openRerunDialog() {
 // generation - resetting this session's own view state and restarting
 // the heartbeat ticker.
 func (s *liveSession) submitRerun() {
-	if s.debugMode {
+	if s.debug.mode {
 		s.debugSubmitRestart()
 		return
 	}

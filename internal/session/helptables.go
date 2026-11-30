@@ -96,7 +96,7 @@ func (s *liveSession) helpEntryHidden(id string) bool {
 	case helpIDRevisit:
 		return !s.revisitActive
 	case helpIDDebug:
-		return !s.debugMode
+		return !s.debug.mode
 	}
 	return false
 }

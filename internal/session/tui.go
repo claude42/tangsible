@@ -81,20 +81,20 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.revisitReturn = revisitReturn
 	s.targetPlaybook = targetPlaybook
 	s.targetRole = targetRole
-	// debugMode is derived from debugCfg.BPS rather than taking its own
+	// debug.mode is derived from debugCfg.BPS rather than taking its own
 	// explicit bool parameter - "a debug session is exactly the one with
 	// a breakpoint set" is the simplest thing that's always true, and
 	// keeps every other debug field's own zero value (nil) meaningful on
 	// its own for every other Verb, with nothing to keep in sync.
-	s.debugMode = debugCfg.BPS != nil
-	s.debugCopyPlaybookPath = debugCfg.CopyPlaybookPath
-	s.debugBPS = debugCfg.BPS
-	s.debugCursor = debugCfg.Cursor
-	s.debugPlaybookDir = debugCfg.PlaybookDir
-	s.debugCopyDir = debugCfg.CopyDir
-	s.debugRefresher = debugCfg.Refresher
+	s.debug.mode = debugCfg.BPS != nil
+	s.debug.copyPlaybookPath = debugCfg.CopyPlaybookPath
+	s.debug.bps = debugCfg.BPS
+	s.debug.cursor = debugCfg.Cursor
+	s.debug.playbookDir = debugCfg.PlaybookDir
+	s.debug.copyDir = debugCfg.CopyDir
+	s.debug.refresher = debugCfg.Refresher
 	s.view = c.View
-	if s.debugMode {
+	if s.debug.mode {
 		// debug keeps -t/--skip-tags/-l inside its passthrough arguments;
 		// the restart dialog shows them as its fields' starting values.
 		parsed := config.ParsePassthroughArgs(passthroughArgs)
@@ -308,7 +308,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 
 	// s.watch (design-docs/DebugMode.md's "Stage 4", livesession_watch.go)
 	// - built unconditionally the same way s.search is, inert until
-	// s.debugMode gates handleWatchKey's own 'v' binding.
+	// s.debug.mode gates handleWatchKey's own 'v' binding.
 	s.watch = newWatchPanel(s.app, s.watchCurrentSnapshot)
 	s.watch.input.SetAutocompleteFunc(s.watchMatchCandidatesFunc).
 		SetAutocompletedFunc(s.watchAutocompleted)
@@ -456,7 +456,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// own type doc comment for exactly what it does and doesn't own (in
 	// particular: not s.rerunForm above, which openRerunDialog/submitRerun
 	// below and SetMouseCapture/SetInputCapture still reach directly).
-	s.rerunFields = newRerunFieldSync(s.rerunForm, state, knownTags, knownPlayNames, knownGroups, initialRerunDefaults, !s.debugMode, s.debugMode)
+	s.rerunFields = newRerunFieldSync(s.rerunForm, state, knownTags, knownPlayNames, knownGroups, initialRerunDefaults, !s.debug.mode, s.debug.mode)
 
 	// s.outputTask/s.outputHost track which (task, host) pair the output page
 	// is currently showing, so navigateOutputTask (below) knows where
@@ -480,11 +480,11 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// touches it from inside s.app.QueueUpdateDraw), so - like everything
 	// else in this file - it needs no locking of its own.
 	s.resolveCache = map[resolveKey]uikit.ResolvedRender{}
-	s.debugTaskVarsCache = map[debugVarsKey]json.RawMessage{}
-	s.debugVaultMaskCache = map[debugVarsKey]vaultMask{}
+	s.debug.taskVarsCache = map[debugVarsKey]json.RawMessage{}
+	s.debug.vaultMaskCache = map[debugVarsKey]vaultMask{}
 	s.moduleDocs = map[string]*moduleDocEntry{}
-	s.debugOriginCache = map[debugVarsKey]map[string]string{}
-	s.debugSetNames = map[debugVarsKey]map[string]bool{}
+	s.debug.originCache = map[debugVarsKey]map[string]string{}
+	s.debug.setNames = map[debugVarsKey]map[string]bool{}
 
 	// s.docsCache holds every module's own ResolvedRender for the "Docs" tab
 	// (ansibledoc.go's ansibledoc.FetchAnsibleDoc), keyed by the task's own "action"
@@ -869,7 +869,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// they were added), so this one call controls both at once.
 	s.rerunForm.SetButtonsAlign(tview.AlignRight)
 	buttonLabel := "Re-run"
-	if s.debugMode {
+	if s.debug.mode {
 		buttonLabel = "Restart"
 	}
 	s.rerunForm.AddButton("Cancel", s.closeDialogs).AddButton(buttonLabel, s.submitRerun)

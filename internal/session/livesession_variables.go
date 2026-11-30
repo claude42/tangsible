@@ -31,16 +31,16 @@ const variablesTabNote = "Variables at this task's pause; facts and ansible's ow
 // vault values masked, each with where it was defined. ok is false when
 // there is nothing to show (not debug mode, or the task never paused).
 func (s *liveSession) debugVariablesTab(task *playbook.TaskNode, host string) (text string, ok bool) {
-	if !s.debugMode {
+	if !s.debug.mode {
 		return "", false
 	}
 	key := debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}
-	snapshot, have := s.debugTaskVarsCache[key]
+	snapshot, have := s.debug.taskVarsCache[key]
 	if !have {
 		return "", false
 	}
-	snapshot = maskSnapshot(snapshot, s.debugVaultMaskCache[key])
-	labels := s.debugOriginCache[key]
+	snapshot = maskSnapshot(snapshot, s.debug.vaultMaskCache[key])
+	labels := s.debug.originCache[key]
 	text, err := uikit.RenderVariablesYAML(variablesWithoutBulk(snapshot, labels), labels,
 		"["+uikit.AnnotationColor+"]"+variablesTabNote+"[-]", "No variables.\n")
 	if err != nil {

@@ -25,7 +25,7 @@ import (
 
 // DebugConfig bundles everything internal/session's own NewLiveTUI needs
 // to build a debug session - zero value (BPS == nil) for every other
-// Verb, which is what liveSession's own debugMode field is derived from.
+// Verb, which is what liveSession's own debug.mode field is derived from.
 // Defined here, not in internal/session itself, specifically so
 // internal/revisit's own injected NewLiveTUIFunc type (revisit.go - kept
 // deliberately separate from a direct import of internal/session, to

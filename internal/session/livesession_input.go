@@ -211,7 +211,7 @@ func (s *liveSession) handleRerunDialogKey(event *tcell.EventKey) (*tcell.EventK
 	case tcell.KeyF1:
 		// F1 only - '?' must stay typeable in the fields. Closing help
 		// hands focus back to whichever field had it.
-		if s.debugMode {
+		if s.debug.mode {
 			s.help.Open(restartHelp, nil)
 		} else {
 			s.help.Open(rerunHelp, nil)
@@ -291,7 +291,7 @@ func (s *liveSession) handleGlobalQuit(event *tcell.EventKey) (*tcell.EventKey, 
 	if event.Key() != tcell.KeyRune || event.Rune() != 'q' {
 		return nil, false
 	}
-	if s.debugMode && s.debugLoopDriving {
+	if s.debug.mode && s.debug.loopDriving {
 		// q while F5/F10/F11 drive the run is a soft stop, same as F6 (kept
 		// on q because q is what gets hammered out of reflex): see
 		// debugSoftStop, and design-docs/DebugMode.md's "q's own soft stop
@@ -446,7 +446,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		}
 		s.navigateOutputTask(1)
 		return nil
-	case s.debugMode && event.Key() == tcell.KeyRune && event.Rune() == 'r':
+	case s.debug.mode && event.Key() == tcell.KeyRune && event.Rune() == 'r':
 		s.debugResetKey() // same as in the tree
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == '/':
@@ -537,7 +537,7 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 	case event.Key() == tcell.KeyRune && event.Rune() == 'C':
 		s.collapseAll()
 		return nil
-	case s.debugMode && event.Key() == tcell.KeyRune && event.Rune() == 'r':
+	case s.debug.mode && event.Key() == tcell.KeyRune && event.Rune() == 'r':
 		// DebugMode.md, "Restart": back to the idle state, nothing run.
 		s.debugResetKey()
 		return nil

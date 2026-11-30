@@ -52,8 +52,8 @@ const watchMinOriginWidth = 12
 // explorer - genuinely separable from the rest of liveSession the same
 // way tabSearchPanel/rerunFieldSync already are. Debug-mode only, but
 // always constructed (NewLiveTUI) so every call site stays a plain,
-// unconditional method call gated on s.debugMode rather than a nil
-// check - the same convention s.debugBPS/s.debugCursor already use.
+// unconditional method call gated on s.debug.mode rather than a nil
+// check - the same convention s.debug.bps/s.debug.cursor already use.
 type watchPanel struct {
 	app   *tview.Application
 	flex  *tview.Flex
@@ -322,10 +322,10 @@ func (s *liveSession) watchOriginLabel(expr string) string {
 		return ""
 	}
 	key := debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}
-	if s.debugSetNames[key][ast.root] {
+	if s.debug.setNames[key][ast.root] {
 		return originSetInDebugger
 	}
-	return s.debugOriginCache[key][ast.root]
+	return s.debug.originCache[key][ast.root]
 }
 
 // watchCurrentSnapshot resolves watchCurrentTaskHost's own target to its
@@ -337,7 +337,7 @@ func (s *liveSession) watchCurrentSnapshot() (json.RawMessage, bool) {
 	if !ok {
 		return nil, false
 	}
-	snap, ok := s.debugTaskVarsCache[debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}]
+	snap, ok := s.debug.taskVarsCache[debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}]
 	return snap, ok
 }
 
@@ -349,7 +349,7 @@ func (s *liveSession) watchMaskVaulted(snapshot json.RawMessage) json.RawMessage
 	if !ok {
 		return snapshot
 	}
-	return maskSnapshot(snapshot, s.debugVaultMaskCache[debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}])
+	return maskSnapshot(snapshot, s.debug.vaultMaskCache[debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}])
 }
 
 // watchCandidates lists the currently-selected host/task's own top-level
@@ -476,7 +476,7 @@ func (s *liveSession) watchShowRejected(expr string) {
 // here leaves the typed text in place, same convention a plain syntax
 // error already follows; the field is only cleared once debugSetWatch
 // confirms it actually dispatched the request - not unconditionally here,
-// since debugSetWatch's own debugDriving/debugSess guard can still
+// since debugSetWatch's own debug.driving/debug.sess guard can still
 // legitimately say no even after every check here passed (e.g. an
 // unrelated F5/F10/F11/F12 is already mid-flight) - clearing the field
 // regardless would silently discard what the user typed on exactly that
@@ -545,7 +545,7 @@ func (s *liveSession) watchSyncBottomBar() {
 // a bare 'v' to open it; while open, it owns every key the same modal way
 // the rerun/filter/search dialogs already do.
 func (s *liveSession) handleWatchKey(event *tcell.EventKey) (*tcell.EventKey, bool) {
-	if !s.debugMode || s.viewingStdout || s.viewingStats {
+	if !s.debug.mode || s.viewingStdout || s.viewingStats {
 		return nil, false
 	}
 	if !s.watch.open {

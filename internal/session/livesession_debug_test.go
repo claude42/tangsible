@@ -146,7 +146,7 @@ func TestDebugUnfakeShadowPaths(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := &liveSession{debugCopyDir: tt.copyDir, debugPlaybookDir: tt.playbook}
+			s := &liveSession{debug: debugState{copyDir: tt.copyDir, playbookDir: tt.playbook}}
 			got := s.debugUnfakeShadowPaths(json.RawMessage(tt.raw))
 			if string(got) != tt.wantResult {
 				t.Errorf("debugUnfakeShadowPaths(%s) = %s, want %s", tt.raw, got, tt.wantResult)

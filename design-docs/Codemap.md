@@ -589,7 +589,10 @@ thin constructor/wiring shell.
     `viewTopBarLine`; the rest is `if s.view != nil` branches in
     rebuild/input/help. `r` is the ordinary re-run dialog; confirming it
     calls `endView` and the session is a plain run.
-  - **livesession_debug.go** - everything specific to `debugMode`
+  - **livesession_debugstate.go** - `debugState`, the debug verb's own
+    fields (`s.debug.mode`, `.bps`, `.cursor`, `.sess`, the pause and cache
+    fields); the zero value is every other verb's state.
+  - **livesession_debug.go** - everything specific to `s.debug.mode`
     (`design-docs/DebugMode.md`): `handleDebugKey`
     (F5/F9/F10/F11/F12, `livesession_input.go`'s own dispatcher calls into
     this one), `debugToggleBreakpoint(For)`/`debugTaskAtFirstColumn` (F9 and

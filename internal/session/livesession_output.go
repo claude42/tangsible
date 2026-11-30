@@ -127,15 +127,15 @@ func (s *liveSession) showOutputWithOrigin(task *playbook.TaskNode, host string,
 	// to kick off at all; the tab just stays absent for it, same as any
 	// other task with nothing to show.
 	varsKey := debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}
-	snapshot, haveSnapshot := s.debugTaskVarsCache[varsKey]
+	snapshot, haveSnapshot := s.debug.taskVarsCache[varsKey]
 	// Vaulted values never reach the render (design-docs/Data Tagging.md).
-	snapshot = maskSnapshot(snapshot, s.debugVaultMaskCache[varsKey])
-	shouldResolve := !cached && s.debugMode && haveSnapshot
+	snapshot = maskSnapshot(snapshot, s.debug.vaultMaskCache[varsKey])
+	shouldResolve := !cached && s.debug.mode && haveSnapshot
 	if shouldResolve {
 		resolved = uikit.ResolvedRender{Pending: true}
 		s.resolveCache[key] = resolved
 		go func() {
-			text, err := resolveTaskValuesFromSnapshot(task.Path, s.sourceIndex[task.Path], host, s.passthroughArgs, snapshot, s.debugPlaybookDir)
+			text, err := resolveTaskValuesFromSnapshot(task.Path, s.sourceIndex[task.Path], host, s.passthroughArgs, snapshot, s.debug.playbookDir)
 			result := uikit.ResolvedRender{}
 			if err != nil {
 				result.Err = err.Error()
