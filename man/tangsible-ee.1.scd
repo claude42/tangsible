@@ -12,7 +12,7 @@ tangsible-ee - draft an execution-environment.yml from a playbook, check it, bui
 *tangsible ee verify* [-f _file_] [--keep] [--no-cache] [--show-output] [_ansible-playbook options_ ...] [_playbook.yml_]++
 *tangsible ee build* [-f _file_] [-t _tag_ ...] [--no-cache] [--show-output]++
 *tangsible ee push* [-f _file_] [-y | --yes]++
-*tangsible ee inspect* [--base _image_] [_image_]
+*tangsible ee inspect* [--base _image_] [--playbook _file_] [_image_]
 
 # DESCRIPTION
 
@@ -310,6 +310,16 @@ what was added.
 *--base* _image_
 	The image to compare with, instead of looking for one.
 
+*--playbook* _file_
+	Add a fifth tab, *Playbook*, with the checks *ee verify* makes, run in the
+	existing image: the *ansible-playbook --syntax-check*, whether the image's
+	*ansible-doc* knows every module and lookup the playbook uses, and whether
+	the binaries its controller-side *command* and *shell* tasks run are there.
+	It shows what the image lacks and how to add it to the definition. These
+	checks cannot find what only fails when a task runs. The tab fills in last,
+	after the base comparison. Without this option there is no such tab (and no
+	default playbook is looked up).
+
 The keys are those of the other tabbed screens: *Tab* and *Shift-Tab* switch
 tabs, */* searches, *n* and *N* step through matches, *y* copies the tab,
 *?* shows the help, *q* quits.
@@ -317,11 +327,11 @@ tabs, */* searches, *n* and *N* step through matches, *y* copies the tab,
 # EXIT STATUS
 
 *0*
-	*ee inspect*: the screen was shown. *ee init*: the draft was written. *ee verify*: the build and every check
+	*ee inspect*: the screen was shown (whatever the Playbook tab says). *ee init*: the draft was written. *ee verify*: the build and every check
 	passed. *ee build*: the image was built. *ee push*: every name was pushed.
 
 *1*
-	*ee inspect*: the image is not present locally, or *podman* is missing. *ee init*: no draft was written (the file is a symlink or a directory, *podman* is
+	*ee inspect*: the image is not present locally, *podman* is missing, or the *--playbook* file can't be read. *ee init*: no draft was written (the file is a symlink or a directory, *podman* is
 	missing, the base image couldn't be pulled or inspected, or the playbook
 	couldn't be read). *ee verify*: the build or a check failed, or it
 	couldn't start (a missing tool or file).

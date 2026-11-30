@@ -42,6 +42,8 @@ case "$1 $2" in
 esac
 if [ "$1" = run ]; then
   case "$*" in
+  *--syntax-check*) [ -n "$FAKE_SYNTAX_FAIL" ] && { echo "ERROR! fake syntax problem" >&2; exit 4; }; exit 0 ;;
+  *@@modules*) cat "$FAKE_DIR/check.txt"; exit 0 ;;
   *base:1*) cat "$FAKE_DIR/base-probe.json" ;;
   *) cat "$FAKE_DIR/img-probe.json" ;;
   esac
@@ -64,7 +66,27 @@ const (
 "binaries":{},"env":{},"ansible_cfg":[],"identity":{"uid":1000,"home":"/h","home_writable":true},"errors":[]}`
 )
 
+// inspectCheckOutput is what the check script prints in the fake image: an
+// ansible-doc that knows ansible.builtin.debug only, and no jq.
+const inspectCheckOutput = "@@core\nansible [core 2.21.6]\n@@modules\n" +
+	`{"ansible.builtin.debug": {"doc": {"collection": "ansible.builtin"}}, "command": {"doc": {"collection": "ansible.builtin"}}}\n` +
+	"@@lookups\n@@binaries\nmissing=jq\n"
+
+const inspectPlaybook = `- hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.debug: {msg: hi}
+    - community.docker.docker_container: {name: x, image: y}
+    - command: jq .
+      delegate_to: localhost
+`
+
 func startInspectSession(t *testing.T, args string) *tmuxSession {
+	t.Helper()
+	return startInspectSessionEnv(t, args, "")
+}
+
+func startInspectSessionEnv(t *testing.T, args, env string) *tmuxSession {
 	t.Helper()
 	bin := buildE2EBinary(t)
 	root := t.TempDir()
@@ -79,17 +101,20 @@ func startInspectSession(t *testing.T, args string) *tmuxSession {
 	}
 	for name, content := range map[string]string{
 		"img-inspect.json": inspectImgJSON, "base-inspect.json": inspectBaseJSON,
-		"img-probe.json": probeImgJSON, "base-probe.json": probeBaseJSON,
+		"img-probe.json": probeImgJSON, "base-probe.json": probeBaseJSON, "check.txt": inspectCheckOutput,
 	} {
 		if err := os.WriteFile(filepath.Join(fakeDir, name), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(project, "site.yml"), []byte(inspectPlaybook), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(fakeBin, "podman"), []byte(fakeInspectPodman), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script := fmt.Sprintf("cd %s\nPATH=%s:$PATH FAKE_DIR=%s HOME=%s XDG_CONFIG_HOME=%s/config XDG_CACHE_HOME=%s/cache %s ee inspect %s\necho \"exit=$?\"\n",
-		shellQuote(project), shellQuote(fakeBin), shellQuote(fakeDir), shellQuote(home), shellQuote(home), shellQuote(home), shellQuote(bin), args)
+	script := fmt.Sprintf("cd %s\n%s PATH=%s:$PATH FAKE_DIR=%s HOME=%s XDG_CONFIG_HOME=%s/config XDG_CACHE_HOME=%s/cache %s ee inspect %s\necho \"exit=$?\"\n",
+		shellQuote(project), env, shellQuote(fakeBin), shellQuote(fakeDir), shellQuote(home), shellQuote(home), shellQuote(home), shellQuote(bin), args)
 	scriptPath := filepath.Join(root, "run.sh")
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -134,5 +159,36 @@ func TestE2E_EEInspect_NoBaseIsSaidAndMissingImageStopsEarly(t *testing.T) {
 	s2 := startInspectSession(t, "nope:1")
 	if out := s2.waitFor("exit=1", 15*time.Second); !strings.Contains(out, "not present locally") {
 		t.Errorf("missing image:\n%s", out)
+	}
+}
+
+func TestE2E_EEInspect_PlaybookTabRunsTheVerifyChecksInTheImage(t *testing.T) {
+	s := startInspectSession(t, "--base base:1 --playbook site.yml img:1")
+	s.waitFor("Fit for tangsible", 15*time.Second)
+	s.send("Tab", "Tab", "Tab", "Tab")
+	tab := s.waitFor("Syntax check", 15*time.Second)
+	for _, want := range []string{"Playbook site.yml", "2 check(s) failed", "Modules", "2 of 3 found", "community.docker.docker_container (site.yml:5)", "Binaries", "jq", "2.21.6 in the image"} {
+		if !strings.Contains(tab, want) {
+			t.Errorf("Playbook tab lacks %q:\n%s", want, tab)
+		}
+	}
+	s.quitWithStatus(0)
+}
+
+func TestE2E_EEInspect_PlaybookTabShowsASyntaxError(t *testing.T) {
+	s := startInspectSessionEnv(t, "--playbook site.yml img:1", "FAKE_SYNTAX_FAIL=1")
+	s.waitFor("Fit for tangsible", 15*time.Second)
+	s.send("Tab", "Tab", "Tab", "Tab")
+	tab := s.waitFor("Syntax check", 15*time.Second)
+	if !strings.Contains(tab, "fake syntax problem") {
+		t.Errorf("Playbook tab:\n%s", tab)
+	}
+	s.quitWithStatus(0)
+}
+
+func TestE2E_EEInspect_MissingPlaybookStopsBeforeTheScreen(t *testing.T) {
+	s := startInspectSession(t, "--playbook nope.yml img:1")
+	if out := s.waitFor("exit=1", 15*time.Second); !strings.Contains(out, "nope.yml") {
+		t.Errorf("output:\n%s", out)
 	}
 }

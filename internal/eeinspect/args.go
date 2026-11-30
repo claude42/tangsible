@@ -21,7 +21,7 @@ import (
 )
 
 // Usage is the synopsis printed with a usage error.
-const Usage = "usage: tangsible ee inspect [--base image] [image]"
+const Usage = "usage: tangsible ee inspect [--base image] [--playbook file] [image]"
 
 // Options is the parsed command line of `tangsible ee inspect`.
 type Options struct {
@@ -29,6 +29,9 @@ type Options struct {
 	Image string
 	// Base is the image to compare with, "" to look for one.
 	Base string
+	// Playbook, when set, adds the Playbook tab: the checks of \`ee verify\`
+	// against the image.
+	Playbook string
 }
 
 // ParseArgs reads the arguments after "inspect".
@@ -46,6 +49,16 @@ func ParseArgs(args []string) (Options, error) {
 		case strings.HasPrefix(a, "--base="):
 			if o.Base = strings.TrimPrefix(a, "--base="); o.Base == "" {
 				return o, errors.New("--base needs an image")
+			}
+		case a == "--playbook":
+			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
+				return o, errors.New("--playbook needs a file")
+			}
+			i++
+			o.Playbook = args[i]
+		case strings.HasPrefix(a, "--playbook="):
+			if o.Playbook = strings.TrimPrefix(a, "--playbook="); o.Playbook == "" {
+				return o, errors.New("--playbook needs a file")
 			}
 		case strings.HasPrefix(a, "-"):
 			return o, fmt.Errorf("unknown option %s", a)

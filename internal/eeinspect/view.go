@@ -16,16 +16,29 @@ package eeinspect
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"code.aw.net/claude/tangsible/internal/eebuild"
+	"code.aw.net/claude/tangsible/internal/eeverify"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/rivo/tview"
 )
 
-// TabNames are the tabs, in order.
+// TabNames are the tabs, in order; the Playbook tab follows when there is
+// one (TabNamesFor).
 var TabNames = []string{"General", "Ansible", "Python", "System packages"}
+
+// TabNamesFor is TabNames plus "Playbook <file>" when res has a playbook.
+func TabNamesFor(res *Result) []string {
+	names := append([]string(nil), TabNames...)
+	if res.PlaybookTab() {
+		names = append(names, "Playbook "+filepath.Base(res.Playbook))
+	}
+	return names
+}
 
 func tag(color, text string) string { return "[" + color + "]" + text + "[-]" }
 
@@ -195,6 +208,15 @@ func firstNonEmpty(a, b string) string {
 	return b
 }
 
+// resultLine is checkLine that keeps its detail when the check failed.
+func resultLine(ok bool, what, detail string) string {
+	mark := tag(uikit.OutcomeOKColor, "✔")
+	if !ok {
+		mark = tag(uikit.WarningColor, "✘")
+	}
+	return fmt.Sprintf("  %s %-18s %s\n", mark, what, tview.Escape(detail))
+}
+
 func checkLine(ok bool, what, detail string) string {
 	mark := tag(uikit.OutcomeOKColor, "✔")
 	if !ok {
@@ -328,4 +350,97 @@ func RenderSystem(r *Result) string {
 	rows = ByInstallTime(rows)
 	b.WriteString(rowLines(rows, true))
 	return b.String()
+}
+
+// RenderPlaybook is the Playbook tab: ee verify's checks, run in the image.
+func RenderPlaybook(r *Result) string {
+	if r.CheckErr != "" {
+		return errorText(r.CheckErr)
+	}
+	c := r.Check
+	if c == nil {
+		return ""
+	}
+	var b strings.Builder
+	problems := 0
+	var body strings.Builder
+
+	switch {
+	case !c.SyntaxRan:
+		body.WriteString(resultLine(true, "Syntax check", "not run"))
+	case c.SyntaxOK:
+		body.WriteString(resultLine(true, "Syntax check", "ok"))
+	default:
+		problems++
+		body.WriteString(resultLine(false, "Syntax check", "failed"))
+		out := strings.Split(strings.TrimRight(c.SyntaxOutput, "\n"), "\n")
+		for _, l := range eebuild.LastLines(out, 15) {
+			body.WriteString("      " + tview.Escape(l) + "\n")
+		}
+	}
+	if !c.Checked {
+		problems++
+		msg := "could not run"
+		if c.CheckErr != "" {
+			msg += ": " + c.CheckErr
+		}
+		for _, l := range []string{"Modules", "Lookups", "Binaries"} {
+			body.WriteString(resultLine(false, l, msg))
+		}
+	} else {
+		problems += checkResult(&body, "Modules", c.Modules, "not found", "the image lacks the collection that provides it: add it to the definition and rebuild")
+		problems += checkResult(&body, "Lookups", c.Lookups, "not found", "the image lacks the collection that provides it: add it to the definition and rebuild")
+		problems += checkResult(&body, "Binaries", c.Binaries, "missing", "add it under dependencies.system in the definition and rebuild")
+	}
+
+	b.WriteString(heading("Playbook " + r.Playbook))
+	switch problems {
+	case 0:
+		b.WriteString("  " + tag(uikit.OutcomeOKColor, "The image suits this playbook as far as these checks can tell.") + "\n")
+	default:
+		b.WriteString(fmt.Sprintf("  %s\n", tag(uikit.WarningColor, fmt.Sprintf("%d check(s) failed.", problems))))
+	}
+	if c.ImageCore != "" {
+		text := c.ImageCore + " in the image"
+		if c.HostCore != "" {
+			text += " (host: " + c.HostCore + ")"
+		}
+		b.WriteString(field("ansible-core", text))
+	}
+	b.WriteString("\n" + body.String())
+	b.WriteString("\n" + note("These are the checks of ee verify, run in the existing image. They cannot find what only fails when a task runs."))
+	return b.String()
+}
+
+// checkResult writes one kind of check and returns 1 when something is
+// missing (0 otherwise).
+func checkResult(b *strings.Builder, label string, c eeverify.Check, missingWord, hint string) int {
+	if c.Total == 0 {
+		b.WriteString(resultLine(true, label, "none used by the playbook"))
+		return 0
+	}
+	b.WriteString(resultLine(len(c.Missing) == 0, label, fmt.Sprintf("%d of %d found in the image", c.Total-len(c.Missing), c.Total)))
+	for _, m := range c.Missing {
+		text := m.Name
+		if len(m.Locs) > 0 {
+			text += " (" + locsText(m.Locs) + ")"
+		}
+		b.WriteString(fmt.Sprintf("      %s: %s\n        %s\n", missingWord, tview.Escape(text), tag(uikit.AnnotationColor, tview.Escape("-> "+hint))))
+	}
+	if len(c.Missing) > 0 {
+		return 1
+	}
+	return 0
+}
+
+func locsText(locs []string) string {
+	shown := locs
+	if len(shown) > 2 {
+		shown = shown[:2]
+	}
+	out := strings.Join(shown, ", ")
+	if extra := len(locs) - len(shown); extra > 0 {
+		out += fmt.Sprintf(", +%d more", extra)
+	}
+	return out
 }

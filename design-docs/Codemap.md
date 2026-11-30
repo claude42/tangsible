@@ -221,7 +221,8 @@ existing image. Parsers, comparison and the tabs' text are pure.
 - **image.go** - `ParseImageInspect`, `InspectImage` (`podman image inspect`).
 - **base.go** - `IsBaseOf` (layer prefix), `BaseCandidates`, `FindBase`,
   `DefinitionBase`. **diff.go** - `Compare`, `ByInstallTime`.
-- **result.go** - `Result`. **view.go** - `Render*` (a tab's text).
+- **result.go** - `Result`. **view.go** - `Render*` (a tab's text,
+  `RenderPlaybook` for `--playbook`: `eeverify.CheckImage`'s result).
 - **args.go**, **run.go** (`Run`, `collect`, `runProbe`), **tui.go**,
   **helptables.go** (`inspectHelp`, `inspectBar`).
 

@@ -367,10 +367,10 @@ tangsible ee build
 ### Inspect an image
 
 ```sh
-tangsible ee inspect [--base <image>] [image]
+tangsible ee inspect [--base <image>] [--playbook <file>] [image]
 ```
 
-Opens a tabbed view of an existing image (default: `image` under `[execution_environment]`): what it is, its ansible-core and collections, Python packages and system packages, and whether it suits tangsible's own runs. When the image's base image is present locally, the lists mark what was added on top of it. Nothing is pulled and the image is not changed.
+Opens a tabbed view of an existing image (default: `image` under `[execution_environment]`): what it is, its ansible-core and collections, Python packages and system packages, and whether it suits tangsible's own runs. When the image's base image is present locally, the lists mark what was added on top of it. With `--playbook` an extra tab runs the checks of `ee verify` (syntax check, modules, lookups, binaries) against the image and shows what it lacks. Nothing is pulled and the image is not changed.
 
 ### Push the image
 

@@ -34,15 +34,16 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 	header := tview.NewTextView().SetDynamicColors(true)
 	header.SetTextStyle(uikit.BarStyle)
 
-	views := make([]*tview.TextView, len(TabNames))
-	prims := make([]tview.Primitive, len(TabNames))
+	names := TabNamesFor(res)
+	views := make([]*tview.TextView, len(names))
+	prims := make([]tview.Primitive, len(names))
 	for i := range views {
 		views[i] = tview.NewTextView().SetDynamicColors(true)
 		views[i].SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 		prims[i] = views[i]
 	}
 	tabs := uikit.NewTabbedPane()
-	tabs.SetTabs(TabNames, prims)
+	tabs.SetTabs(names, prims)
 	searchBar := uikit.NewTabSearchBar(app, tabs, inspectBar, tabs.Primitive())
 
 	flex := tview.NewFlex().SetDirection(tview.FlexRow).
@@ -70,6 +71,9 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 		texts := []string{RenderGeneral(res, time.Now())}
 		if probed {
 			texts = append(texts, RenderAnsible(res), RenderPython(res), RenderSystem(res))
+		}
+		if probed && res.PlaybookTab() && res.PlaybookDone() {
+			texts = append(texts, RenderPlaybook(res)) // the fifth; until then its placeholder shows
 		}
 		for i, t := range texts {
 			searchBar.ClearForView(views[i])

@@ -23,7 +23,7 @@ tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, b
 .br
 \fBtangsible ee push\fR [-f \fIfile\fR] [-y | --yes]
 .br
-\fBtangsible ee inspect\fR [--base \fIimage\fR] [\fIimage\fR]
+\fBtangsible ee inspect\fR [--base \fIimage\fR] [--playbook \fIfile\fR] [\fIimage\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -379,6 +379,18 @@ what was added.\&
 The image to compare with, instead of looking for one.\&
 .PP
 .RE
+\fB--playbook\fR \fIfile\fR
+.RS 4
+Add a fifth tab, \fBPlaybook\fR, with the checks \fBee verify\fR makes, run in the
+existing image: the \fBansible-playbook --syntax-check\fR, whether the image'\&s
+\fBansible-doc\fR knows every module and lookup the playbook uses, and whether
+the binaries its controller-side \fBcommand\fR and \fBshell\fR tasks run are there.\&
+It shows what the image lacks and how to add it to the definition.\& These
+checks cannot find what only fails when a task runs.\& The tab fills in last,
+after the base comparison.\& Without this option there is no such tab (and no
+default playbook is looked up).\&
+.PP
+.RE
 The keys are those of the other tabbed screens: \fBTab\fR and \fBShift-Tab\fR switch
 tabs, \fB/\fR searches, \fBn\fR and \fBN\fR step through matches, \fBy\fR copies the tab,
 \fB?\&\fR shows the help, \fBq\fR quits.\&
@@ -387,13 +399,13 @@ tabs, \fB/\fR searches, \fBn\fR and \fBN\fR step through matches, \fBy\fR copies
 .PP
 \fB0\fR
 .RS 4
-\fBee inspect\fR: the screen was shown.\& \fBee init\fR: the draft was written.\& \fBee verify\fR: the build and every check
+\fBee inspect\fR: the screen was shown (whatever the Playbook tab says).\& \fBee init\fR: the draft was written.\& \fBee verify\fR: the build and every check
 passed.\& \fBee build\fR: the image was built.\& \fBee push\fR: every name was pushed.\&
 .PP
 .RE
 \fB1\fR
 .RS 4
-\fBee inspect\fR: the image is not present locally, or \fBpodman\fR is missing.\& \fBee init\fR: no draft was written (the file is a symlink or a directory, \fBpodman\fR is
+\fBee inspect\fR: the image is not present locally, \fBpodman\fR is missing, or the \fB--playbook\fR file can'\&t be read.\& \fBee init\fR: no draft was written (the file is a symlink or a directory, \fBpodman\fR is
 missing, the base image couldn'\&t be pulled or inspected, or the playbook
 couldn'\&t be read).\& \fBee verify\fR: the build or a check failed, or it
 couldn'\&t start (a missing tool or file).\&

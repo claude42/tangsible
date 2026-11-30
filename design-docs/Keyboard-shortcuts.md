@@ -124,7 +124,7 @@ nothing. `q`/Ctrl-C quit.
 
 ## `ee inspect`
 
-Four tabs (General, Ansible, Python, System packages) of a text view each:
+Four tabs (General, Ansible, Python, System packages; a fifth, Playbook, with `--playbook`) of a text view each:
 Tab/Shift-Tab switch tabs, `/` searches the tab (`n`/`N` step through
 matches, Esc clears), `y` copies it, the usual scroll aliases (`j`/`k`,
 `b`/Space, `G`, ...) work, `?`/F1 shows the help, `q`/Ctrl-C quit. In the

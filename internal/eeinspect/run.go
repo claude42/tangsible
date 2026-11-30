@@ -16,11 +16,15 @@ package eeinspect
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/eeinit"
+	"code.aw.net/claude/tangsible/internal/eeverify"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/runner"
 )
@@ -54,6 +58,22 @@ func Run(args []string) int {
 		definition = DefinitionBase(data)
 	}
 	res := &Result{Image: image, Info: info}
+	if opts.Playbook != "" {
+		if _, err := os.Stat(opts.Playbook); err != nil {
+			fmt.Fprintf(os.Stderr, "tangsible: playbook %s: %v\n", opts.Playbook, errors.Unwrap(err))
+			return 1
+		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+			return 1
+		}
+		if res.Proj, err = eeinit.ScanProject(opts.Playbook, cwd); err != nil {
+			fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+			return 1
+		}
+		res.Playbook = opts.Playbook
+	}
 	cands := BaseCandidates(opts.Base, settings.BaseImage, definition, info)
 	runTUI(res, func(apply func(change func())) {
 		collect(res, settings, cands, apply)
@@ -71,6 +91,9 @@ func collect(res *Result, settings config.EESettings, cands []Candidate, apply f
 	inspect := func(name string) (*ImageInfo, error) { return InspectImage(settings.Engine, name) }
 	base, note := FindBase(cands, res.Info, inspect)
 	apply(func() { res.Base, res.BaseNote = base, note })
+	if res.PlaybookTab() {
+		defer checkPlaybook(res, settings, apply)
+	}
 	if base == nil || probe == nil {
 		return
 	}
@@ -81,14 +104,28 @@ func collect(res *Result, settings config.EESettings, cands []Candidate, apply f
 	})
 }
 
+// checkPlaybook runs ee verify's checks against the image and records them
+// (res.Playbook is set). It comes last: it points runner at the image again,
+// after the base was probed.
+func checkPlaybook(res *Result, settings config.EESettings, apply func(change func())) {
+	if res.Probe == nil {
+		apply(func() { res.CheckErr = "Not run: the image could not be started (see the other tabs)." })
+		return
+	}
+	if err := useImage(settings, res.Image); err != nil {
+		apply(func() { res.CheckErr = err.Error() })
+		return
+	}
+	check := &eeverify.Result{Tag: res.Image}
+	eeverify.CheckImage(context.Background(), res.Proj, res.Playbook, nil, check)
+	apply(func() { res.Check = check })
+}
+
 // runProbe runs the probe script in image the way a real run would see it
 // (the same user, home and container options, through runner.NewToolCommand)
 // with no pull: the image is local, or it isn't an image to inspect.
 func runProbe(settings config.EESettings, image string) (*Probe, string) {
-	settings.Image = image
-	settings.PullPolicy = "never"
-	runner.SetExecutionEnvironment(&settings)
-	if _, err := runner.ValidateExecutionEnvironment(); err != nil {
+	if err := useImage(settings, image); err != nil {
 		return nil, err.Error()
 	}
 	cmd, err := runner.NewToolCommand("python3", append([]string{"-c", ProbeScript}, Binaries...), runner.ToolOptions{})
@@ -105,6 +142,15 @@ func runProbe(settings config.EESettings, image string) (*Probe, string) {
 		return nil, err.Error()
 	}
 	return p, ""
+}
+
+// useImage points runner at image (no pull) and checks the settings.
+func useImage(settings config.EESettings, image string) error {
+	settings.Image = image
+	settings.PullPolicy = "never"
+	runner.SetExecutionEnvironment(&settings)
+	_, err := runner.ValidateExecutionEnvironment()
+	return err
 }
 
 // probeFailure explains a failed probe run: the usual cause is an image with

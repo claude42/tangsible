@@ -14,6 +14,11 @@
 
 package eeinspect
 
+import (
+	"code.aw.net/claude/tangsible/internal/eeinit"
+	"code.aw.net/claude/tangsible/internal/eeverify"
+)
+
 // BaseImage is the image the inspected one was built on, when it was found.
 type BaseImage struct {
 	Name, Source string
@@ -36,9 +41,23 @@ type Result struct {
 	Base     *BaseImage
 	BaseNote string
 	// Compared is true when Base was probed, so the three comparisons hold.
-	Compared              bool
+	Compared bool
+	// Playbook is the --playbook file ("" for none); Proj what scanning it
+	// found. Check is the outcome of ee verify's checks in the image, CheckErr
+	// why they could not run.
+	Playbook              string
+	Proj                  *eeinit.Project
+	Check                 *eeverify.Result
+	CheckErr              string
 	System, Python, Colls Comparison
 }
+
+// PlaybookTab says whether there is a Playbook tab (--playbook was given).
+func (r *Result) PlaybookTab() bool { return r.Playbook != "" }
+
+// PlaybookDone says whether the playbook checks have finished (or could not
+// run): until then the tab shows its placeholder.
+func (r *Result) PlaybookDone() bool { return r.Check != nil || r.CheckErr != "" }
 
 // Compare fills in the comparisons when both probes are there.
 func (r *Result) Compare() {

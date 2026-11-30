@@ -4,6 +4,7 @@
 
 ### Added
 
+- `tangsible ee inspect --playbook site.yml` adds a Playbook tab: the checks of `ee verify` (syntax check, modules, lookups, binaries) run against the existing image
 - `tangsible ee inspect [--base image] [image]`: a tabbed view of an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, and, when its base image is local, what was added on top of it
 
 ### Changed

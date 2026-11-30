@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/eeverify"
 )
 
 func TestProbeScriptOutputParses(t *testing.T) {
@@ -267,5 +269,60 @@ func TestRenderTabs(t *testing.T) {
 	}
 	if !strings.Contains(RenderPython(res), "docker") || !strings.Contains(RenderAnsible(res), "a.b") {
 		t.Error("python/ansible tabs lack their rows")
+	}
+}
+
+func TestParseArgsPlaybook(t *testing.T) {
+	o, err := ParseArgs([]string{"--playbook", "site.yml", "img:1"})
+	if err != nil || o.Playbook != "site.yml" || o.Image != "img:1" {
+		t.Errorf("%+v %v", o, err)
+	}
+	if o, _ := ParseArgs([]string{"--playbook=x.yml"}); o.Playbook != "x.yml" {
+		t.Errorf("%+v", o)
+	}
+	for _, bad := range [][]string{{"--playbook"}, {"--playbook", "-x"}, {"--playbook="}} {
+		if _, err := ParseArgs(bad); err == nil {
+			t.Errorf("%v should fail", bad)
+		}
+	}
+}
+
+func TestRenderPlaybook(t *testing.T) {
+	r := &Result{Playbook: "dir/site.yml"}
+	if names := TabNamesFor(r); names[len(names)-1] != "Playbook site.yml" || len(names) != 5 {
+		t.Errorf("names = %v", names)
+	}
+	if names := TabNamesFor(&Result{}); len(names) != 4 {
+		t.Errorf("no playbook, four tabs: %v", names)
+	}
+	if r.PlaybookDone() || RenderPlaybook(r) != "" {
+		t.Error("nothing yet: the placeholder stays")
+	}
+	r.CheckErr = "Not run: the image could not be started"
+	if !r.PlaybookDone() || !strings.Contains(RenderPlaybook(r), "could not be started") {
+		t.Errorf("%q", RenderPlaybook(r))
+	}
+
+	r.CheckErr = ""
+	r.Check = &eeverify.Result{
+		SyntaxRan: true, SyntaxOK: true, Checked: true, ImageCore: "2.21.6", HostCore: "2.19.11",
+		Modules:  eeverify.Check{Total: 3, Missing: []eeverify.Missing{{Name: "a.b.c", Locs: []string{"s.yml:3", "s.yml:9", "s.yml:12"}}}},
+		Binaries: eeverify.Check{Total: 1},
+	}
+	out := RenderPlaybook(r)
+	for _, want := range []string{"1 check(s) failed", "2 of 3 found in the image", "a.b.c (s.yml:3, s.yml:9, +1 more)", "Lookups", "none used", "2.21.6 in the image (host: 2.19.11)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
+
+	r.Check.Modules.Missing = nil
+	if out := RenderPlaybook(r); !strings.Contains(out, "suits this playbook") {
+		t.Errorf("all good:\n%s", out)
+	}
+	r.Check = &eeverify.Result{SyntaxRan: true, SyntaxOutput: "line1\nERROR! bad", Checked: false, CheckErr: "no ansible-doc"}
+	out = RenderPlaybook(r)
+	if !strings.Contains(out, "ERROR! bad") || !strings.Contains(out, "could not run: no ansible-doc") || !strings.Contains(out, "2 check(s) failed") {
+		t.Errorf("failures:\n%s", out)
 	}
 }
