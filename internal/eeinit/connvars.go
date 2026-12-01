@@ -12,9 +12,9 @@ import (
 // "variable", such as ansible_password) set as a key anywhere in a YAML
 // file: play vars, group_vars, host_vars, a YAML inventory. The value is not
 // looked at, so a password in a vault-encrypted file (which doesn't parse)
-// goes unseen. The one exception is a connection type (connectionName):
-// ansible_connection or the connection: keyword, whose value is no secret
-// (a rule may name it, and a collection's plugin needs the collection).
+// goes unseen. The exception is the keys that name a plugin (pluginKeys:
+// connection, become method, strategy), whose value is no secret (a rule may
+// name it, and a collection's plugin needs the collection).
 func ScanVariableKeys(path string, data []byte) []Plugin {
 	var doc yaml.Node
 	if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 {
@@ -28,14 +28,14 @@ func ScanVariableKeys(path string, data []byte) []Plugin {
 				k := n.Content[i]
 				if _, ok := ruleFor("variable", k.Value); ok {
 					out = append(out, Plugin{Kind: "variable", FQCN: k.Value, Label: k.Value, Loc: nodeLoc(path, k), Controller: true})
-				} else if conn := connectionName(k, n.Content[i+1]); conn != "" {
+				} else if kind, name := pluginKey(k, n.Content[i+1]); name != "" {
 					// the value rule (winrm needs pywinrm) and, for a collection's
-					// connection plugin, the collection itself (ConnectionNeeded)
-					if _, ok := ruleFor("variable", "ansible_connection="+conn); ok {
-						out = append(out, Plugin{Kind: "variable", FQCN: "ansible_connection=" + conn, Label: "ansible_connection=" + conn, Loc: nodeLoc(path, k), Controller: true})
+					// plugin, the collection itself (ConfigNeeded)
+					if _, ok := ruleFor("variable", "ansible_connection="+name); ok && kind == "connection" {
+						out = append(out, Plugin{Kind: "variable", FQCN: "ansible_connection=" + name, Label: "ansible_connection=" + name, Loc: nodeLoc(path, k), Controller: true})
 					}
-					if coll, ok := fqcnCollection(conn); ok && !builtinCollections[coll] {
-						out = append(out, Plugin{Kind: "connection", FQCN: conn, Label: conn, Loc: nodeLoc(path, k), Controller: true})
+					if coll, ok := fqcnCollection(name); ok && !builtinCollections[coll] {
+						out = append(out, Plugin{Kind: kind, FQCN: name, Label: name, Loc: nodeLoc(path, k), Controller: true})
 					}
 				}
 			}
@@ -56,18 +56,30 @@ var connectionAliases = map[string]string{
 	"kubectl": "kubernetes.core.kubectl",
 }
 
-// connectionName is the plugin a pair ansible_connection: x (or connection: x)
-// names, short names resolved and "ansible.builtin." dropped; "" for any other
-// pair.
-func connectionName(key, val *yaml.Node) string {
-	if (key.Value != "ansible_connection" && key.Value != "connection") || val.Kind != yaml.ScalarNode {
-		return ""
+// pluginKeys are the keys whose value names a plugin: ansible_connection and
+// connection: (a connection plugin), become_method and ansible_become_method
+// (a become plugin), strategy (a strategy plugin).
+var pluginKeys = map[string]string{
+	"ansible_connection": "connection", "connection": "connection",
+	"become_method": "become", "ansible_become_method": "become",
+	"strategy": "strategy",
+}
+
+// pluginKey is the kind and the plugin a pair like ansible_connection: x
+// names, short names resolved and "ansible.builtin." dropped; "" for any
+// other pair.
+func pluginKey(key, val *yaml.Node) (kind, name string) {
+	kind = pluginKeys[key.Value]
+	if kind == "" || val.Kind != yaml.ScalarNode {
+		return "", ""
 	}
-	name := strings.TrimPrefix(strings.TrimSpace(val.Value), "ansible.builtin.")
-	if full, ok := connectionAliases[name]; ok {
-		name = full
+	name = strings.TrimPrefix(strings.TrimSpace(val.Value), "ansible.builtin.")
+	if kind == "connection" {
+		if full, ok := connectionAliases[name]; ok {
+			name = full
+		}
 	}
-	return name
+	return kind, name
 }
 
 // varsFiles lists the files under dir/group_vars and dir/host_vars (a file

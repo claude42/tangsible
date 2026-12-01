@@ -49,7 +49,7 @@ func filterRule(written string) (string, bool) {
 func ScanFilters(path string, data []byte) []Plugin {
 	re := filterPattern()
 	var doc yaml.Node
-	if re == nil || yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 {
+	if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 {
 		return nil
 	}
 	var out []Plugin
@@ -73,9 +73,6 @@ func ScanFilters(path string, data []byte) []Plugin {
 // ({# ... #} comments removed, line numbers kept).
 func ScanTemplateFilters(path, text string) []Plugin {
 	re := filterPattern()
-	if re == nil {
-		return nil
-	}
 	text = jinjaComment.ReplaceAllStringFunc(text, func(c string) string {
 		return strings.Repeat("\n", strings.Count(c, "\n"))
 	})
@@ -84,15 +81,42 @@ func ScanTemplateFilters(path, text string) []Plugin {
 	})
 }
 
+// fqcnFilter and fqcnTest match a fully qualified filter ("| ns.coll.name")
+// and test ("is [not] ns.coll.name") name: the collection is in the name, so
+// any of them is found, not only the rules' (the short name of an unknown
+// filter can't be placed without the host).
+var (
+	fqcnName   = `[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*`
+	fqcnFilter = regexp.MustCompile(`\|\s*(` + fqcnName + `)\b`)
+	fqcnTest   = regexp.MustCompile(`\bis\s+(?:not\s+)?(` + fqcnName + `)\b`)
+)
+
 func filtersIn(re *regexp.Regexp, text string, loc func(int) string) []Plugin {
-	if !strings.Contains(text, "|") {
+	hasPipe, hasIs := strings.Contains(text, "|"), strings.Contains(text, "is ")
+	if !hasPipe && !hasIs {
 		return nil
 	}
 	var out []Plugin
-	for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
-		written := text[m[2]:m[3]]
-		if fqcn, ok := filterRule(written); ok {
-			out = append(out, Plugin{Kind: "filter", FQCN: fqcn, Label: written, Loc: loc(m[0]), Controller: true})
+	if re != nil && hasPipe {
+		for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
+			written := text[m[2]:m[3]]
+			if fqcn, ok := filterRule(written); ok {
+				out = append(out, Plugin{Kind: "filter", FQCN: fqcn, Label: written, Loc: loc(m[0]), Controller: true})
+			}
+		}
+	}
+	for _, g := range []struct {
+		re   *regexp.Regexp
+		kind string
+	}{{fqcnFilter, "filter"}, {fqcnTest, "test"}} {
+		for _, m := range g.re.FindAllStringSubmatchIndex(text, -1) {
+			written := text[m[2]:m[3]]
+			if _, ruled := filterRule(written); ruled && g.kind == "filter" {
+				continue // the rule's own hit above
+			}
+			if coll, ok := fqcnCollection(written); ok && !builtinCollections[coll] {
+				out = append(out, Plugin{Kind: g.kind, FQCN: written, Label: written, Loc: loc(m[0]), Controller: true})
+			}
 		}
 	}
 	return out

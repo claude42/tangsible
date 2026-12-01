@@ -10,6 +10,8 @@
 
 ### Changed
 
+- `ee init`: the collections of dynamic inventory plugins, of `ansible.cfg`'s callback/strategy/cache/become plugins, of `become_method`/`strategy` keys and of fully qualified Jinja filters and tests are added to `dependencies.galaxy`
+- `ee init`: a collection version taken from the host gets a TODO when its `requires_ansible` rules out the image's ansible-core
 - `ee init`: more implied-dependency rules - the `community.mysql`/`community.mongodb`/`ldap_*` modules, the `consul_kv`, `etcd3`, `redis`, `dnstxt`, `keyring` and `passwordstore` lookups, the `jc` filter and a `winrm`/`psrp`/`docker`/`podman`/`kubectl` connection add their Python or system packages (and a collection's connection plugin its collection); the `onepassword`, `bitwarden` and `lastpass` lookups add a TODO for their command-line client
 - `ee init`: an `ansible_password`/`ansible_ssh_pass`/`ansible_ssh_password` variable in the project's YAML or its `group_vars`/`host_vars` adds `sshpass` to the draft (skipped when the base image has it)
 - `ee init`: a `json_query` filter adds `jmespath` and its collection, a `password_hash` filter adds `passlib`, to the draft (the packages are skipped when the base image already imports them)

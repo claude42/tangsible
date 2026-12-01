@@ -120,3 +120,26 @@ func TestPasswordVariableImpliesSshpass(t *testing.T) {
 		t.Errorf("the image has sshpass: %+v", got)
 	}
 }
+
+func TestFullyQualifiedFiltersAndTestsNeedTheirCollection(t *testing.T) {
+	got := ScanFilters("p.yml", []byte(`- debug:
+    msg: "{{ ip | ansible.utils.ipaddr('address') }} {{ x | ansible.builtin.to_json }} {{ y | json_query('a') }}"
+  when: net is ansible.utils.in_network('10.0.0.0/8') and z is not community.general.fake_test
+`))
+	var seen []string
+	for _, p := range got {
+		seen = append(seen, p.Kind+" "+p.FQCN)
+	}
+	want := []string{"filter community.general.json_query", "filter ansible.utils.ipaddr", "test ansible.utils.in_network", "test community.general.fake_test"}
+	if !reflect.DeepEqual(seen, want) {
+		t.Errorf("got %v, want %v", seen, want)
+	}
+	need := FilterNeeded(got)
+	var colls []string
+	for _, n := range need {
+		colls = append(colls, n.Collection+": "+n.Items[0].Label)
+	}
+	if !reflect.DeepEqual(colls, []string{"ansible.utils: filter ansible.utils.ipaddr", "community.general: filter json_query"}) {
+		t.Errorf("collections %v", colls)
+	}
+}

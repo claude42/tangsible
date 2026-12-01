@@ -254,7 +254,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	plugins = append(plugins, proj.Filters...)
 	plugins = append(plugins, proj.Vars...)
 	needed = MergeNeeded(needed, FilterNeeded(proj.Filters))
-	needed = MergeNeeded(needed, ConnectionNeeded(proj.Vars))
+	needed = MergeNeeded(needed, ConfigNeeded(proj.Vars))
 
 	// The base image, asked about the binaries controller-side tasks run.
 	binaries, templatedCommands := ScanBinaries(commands, filepath.Dir(abs))
@@ -295,7 +295,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 			missing[i].Packages = pkgs[missing[i].Name]
 		}
 	}
-	installed, err := InstalledCollections()
+	installed, installedDirs, err := installedCollections()
 	if err != nil {
 		fmt.Fprintf(stderr, "tangsible: no versions to pin: %v\n", err)
 	}
@@ -321,6 +321,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		Requirements:     req,
 		RequirementsPath: reqPath,
 		Installed:        installed,
+		Requires:         InstalledRequires(neededNames(needed, req), installedDirs),
 		Galaxy:           galaxy,
 		Latest:           opts.newest(),
 		AnsibleCore:      opts.AnsibleCore,
@@ -471,4 +472,19 @@ func Summary(res WriteResult, rep Report, noBackup bool) string {
 		blocks = append(blocks, fmt.Sprintf("%d TODO(s) to resolve in this file.", rep.Todos))
 	}
 	return strings.Join(blocks, "\n\n") + "\n"
+}
+
+// neededNames are the collections of needed and of requirements.yml (the
+// draft may pin each of them).
+func neededNames(needed []Needed, req *Requirements) []string {
+	var out []string
+	for _, n := range needed {
+		out = append(out, n.Collection)
+	}
+	if req != nil {
+		for _, c := range req.Collections {
+			out = append(out, c.Name)
+		}
+	}
+	return out
 }

@@ -257,23 +257,25 @@ func ResolveLookups(uses []LookupUse, found map[string]PluginDoc) (needed []Need
 // FilterNeeded maps the filter uses (ScanFilters) to the collections they
 // need. A filter rule names its plugin fully qualified, so no host lookup is
 // involved; ansible.builtin ones are dropped.
-func FilterNeeded(filters []Plugin) []Needed { return pluginNeeded(filters, "filter ") }
+func FilterNeeded(filters []Plugin) []Needed { return pluginNeeded(filters) }
 
-// ConnectionNeeded maps the connection plugins a project names (the
-// "connection" plugins ScanVariableKeys found) to their collections.
-func ConnectionNeeded(vars []Plugin) []Needed {
+// ConfigNeeded maps the plugins the project's configuration names (the
+// plugins of ScanVariableKeys, ScanInventoryPlugin and ScanAnsibleCfg that are
+// no variable rule's: connection, become, strategy, inventory, callback,
+// cache) to their collections.
+func ConfigNeeded(vars []Plugin) []Needed {
 	var conns []Plugin
 	for _, p := range vars {
-		if p.Kind == "connection" {
+		if p.Kind != "variable" {
 			conns = append(conns, p)
 		}
 	}
-	return pluginNeeded(conns, "connection ")
+	return pluginNeeded(conns)
 }
 
 // pluginNeeded groups plugins named fully qualified by their collection,
-// the item label prefixed with kind ("filter ").
-func pluginNeeded(filters []Plugin, kind string) []Needed {
+// the item label prefixed with its kind ("filter x", "connection y").
+func pluginNeeded(filters []Plugin) []Needed {
 	byColl := map[string]map[string][]string{}
 	for _, f := range filters {
 		coll, ok := fqcnCollection(f.FQCN)
@@ -283,7 +285,7 @@ func pluginNeeded(filters []Plugin, kind string) []Needed {
 		if byColl[coll] == nil {
 			byColl[coll] = map[string][]string{}
 		}
-		label := kind + f.Label
+		label := f.Kind + " " + f.Label
 		if !contains(byColl[coll][label], f.Loc) {
 			byColl[coll][label] = append(byColl[coll][label], f.Loc)
 		}

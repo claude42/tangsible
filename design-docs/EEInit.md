@@ -1909,3 +1909,36 @@ collection (any fully qualified `ansible_connection`/`connection:` value that
 is not `ansible.builtin`, and the short names above) also adds its collection
 to `dependencies.galaxy` (`ConnectionNeeded`), like a filter's; found in the
 same YAML files as the variable rules, so not in an INI inventory.
+
+### Plugins named by configuration, and the `requires_ansible` check (2026-12-01)
+
+Besides modules, lookups, filters and connections, a collection can supply
+plugins that a task never names. Found without a host lookup, by their fully
+qualified names (`ansible.builtin` ones are ignored), and added to
+`dependencies.galaxy` with the reason (`inventory amazon.aws.aws_ec2`,
+`callback ansible.posix.profile_tasks`, ...), `ConfigNeeded`:
+
+* **inventory plugins**: `plugin: ns.coll.name` at the top of a YAML file in the
+  playbook's directory, `inventory/`, `inventories/` or an `inventory =` path
+  of `ansible.cfg` (not `group_vars`/`host_vars`; at most 300 files). The
+  inventory given with `-i` is never seen, `ee init` is not told it.
+* **`ansible.cfg`** next to the playbook (else the working directory's):
+  `callbacks_enabled`, `callback_whitelist`, `stdout_callback`, `strategy`,
+  `fact_caching`, `become_method`.
+* **YAML keys** `become_method`/`ansible_become_method` and `strategy`
+  (`pluginKeys`, with the connection ones).
+* **Jinja filters and tests** written fully qualified (`| ns.coll.name`, `is
+  [not] ns.coll.name`), not only the rules' filters. A short name of an unknown
+  filter can't be placed without the host.
+
+Not done: `ansible.cfg` settings of other plugin types, an `-i` inventory, an
+`ansible.cfg` named by `ANSIBLE_CONFIG`, `module_defaults` action groups.
+
+**`requires_ansible`.** A version the draft takes from the host (not from
+`requirements.yml` or Galaxy, which filters by it) is checked against the
+ansible-core the image will have (`--ansible-core`, else the base image's):
+`meta/runtime.yml` of the installed collection (`InstalledRequires`, no
+network). A collection that doesn't admit it gets a `# TODO:` under its entry
+naming both versions. Unknown (no `runtime.yml`, no known core) says nothing,
+except under `--ansible-core`, where the note says it was not checked.
+

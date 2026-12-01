@@ -20,7 +20,9 @@ type Project struct {
 	// Filters are the uses of the filters the rules know (ScanFilters).
 	Filters []Plugin
 	// Vars are the uses of the variables the rules know (ScanVariableKeys),
-	// in the project's YAML and in group_vars/host_vars next to the playbook.
+	// in the project's YAML and in group_vars/host_vars next to the playbook,
+	// and of the plugins its configuration names (connection, become and
+	// strategy keys, inventory plugin files, ansible.cfg: ConfigNeeded).
 	Vars []Plugin
 	// TemplatedLookups counts lookup() calls whose plugin name isn't a literal.
 	TemplatedLookups int
@@ -69,6 +71,30 @@ func ScanProject(playbook, cwd string) (*Project, error) {
 	for _, path := range varsFiles(filepath.Dir(abs)) {
 		if data, err := os.ReadFile(path); err == nil {
 			p.Vars = appendNew(p.Vars, ScanVariableKeys(displayPath(path, cwd), data))
+		}
+	}
+	// ansible.cfg (next to the playbook, else the working directory's) and
+	// the dynamic inventory files: the plugins they name.
+	var cfgInventory []string
+	for _, dir := range []string{filepath.Dir(abs), cwd} {
+		cfg := filepath.Join(dir, "ansible.cfg")
+		data, err := os.ReadFile(cfg)
+		if err != nil {
+			continue
+		}
+		plugins, inv := ScanAnsibleCfg(displayPath(cfg, cwd), data)
+		p.Vars = appendNew(p.Vars, plugins)
+		for _, i := range inv {
+			if !filepath.IsAbs(i) {
+				i = filepath.Join(dir, i)
+			}
+			cfgInventory = append(cfgInventory, i)
+		}
+		break
+	}
+	for _, path := range inventoryFiles(filepath.Dir(abs), cwd, cfgInventory) {
+		if data, err := os.ReadFile(path); err == nil {
+			p.Vars = appendNew(p.Vars, ScanInventoryPlugin(displayPath(path, cwd), data))
 		}
 	}
 	for _, path := range TemplateFiles(filepath.Dir(abs)) {

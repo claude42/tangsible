@@ -36,6 +36,10 @@ type Inputs struct {
 	// version wins over the host's.
 	Galaxy map[string]GalaxyInfo
 	Latest bool
+	// Requires is requires_ansible of the host's installed collections
+	// (InstalledRequires), by collection: what pin checks a host version
+	// against the image's ansible-core with.
+	Requires map[string]string
 	// AnsibleCore is the ansible-core version asked for with --ansible-core
 	// ("" = whatever the base image has): the draft installs it with a real
 	// ansible_core stanza, and Galaxy is asked against it.
@@ -353,6 +357,15 @@ func mergeCollections(in Inputs, rep *Report) []mergedCollection {
 	return out
 }
 
+// imageCore is the ansible-core version the built image will have: the one
+// asked for with --ansible-core, else the base image's ("" = unknown).
+func (in Inputs) imageCore() string {
+	if in.AnsibleCore != "" {
+		return in.AnsibleCore
+	}
+	return in.Facts.AnsibleCore
+}
+
 // pin builds a name/version entry for coll and the notes that say where the
 // version comes from (or why there is none). The order: the host's installed
 // version, unless --latest and Galaxy named one; otherwise Galaxy's; otherwise
@@ -366,8 +379,13 @@ func pin(coll string, in Inputs, rep *Report) (*yaml.Node, []string) {
 	case host != "" && !(in.Latest && g.Version != ""):
 		node.Content = append(node.Content, str("version"), str(host))
 		rep.Pinned++
-		if in.AnsibleCore != "" {
-			notes = append(notes, "the host's version: Galaxy gave none that admits ansible-core "+in.AnsibleCore+", so it is not checked against it")
+		core := in.imageCore()
+		switch req := in.Requires[coll]; {
+		case req != "" && core != "" && !Admits(req, core):
+			rep.Todos++
+			notes = append(notes, "TODO: the host's version "+host+" requires ansible-core "+req+" (meta/runtime.yml), the image has "+core+": pick another version")
+		case req == "" && in.AnsibleCore != "":
+			notes = append(notes, "the host's version: Galaxy gave none that admits ansible-core "+in.AnsibleCore+", and its requires_ansible is unknown, so it is not checked against it")
 		}
 	case g.Version != "":
 		node.Content = append(node.Content, str("version"), str(g.Version))
