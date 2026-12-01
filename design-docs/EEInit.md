@@ -1860,3 +1860,9 @@ It is mutually exclusive with `--latest` and `--offline`. The three modes:
 A failed Galaxy request keeps the host's version; under `--ansible-core` the
 draft then says it was not checked against V. (`Options.newest` is the switch
 "ask Galaxy for everything" that `--latest` and `--ansible-core` share.)
+
+With a base that has no ansible-core (a plain distribution image such as
+`quay.io/fedora/fedora:41`), `--ansible-core` also writes `ansible_runner` as a
+real entry: ansible-builder fails the build ("Missing Ansible Runner
+installation") without one, and the community images, which carry it, never
+showed that. Found by a user building on Fedora.

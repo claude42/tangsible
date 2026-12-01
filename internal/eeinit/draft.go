@@ -161,6 +161,15 @@ func Draft(in Inputs) (string, Report) {
 			dw("  %s", line)
 			continue
 		}
+		// A base without ansible-core has no ansible-runner either, and
+		// ansible-builder refuses an image without one: the entry is real.
+		if in.AnsibleCore != "" && f.AnsibleCore == "" && i >= 5 && i <= 6 {
+			if i == 5 {
+				dw("  # The base image has no ansible-core, so no ansible-runner either: installed too.")
+			}
+			dw("  %s", line)
+			continue
+		}
 		dw("  # %s", line)
 	}
 	dw("")

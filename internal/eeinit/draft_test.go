@@ -500,6 +500,9 @@ func TestDraftAnsibleCoreIsARealEntry(t *testing.T) {
 	}
 	// a base without ansible-core is not a TODO when one is asked for
 	got, rep := Draft(Inputs{Playbook: "site.yml", Base: "img:1", Facts: BaseFacts{PackageManager: "/usr/bin/dnf", Python: "/usr/bin/python3", Pip: true}, AnsibleCore: "2.22.1"})
+	if !strings.Contains(got, "  ansible_runner:\n    package_pip: ansible-runner\n") || strings.Contains(got, "# ansible_runner:") {
+		t.Errorf("a base without ansible-core needs a real ansible_runner:\n%s", got)
+	}
 	if rep.Todos != 0 || !strings.Contains(got, "    package_pip: ansible-core==2.22.1\n") {
 		t.Errorf("todos=%d:\n%s", rep.Todos, got)
 	}
