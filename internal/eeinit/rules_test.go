@@ -153,3 +153,35 @@ func TestRulesWithATodoAndTheConnectionValues(t *testing.T) {
 		t.Errorf("packages: %+v", pip)
 	}
 }
+
+func TestAPIStyleModulesNeedTheirLibraryOnTheController(t *testing.T) {
+	use := func(kind, fqcn, loc string, controller bool) Plugin {
+		return Plugin{Kind: kind, FQCN: fqcn, Label: fqcn, Loc: loc, Controller: controller}
+	}
+	plugins := []Plugin{
+		use("module", "community.general.gitlab_project", "a.yml:3", true),
+		use("module", "community.general.gitlab_group", "a.yml:9", true),
+		use("module", "community.general.jenkins_job", "a.yml:12", false), // on a remote host: the target's business
+		use("lookup", "community.general.credstash", "a.yml:15", true),
+		use("module", "containers.podman.podman_container", "a.yml:20", true),
+		use("module", "kubernetes.core.helm_info", "a.yml:30", true),
+	}
+	facts := BaseFacts{Missing: []string{"podman", "helm"}, MissingModules: []string{"gitlab", "credstash", "jenkins"}}
+	got := ImpliedPackages(plugins, facts)
+	var pip, sys []string
+	for _, e := range got.Pip {
+		pip = append(pip, e.Package)
+	}
+	for _, e := range got.System {
+		sys = append(sys, e.Package)
+	}
+	if !reflect.DeepEqual(pip, []string{"credstash", "python-gitlab"}) {
+		t.Errorf("pip %v", pip)
+	}
+	if !reflect.DeepEqual(sys, []string{"helm [platform:fedora]", "podman"}) {
+		t.Errorf("system %v", sys)
+	}
+	if len(got.Todos) != 1 || !strings.Contains(got.Todos[0], "helm") {
+		t.Errorf("todos %v", got.Todos)
+	}
+}

@@ -154,6 +154,7 @@ execution-environment.yml. The drafting is pure; host/probe/run do the I/O.
   filters the rules name (`json_query`, `password_hash`).
 - **connvars.go** - `ScanVariableKeys`: the variables the rules name (a
   password for ssh) set as a YAML key; `varsFiles` (group_vars/host_vars).
+- **apirules.go** - the table of API-style modules/lookups and the Python library each needs (appended to `Rules` in `init`).
 - **plugintypes.go** - plugins that configuration names, not a task: `ScanInventoryPlugin` (`plugin:` in a dynamic inventory file), `ScanAnsibleCfg` (callback, strategy, cache, become plugins and the inventory paths of an `ansible.cfg`), `inventoryFiles`; `ConfigNeeded` (resolve.go) turns them, and the connection/become/strategy keys of `ScanVariableKeys`, into collections.
 - **rules.go** - `Rules` (the embedded table of packages a used lookup,
   module or filter needs but its collection doesn't declare), `RuleProbes`

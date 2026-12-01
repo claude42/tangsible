@@ -10,6 +10,7 @@
 
 ### Changed
 
+- `ee init`: rules for about forty more API-style `community.general` modules and lookups (GitLab, GitHub, Jenkins, InfluxDB, Consul, ...), the RabbitMQ lookup, `containers.podman` (`podman`) and `kubernetes.core.helm*` (`helm`, a TODO outside Fedora)
 - `ee init`: the collections of dynamic inventory plugins, of `ansible.cfg`'s callback/strategy/cache/become plugins, of `become_method`/`strategy` keys and of fully qualified Jinja filters and tests are added to `dependencies.galaxy`
 - `ee init`: a collection version taken from the host gets a TODO when its `requires_ansible` rules out the image's ansible-core
 - `ee init`: more implied-dependency rules - the `community.mysql`/`community.mongodb`/`ldap_*` modules, the `consul_kv`, `etcd3`, `redis`, `dnstxt`, `keyring` and `passwordstore` lookups, the `jc` filter and a `winrm`/`psrp`/`docker`/`podman`/`kubectl` connection add their Python or system packages (and a collection's connection plugin its collection); the `onepassword`, `bitwarden` and `lastpass` lookups add a TODO for their command-line client

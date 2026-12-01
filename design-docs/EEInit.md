@@ -1942,3 +1942,28 @@ network). A collection that doesn't admit it gets a `# TODO:` under its entry
 naming both versions. Unknown (no `runtime.yml`, no known core) says nothing,
 except under `--ansible-core`, where the note says it was not checked.
 
+### API-style modules (2026-12-01)
+
+Found by scanning the `DOCUMENTATION` `requirements:` of every plugin of the
+collections in the ansible 2.19 package (59 collections have some) and keeping
+those whose collection ships no `requirements.txt`/ee file for them: what is
+left is mostly `community.general` (no requirements file at all), plus
+`community.rabbitmq`, `community.libvirt`, `community.zabbix`,
+`community.digitalocean`, `community.sap_libs`, `containers.podman`
+and `kubernetes.core` (helm). `apirules.go` is the table: one line per module
+(or prefix such as `gitlab_*`) with the PyPI name (each checked to exist), the
+name it is imported as (so a base that has it is left alone) and the service
+for the comment. Modules are `ControllerOnly`; lookups and a filter are
+included. A prefix may match a module that does not need the library
+(`jenkins_plugin`); the entry then says which module asked for it.
+
+Left out on purpose: libraries that need compiling or vendor SDKs (`pyodbc` for
+`odbc`/`vertica_*`, `libvirt-python`, `pyrfc` for SAP, `hpOneView`, `1and1`,
+`ovirtsdk`), modules whose requirement is a program on the *target* (`zypper`,
+`nmcli`, `facter`, ...), and the modules that only need `requests` or
+`PyYAML` (nearly every base has them). `containers.podman.*` adds `podman`
+and `kubernetes.core.helm*` adds `helm` for Fedora with a TODO for the
+rest (the package is in Fedora's repositories only, of the three checked).
+The scan script was a throw-away (parse `DOCUMENTATION` with PyYAML, count by
+collection); redo it after a new ansible release to find new gaps.
+
