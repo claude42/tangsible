@@ -532,6 +532,14 @@ becomes redundant.
   so), and it cannot see a password given on the command line (`-k`), in an
   INI inventory, outside the playbook's directory, or in a vault-encrypted
   file. The probe skips the package when the image has `sshpass`.
+- A `Plugin` ending in `*` matches every plugin of that kind with that prefix
+  (`community.mysql.*`); the draft shows one entry per rule, with the
+  evidence of all its plugins. A rule's `Todo` (no package manager has it:
+  `op`, `bw`, `lpass`) becomes a `# TODO:` in the draft, unless the base
+  image already has its `Binaries`.
+- A `variable` rule may be `name=value` for a value that is no secret:
+  `ansible_connection: winrm` / `psrp` (also `connection:` and the
+  `ansible.builtin.` names) -> `pywinrm` / `pypsrp`. The only values read.
 - A rule may name `Binaries` (what its `System` packages provide) and
   `Modules` (what its `Pip` packages provide, as the name to import:
   `dnspython` -> `dns`). They are added to the base-image probe (`py:<module>`
@@ -1866,3 +1874,24 @@ With a base that has no ansible-core (a plain distribution image such as
 real entry: ansible-builder fails the build ("Missing Ansible Runner
 installation") without one, and the community images, which carry it, never
 showed that. Found by a user building on Fedora.
+
+### Rules found by reading the collections (2026-12-01)
+
+Checked against the requirements files, `meta/execution-environment.yml` and
+the plugins' documented `requirements:` of the collections on the host
+(ansible 2.19 package; `community.general` 11.2.1). **Covered by the
+collections, no rule:** `community.postgresql` (`requirements.txt`:
+`psycopg2-binary`), `community.docker` (`meta/ee-requirements.txt`),
+`kubernetes.core`, `ansible.netcommon`'s `network_cli`, and `community.hashi_vault`
+(`meta/ee-requirements.txt` lists `hvac`: the `hashi_vault` lookup rule above is
+redundant, harmless). **Gaps, now rules:** `community.mysql.*` -> `PyMySQL`,
+`community.mongodb.*` -> `pymongo` (both controller-side only),
+`community.general.ldap_*` -> the distribution's `python3-ldap`, the lookups
+`consul_kv` (`python-consul`), `etcd3`, `redis`, `dnstxt` (`dnspython`),
+`keyring`, `passwordstore` (`pass`, `gnupg2`/`gnupg`), the `jc` filter, the
+connections `winrm` (`pywinrm`) and `psrp` (`pypsrp`); and as TODOs only the
+`onepassword*`, `bitwarden` and `lastpass` lookups (`op`, `bw`, `lpass`).
+Not verified: that ansible-builder merges `meta/execution-environment.yml`
+files as read; that `lastpass-cli` and `python3-ldap` exist on every
+distribution (the entries are bindep names, a repository without one fails
+the build).

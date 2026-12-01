@@ -10,6 +10,7 @@
 
 ### Changed
 
+- `ee init`: more implied-dependency rules - the `community.mysql`/`community.mongodb`/`ldap_*` modules, the `consul_kv`, `etcd3`, `redis`, `dnstxt`, `keyring` and `passwordstore` lookups, the `jc` filter and a `winrm`/`psrp` connection add their Python or system packages; the `onepassword`, `bitwarden` and `lastpass` lookups add a TODO for their command-line client
 - `ee init`: an `ansible_password`/`ansible_ssh_pass`/`ansible_ssh_password` variable in the project's YAML or its `group_vars`/`host_vars` adds `sshpass` to the draft (skipped when the base image has it)
 - `ee init`: a `json_query` filter adds `jmespath` and its collection, a `password_hash` filter adds `passlib`, to the draft (the packages are skipped when the base image already imports them)
 - `template`: an undefined variable no longer replaces the whole render with an error - the rest of the template is shown and each unresolved `{{ expression }}` appears as its own, underlined text (an undefined variable in `{% if %}`/`{% for %}` or in an included file still shows the error)

@@ -177,6 +177,7 @@ func Draft(in Inputs) (string, Report) {
 	// Binaries and implied packages: what can't be offered as a package is
 	// listed, the rest goes into one python:/system: stanza.
 	list, binSystem, binTodos := binaryPlan(in, &rep)
+	binTodos = append(binTodos, in.Implied.Todos...)
 	for _, l := range list {
 		dw("  # %s", l)
 	}
