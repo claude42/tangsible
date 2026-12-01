@@ -41,6 +41,14 @@ func ScanVariableKeys(path string, data []byte) []Plugin {
 	return out
 }
 
+// connectionAliases are the short names ansible redirects to a collection's
+// connection plugin.
+var connectionAliases = map[string]string{
+	"docker":  "community.docker.docker",
+	"podman":  "containers.podman.podman",
+	"kubectl": "kubernetes.core.kubectl",
+}
+
 // connectionValue is "ansible_connection=winrm" for the key/value pair
 // ansible_connection: winrm (or connection: ansible.builtin.winrm), when a
 // rule exists for that connection; otherwise "".
@@ -49,6 +57,9 @@ func connectionValue(key, val *yaml.Node) string {
 		return ""
 	}
 	name := strings.TrimPrefix(strings.TrimSpace(val.Value), "ansible.builtin.")
+	if full, ok := connectionAliases[name]; ok {
+		name = full
+	}
 	conn := "ansible_connection=" + name
 	if _, ok := ruleFor("variable", conn); ok {
 		return conn

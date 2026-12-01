@@ -130,6 +130,15 @@ func TestRulesWithATodoAndTheConnectionValues(t *testing.T) {
 	if !reflect.DeepEqual(names, []string{"ansible_connection=winrm", "ansible_connection=psrp"}) {
 		t.Errorf("connections found: %v", names)
 	}
+	cont := ScanVariableKeys("inv.yml", []byte("a:\n  ansible_connection: docker\nb:\n  connection: containers.podman.podman\nc:\n  ansible_connection: kubectl\n"))
+	sys := ImpliedPackages(cont, BaseFacts{Missing: []string{"docker", "podman", "kubectl"}}).System
+	var pkgs []string
+	for _, e := range sys {
+		pkgs = append(pkgs, e.Package)
+	}
+	if !reflect.DeepEqual(pkgs, []string{"docker-cli [platform:fedora platform:dpkg]", "kubectl [platform:dpkg]", "podman"}) {
+		t.Errorf("container connections: %v", pkgs)
+	}
 	if pip := ImpliedPackages(vars, BaseFacts{MissingModules: []string{"winrm", "pypsrp"}}).Pip; len(pip) != 2 || pip[0].Package != "pypsrp" || pip[1].Package != "pywinrm" {
 		t.Errorf("packages: %+v", pip)
 	}

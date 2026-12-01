@@ -1897,3 +1897,13 @@ and `gnupg2`/`gnupg` exist in all three; `pass` in Fedora and Debian only (EPEL
 on UBI, so the entry is limited to `platform:fedora platform:dpkg`);
 `lastpass-cli` in Fedora only, hence a TODO and no entry. Not verified: that
 ansible-builder merges `meta/execution-environment.yml` files as read.
+
+Connections (`ansible_connection`/`connection:` values, also the short names
+`docker`, `podman`, `kubectl`): `winrm` -> `pywinrm`, `psrp` -> `pypsrp`; the
+docker connection runs the Docker CLI (`docker-cli` for Fedora and Debian; no such
+package for RHEL-family), the podman connection `podman` (in all three), the
+kubectl connection `kubectl` (`kubernetes.core`'s bindep.txt covers Fedora and
+RHEL, so only Debian is added). `network_cli` needs nothing: `ansible.netcommon`
+declares `paramiko` and `ansible-pylibssh`. Not done: a connection plugin
+does not add its collection to `dependencies.galaxy` (only modules, lookups and
+filters do).

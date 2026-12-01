@@ -72,6 +72,9 @@ var Rules = []Rule{
 	{Plugin: "community.general.lastpass", Kind: "lookup", Binaries: []string{"lpass"}, Todo: "the lastpass lookup runs lpass, the LastPass CLI (package lastpass-cli on Fedora, but not in Debian 13 or UBI 9): install it with the system: list or additional_build_steps", Why: "LastPass CLI"},
 	// A connection type named in a variable or the connection: keyword: the plugins are ansible-core's own, so no collection declares their libraries.
 	{Plugin: "ansible_connection=winrm", Kind: "variable", Pip: []string{"pywinrm"}, Modules: []string{"winrm"}, Why: "the winrm connection needs pywinrm"},
+	{Plugin: "ansible_connection=community.docker.docker", Kind: "variable", System: []string{"docker-cli [platform:fedora platform:dpkg]"}, Binaries: []string{"docker"}, Why: "the docker connection runs the docker CLI (no docker-cli package in RHEL-family repositories)"},
+	{Plugin: "ansible_connection=containers.podman.podman", Kind: "variable", System: []string{"podman"}, Binaries: []string{"podman"}, Why: "the podman connection runs podman"},
+	{Plugin: "ansible_connection=kubernetes.core.kubectl", Kind: "variable", System: []string{"kubectl [platform:dpkg]"}, Binaries: []string{"kubectl"}, Why: "the kubectl connection runs kubectl (kubernetes.core's bindep.txt covers Fedora and RHEL)"},
 	{Plugin: "ansible_connection=psrp", Kind: "variable", Pip: []string{"pypsrp"}, Modules: []string{"pypsrp"}, Why: "the psrp connection needs pypsrp"},
 }
 
