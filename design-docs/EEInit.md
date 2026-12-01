@@ -1988,3 +1988,32 @@ last also imports `jsondiff`, which no file lists). Rules in `apirules.go` add
 same as the docker connection); the compose and buildx plugins are packages of
 Docker's own repository, hence a TODO.
 
+
+### Open topics (2026-12-01)
+
+Not done, in rough order of value:
+
+1. **Private Galaxy servers.** With `GALAXY_SERVER_LIST` set, the draft skips
+   Galaxy lookups but generates nothing `ansible-builder` needs for a private
+   server (the `ansible.cfg` as a build file, tokens as build arguments); the
+   collection install then fails in the build. At least a TODO in the draft.
+2. **Inventory and configuration the scan cannot see.** The `-i` inventory, an
+   `ansible.cfg` named by `ANSIBLE_CONFIG`, INI inventories. Affects the
+   `sshpass`, connection, inventory-plugin and ssh-client rules; reading the
+   playbook's inventory options would give the real host variables.
+3. **`module_defaults` and action groups** (`group/aws`, `group/docker`): not
+   checked whether a module reached only that way is found.
+4. **Controller-side programs without a package**: `terraform`
+   (`community.general.terraform`), `sops` (`community.sops`) as TODO-only
+   rules like `op`/`bw`/`lpass`. The modules' documentation is not yet checked.
+5. **Packages that need compiling** (`pymssql`, `python-ldap`, `psycopg2`)
+   need `gcc` and headers on a bare base. The pure-Python or wheel-shipping
+   packages the rules add (`PyMySQL`, `pymongo`) are not tested on every base.
+6. **Unpinned pip packages**: two builds can differ; pinning from the host's
+   versions risks conflicts with what the base has.
+7. **The `hashi_vault` lookup rule** duplicates the collection's own `hvac`
+   requirement (harmless).
+
+Also unverified: a real `ee verify`/build with the entries added in this round,
+and that `ansible-builder` merges each collection's
+`meta/execution-environment.yml` as read.
