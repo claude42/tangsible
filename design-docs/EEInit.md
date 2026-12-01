@@ -1967,3 +1967,24 @@ rest (the package is in Fedora's repositories only, of the three checked).
 The scan script was a throw-away (parse `DOCUMENTATION` with PyYAML, count by
 collection); redo it after a new ansible release to find new gaps.
 
+### The ssh client and the Docker CLI modules (2026-12-01)
+
+A bare distribution base has no `ssh` (checked: `fedora:41`; the community
+images have it), so a draft on `--base fedora` could not reach any remote host.
+`sshclient.go`'s `ScanRemotePlays` reports every play of a playbook file whose
+`hosts:` is not the controller written literally, that has no `connection:
+local` and no `connection:` naming another plugin; each is a pseudo `variable`
+plugin `ssh-target` the rule table answers with `openssh-clients [platform:rpm]`
+and `openssh-client [platform:dpkg]`, skipped when the base probe finds `ssh`.
+The inventory is not read: a group whose hosts all use another connection still
+counts (a surplus client costs little, a missing one fails the first run); a
+play that only runs `delegate_to` elsewhere is not recognized either way.
+
+`community.docker`'s `meta/ee-requirements.txt` and `ee-bindep.txt` cover the
+Python client libraries but not the `docker` command, which `docker_compose_v2*`
+(compose plugin), `docker_image_build` (buildx) and `docker_stack*` run (the
+last also imports `jsondiff`, which no file lists). Rules in `apirules.go` add
+`docker-cli` for Fedora and Debian (no such package in RHEL-family repositories;
+same as the docker connection); the compose and buildx plugins are packages of
+Docker's own repository, hence a TODO.
+

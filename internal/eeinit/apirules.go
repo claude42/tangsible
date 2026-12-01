@@ -74,6 +74,15 @@ func init() {
 		Rules = append(Rules, r)
 	}
 	Rules = append(Rules,
+		Rule{Plugin: "community.docker.docker_compose_v2*", Kind: "module", ControllerOnly: true, System: []string{"docker-cli [platform:fedora platform:dpkg]"}, Binaries: []string{"docker"},
+			Todo: "the docker_compose_v2 modules run docker compose: docker-cli is added for Fedora and Debian only (not in RHEL-family repositories), and the compose plugin has its own package (docker-compose-plugin from Docker's repository)",
+			Why:  "the docker_compose_v2 modules run the docker CLI with its compose plugin"},
+		Rule{Plugin: "community.docker.docker_image_build", Kind: "module", ControllerOnly: true, System: []string{"docker-cli [platform:fedora platform:dpkg]"}, Binaries: []string{"docker"},
+			Todo: "docker_image_build runs docker buildx: docker-cli is added for Fedora and Debian only, and buildx has its own package (docker-buildx-plugin from Docker's repository)",
+			Why:  "docker_image_build runs the docker CLI with buildx"},
+		Rule{Plugin: "community.docker.docker_stack*", Kind: "module", ControllerOnly: true, System: []string{"docker-cli [platform:fedora platform:dpkg]"}, Binaries: []string{"docker"},
+			Pip: []string{"jsondiff"}, Modules: []string{"jsondiff"},
+			Why: "the docker_stack modules run the docker CLI and need jsondiff (the collection's own requirements list neither)"},
 		Rule{Plugin: "containers.podman.*", Kind: "module", ControllerOnly: true, System: []string{"podman"}, Binaries: []string{"podman"}, Why: "the containers.podman modules run podman (on the controller for this task)"},
 		Rule{Plugin: "kubernetes.core.helm*", Kind: "module", ControllerOnly: true, System: []string{"helm [platform:fedora]"}, Binaries: []string{"helm"},
 			Todo: "the helm modules run helm: added for Fedora only (the package is not in Debian's or UBI's repositories), elsewhere install it with additional_build_steps (https://helm.sh/docs/intro/install/)",

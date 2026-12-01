@@ -67,6 +67,7 @@ func ScanProject(playbook, cwd string) (*Project, error) {
 		p.TemplatedLookups += lt
 		p.Filters = append(p.Filters, ScanFilters(displayPath(f.Path, cwd), data)...)
 		p.Vars = append(p.Vars, ScanVariableKeys(displayPath(f.Path, cwd), data)...)
+		p.Vars = append(p.Vars, ScanRemotePlays(displayPath(f.Path, cwd), data)...)
 	}
 	for _, path := range varsFiles(filepath.Dir(abs)) {
 		if data, err := os.ReadFile(path); err == nil {
