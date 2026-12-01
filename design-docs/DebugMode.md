@@ -1,5 +1,8 @@
 # Debug mode
 
+See also `DebugHooks.md`: a spiked alternative to the REPL (in-process hooks on
+the strategy layer; no shadow copy, pause *before* a task, `strategy: free`).
+
 ## UI ideas
 
 * Generally very similar to how run looks like. One-pane or two-pane mode
