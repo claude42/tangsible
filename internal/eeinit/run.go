@@ -111,10 +111,22 @@ func ParseArgs(args []string) (Options, error) {
 	if o.Offline && o.Latest {
 		return o, errors.New("--offline and --latest contradict each other: --latest is what asks the registry and Galaxy")
 	}
+	if o.Offline && o.AnsibleCore != "" {
+		return o, errors.New("--offline and --ansible-core contradict each other: --ansible-core is what asks the registry and Galaxy")
+	}
+	if o.Latest && o.AnsibleCore != "" {
+		return o, errors.New("--latest and --ansible-core contradict each other: --ansible-core picks the base image and the collections for that ansible-core, --latest the newest of both")
+	}
 	return o, nil
 }
 
 var coreVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?((a|b|rc)[0-9]+)?$`)
+
+// newest says Galaxy is asked for every collection and its newest release that
+// admits the image's ansible-core replaces the host's version: --latest, and
+// --ansible-core (which is asked for a core the host's versions were not
+// chosen for).
+func (o Options) newest() bool { return o.Latest || o.AnsibleCore != "" }
 
 func checkCore(v string) error {
 	if !coreVersion.MatchString(v) {
@@ -309,7 +321,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		RequirementsPath: reqPath,
 		Installed:        installed,
 		Galaxy:           galaxy,
-		Latest:           opts.Latest,
+		Latest:           opts.newest(),
 		AnsibleCore:      opts.AnsibleCore,
 		ImageTag:         SuggestTag(cwd),
 		Tags:             opts.Tags,
@@ -366,7 +378,7 @@ func galaxyPins(opts Options, in Inputs, core string, stderr io.Writer) map[stri
 	if opts.Offline {
 		return nil
 	}
-	targets := PinTargets(in, opts.Latest)
+	targets := PinTargets(in, opts.newest())
 	if len(targets) == 0 {
 		return nil
 	}

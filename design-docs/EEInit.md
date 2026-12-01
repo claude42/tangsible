@@ -1847,9 +1847,16 @@ image is 2.21.6). `2.22` means the newest 2.22 release (`ansible-core>=2.22,<2.2
 `2.22.1` or `2.22.0rc1` is pinned exactly. The draft gets a real
 `dependencies.ansible_core: package_pip:` entry (instead of the commented one
 that repeats the base's own version), so the build installs it on top of the
-base. Without `--base`, the base is picked for the requested series as above
-and, when no release has it, the newest release (`chooseBase`); Galaxy is asked
-for collection versions admitting the *requested* core, and the "base has no
-ansible-core" TODO is not written. Versions installed on the host or listed in
-`requirements.yml` still win, as always, so one that does not admit the new
-core is not caught here (`ee verify` finds it).
+base, and the "base has no ansible-core" TODO is not written.
+
+It is mutually exclusive with `--latest` and `--offline`. The three modes:
+
+| | base image | collections (`requirements.yml` always wins) |
+|---|---|---|
+| `--ansible-core V` | the series V if a release has it, else the newest release | Galaxy's newest release admitting V, replacing the host's version |
+| `--latest` | the newest release | Galaxy's newest release admitting the base's ansible-core |
+| neither | the host's ansible-core (exact, else its series) | the host's version; Galaxy only for what the host lacks |
+
+A failed Galaxy request keeps the host's version; under `--ansible-core` the
+draft then says it was not checked against V. (`Options.newest` is the switch
+"ask Galaxy for everything" that `--latest` and `--ansible-core` share.)

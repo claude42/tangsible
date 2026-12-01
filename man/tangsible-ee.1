@@ -160,7 +160,7 @@ collection the host lacks is left unpinned.\& (The image pull and
 Use the newest community base image, and ask Galaxy for every collection
 and use its newest compatible version instead of the host'\&s installed one.\&
 A \fBrequirements.\&yml\fR version still wins, and so does an explicit base image.\&
-Contradicts \fB--offline\fR.\&
+Contradicts \fB--offline\fR and \fB--ansible-core\fR.\&
 .PP
 .RE
 \fB--ansible-core\fR \fIversion\fR
@@ -168,9 +168,11 @@ Contradicts \fB--offline\fR.\&
 Give the image this ansible-core: \fI2.\&22\fR (the newest 2.\&22 release) or an
 exact version such as \fI2.\&22.\&1\fR.\& The draft gets a real \fBansible_core\fR entry
 (\fBpackage_pip\fR) that installs it on top of the base image'\&s, and Galaxy is
-asked for collection versions that admit it.\& Without \fB--base\fR, the base is
-the community image of that series if there is one, else the newest release.\&
-Use it when no base image has the ansible-core you want yet.\&
+asked for every collection'\&s newest version that admits it (replacing the
+host'\&s version; a \fBrequirements.\&yml\fR version still wins).\& Without \fB--base\fR,
+the base is the community image of that series if there is one, else the
+newest release.\& Use it when no base image has the ansible-core you want yet.\&
+Contradicts \fB--latest\fR and \fB--offline\fR.\&
 .PP
 .RE
 \fB-t\fR, \fB--tag\fR \fItag\fR

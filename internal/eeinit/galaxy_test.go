@@ -270,3 +270,15 @@ func TestDraftPinOrder(t *testing.T) {
 		t.Errorf("--latest report = %+v", rep)
 	}
 }
+
+func TestPinKeepsTheHostVersionUnderAnsibleCoreWithANote(t *testing.T) {
+	var rep Report
+	_, notes := pin("a.b", Inputs{AnsibleCore: "2.22", Latest: true, Installed: map[string]string{"a.b": "1.0.0"}}, &rep)
+	if len(notes) != 1 || !strings.Contains(notes[0], "not checked against it") {
+		t.Errorf("notes = %v", notes)
+	}
+	_, notes = pin("a.b", Inputs{Installed: map[string]string{"a.b": "1.0.0"}}, &rep)
+	if len(notes) != 0 {
+		t.Errorf("no --ansible-core, no note: %v", notes)
+	}
+}

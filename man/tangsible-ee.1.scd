@@ -131,15 +131,17 @@ symlink or a directory at that name is an error.
 	Use the newest community base image, and ask Galaxy for every collection
 	and use its newest compatible version instead of the host's installed one.
 	A *requirements.yml* version still wins, and so does an explicit base image.
-	Contradicts *--offline*.
+	Contradicts *--offline* and *--ansible-core*.
 
 *--ansible-core* _version_
 	Give the image this ansible-core: _2.22_ (the newest 2.22 release) or an
 	exact version such as _2.22.1_. The draft gets a real *ansible_core* entry
 	(*package_pip*) that installs it on top of the base image's, and Galaxy is
-	asked for collection versions that admit it. Without *--base*, the base is
-	the community image of that series if there is one, else the newest release.
-	Use it when no base image has the ansible-core you want yet.
+	asked for every collection's newest version that admits it (replacing the
+	host's version; a *requirements.yml* version still wins). Without *--base*,
+	the base is the community image of that series if there is one, else the
+	newest release. Use it when no base image has the ansible-core you want yet.
+	Contradicts *--latest* and *--offline*.
 
 *-t*, *--tag* _tag_
 	Write _tag_ into the definition's *options.tags* (repeatable) instead of the

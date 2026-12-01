@@ -56,3 +56,17 @@ func TestParseArgsAnsibleCore(t *testing.T) {
 		}
 	}
 }
+
+func TestAnsibleCoreExcludesLatestAndOffline(t *testing.T) {
+	for _, args := range [][]string{{"init", "--latest", "--ansible-core", "2.22"}, {"init", "--ansible-core=2.22", "--offline"}} {
+		if _, err := ParseArgs(args); err == nil {
+			t.Errorf("%v should fail", args)
+		}
+	}
+	o, _ := ParseArgs([]string{"init", "--ansible-core", "2.22"})
+	l, _ := ParseArgs([]string{"init", "--latest"})
+	n, _ := ParseArgs([]string{"init"})
+	if !o.newest() || !l.newest() || n.newest() {
+		t.Errorf("newest: %v %v %v", o.newest(), l.newest(), n.newest())
+	}
+}

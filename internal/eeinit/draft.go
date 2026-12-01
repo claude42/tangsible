@@ -32,7 +32,7 @@ type Inputs struct {
 	// Installed maps a collection to its version on this host.
 	Installed map[string]string
 	// Galaxy is what Galaxy said about the collections that were asked
-	// (PinTargets), by collection; Latest says --latest was given, so its
+	// (PinTargets), by collection; Latest says --latest or --ansible-core was given, so its
 	// version wins over the host's.
 	Galaxy map[string]GalaxyInfo
 	Latest bool
@@ -356,6 +356,9 @@ func pin(coll string, in Inputs, rep *Report) (*yaml.Node, []string) {
 	case host != "" && !(in.Latest && g.Version != ""):
 		node.Content = append(node.Content, str("version"), str(host))
 		rep.Pinned++
+		if in.AnsibleCore != "" {
+			notes = append(notes, "the host's version: Galaxy gave none that admits ansible-core "+in.AnsibleCore+", so it is not checked against it")
+		}
 	case g.Version != "":
 		node.Content = append(node.Content, str("version"), str(g.Version))
 		rep.FromGalaxy++

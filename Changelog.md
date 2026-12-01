@@ -4,7 +4,7 @@
 
 ### Added
 
-- `tangsible ee init --ansible-core 2.22`: installs that ansible-core on top of the base image (a real `ansible_core` entry in the draft) and asks Galaxy for collection versions that admit it
+- `tangsible ee init --ansible-core 2.22`: installs that ansible-core on top of the base image (a real `ansible_core` entry in the draft) and pins every collection to its newest version that admits it (contradicts `--latest`)
 - `tangsible ee inspect --playbook site.yml` adds a Playbook tab: the checks of `ee verify` (syntax check, modules, lookups, binaries) run against the existing image
 - `tangsible ee inspect [--base image] [image]`: a tabbed view of an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, and, when its base image is local, what was added on top of it
 
