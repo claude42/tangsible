@@ -1891,7 +1891,9 @@ redundant, harmless). **Gaps, now rules:** `community.mysql.*` -> `PyMySQL`,
 `keyring`, `passwordstore` (`pass`, `gnupg2`/`gnupg`), the `jc` filter, the
 connections `winrm` (`pywinrm`) and `psrp` (`pypsrp`); and as TODOs only the
 `onepassword*`, `bitwarden` and `lastpass` lookups (`op`, `bw`, `lpass`).
-Not verified: that ansible-builder merges `meta/execution-environment.yml`
-files as read; that `lastpass-cli` and `python3-ldap` exist on every
-distribution (the entries are bindep names, a repository without one fails
-the build).
+Package names checked with `dnf repoquery`/`apt-cache policy` in Fedora 41,
+Debian 13 and UBI 9 (podman needs `--network=host` for that): `python3-ldap`
+and `gnupg2`/`gnupg` exist in all three; `pass` in Fedora and Debian only (EPEL
+on UBI, so the entry is limited to `platform:fedora platform:dpkg`);
+`lastpass-cli` in Fedora only, hence a TODO and no entry. Not verified: that
+ansible-builder merges `meta/execution-environment.yml` files as read.
