@@ -219,3 +219,10 @@ packages), the base found by its layers and probed a second time when it is
 local. Not done yet: ansible-playbook options for the Playbook tab's syntax check (inventory, `-e`), `--json`, `--pull-base`, a cache of probe results by image
 digest (every run starts one container per image, about 2 s each), and the
 dnf-history "installed on request" refinement.
+
+A base without python3 (`quay.io/fedora/fedora:41`) cannot run the probe, which
+used to switch the comparison off altogether. Now `runPackageProbe` lists its
+system packages with `sh` and `rpm`/`dpkg-query` (not apk), and its Python
+packages and collections are empty, so everything of that kind in the image is
+"added".
+

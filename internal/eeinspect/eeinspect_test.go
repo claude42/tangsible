@@ -326,3 +326,14 @@ func TestRenderPlaybook(t *testing.T) {
 		t.Errorf("failures:\n%s", out)
 	}
 }
+
+func TestParsePackageList(t *testing.T) {
+	p := ParsePackageList("os\tFedora Linux 41\nfamily\trpm\np\tzlib\t1.3-1\t1700000100\np\tbash\t5.2-3\t1700000000\n")
+	if p.OSName != "Fedora Linux 41" || p.Family != "rpm" || len(p.Packages) != 2 || p.Packages[0].Name != "bash" || p.Packages[0].Installed != 1700000000 {
+		t.Errorf("rpm: %+v", p)
+	}
+	d := ParsePackageList("family\tdpkg\np\tbash\t5.2\tii \np\tgone\t1\trc \n")
+	if len(d.Packages) != 1 || d.Packages[0].Name != "bash" {
+		t.Errorf("dpkg keeps only installed packages: %+v", d.Packages)
+	}
+}

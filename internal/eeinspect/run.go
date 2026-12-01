@@ -20,6 +20,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -98,6 +100,12 @@ func collect(res *Result, settings config.EESettings, cands []Candidate, apply f
 		return
 	}
 	baseProbe, baseErr := runProbe(settings, base.Name)
+	if baseErr == noPython {
+		// A bare distribution image: no Python, no collections - but its
+		// package manager can still say what it has, which is all the
+		// comparison needs from it.
+		baseProbe, baseErr = runPackageProbe(settings, base.Name)
+	}
 	apply(func() {
 		base.Probe, base.ProbeErr = baseProbe, baseErr
 		res.Compare()
@@ -153,6 +161,8 @@ func useImage(settings config.EESettings, image string) error {
 	return err
 }
 
+const noPython = "The image has no python3, so its contents can't be listed here (the details above come from the image itself)."
+
 // probeFailure explains a failed probe run: the usual cause is an image with
 // no python3.
 func probeFailure(engine string, err error, stderr string) string {
@@ -161,7 +171,7 @@ func probeFailure(engine string, err error, stderr string) string {
 	}
 	stderr = strings.TrimSpace(stderr)
 	if strings.Contains(stderr, "python3") && (strings.Contains(stderr, "not found") || strings.Contains(stderr, "No such file")) {
-		return "The image has no python3, so its contents can't be listed here (the details above come from the image itself)."
+		return noPython
 	}
 	if i := strings.LastIndexByte(stderr, '\n'); i >= 0 {
 		stderr = stderr[i+1:]
@@ -170,4 +180,65 @@ func probeFailure(engine string, err error, stderr string) string {
 		return fmt.Sprintf("the probe container failed: %v", err)
 	}
 	return fmt.Sprintf("the probe container failed: %v: %s", err, stderr)
+}
+
+// packageScript lists the system packages with the shell and the package
+// manager alone, for an image without python3: lines "family<TAB>rpm|dpkg",
+// "os<TAB>pretty name" and "p<TAB>name<TAB>version<TAB>install time or status".
+const packageScript = `. /etc/os-release 2>/dev/null
+printf 'os\t%s\n' "$PRETTY_NAME"
+if command -v rpm >/dev/null 2>&1; then
+  printf 'family\trpm\n'
+  rpm -qa --qf 'p\t%{NAME}\t%{VERSION}-%{RELEASE}\t%{INSTALLTIME}\n'
+elif command -v dpkg-query >/dev/null 2>&1; then
+  printf 'family\tdpkg\n'
+  dpkg-query -W -f 'p\t${Package}\t${Version}\t${db:Status-Abbrev}\n'
+else
+  exit 3
+fi
+`
+
+// runPackageProbe is runProbe for an image without python3: only the
+// system packages (and the OS name) are known; Pip and Collections stay empty,
+// which is true of such an image.
+func runPackageProbe(settings config.EESettings, image string) (*Probe, string) {
+	if err := useImage(settings, image); err != nil {
+		return nil, err.Error()
+	}
+	cmd, err := runner.NewToolCommand("sh", []string{"-c", packageScript}, runner.ToolOptions{})
+	if err != nil {
+		return nil, err.Error()
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, noPython + " Nor could its packages be listed (neither rpm nor dpkg)."
+	}
+	return ParsePackageList(stdout.String()), ""
+}
+
+// ParsePackageList reads packageScript's output.
+func ParsePackageList(out string) *Probe {
+	p := &Probe{Binaries: map[string]string{}, Env: map[string]string{}}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(line, "\t")
+		switch {
+		case len(f) == 2 && f[0] == "os":
+			p.OSName = f[1]
+		case len(f) == 2 && f[0] == "family":
+			p.Family = f[1]
+		case len(f) == 4 && f[0] == "p":
+			pkg := Package{Name: f[1], Version: f[2]}
+			if p.Family == "dpkg" {
+				if !strings.HasPrefix(f[3], "ii") {
+					continue
+				}
+			} else {
+				pkg.Installed, _ = strconv.ParseInt(f[3], 10, 64)
+			}
+			p.Packages = append(p.Packages, pkg)
+		}
+	}
+	sort.Slice(p.Packages, func(i, j int) bool { return p.Packages[i].Name < p.Packages[j].Name })
+	return p
 }

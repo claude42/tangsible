@@ -8,6 +8,10 @@
 - `tangsible ee inspect --playbook site.yml` adds a Playbook tab: the checks of `ee verify` (syntax check, modules, lookups, binaries) run against the existing image
 - `tangsible ee inspect [--base image] [image]`: a tabbed view of an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, and, when its base image is local, what was added on top of it
 
+### Fixed
+
+- `ee inspect`: a base image without python3 (a plain distribution image such as `fedora`) no longer disables the comparison: its packages are listed with `rpm`/`dpkg-query`, and everything Python or Ansible in the image shows as added
+
 ### Changed
 
 - `ee init`: an `ansible_password`/`ansible_ssh_pass`/`ansible_ssh_password` variable in the project's YAML or its `group_vars`/`host_vars` adds `sshpass` to the draft (skipped when the base image has it)
