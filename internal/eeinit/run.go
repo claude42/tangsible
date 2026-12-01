@@ -254,6 +254,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	plugins = append(plugins, proj.Filters...)
 	plugins = append(plugins, proj.Vars...)
 	needed = MergeNeeded(needed, FilterNeeded(proj.Filters))
+	needed = MergeNeeded(needed, ConnectionNeeded(proj.Vars))
 
 	// The base image, asked about the binaries controller-side tasks run.
 	binaries, templatedCommands := ScanBinaries(commands, filepath.Dir(abs))

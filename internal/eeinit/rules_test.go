@@ -139,6 +139,16 @@ func TestRulesWithATodoAndTheConnectionValues(t *testing.T) {
 	if !reflect.DeepEqual(pkgs, []string{"docker-cli [platform:fedora platform:dpkg]", "kubectl [platform:dpkg]", "podman"}) {
 		t.Errorf("container connections: %v", pkgs)
 	}
+	var colls []string
+	for _, n := range ConnectionNeeded(cont) {
+		colls = append(colls, n.Collection+" "+n.Items[0].Label)
+	}
+	if !reflect.DeepEqual(colls, []string{"community.docker connection community.docker.docker", "containers.podman connection containers.podman.podman", "kubernetes.core connection kubernetes.core.kubectl"}) {
+		t.Errorf("collections of the connections: %v", colls)
+	}
+	if n := ConnectionNeeded(vars); len(n) != 0 {
+		t.Errorf("winrm and psrp are ansible-core's own: %+v", n)
+	}
 	if pip := ImpliedPackages(vars, BaseFacts{MissingModules: []string{"winrm", "pypsrp"}}).Pip; len(pip) != 2 || pip[0].Package != "pypsrp" || pip[1].Package != "pywinrm" {
 		t.Errorf("packages: %+v", pip)
 	}

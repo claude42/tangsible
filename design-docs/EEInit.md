@@ -1904,6 +1904,8 @@ docker connection runs the Docker CLI (`docker-cli` for Fedora and Debian; no su
 package for RHEL-family), the podman connection `podman` (in all three), the
 kubectl connection `kubectl` (`kubernetes.core`'s bindep.txt covers Fedora and
 RHEL, so only Debian is added). `network_cli` needs nothing: `ansible.netcommon`
-declares `paramiko` and `ansible-pylibssh`. Not done: a connection plugin
-does not add its collection to `dependencies.galaxy` (only modules, lookups and
-filters do).
+declares `paramiko` and `ansible-pylibssh`. A connection plugin from a
+collection (any fully qualified `ansible_connection`/`connection:` value that
+is not `ansible.builtin`, and the short names above) also adds its collection
+to `dependencies.galaxy` (`ConnectionNeeded`), like a filter's; found in the
+same YAML files as the variable rules, so not in an INI inventory.

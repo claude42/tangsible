@@ -12,9 +12,9 @@ import (
 // "variable", such as ansible_password) set as a key anywhere in a YAML
 // file: play vars, group_vars, host_vars, a YAML inventory. The value is not
 // looked at, so a password in a vault-encrypted file (which doesn't parse)
-// goes unseen. The one exception is a connection type (connectionValue):
-// ansible_connection or the connection: keyword with a value a rule names,
-// which is no secret.
+// goes unseen. The one exception is a connection type (connectionName):
+// ansible_connection or the connection: keyword, whose value is no secret
+// (a rule may name it, and a collection's plugin needs the collection).
 func ScanVariableKeys(path string, data []byte) []Plugin {
 	var doc yaml.Node
 	if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 {
@@ -28,8 +28,15 @@ func ScanVariableKeys(path string, data []byte) []Plugin {
 				k := n.Content[i]
 				if _, ok := ruleFor("variable", k.Value); ok {
 					out = append(out, Plugin{Kind: "variable", FQCN: k.Value, Label: k.Value, Loc: nodeLoc(path, k), Controller: true})
-				} else if conn := connectionValue(k, n.Content[i+1]); conn != "" {
-					out = append(out, Plugin{Kind: "variable", FQCN: conn, Label: conn, Loc: nodeLoc(path, k), Controller: true})
+				} else if conn := connectionName(k, n.Content[i+1]); conn != "" {
+					// the value rule (winrm needs pywinrm) and, for a collection's
+					// connection plugin, the collection itself (ConnectionNeeded)
+					if _, ok := ruleFor("variable", "ansible_connection="+conn); ok {
+						out = append(out, Plugin{Kind: "variable", FQCN: "ansible_connection=" + conn, Label: "ansible_connection=" + conn, Loc: nodeLoc(path, k), Controller: true})
+					}
+					if coll, ok := fqcnCollection(conn); ok && !builtinCollections[coll] {
+						out = append(out, Plugin{Kind: "connection", FQCN: conn, Label: conn, Loc: nodeLoc(path, k), Controller: true})
+					}
 				}
 			}
 		}
@@ -49,10 +56,10 @@ var connectionAliases = map[string]string{
 	"kubectl": "kubernetes.core.kubectl",
 }
 
-// connectionValue is "ansible_connection=winrm" for the key/value pair
-// ansible_connection: winrm (or connection: ansible.builtin.winrm), when a
-// rule exists for that connection; otherwise "".
-func connectionValue(key, val *yaml.Node) string {
+// connectionName is the plugin a pair ansible_connection: x (or connection: x)
+// names, short names resolved and "ansible.builtin." dropped; "" for any other
+// pair.
+func connectionName(key, val *yaml.Node) string {
 	if (key.Value != "ansible_connection" && key.Value != "connection") || val.Kind != yaml.ScalarNode {
 		return ""
 	}
@@ -60,11 +67,7 @@ func connectionValue(key, val *yaml.Node) string {
 	if full, ok := connectionAliases[name]; ok {
 		name = full
 	}
-	conn := "ansible_connection=" + name
-	if _, ok := ruleFor("variable", conn); ok {
-		return conn
-	}
-	return ""
+	return name
 }
 
 // varsFiles lists the files under dir/group_vars and dir/host_vars (a file
