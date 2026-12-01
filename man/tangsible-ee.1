@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-ee" "1" "2026-11-30" "Tangsible" "Tangsible Manual"
+.TH "tangsible-ee" "1" "2026-12-01" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -15,7 +15,7 @@ tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, b
 .PP
 \fBtangsible ee\fR <init | verify | build | push | inspect> [\fIoptions\fR .\&.\&.\&] [\fIplaybook.\&yml\fR | \fIimage\fR]
 .PP
-\fBtangsible ee init\fR [--base \fIimage\fR] [--resolve-packages] [--no-backup] [--offline] [--latest] [-t \fItag\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible ee init\fR [--base \fIimage\fR] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core \fIversion\fR] [-t \fItag\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .br
 \fBtangsible ee verify\fR [-f \fIfile\fR] [--keep] [--no-cache] [--show-output] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .br
@@ -161,6 +161,16 @@ Use the newest community base image, and ask Galaxy for every collection
 and use its newest compatible version instead of the host'\&s installed one.\&
 A \fBrequirements.\&yml\fR version still wins, and so does an explicit base image.\&
 Contradicts \fB--offline\fR.\&
+.PP
+.RE
+\fB--ansible-core\fR \fIversion\fR
+.RS 4
+Give the image this ansible-core: \fI2.\&22\fR (the newest 2.\&22 release) or an
+exact version such as \fI2.\&22.\&1\fR.\& The draft gets a real \fBansible_core\fR entry
+(\fBpackage_pip\fR) that installs it on top of the base image'\&s, and Galaxy is
+asked for collection versions that admit it.\& Without \fB--base\fR, the base is
+the community image of that series if there is one, else the newest release.\&
+Use it when no base image has the ansible-core you want yet.\&
 .PP
 .RE
 \fB-t\fR, \fB--tag\fR \fItag\fR

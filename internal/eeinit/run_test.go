@@ -42,3 +42,17 @@ func TestParseArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestParseArgsAnsibleCore(t *testing.T) {
+	for _, args := range [][]string{{"init", "--ansible-core", "2.22"}, {"init", "--ansible-core=2.22"}} {
+		o, err := ParseArgs(args)
+		if err != nil || o.AnsibleCore != "2.22" {
+			t.Errorf("%v: %+v, %v", args, o, err)
+		}
+	}
+	for _, args := range [][]string{{"init", "--ansible-core"}, {"init", "--ansible-core", "latest"}, {"init", "--ansible-core=2"}, {"init", "--ansible-core", ""}} {
+		if _, err := ParseArgs(args); err == nil {
+			t.Errorf("%v should fail", args)
+		}
+	}
+}

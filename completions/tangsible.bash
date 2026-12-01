@@ -70,7 +70,7 @@ _tangsible_vault_flags="--vault-password-file --vault-pass-file --ask-vault-pass
 
 # ee's own flags (design-docs/EEInit.md): init's, and verify's (which also
 # passes ansible-playbook's own flags on to its syntax check).
-_tangsible_ee_init_flags="--base --resolve-packages --no-backup --offline --latest"
+_tangsible_ee_init_flags="--base --resolve-packages --no-backup --offline --latest --ansible-core"
 _tangsible_ee_verify_flags="-f --file --keep --no-cache --show-output"
 _tangsible_ee_build_flags="-f --file -t --tag --no-cache --show-output"
 _tangsible_ee_push_flags="-f --file -y --yes"
@@ -316,7 +316,7 @@ _tangsible()
 		fi
 		;;
 	ee)
-		# tangsible ee init [<playbook>] [--base <image>] [--resolve-packages] [--no-backup] [--offline] [--latest] [-t <tag> ...]
+		# tangsible ee init [<playbook>] [--base <image>] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core <version>] [-t <tag> ...]
 		# tangsible ee verify [<playbook>] [-f <file>] [--keep] [--no-cache] [--show-output] [ansible-playbook args...]
 		# tangsible ee build [-f <file>] [-t <tag> ...] [--no-cache] [--show-output]
 		# tangsible ee push [-f <file>] [-y | --yes]

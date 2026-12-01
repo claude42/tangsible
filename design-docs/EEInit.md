@@ -1839,3 +1839,17 @@ the tag is pinned in the file, so later builds don't move. Collections keep the
 order of "Which version": installed versions are pinned, Galaxy fills the rest,
 filtered by the *chosen image's* ansible-core. Not done: warning when an installed
 collection's `requires_ansible` rules out a fallback image's core.
+
+### `--ansible-core <version>` (2026-12-01)
+
+For an ansible-core no community base image has yet (2.22 while the newest
+image is 2.21.6). `2.22` means the newest 2.22 release (`ansible-core>=2.22,<2.23`),
+`2.22.1` or `2.22.0rc1` is pinned exactly. The draft gets a real
+`dependencies.ansible_core: package_pip:` entry (instead of the commented one
+that repeats the base's own version), so the build installs it on top of the
+base. Without `--base`, the base is picked for the requested series as above
+and, when no release has it, the newest release (`chooseBase`); Galaxy is asked
+for collection versions admitting the *requested* core, and the "base has no
+ansible-core" TODO is not written. Versions installed on the host or listed in
+`requirements.yml` still win, as always, so one that does not admit the new
+core is not caught here (`ee verify` finds it).

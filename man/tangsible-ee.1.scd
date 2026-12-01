@@ -8,7 +8,7 @@ tangsible-ee - draft an execution-environment.yml from a playbook, check it, bui
 
 *tangsible ee* <init | verify | build | push | inspect> [_options_ ...] [_playbook.yml_ | _image_]
 
-*tangsible ee init* [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [-t _tag_ ...] [_playbook.yml_]++
+*tangsible ee init* [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core _version_] [-t _tag_ ...] [_playbook.yml_]++
 *tangsible ee verify* [-f _file_] [--keep] [--no-cache] [--show-output] [_ansible-playbook options_ ...] [_playbook.yml_]++
 *tangsible ee build* [-f _file_] [-t _tag_ ...] [--no-cache] [--show-output]++
 *tangsible ee push* [-f _file_] [-y | --yes]++
@@ -132,6 +132,14 @@ symlink or a directory at that name is an error.
 	and use its newest compatible version instead of the host's installed one.
 	A *requirements.yml* version still wins, and so does an explicit base image.
 	Contradicts *--offline*.
+
+*--ansible-core* _version_
+	Give the image this ansible-core: _2.22_ (the newest 2.22 release) or an
+	exact version such as _2.22.1_. The draft gets a real *ansible_core* entry
+	(*package_pip*) that installs it on top of the base image's, and Galaxy is
+	asked for collection versions that admit it. Without *--base*, the base is
+	the community image of that series if there is one, else the newest release.
+	Use it when no base image has the ansible-core you want yet.
 
 *-t*, *--tag* _tag_
 	Write _tag_ into the definition's *options.tags* (repeatable) instead of the

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ type Options struct {
 	// collection, preferring its answer to the host's version.
 	Offline bool
 	Latest  bool
+	// AnsibleCore (--ansible-core) is the ansible-core version the image
+	// shall have, installed on top of the base image's.
+	AnsibleCore string
 	// Tags are the image names (-t/--tag, repeatable) written into the
 	// definition's options.tags instead of the commented suggestion.
 	Tags []string
@@ -79,6 +83,20 @@ func ParseArgs(args []string) (Options, error) {
 			o.Offline = true
 		case a == "--latest":
 			o.Latest = true
+		case a == "--ansible-core":
+			if i+1 >= len(args) {
+				return o, errors.New("--ansible-core needs a version")
+			}
+			i++
+			o.AnsibleCore = args[i]
+			if err := checkCore(o.AnsibleCore); err != nil {
+				return o, err
+			}
+		case strings.HasPrefix(a, "--ansible-core="):
+			o.AnsibleCore = strings.TrimPrefix(a, "--ansible-core=")
+			if err := checkCore(o.AnsibleCore); err != nil {
+				return o, err
+			}
 		case strings.HasPrefix(a, "-"):
 			return o, fmt.Errorf("unknown option %s", a)
 		case o.Playbook != "":
@@ -96,6 +114,15 @@ func ParseArgs(args []string) (Options, error) {
 	return o, nil
 }
 
+var coreVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?((a|b|rc)[0-9]+)?$`)
+
+func checkCore(v string) error {
+	if !coreVersion.MatchString(v) {
+		return fmt.Errorf("--ansible-core needs a version such as 2.22 or 2.22.1, not %q", v)
+	}
+	return nil
+}
+
 func containsBaseFlag(args []string) bool {
 	for _, a := range args {
 		if a == "--base" || strings.HasPrefix(a, "--base=") {
@@ -106,7 +133,7 @@ func containsBaseFlag(args []string) bool {
 }
 
 // Usage is the synopsis printed with a usage error.
-const Usage = "usage: tangsible ee init [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [-t tag ...] [playbook.yml]"
+const Usage = "usage: tangsible ee init [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core version] [-t tag ...] [playbook.yml]"
 
 // RunEEVerb is `tangsible ee init ...`; it returns the exit code. (ee verify
 // is internal/eeverify's.)
@@ -161,11 +188,13 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		case opts.Offline:
 		case opts.Latest:
 			fmt.Fprintln(stderr, "tangsible: looking for the newest base image ...")
+		case opts.AnsibleCore != "":
+			fmt.Fprintf(stderr, "tangsible: looking for a base image for ansible-core %s ...\n", opts.AnsibleCore)
 		default:
 			fmt.Fprintln(stderr, "tangsible: looking for a base image matching this host's ansible-core ...")
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		choice := ChooseDefaultBase(ctx, NewRegistryClient(), HostAnsibleCore(), opts.Latest, opts.Offline)
+		choice := chooseBase(ctx, opts)
 		cancel()
 		base, baseNote = choice.Image, choice.Note
 		if choice.Warning != "" {
@@ -262,7 +291,11 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	galaxy := galaxyPins(opts, Inputs{Needed: needed, Requirements: req, Installed: installed}, facts.AnsibleCore, stderr)
+	core := facts.AnsibleCore
+	if opts.AnsibleCore != "" {
+		core = opts.AnsibleCore
+	}
+	galaxy := galaxyPins(opts, Inputs{Needed: needed, Requirements: req, Installed: installed}, core, stderr)
 
 	text, rep := Draft(Inputs{
 		Playbook:         displayPath(abs, cwd),
@@ -277,6 +310,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		Installed:        installed,
 		Galaxy:           galaxy,
 		Latest:           opts.Latest,
+		AnsibleCore:      opts.AnsibleCore,
 		ImageTag:         SuggestTag(cwd),
 		Tags:             opts.Tags,
 
@@ -302,6 +336,26 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	fmt.Fprintln(stderr)
 	fmt.Fprint(stdout, Summary(res, rep, opts.NoBackup))
 	return nil
+}
+
+// chooseBase is ChooseDefaultBase for the options: matched to the host's
+// ansible-core, or to the one asked for with --ansible-core, and then, when
+// no release of the community image has that series yet, the newest release
+// (the closest to build on; the requested ansible-core goes on top of it).
+func chooseBase(ctx context.Context, opts Options) BaseChoice {
+	if opts.AnsibleCore == "" {
+		return ChooseDefaultBase(ctx, NewRegistryClient(), HostAnsibleCore(), opts.Latest, opts.Offline)
+	}
+	c := NewRegistryClient()
+	choice := ChooseDefaultBase(ctx, c, opts.AnsibleCore, false, opts.Offline)
+	if choice.Warning != "" && !opts.Offline {
+		choice = ChooseDefaultBase(ctx, c, opts.AnsibleCore, true, false)
+	}
+	for i, n := range choice.Note {
+		n = strings.ReplaceAll(n, "this host's ansible-core series", "the series of ansible-core")
+		choice.Note[i] = strings.ReplaceAll(n, "this host's ansible-core", "ansible-core")
+	}
+	return choice
 }
 
 // galaxyPins asks Galaxy about the collections the draft will pin itself and

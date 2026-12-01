@@ -36,6 +36,10 @@ type Inputs struct {
 	// version wins over the host's.
 	Galaxy map[string]GalaxyInfo
 	Latest bool
+	// AnsibleCore is the ansible-core version asked for with --ansible-core
+	// ("" = whatever the base image has): the draft installs it with a real
+	// ansible_core stanza, and Galaxy is asked against it.
+	AnsibleCore string
 	// ImageTag is the name suggested for the built image in the commented
 	// tags: stanza ("" means "my-ee:latest").
 	ImageTag string
@@ -137,7 +141,7 @@ func Draft(in Inputs) (string, Report) {
 	if f.Python != "" && !f.Pip {
 		dtodo("no pip found for %s in the base image", f.Python)
 	}
-	if f.Python != "" && f.AnsibleCore == "" {
+	if f.Python != "" && f.AnsibleCore == "" && in.AnsibleCore == "" {
 		dtodo("the base image has no ansible-core: uncomment ansible_core and ansible_runner below")
 	}
 	intro, body := stanza(f)
@@ -145,7 +149,18 @@ func Draft(in Inputs) (string, Report) {
 		dw("  # %s", line)
 	}
 	dw("")
-	for _, line := range body {
+	for i, line := range body {
+		// --ansible-core makes the ansible_core entry (two lines) a real one.
+		if in.AnsibleCore != "" && i >= 3 && i <= 4 {
+			if i == 3 {
+				dw("  # --ansible-core %s: installed on top of the base image's ansible-core%s.", in.AnsibleCore, baseCoreNote(f))
+			}
+			if i == 4 {
+				line = "  package_pip: " + CorePin(in.AnsibleCore)
+			}
+			dw("  %s", line)
+			continue
+		}
 		dw("  # %s", line)
 	}
 	dw("")
@@ -503,6 +518,26 @@ func stanza(f BaseFacts) (intro, body []string) {
 		"ansible_runner:",
 		"  package_pip: ansible-runner",
 	}
+}
+
+func baseCoreNote(f BaseFacts) string {
+	if f.AnsibleCore == "" {
+		return ""
+	}
+	return " (" + f.AnsibleCore + ")"
+}
+
+// CorePin is the pip requirement for --ansible-core v: a full version
+// ("2.22.1", "2.22.0rc1") is pinned exactly, a series ("2.22") means its
+// newest release.
+func CorePin(v string) string {
+	if strings.Count(v, ".") == 1 && !strings.ContainsAny(v, "abrc") {
+		parts := strings.Split(v, ".")
+		if minor, err := strconv.Atoi(parts[1]); err == nil {
+			return fmt.Sprintf("ansible-core>=%s.%d,<%s.%d", parts[0], minor, parts[0], minor+1)
+		}
+	}
+	return "ansible-core==" + v
 }
 
 // locsText is "a.yml:1, b.yml:2, +3 more": at most maxLocs locations.

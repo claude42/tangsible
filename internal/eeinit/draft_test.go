@@ -474,3 +474,43 @@ func TestDraftBaseNote(t *testing.T) {
 		t.Errorf("fallback:\n%s", fell)
 	}
 }
+
+func TestDraftAnsibleCoreIsARealEntry(t *testing.T) {
+	got, _ := Draft(Inputs{Playbook: "site.yml", Base: "img:1", Facts: microFacts, AnsibleCore: "2.22"})
+	for _, want := range []string{
+		"  # --ansible-core 2.22: installed on top of the base image's ansible-core (2.21.5).\n  ansible_core:\n    package_pip: ansible-core>=2.22,<2.23\n",
+		"  # python_interpreter:\n",
+		"  # ansible_runner:\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "# ansible_core:") {
+		t.Errorf("the commented ansible_core must be gone:\n%s", got)
+	}
+	var doc struct {
+		Dependencies map[string]any `yaml:"dependencies"`
+	}
+	if err := yaml.Unmarshal([]byte(got), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if core, _ := doc.Dependencies["ansible_core"].(map[string]any); core["package_pip"] != "ansible-core>=2.22,<2.23" {
+		t.Errorf("ansible_core = %v", doc.Dependencies["ansible_core"])
+	}
+	// a base without ansible-core is not a TODO when one is asked for
+	got, rep := Draft(Inputs{Playbook: "site.yml", Base: "img:1", Facts: BaseFacts{PackageManager: "/usr/bin/dnf", Python: "/usr/bin/python3", Pip: true}, AnsibleCore: "2.22.1"})
+	if rep.Todos != 0 || !strings.Contains(got, "    package_pip: ansible-core==2.22.1\n") {
+		t.Errorf("todos=%d:\n%s", rep.Todos, got)
+	}
+}
+
+func TestCorePin(t *testing.T) {
+	for in, want := range map[string]string{
+		"2.22": "ansible-core>=2.22,<2.23", "2.22.1": "ansible-core==2.22.1", "2.22.0rc1": "ansible-core==2.22.0rc1", "2.9": "ansible-core>=2.9,<2.10",
+	} {
+		if got := CorePin(in); got != want {
+			t.Errorf("CorePin(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
