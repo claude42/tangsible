@@ -6,6 +6,9 @@
 # (or wherever `pkg-config --variable completionsdir fish` points, for a
 # system-wide install) - picked up automatically, no sourcing needed.
 #
+# The values of -t/--tags/--skip-tags and -l/--limit come from tangsible itself
+# (`tangsible __complete`, internal/complete) - see __tangsible_values.
+#
 # Covers tangsible's own verbs and positionals (resolve.go/role.go/
 # template.go/host.go/inventory.go/revisit.go/vault.go) plus every flag
 # `ansible-playbook --help` lists, since every verb but vault/version
@@ -38,6 +41,21 @@ function __tangsible_roles --description 'Role names tangsible could plausibly m
 			basename $r
 		end
 	end | sort -u
+end
+
+# Values of -t/--tags/--skip-tags (the playbook's tags) and -l/--limit (the
+# inventory's hosts and groups), asked of tangsible itself: the hidden
+# `__complete` subcommand does the lookup (internal/complete) and prints
+# replacements for the current token, so a comma list completes its last item.
+# It answers within ~0.3 s and prints nothing when it cannot (no playbook, a
+# failing inventory, a verb the flag means something else for).
+function __tangsible_values --argument-names kind
+	set -l words (commandline -opc)
+	set -l cmd $words[1]
+	set -e words[1]
+	# --tags=ng: only the value after the '=' is the token being completed
+	set -l cur (string replace -r '^--[^=]+=' '' -- (commandline -ct))
+	command $cmd __complete $kind "$cur" -- $words 2>/dev/null
 end
 
 # --- Verb (the first positional) ---
@@ -163,15 +181,15 @@ complete -c tangsible -n $__tangsible_has_verb -s K -l ask-become-pass -d 'Ask f
 complete -k -c tangsible -n $__tangsible_has_verb -l become-password-file -r -a '(__fish_complete_suffix "")' -d 'Become password file'
 complete -k -c tangsible -n $__tangsible_has_verb -l become-pass-file -r -a '(__fish_complete_suffix "")' -d 'Become password file'
 
-complete -c tangsible -n $__tangsible_has_verb -s t -l tags -x -d 'Only run plays/tasks tagged with these values'
-complete -c tangsible -n $__tangsible_has_verb -l skip-tags -x -d 'Skip plays/tasks tagged with these values'
+complete -c tangsible -n $__tangsible_has_verb -s t -l tags -x -a '(__tangsible_values tags)' -d 'Only run plays/tasks tagged with these values'
+complete -c tangsible -n $__tangsible_has_verb -l skip-tags -x -a '(__tangsible_values tags)' -d 'Skip plays/tasks tagged with these values'
 complete -c tangsible -n $__tangsible_has_verb -s C -l check -d "Don't make changes, just predict them"
 complete -c tangsible -n $__tangsible_has_verb -s D -l diff -d 'Show file/template diffs when changing them'
 
 complete -k -c tangsible -n $__tangsible_has_verb -s i -l inventory -r -a '(__fish_complete_suffix "")' -d 'Inventory host path or comma-separated host list'
 complete -k -c tangsible -n $__tangsible_has_verb -l inventory-file -r -a '(__fish_complete_suffix "")' -d 'Inventory host path or comma-separated host list'
 complete -c tangsible -n $__tangsible_has_verb -l list-hosts -d 'List matching hosts; run nothing'
-complete -c tangsible -n $__tangsible_has_verb -s l -l limit -x -d 'Further limit selected hosts to this pattern'
+complete -c tangsible -n $__tangsible_has_verb -s l -l limit -x -a '(__tangsible_values hosts)' -d 'Further limit selected hosts to this pattern'
 complete -c tangsible -n $__tangsible_has_verb -l flush-cache -d 'Clear the fact cache for every inventory host'
 
 complete -c tangsible -n $__tangsible_has_verb -s e -l extra-vars -x -d 'Extra vars as key=value or YAML/JSON (@file to load)'

@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/ansibleconfig"
+	"code.aw.net/claude/tangsible/internal/complete"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/credfile"
 	"code.aw.net/claude/tangsible/internal/debugrun"
@@ -56,6 +57,13 @@ import (
 )
 
 func Main(build BuildInfo) {
+	// The shell completion scripts' hidden entry point (completions/,
+	// internal/complete): no config, no ansible-config, no output but the
+	// candidates.
+	if len(os.Args) > 1 && os.Args[1] == "__complete" {
+		complete.Run(os.Args[2:], os.Stdout)
+		os.Exit(0)
+	}
 	// Only a leading -h/--help is tangsible's own; after a verb those
 	// flags belong to ansible-playbook.
 	if len(os.Args) > 1 && config.IsHelpFlag(os.Args[1]) {

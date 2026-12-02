@@ -22,6 +22,7 @@ package inventory
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os/exec"
@@ -131,7 +132,14 @@ func GroupNames(raw map[string]json.RawMessage) []string {
 // "template"'s own host/group token resolution) fetches it once here
 // rather than through ListInventoryHosts' own already-flattened result.
 func ListInventoryRaw(passthroughArgs []string) (map[string]json.RawMessage, error) {
-	cmd := exec.Command("ansible-inventory", append([]string{"--list"}, passthroughArgs...)...)
+	return ListInventoryRawContext(context.Background(), passthroughArgs)
+}
+
+// ListInventoryRawContext is ListInventoryRaw that gives up (killing
+// ansible-inventory) when ctx ends - shell completion must never hang on a
+// slow or networked inventory source.
+func ListInventoryRawContext(ctx context.Context, passthroughArgs []string) (map[string]json.RawMessage, error) {
+	cmd := exec.CommandContext(ctx, "ansible-inventory", append([]string{"--list"}, passthroughArgs...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
