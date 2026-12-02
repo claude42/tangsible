@@ -15,6 +15,8 @@
 package session
 
 import (
+	"strings"
+
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/debugrun"
 	"code.aw.net/claude/tangsible/internal/debugverb"
@@ -42,7 +44,16 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	if serr != nil {
 		return sessionPlan{}, serr
 	}
-	hooks := config.DebugBackend(config.MergedSettingsConfig()) == "hooks"
+	backend := config.DebugBackend(config.MergedSettingsConfig())
+	fallback := ""
+	if backend == "auto" {
+		if fallback = debugrun.ProbeHooks(); fallback == "" {
+			backend = "hooks"
+		} else {
+			backend = "repl"
+		}
+	}
+	hooks := backend == "hooks"
 	prep, prepCleanup, perr := debugverb.PrepareSession(args, debugverb.Options{Hooks: hooks})
 	if perr != nil {
 		return sessionPlan{}, startFailure(perr.Code, "%s", perr.Msg)
@@ -64,6 +75,9 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 	if hooks {
 		note += " (hook backend)"
+	}
+	if fallback != "" {
+		note += " (repl backend: " + firstLine(fallback, 80) + ")"
 	}
 	if ignoredEE != "" {
 		note += " (host, not EE: " + ignoredEE + ")"
@@ -87,4 +101,16 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 			Locations:        prep.Locations,
 		},
 	}, nil
+}
+
+// firstLine is s cut at its first line break and then to at most n runes (with
+// an ellipsis).
+func firstLine(s string, n int) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if r := []rune(s); len(r) > n {
+		s = string(r[:n-1]) + "…"
+	}
+	return s
 }

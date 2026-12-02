@@ -17,6 +17,7 @@ package debugrun
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"code.aw.net/claude/tangsible/internal/debughooks"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -438,4 +440,39 @@ func (t *tailBuffer) String() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return string(t.buf)
+}
+
+// ProbeHooks asks the launcher whether the hooks can be installed on the
+// ansible-playbook found first on PATH, without starting a run (probe mode).
+// It returns "" when they can, else why not - including a launcher that could
+// not run at all (no usable interpreter, ansible not importable).
+func ProbeHooks() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	python := shebang.InterpreterOf("ansible-playbook", "python3")
+	cmd := exec.CommandContext(ctx, python, "-c", debughooks.Script)
+	cmd.Env = append(os.Environ(), "TANGSIBLE_HOOK_PROBE=1")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+
+	var ev hookEvent
+	if json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &ev) == nil {
+		switch {
+		case err == nil && ev.Ev == "hello" && ev.Proto == hookProto:
+			return ""
+		case ev.Ev == "unsupported":
+			return ev.Reason
+		case err == nil && ev.Ev == "hello":
+			return fmt.Sprintf("the launcher speaks protocol %d, this tangsible %d", ev.Proto, hookProto)
+		}
+	}
+	msg := strings.TrimSpace(stderr.String())
+	if i := strings.LastIndexByte(msg, '\n'); i >= 0 {
+		msg = msg[i+1:] // the last line of a traceback is the cause
+	}
+	if msg == "" && err != nil {
+		msg = err.Error()
+	}
+	return "the launcher probe failed: " + msg
 }

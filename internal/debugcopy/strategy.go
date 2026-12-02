@@ -38,6 +38,20 @@ var strategyLine = regexp.MustCompile(`^(\s*(?:-\s+)?strategy\s*:\s*).*$`)
 // via a literal import_playbook; only playbook-shaped files are touched.
 // Returns whether anything was rewritten. Best-effort per file.
 func ForceLinearStrategy(playbookDir, copyDir, playbookPath string, locations []source.TaskLocation) bool {
+	return scanStrategies(playbookDir, copyDir, playbookPath, locations, true)
+}
+
+// HasNonLinearStrategy reports whether any play-level "strategy:" of the
+// playbook's own files (found the way ForceLinearStrategy finds them) is not
+// "linear" - the same check without rewriting anything, for the hook backend,
+// whose launcher forces linear itself but should still tell the user.
+func HasNonLinearStrategy(playbookDir, playbookPath string, locations []source.TaskLocation) bool {
+	return scanStrategies(playbookDir, playbookDir, playbookPath, locations, false)
+}
+
+// scanStrategies is the shared walk: with write it rewrites the copy's files
+// and reports whether it did, without it it only reports whether it would.
+func scanStrategies(playbookDir, copyDir, playbookPath string, locations []source.TaskLocation, write bool) bool {
 	seen := map[string]bool{}
 	var queue []string
 	add := func(p string) {
@@ -87,6 +101,9 @@ func ForceLinearStrategy(playbookDir, copyDir, playbookPath string, locations []
 		}
 		if len(lineNos) == 0 {
 			continue
+		}
+		if !write {
+			return true
 		}
 		lines := strings.Split(string(data), "\n")
 		sort.Ints(lineNos)

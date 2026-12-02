@@ -22,8 +22,10 @@ import (
 // DebugBackends are the accepted [debug] backend values
 // (design-docs/DebugHooks.md): "repl" drives ansible-core's own task debugger
 // through a shadow copy spliced with debugger: always; "hooks" runs
-// ansible-playbook under the embedded launcher that hooks the strategy layer.
-var DebugBackends = []string{"repl", "hooks"}
+// ansible-playbook under the embedded launcher that hooks the strategy layer;
+// "auto" is "hooks" when the launcher says the installed ansible-core is one
+// it can hook, else "repl" (decided once, when the session is prepared).
+var DebugBackends = []string{"repl", "hooks", "auto"}
 
 // DebugBackendDefault is the backend used when nothing says otherwise.
 const DebugBackendDefault = "repl"

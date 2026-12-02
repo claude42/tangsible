@@ -71,6 +71,14 @@ Commands (consumer -> launcher; ``id`` is echoed in the reply)::
 At a ``result`` stop the result is available to ``eval`` as ``result``. A
 closed command pipe (tangsible died) is a quit, never a resume.
 
+Every play runs with the ``linear`` strategy whatever its ``strategy:`` says
+(the consumer's task tree assumes lockstep); the first play that asked for
+another one is reported once as ``{"ev":"strategy","forced":"linear","was":"free"}``.
+
+Probe mode: with ``TANGSIBLE_HOOK_PROBE=1`` (and no channel) the launcher only
+checks that the hooks can be installed, prints the hello or unsupported event on
+stdout and exits 0 or 125 - how tangsible chooses a backend before it starts.
+
 Exit status: ansible's own, 99 for a quit or a vanished consumer, 125 when the
 hooks cannot be installed on this ansible-core.
 """
@@ -518,6 +526,29 @@ def make_hooks(StrategyBase):
     return _queue_task, _process_pending_results, _execute_meta
 
 
+def force_linear(Play):
+    """Make every play use the linear strategy. Done on the play itself, after
+    ansible has templated its keywords (TaskQueueManager.run does that right
+    before choosing the strategy plugin and announcing the play to the callbacks),
+    so the strategy plugin and the callback plugin (which reads play.strategy to
+    tell lockstep from per-host reporting) agree. Reported once per distinct
+    original name."""
+    orig = Play.post_validate
+    told = set()
+
+    def post_validate(self, *args, **kwargs):
+        result = orig(self, *args, **kwargs)
+        name = self.strategy
+        if isinstance(name, str) and name.rpartition(".")[2] != "linear":
+            if name not in told:
+                told.add(name)
+                _chan.send({"ev": "strategy", "forced": "linear", "was": name})
+            self.strategy = "linear"
+        return result
+
+    Play.post_validate = post_validate
+
+
 def unsupported_reason(strategy_base=None):
     """Why the hooks cannot be installed on this ansible-core, or None."""
     try:
@@ -526,6 +557,13 @@ def unsupported_reason(strategy_base=None):
         from ansible.template import Templar  # noqa: F401
     except ImportError as exc:
         return "cannot import what the hooks need: %s" % exc
+    try:
+        from ansible.playbook.play import Play
+
+        if not callable(getattr(Play, "post_validate", None)) or not hasattr(Play, "strategy"):
+            return "Play.post_validate or Play.strategy is gone"
+    except ImportError as exc:
+        return "cannot import Play: %s" % exc
     for name, params in HOOKED.items():
         fn = getattr(strategy_base, name, None)
         if not callable(fn):
@@ -547,8 +585,22 @@ def can_redo():
     return hasattr(PlayIterator, "set_state_for_host") and hasattr(AggregateStats, "increment")
 
 
+def probe():
+    """Probe mode: can the hooks be installed here? Never starts ansible."""
+    why = unsupported_reason()
+    if why:
+        print(json.dumps({"ev": "unsupported", "reason": why}))
+        sys.exit(EXIT_UNSUPPORTED)
+    from ansible import release
+
+    print(json.dumps({"ev": "hello", "proto": PROTO, "ansible": release.__version__, "redo": can_redo()}))
+    sys.exit(0)
+
+
 def main(args):
     global _chan, _stops
+    if os.environ.get("TANGSIBLE_HOOK_PROBE") == "1":
+        probe()
     try:
         rfd, wfd = (int(x) for x in os.environ["TANGSIBLE_HOOK_FDS"].split(","))
     except (KeyError, ValueError):
@@ -563,8 +615,10 @@ def main(args):
         sys.exit(EXIT_UNSUPPORTED)
 
     from ansible import release
+    from ansible.playbook.play import Play
     from ansible.plugins.strategy import StrategyBase
 
+    force_linear(Play)
     StrategyBase._queue_task, StrategyBase._process_pending_results, StrategyBase._execute_meta = make_hooks(
         StrategyBase
     )

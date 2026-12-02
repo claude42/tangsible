@@ -25,7 +25,9 @@ its protocol (see its docstring). Run with the interpreter of ansible-playbook:
 
 import importlib.util
 import os
+import json
 import re
+import subprocess
 import sys
 import time
 import unittest
@@ -313,6 +315,46 @@ class LauncherTests(unittest.TestCase):
         run.go()
         rc, out = run.finish()
         self.assertEqual(rc, 0, out)
+
+    def test_probe_mode_checks_without_starting_ansible(self):
+        env = harness.clean_env()
+        env["TANGSIBLE_HOOK_PROBE"] = "1"
+        out = subprocess.run([sys.executable, harness.LAUNCHER], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        hello = json.loads(out.stdout)
+        self.assertEqual((hello["ev"], hello["proto"], hello["ansible"]), ("hello", launcher.PROTO, _release.__version__))
+        self.assertTrue(hello["redo"])
+
+    def test_probe_mode_reports_unsupported(self):
+        snippet = (
+            "import importlib.util,sys;"
+            "s=importlib.util.spec_from_file_location('l',%r);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);"
+            "m.unsupported_reason=lambda *a: 'it moved';"
+            "m.main([])" % harness.LAUNCHER
+        )
+        env = harness.clean_env()
+        env["TANGSIBLE_HOOK_PROBE"] = "1"
+        out = subprocess.run([sys.executable, "-c", snippet], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, launcher.EXIT_UNSUPPORTED)
+        self.assertEqual(json.loads(out.stdout), {"ev": "unsupported", "reason": "it moved"})
+
+    def test_a_free_play_runs_linear(self):
+        run = Run("free.yml", "--forks", "4")
+        self.addCleanup(run.kill)
+        rc, out = run.drive()
+        self.assertEqual(rc, 0, out)
+        forced = [e for e in run.seen if e["ev"] == "strategy"]
+        self.assertEqual(forced, [{"ev": "strategy", "forced": "linear", "was": "free"}])
+        order = [(e["ev"], e["host"], e["task"]) for e in run.seen if e["ev"] in ("queue", "result")]
+        second_h1 = order.index(("queue", "h1", "second"))
+        self.assertLess(order.index(("result", "h2", "first")), second_h1, order)
+
+    def test_a_globally_configured_strategy_is_forced_too(self):
+        run = Run("vars.yml", strategy="free")
+        self.addCleanup(run.kill)
+        rc, out = run.drive()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([e["was"] for e in run.seen if e["ev"] == "strategy"], ["free"])
 
     def test_redo_is_refused_at_a_queue_stop(self):
         run = Run("vars.yml", stops="queue")

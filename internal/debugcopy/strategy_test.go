@@ -93,3 +93,29 @@ func TestForceLinearStrategy_NoChangeWhenAlreadyLinear(t *testing.T) {
 		t.Error("nothing to rewrite, but reported a change")
 	}
 }
+
+func TestHasNonLinearStrategy(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	lin := write("lin.yml", "- hosts: all\n  strategy: linear\n  tasks: []\n")
+	if HasNonLinearStrategy(dir, lin, nil) {
+		t.Error("a linear play counted as non-linear")
+	}
+	free := write("free.yml", "- hosts: all\n  strategy: free\n  tasks: []\n")
+	if !HasNonLinearStrategy(dir, free, nil) {
+		t.Error("a free play was not found")
+	}
+	if data, _ := os.ReadFile(free); !strings.Contains(string(data), "free") {
+		t.Error("the check rewrote the file")
+	}
+	imp := write("imp.yml", "- import_playbook: free.yml\n")
+	if !HasNonLinearStrategy(dir, imp, nil) {
+		t.Error("an imported free play was not found")
+	}
+}

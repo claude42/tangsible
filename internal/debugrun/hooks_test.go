@@ -16,6 +16,7 @@ package debugrun
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -165,5 +166,48 @@ func TestHookSession_PauseCarriesTheTaskLocation(t *testing.T) {
 	s.pathMap = map[string]string{want: "/real/register.yml:6"}
 	if got := s.location(hookEvent{Path: filepath.Join(repoRoot(t), "testdata", "debughooks", "register.yml"), Line: 6}); got != "/real/register.yml:6" {
 		t.Errorf("mapped Loc = %q", got)
+	}
+}
+
+// fakeAnsiblePlaybook puts an ansible-playbook on PATH whose interpreter (its
+// shebang) is a shell script running body.
+func fakeAnsiblePlaybook(t *testing.T, body string) {
+	t.Helper()
+	dir := t.TempDir()
+	interp := filepath.Join(dir, "fakepython")
+	if err := os.WriteFile(interp, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ansible-playbook"), []byte("#!"+interp+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestProbeHooks_RealAnsibleIsSupported(t *testing.T) {
+	requireAnsiblePlaybook(t)
+	if why := ProbeHooks(); why != "" {
+		t.Errorf("ProbeHooks = %q", why)
+	}
+}
+
+func TestProbeHooks_Unsupported(t *testing.T) {
+	fakeAnsiblePlaybook(t, `echo '{"ev":"unsupported","reason":"StrategyBase._queue_task is gone"}'; exit 125`)
+	if why := ProbeHooks(); why != "StrategyBase._queue_task is gone" {
+		t.Errorf("ProbeHooks = %q", why)
+	}
+}
+
+func TestProbeHooks_LauncherThatCannotRun(t *testing.T) {
+	fakeAnsiblePlaybook(t, `echo 'Traceback (most recent call last):' >&2; echo 'ModuleNotFoundError: no ansible' >&2; exit 1`)
+	if why := ProbeHooks(); why != "the launcher probe failed: ModuleNotFoundError: no ansible" {
+		t.Errorf("ProbeHooks = %q", why)
+	}
+}
+
+func TestProbeHooks_OtherProtocol(t *testing.T) {
+	fakeAnsiblePlaybook(t, `echo '{"ev":"hello","proto":99}'`)
+	if why := ProbeHooks(); !strings.Contains(why, "protocol 99") {
+		t.Errorf("ProbeHooks = %q", why)
 	}
 }

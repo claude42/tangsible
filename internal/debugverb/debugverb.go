@@ -43,8 +43,9 @@ import (
 
 // Options say which debug backend the session is prepared for.
 type Options struct {
-	// Hooks is the hook backend (design-docs/DebugHooks.md): the copy gets
-	// no debugger: always splice.
+	// Hooks is the hook backend (design-docs/DebugHooks.md): the run uses the
+	// real files (no shadow copy, nothing spliced; the launcher forces the
+	// linear strategy itself).
 	Hooks bool
 }
 
@@ -178,6 +179,9 @@ func PrepareSession(args []string, opts Options) (prep SessionPrep, cleanup func
 // rest already has its password prompts swapped for files. The error text
 // is the whole message (no "tangsible:" prefix), possibly several lines.
 func buildCopy(absPlaybook string, rest []string, locs []source.TaskLocation, opts Options) (SessionPrep, func(), error) {
+	if opts.Hooks {
+		return buildDirect(absPlaybook, rest, locs)
+	}
 	playbookDir := filepath.Dir(absPlaybook)
 	relPlaybook, err := filepath.Rel(playbookDir, absPlaybook)
 	if err != nil {
@@ -196,23 +200,15 @@ func buildCopy(absPlaybook string, rest []string, locs []source.TaskLocation, op
 	// debug's skeleton-by-position tree needs a lockstep strategy.
 	forcedLinear := debugcopy.ForceLinearStrategy(playbookDir, copyDir, absPlaybook, locs)
 
-	// The REPL backend steers through ansible's own debugger, which needs
-	// debugger: always on every task; the hook backend needs nothing in the
-	// files (and a debugger: keyword would start the REPL on top of it).
-	if !opts.Hooks {
-		if err := debugcopy.SpliceDebuggerAlways(playbookDir, copyDir, locs); err != nil {
-			copyCleanup()
-			return SessionPrep{}, nil, fmt.Errorf("couldn't prepare a debug copy of %s: %v", playbookDir, err)
-		}
+	if err := debugcopy.SpliceDebuggerAlways(playbookDir, copyDir, locs); err != nil {
+		copyCleanup()
+		return SessionPrep{}, nil, fmt.Errorf("couldn't prepare a debug copy of %s: %v", playbookDir, err)
 	}
 
 	// Computed from the exact same locs SpliceDebuggerAlways just used,
 	// so the line-shift math always agrees with whatever that call
 	// actually spliced - see BuildPathMapping's own doc comment.
 	pathMapping := debugcopy.BuildPathMapping(playbookDir, copyDir, locs)
-	if opts.Hooks {
-		pathMapping = debugcopy.BuildPathMappingUnspliced(playbookDir, copyDir, locs)
-	}
 
 	// Probed against the already-spliced copy, with the exact passthrough
 	// args the real debug run is about to use (runner.BuildProgressSkeleton's
@@ -227,14 +223,7 @@ func buildCopy(absPlaybook string, rest []string, locs []source.TaskLocation, op
 	skeleton, probeStderr := runner.BuildProgressSkeletonVerbose(copyPlaybookPath, rest, true)
 	if len(skeleton) == 0 {
 		copyCleanup()
-		// Lead with the cause, not with tangsible's own bookkeeping: the
-		// usual reason is that ansible-playbook itself failed (a missing
-		// vault password file, a YAML error, an unknown flag), and its own
-		// message is what the user needs to read.
-		if probeStderr != "" {
-			return SessionPrep{}, nil, fmt.Errorf("ansible-playbook could not list this playbook's tasks, so there is nothing to debug:\n%s", summarizeProbeStderr(probeStderr))
-		}
-		return SessionPrep{}, nil, fmt.Errorf("ansible-playbook listed no tasks for this playbook - nothing to debug")
+		return SessionPrep{}, nil, noSkeletonError(probeStderr)
 	}
 
 	return SessionPrep{
@@ -248,6 +237,41 @@ func buildCopy(absPlaybook string, rest []string, locs []source.TaskLocation, op
 		ForcedLinear:     forcedLinear,
 		Locations:        locs,
 	}, copyCleanup, nil
+}
+
+// buildDirect is buildCopy for the hook backend: nothing to splice and the
+// launcher forces the linear strategy itself, so the run uses the real files
+// (no copy, no path mapping beyond the identity one the cursor looks tasks up
+// in; CopyDir is PlaybookDir, which makes every "undo the copy's path" step a
+// no-op).
+func buildDirect(absPlaybook string, rest []string, locs []source.TaskLocation) (SessionPrep, func(), error) {
+	playbookDir := filepath.Dir(absPlaybook)
+	skeleton, probeStderr := runner.BuildProgressSkeletonVerbose(absPlaybook, rest, true)
+	if len(skeleton) == 0 {
+		return SessionPrep{}, nil, noSkeletonError(probeStderr)
+	}
+	return SessionPrep{
+		Playbook:         absPlaybook,
+		Rest:             rest,
+		CopyPlaybookPath: absPlaybook,
+		Skeleton:         skeleton,
+		PathMapping:      debugcopy.BuildPathMappingUnspliced(playbookDir, playbookDir, locs),
+		PlaybookDir:      playbookDir,
+		CopyDir:          playbookDir,
+		ForcedLinear:     debugcopy.HasNonLinearStrategy(playbookDir, absPlaybook, locs),
+		Locations:        locs,
+	}, func() {}, nil
+}
+
+// noSkeletonError is the error for a probe that listed no tasks: lead with
+// the cause, not with tangsible's own bookkeeping - the usual reason is that
+// ansible-playbook itself failed (a missing vault password file, a YAML error,
+// an unknown flag), and its own message is what the user needs to read.
+func noSkeletonError(probeStderr string) error {
+	if probeStderr != "" {
+		return fmt.Errorf("ansible-playbook could not list this playbook's tasks, so there is nothing to debug:\n%s", summarizeProbeStderr(probeStderr))
+	}
+	return fmt.Errorf("ansible-playbook listed no tasks for this playbook - nothing to debug")
 }
 
 // Refresher rebuilds a session's shadow copy from the playbook as it is on

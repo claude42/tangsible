@@ -11,10 +11,11 @@
 # helpers run under that ansible-playbook's own interpreter. The suites are
 # those of design-docs/AnsibleInternals.md's checklist: the callback plugin's
 # Python tests, the debug hook launcher's Python tests (internal/debughooks/
-# tests), the Go unit tests, the e2e tests (tmux, real ansible).
+# tests), the Go unit tests, the e2e tests (tmux, real ansible), and the debug
+# e2e tests once more on the hook backend (e2ehooks).
 #
 # Environment:
-#   SUITES="callback hooks unit e2e"   which suites to run (default: all four)
+#   SUITES="callback hooks unit e2e e2ehooks"   which suites to run (default: all five)
 #   ISOLATE=0                    keep your own HOME, ~/.ansible and ANSIBLE_*
 #                                variables (default 1: an empty HOME, no
 #                                ANSIBLE_* variables, so the result says
@@ -52,7 +53,7 @@ fi
 repo=$(cd "$(dirname "$0")/.." && pwd)
 venvs=${TANGSIBLE_ANSIBLE_VENVS:-${XDG_CACHE_HOME:-$HOME/.cache}/tangsible/ansible-venvs}
 venv=$venvs/$version
-suites=${SUITES:-"callback hooks unit e2e"}
+suites=${SUITES:-"callback hooks unit e2e e2ehooks"}
 
 command -v go >/dev/null || { echo "test-ansible: go not found" >&2; exit 2; }
 command -v python3 >/dev/null || { echo "test-ansible: python3 not found" >&2; exit 2; }
@@ -126,7 +127,14 @@ for suite in $suites; do
 			echo "==> e2e: skipped, tmux not found"
 		fi
 		;;
-	*) echo "test-ansible: unknown suite '$suite' (callback, hooks, unit, e2e)" >&2; exit 2 ;;
+	e2ehooks)
+		if command -v tmux >/dev/null; then
+			TANGSIBLE_DEBUG_BACKEND=hooks run e2ehooks go test -tags e2e -count=1 -run 'TestE2E_Debug' ./e2e
+		else
+			echo "==> e2ehooks: skipped, tmux not found"
+		fi
+		;;
+	*) echo "test-ansible: unknown suite '$suite' (callback, hooks, unit, e2e, e2ehooks)" >&2; exit 2 ;;
 	esac
 done
 

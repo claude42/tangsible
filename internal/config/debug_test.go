@@ -20,6 +20,11 @@ func TestDebugBackend(t *testing.T) {
 	if got := DebugBackend(cfg); got != "hooks" {
 		t.Errorf("an invalid env value falls through to the config: %q", got)
 	}
+	cfg.Debug.Backend = "auto"
+	t.Setenv(DebugBackendEnv, "")
+	if got := DebugBackend(cfg); got != "auto" {
+		t.Errorf("auto = %q", got)
+	}
 	cfg.Debug.Backend = "bogus"
 	if got := DebugBackend(cfg); got != "repl" {
 		t.Errorf("invalid everywhere = %q", got)
@@ -30,7 +35,7 @@ func TestDebugBackendWarning(t *testing.T) {
 	var cfg SettingsConfig
 	cfg.Debug.Backend = "gdb"
 	w := settingsWarnings("c.toml", cfg, nil)
-	if len(w) != 1 || w[0] != `tangsible: c.toml: invalid value "gdb" for [debug] backend (allowed: repl, hooks), using "repl"` {
+	if len(w) != 1 || w[0] != `tangsible: c.toml: invalid value "gdb" for [debug] backend (allowed: repl, hooks, auto), using "repl"` {
 		t.Errorf("warnings = %q", w)
 	}
 }
