@@ -28,7 +28,7 @@ about 35 positional parameters.
   (`plan_view/debug/role/rerun/run.go`) and `Main` dispatches (626 lines);
   cleanup is one `cleanupSet`, and no plan function calls `os.Exit`.
 - Known gap: SIGTERM/SIGHUP before the TUI exists leaves the role stub,
-  trimmed copy and debug shadow copy behind (`watchTermination` only covers
+  trimmed copy behind (`watchTermination` only covers
   the TUI phase; documented in `CLAUDE.md`).
 - To do: merge `refactor-main` into main once it has been used for a while.
 

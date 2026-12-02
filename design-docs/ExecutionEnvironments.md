@@ -153,10 +153,9 @@ without building one.
 `debug` drives ansible over a second pipe pair (breakpoint notifications
 out, commands in) next to the event stream. The FIFO transport extends to
 it: two more FIFOs in the same scratch dir. No substantial blocker, but:
-the debugger plugin/strategy code must be mounted and run on the EE's
-ansible-core/Python; the hardlink shadow copy must stay on the same
-filesystem as the project and is then mounted as the project root;
-symlinks pointing outside the mount root break. The stdout-jsonl
+the debug launcher (`DebugHooks.md`) must run on the EE's
+ansible-core/Python, with its command/event pipes crossing the container
+boundary; symlinks pointing outside the mount root break. The stdout-jsonl
 fallback would rule `debug` out (no return channel).
 
 Until then `debug` always runs on the host. An image that is only configured

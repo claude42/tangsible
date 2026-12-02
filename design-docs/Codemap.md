@@ -273,24 +273,8 @@ Execution-environment command builder (`design-docs/ExecutionEnvironments.md`)
   `.yml`/`.yaml` file under the playbook's directory tree, plus the
   roles named in its `roles:` lists that live elsewhere on the roles path.
   `ListTaskLocations` walks the same tree for `TaskLocation` (file/line/
-  indent, not text) - debug mode's own splice-point data
-  (`design-docs/DebugMode.md`), not used by the drill-down itself.
-
-## internal/debugcopy
-
-Debug mode's shadow-copy primitive (`design-docs/DebugMode.md`'s M0 build
-step) - headless, consumed by `internal/debugverb.PrepareSession`.
-
-- **shadowcopy.go** - `BuildShadowCopy`: a disposable, hardlinked copy of
-  a playbook's whole directory tree under `.tangsible/debug/<RunID>/`, so
-  a breakpointed run never touches the user's own tracked files and cost
-  is independent of repo size.
-- **splice.go** - `SpliceDebuggerAlways`: inserts a `debugger: always`
-  sibling key into every `source.TaskLocation` found, unlinking each
-  hardlinked file before writing so the original is never mutated through
-  the shared inode.
-- **strategy.go** - `ForceLinearStrategy`: rewrites non-linear play
-  `strategy:` values to `linear` in the copy (debug needs lockstep).
+  indent, not text) - debug mode's breakpoint locations
+  (`design-docs/DebugHooks.md`), not used by the drill-down itself.
 
 ## internal/debughooks
 
@@ -304,33 +288,25 @@ that implements `debugrun.Driver` over this protocol is `debugrun/hooks.go`.
 
 ## internal/debugrun
 
-Debug mode's live process driver (`design-docs/DebugMode.md`'s M1 build
-step) - headless; the two previous primitives (`internal/debugcopy`,
-`internal/source.ListTaskLocations`) feed it a spliced shadow copy to
-run, and `internal/session`'s own orchestration goroutine
-(`livesession_debug.go`'s `debugStartOrContinue`) drives it. `driver.go`
-holds the `Driver` interface `internal/session` talks to (`Session`, the REPL
-backend, is one implementation; `HookSession` in `hooks.go`, driving the
-`internal/debughooks` launcher, is the other, chosen by `[debug] backend`).
-`hooks.go` - `SpawnHooks`/`HookSession`: the launcher as a child of
-`python3 -c` under ansible's own interpreter, two extra pipes (fds 4/5), a
-reader goroutine for the launcher's events, typed requests with ids;
-`parseSetTarget` turns the watch panel's assignment target into a path;
-`ProbeHooks` runs the launcher in probe mode (`[debug] backend = "auto"`).
+Debug mode's live process driver (`design-docs/DebugHooks.md`) - headless;
+`internal/session`'s own orchestration goroutine (`livesession_debug.go`'s
+`debugStartOrContinue`) drives it.
 
-- **session.go** - `Session`/`Spawn`: runs one `ansible-playbook`
-  invocation against a shadow copy, with the bundled jsonl callback wired
-  on one pipe (`Events`, reusing `runner.ScanEvents` unchanged) and
-  ansible-core's own built-in task debugger driven synchronously over a
-  second pipe pair (`Start`/`Continue`/`Query`) - plain pipes, not a pty;
-  `Query` sidesteps parsing the debugger's native Python-repr output by
-  having the query itself print JSON. `Session.Process()` exposes the
-  real child `*os.Process` - stored straight into `liveSession`'s own
-  `procH` the moment `Spawn` succeeds, so q/Ctrl-C reaches it through the
-  exact same generic path a plain run's own child already uses, no
-  debug-specific signal handling needed at all.
-- **breakpoints.go** - M2: `BreakpointSet` (live-togglable, mutex-guarded
-  set of armed task labels) and `StepMode`, consumed by
+- **driver.go** - the `Driver` interface `internal/session` talks to;
+  `HookSession` (hooks.go) is its one implementation.
+- **hooks.go** - `SpawnHooks`/`HookSession`: the launcher as a child of
+  `python3 -c` under ansible's own interpreter, two extra pipes (fds 4/5), a
+  reader goroutine for the launcher's events, typed requests with ids (the
+  jsonl event stream, `runner.ScanEvents`, comes on its own fd and is
+  `EventStream`); `Process()` exposes the real child, stored into
+  `liveSession`'s `procH` so q/Ctrl-C reaches it the way a plain run's child
+  is reached; `parseSetTarget` turns the watch panel's assignment target into
+  a path; `ProbeHooks` asks the launcher (probe mode) whether this
+  ansible-core can be hooked, asked at plan time.
+- **pause.go** - `Pause` (host, task label, `path:line`, `Phase`: before the
+  task or after its result, failed) and `Phase`.
+- **breakpoints.go** - `BreakpointSet` (live-togglable, mutex-guarded
+  set of armed `path:line` locations and task labels) and `StepMode`, consumed by
   `RunWithBreakpoints`/`ContinueWithBreakpoints` to decide, per `Pause`,
   whether to surface it or auto-`Continue` past it - `onPause`'s own
   `willSurface` parameter is that exact decision, passed down so a caller
@@ -382,7 +358,7 @@ data (no tview), `variables` the tab's body.
 The "debug" verb's own headless glue (`design-docs/DebugMode.md`'s
 "Architecture decision (2026-10-18)" and its "Stage 2" plan) - no
 `tview`/`tcell`/`uikit` dependency at all, same boundary
-`internal/debugcopy`/`internal/debugrun` already keep. `debug` used to be
+`internal/debugrun` already keeps. `debug` used to be
 a second, standalone TUI of its own (M3: its own `debugApp`/`tui.go`/
 `helptables.go`, since removed); it's now built as an ordinary
 `internal/session` `liveSession` instead, with breakpoint/pause state
@@ -390,19 +366,17 @@ layered on top - this package is exactly the glue that makes that
 possible, and `internal/session` (`main.go`'s `VerbDebug` case,
 `livesession_debug.go`) is its only caller.
 
-- **debugverb.go** - `Refresher` (rebuilds the copy and skeleton for `r`, via the
-  shared `buildCopy`); `PrepareSession`: resolves "tangsible debug"'s own
+- **debugverb.go** - `PrepareSession`: resolves "tangsible debug"'s own
   arguments (rejects `--step` outright - a second, unhandled pause
-  mechanism), builds the shadow copy + `debugger:
-  always` splice (`internal/debugcopy`), and probes the spliced copy for
-  its task skeleton (`runner.BuildProgressSkeleton`) - everything up
-  through having a real, spawnable playbook ready, returned as
-  `SessionPrep` for `internal/session` to build a `liveSession` around. A
-  fatal error comes back as a `*StartError` (message + exit status), never
-  an `os.Exit`: `session.planDebug` turns it into its own `startError`.
-- **buildDirect** (debugverb.go) - the hook backend's `SessionPrep`: the real
-  files, no shadow copy (the launcher forces `linear`); `debugcopy.
-  HasNonLinearStrategy` only feeds the "free → linear" note.
+  mechanism) and probes the playbook's task skeleton
+  (`runner.BuildProgressSkeleton`) - everything up through having a real,
+  spawnable playbook ready, returned as `SessionPrep` for `internal/session`
+  to build a `liveSession` around (the run uses the real files: nothing is
+  copied or edited). `Reprepare` is the same for a restart (`r`). A fatal
+  error comes back as a `*StartError` (message + exit status), never an
+  `os.Exit`: `session.planDebug` turns it into its own `startError`.
+- **strategy.go** - `HasNonLinearStrategy`: only feeds the "free → linear"
+  note (the launcher forces `linear` itself).
 - **breakkey.go** - the hook backend's breakpoint identity: `LocationKey`
   (a task row's `path:line`, worked out from the source before the task has
   run), `RemapLocationKeys` (armed locations across a restart).
@@ -459,8 +433,7 @@ run/rerun/role session and by revisit's own rerun.
 
 - **origin.go** - display labels for where a top-level variable's value
   comes from (`file:line` project-relative, `-e`, `fact`, `built-in`,
-  `registered`), with the debug shadow copy's paths/lines mapped back;
-  used by the debug watch panel and the host verb's Variables tab.
+  `registered`); used by the debug watch panel and the host verb's Variables tab.
 
 ## internal/inventory
 

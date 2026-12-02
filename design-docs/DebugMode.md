@@ -1,7 +1,16 @@
 # Debug mode
 
-See also `DebugHooks.md`: a spiked alternative to the REPL (in-process hooks on
-the strategy layer; no shadow copy, pause *before* a task, `strategy: free`).
+**Read this first (2026-12-02): this is a design log, and its implementation
+was replaced.** Debug mode no longer drives ansible-core's task debugger
+(`debugger: always` spliced into a disposable shadow copy of the project,
+`debugrun.Session`, `internal/debugcopy`, the REPL prompt, the path
+"un-faking"). It runs `ansible-playbook` in-process under an embedded launcher
+that hooks the strategy layer, on the real files, and stops *before* a task as
+well as after it: **`DebugHooks.md` is the current design**. What this log says
+about the UI, the keys, the chrome, the watch explorer, the Resolved tab,
+restart, redo and `q`'s soft stop still holds in spirit; whatever it says about
+the splice, the shadow copy, the REPL, `readUntilPrompt`, `--all-vars`' cost, a
+breakpoint keyed by task name, or `Session` is history.
 
 ## UI ideas
 

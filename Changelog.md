@@ -4,13 +4,13 @@
 
 ### Added
 
-- `debug`: an experimental second backend that hooks ansible's strategy layer instead of driving its task debugger (`[debug] backend = "hooks"`, `"auto"` or `TANGSIBLE_DEBUG_BACKEND`; ansible-core 2.16+): it runs the real files (no shadow copy), stops before a task runs (so a variable can be changed for it) and at a failure, and a breakpoint belongs to one task, not to every task of that name; `repl` stays the default
 - `tangsible ee init --ansible-core 2.22`: installs that ansible-core on top of the base image (a real `ansible_core` entry in the draft) and pins every collection to its newest version that admits it (contradicts `--latest`)
 - `tangsible ee inspect --playbook site.yml` adds a Playbook tab: the checks of `ee verify` (syntax check, modules, lookups, binaries) run against the existing image
 - `tangsible ee inspect [--base image] [image]`: a tabbed view of an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, and, when its base image is local, what was added on top of it
 
 ### Changed
 
+- `debug` no longer drives ansible-core's task debugger through a copy of your project: it runs `ansible-playbook` in-process under a launcher that hooks ansible's strategy layer (ansible-core 2.16 or newer; an older or unhookable release is refused up front), on the real files. It stops *before* a task runs (a breakpoint, `F10`, `F11`; a variable can be changed for it), and at any failure, not only an armed one. A breakpoint now belongs to one task, not to every task of that name. `expr = value` in the watch box takes a Jinja expression, not Python. `[debug] backend` and `TANGSIBLE_DEBUG_BACKEND` are gone
 - `ee init`: a play that targets hosts other than the controller adds the ssh client (`openssh-clients`/`openssh-client`) when the base image has none (a plain `fedora` image); the `docker_compose_v2*`, `docker_image_build` and `docker_stack*` modules add `docker-cli` (and `jsondiff` for the stack modules)
 - `ee init`: rules for about forty more API-style `community.general` modules and lookups (GitLab, GitHub, Jenkins, InfluxDB, Consul, ...), the RabbitMQ lookup, `containers.podman` (`podman`) and `kubernetes.core.helm*` (`helm`, a TODO outside Fedora)
 - `ee init`: the collections of dynamic inventory plugins, of `ansible.cfg`'s callback/strategy/cache/become plugins, of `become_method`/`strategy` keys and of fully qualified Jinja filters and tests are added to `dependencies.galaxy`

@@ -1,14 +1,15 @@
-# Debug hooks: an alternative to the REPL for debug mode
+# Debug hooks: how debug mode steers ansible
 
-Status: **spiked 2026-12-01; launcher and its tests built 2026-12-02**
-(`internal/debughooks`, plan steps 1 and 2 below); **first vertical slice
-(step 3) wired the same day**: `[debug] backend = "hooks"` (or
-`TANGSIBLE_DEBUG_BACKEND=hooks`) runs debug mode on the hook backend, and
-the REPL backend's e2e debug tests pass on it unchanged. `DebugMode.md` describes what
-debug mode is today (the `debugger:` keyword spliced into a shadow copy,
-driven through ansible-core's task-debugger REPL), which stays the default; this
-document records the second way to get the same - and more - and how it is
-being introduced.
+Status: **the only backend since 2026-12-02.** Spiked 2026-12-01; the launcher
+and its tests built 2026-12-02 (`internal/debughooks`), wired into debug mode
+the same day alongside the original backend (ansible-core's own task debugger,
+driven through its REPL: the `debugger:` keyword spliced into a shadow copy of
+the project, `debugrun.Session`, `internal/debugcopy`), and that original
+backend was **removed** once the hook backend had full parity and more (see
+"Decisions" and plan step 6). `DebugMode.md` is the design log of debug mode;
+everything in it about the `debugger:` splice, the shadow copy, the REPL
+prompt and `debugger: always` describes the removed backend and is history -
+this document is current.
 
 ## Idea
 
@@ -77,7 +78,7 @@ the unchanged jsonl event fd of `OwnCallbackPlugin.md`:
   milliseconds - while running, leaves through `SystemExit(99)` like a `quit`.
 - Everything the launcher assumes of ansible is checked at start-up
   (`unsupported_reason`); on failure it answers `unsupported` and exits 125
-  without running, so the caller can fall back to the REPL backend.
+  without running; tangsible refuses to start the debug session and says why.
 
 What changed from the spike's protocol: one `reply` event type with an id and
 JSON values instead of `repr` strings, versioned `hello`, selectable stops
@@ -166,9 +167,9 @@ below (include and quit under linear only).
   AnsibleNativeEnvironment)` there. 2.19+ returns typed values but needs
   `trust_as_template(text)`.
 
-## What this replaces, and what it keeps
+## What this replaced, and what it kept
 
-Goes away (if the hook backend replaces the REPL one):
+Gone (the hook backend replaced the REPL one, 2026-12-02):
 
 - `internal/debugcopy` (hardlink shadow copy, `debugger:` splice) and the
   path un-faking in the watch explorer/Resolved tab.
@@ -177,9 +178,10 @@ Goes away (if the hook backend replaces the REPL one):
   shadow copy" step.
 - The "fires only after a task" limit: pause-before, run-to-task and
   run-to-cursor become natural; step into includes has the real chain.
-- `strategy: free` as linear (probably; needs a longer look).
+- `strategy: free` as a rewritten-linear copy: the launcher forces `linear`
+  itself (step 5) and the top bar says so.
 
-Stays:
+Stayed:
 
 - The Go side: `BreakpointSet`, the skeleton-seeded tree
   (`debugverb.SeedState`/`Cursor`), the live TUI, F-keys, the watch explorer's
@@ -188,8 +190,9 @@ Stays:
 - The jsonl event stream and the callback plugin; the hooks do not touch them.
   Host-only, like `debug` today (no EE).
 
-New to maintain: a launcher (~200 lines) and per-series shims for the points
-above. `make test-ansible` would need the debug verb in its matrix.
+New to maintain: a launcher and per-series shims for the points above;
+`make test-ansible`'s `hooks` and `e2e` suites run the debug verb on each
+ansible-core release.
 
 ## Risks and open questions
 
@@ -219,10 +222,9 @@ above. `make test-ansible` would need the debug verb in its matrix.
 ## Stops before the task (hook backend)
 
 The first slices stopped after a task like the REPL backend (a pause only
-exists after `debugger: always` has run the task). The hook backend now parks
-at **both** launcher stops, `queue` and `result`, and `Pause.Phase` tells them
-apart (`debugrun.PhaseBefore`, `PhaseResult`; the REPL backend's pauses are
-`PhaseTask`, the zero value, with the old rules).
+exists after `debugger: always` has run the task). The backend now parks at
+**both** launcher stops, `queue` and `result`, and `Pause.Phase` tells them
+apart (`debugrun.PhaseBefore`, `PhaseResult`).
 
 Which pauses the user sees (`debugrun.pauseSurfaces`; a requested stop (q) and
 F11 are unconditional):
@@ -233,8 +235,8 @@ F11 are unconditional):
 | after the result | the task failed (or the host was unreachable) and it is not ignored, or F11 |
 
 So F5 runs to the next armed task - stopping *before* it - or to the first
-failure, shown after it (where a redo is possible; the REPL backend lets an
-unarmed failure end the run, the hook backend stops at it). F11 from a before
+failure, shown after it (where a redo is possible; unlike the removed REPL
+backend, an unarmed failure does not end the run). F11 from a before
 pause runs the task on that host and stops at its result; F10 skips the rest of
 the task's hosts, results included, and stops before the next task. F12 (redo)
 and the registered values exist at an after-pause only; the bottom bar leaves
@@ -258,13 +260,11 @@ only other hosts' after-pauses of the same task.
 
 Decided with the project owner:
 
-- **The two backends coexist** for the time being; the REPL one stays the
-  default, a config key `[debug] backend = "repl" | "hooks"` (plus an
-  environment override) selects, and later perhaps `auto` = hooks with a
-  fall-back to the REPL one when the launcher answers `unsupported`. The aim is
-  to retire the REPL in the long run, but not before the hook backend has
-  proven itself against ansible-core releases (a scheduled run of the matrix
-  including ansible `devel` is part of that).
+- **The two backends coexisted** while the hook one was built and proven
+  (`[debug] backend = "repl" | "hooks" | "auto"`, `$TANGSIBLE_DEBUG_BACKEND`);
+  **the REPL one is removed** (plan step 6) and so are the setting and the
+  variable. Ansible `devel` has not been run yet; an ansible-core the launcher
+  cannot hook is refused up front instead of falling back.
 - **Minimum ansible-core 2.16** (the launcher's tests run 2.16 to 2.22).
 - **Breakpoint identity** moves to `(file, line)` for the hook backend; across
   a restart (`r`, the file may have been edited) re-mapped by `(file, task
@@ -274,7 +274,7 @@ Decided with the project owner:
   backend (other variables, filters, `true`/`none`; no Python comprehensions).
 - **A vanished tangsible quits the run** (above).
 
-Plan:
+Plan (steps 1 - 5 describe the state while both backends existed):
 
 1. **Done.** `debugrun.Driver`: the interface `internal/session` uses, the REPL
    `Session` its only implementation; no behaviour change (unit and e2e debug
@@ -282,9 +282,8 @@ Plan:
 2. **Done.** The launcher with its permanent tests (`internal/debughooks/tests`,
    22 tests, run by `make test-ansible`'s `hooks` suite: green on 2.16 - 2.22).
 3. **Done (first slice).** `debugrun.HookSession`, the Go client implementing
-   `Driver` over the protocol (`hooks.go`), behind the backend switch
-   (`config.DebugBackend`: `$TANGSIBLE_DEBUG_BACKEND`, else `[debug] backend`,
-   else `repl`). What it does and where it differs from the REPL backend:
+   `Driver` over the protocol (`hooks.go`), first behind a backend switch.
+   What it did and where it differed from the REPL backend:
    - Stops are `result` stops, i.e. *after* a task like the REPL backend's
      `debugger: always`; before-task stops stay a later feature. A pause's task
      label is ansible's own (`str(task)`: `TASK: name`, `HANDLER: name`), sent as
@@ -293,8 +292,8 @@ Plan:
      (`snapshot` = the callback plugin's `tangsible_snapshot`, so the vault
      mask and origins are the same ones as with the REPL; `vars`; `registered`),
      which are `Driver.Snapshot/TaskVars/Registered` - the session no longer
-     sends Python expressions. `Driver.Query` is a Jinja expression on this
-     backend, a Python one on the REPL backend.
+     sends Python expressions. `Driver.Query` is a Jinja expression (the REPL
+     backend's was Python).
    - `Set` keeps the `task_vars["a"][0]` target the watch panel builds (parsed
      back into the launcher's path) and takes a Jinja expression as the value.
    - The run uses a shadow copy **without** the `debugger: always` splice
@@ -302,8 +301,8 @@ Plan:
      REPL on top of the hooks): still a copy, for the free→linear rewrite and
      the skeleton, with an identity path mapping.
    - Breakpoints are still keyed by task label (step 4 changes that), the
-     top bar says `(hook backend)`, and an `unsupported` launcher is an error
-     for now (the `auto` fall-back is step 5).
+     top bar said `(hook backend)`, and an `unsupported` launcher was an error
+     (the `auto` fall-back was step 5).
 4. **Done.** Redo, set (Jinja) and the watch explorer already worked on the hook
    backend after step 3 (the REPL backend's e2e tests for them pass on it).
    Breakpoints by path:line:
@@ -348,10 +347,25 @@ Plan:
      decision is made once per session and kept across `r`. A launcher that
      passes the probe but then fails differently at run time is an error, not a
      fall-back.
-   - **The default stays `repl`.** Making `auto` the default is a one-word
+   - **The default stayed `repl`** (superseded by step 6). Making `auto` the default is a one-word
      change (`config.DebugBackendDefault`) to be made once the hook backend has
      run against ansible `devel` for a while; the REPL code and
      `internal/debugcopy` go only after that.
+
+6. **Done (2026-12-02): the REPL backend is removed.** Gone: `debugrun.Session`
+   and its Python expressions, `internal/debugcopy` (shadow copy, splice, path
+   mapping), `debugverb.Options`/`Refresher` (a restart is
+   `debugverb.Reprepare`: the skeleton again, nothing to copy), the path
+   un-faking in the watch explorer (`debugUnfakeShadowPaths`) and
+   `origin.UnspliceLine`, `Phase`'s REPL-only `PhaseTask`, `[debug] backend`,
+   `TANGSIBLE_DEBUG_BACKEND` and the `e2ehooks` suite (the `e2e` suite *is* the
+   hook backend now). What stayed from the coexistence: `debugrun.ProbeHooks`,
+   now asked at plan time (concurrently with the skeleton probe) so an
+   unsupported ansible-core fails with a clear message before the TUI opens,
+   and `debugverb.HasNonLinearStrategy` for the "(free → linear)" note. The
+   policy tests that drove a real REPL session (`breakpoints_test.go`) run on
+   the scripted driver instead. A user's `[debug] backend = ...` now reads
+   "unknown setting, ignored".
 
 ## Spike source (excerpts)
 

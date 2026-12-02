@@ -51,9 +51,9 @@ and masks only on the way into the Resolved tab and the autocomplete.
 **Helper location.** `tangsible_snapshot(task_vars)` in
 `callback/tangsible_events.py`. Debug already loads that plugin into the
 child (`debugrun` uses `CallbackPluginEnv`) and its module is reachable from
-the debugger REPL as `sys.modules['ansible.plugins.callback.tangsible_events']`
-(confirmed), so the query is one line - no multi-line REPL definitions that
-would not survive a pause. Written clean-room, like the rest of the file.
+the debug launcher's process as `sys.modules['ansible.plugins.callback.tangsible_events']`
+(confirmed), so the `snapshot` command is one call (the first implementation
+asked ansible's debugger REPL for it, one line, since removed). Written clean-room, like the rest of the file.
 
 **Output** (JSON via the same `dumps(..., default=str)`):
 
@@ -158,9 +158,8 @@ and registered results carry no origin tag at all.
 `ansible_<name>`, is a key of `ansible_facts`), `builtin` (fixed list of
 ansible's special variables) or `registered` (a dict with `changed`). Go
 (`internal/origin`) formats labels: paths relative to the working directory
-(absolute when outside it), `-e` for the command-line option. The debug run
-uses a shadow copy, so a path under it is mapped back to the real tree, and
-the line has the inserted `debugger: always` lines above it subtracted. The
+(absolute when outside it), `-e` for the command-line option. (The first debug implementation ran in a shadow copy and mapped paths and lines
+back; it is gone, the run uses the real files.) The
 current task's own `register:` name is labelled `registered`. The watch panel
 appends `  (label)` after a value, using the root variable of the expression;
 `(just set)` takes its place until the pause changes, and a variable assigned

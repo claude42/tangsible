@@ -195,12 +195,6 @@ network = "host"
 Every key in the table is optional; an absent key always means "use the
 documented default," never an error.
 
-## `[debug]`
-
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `backend` | `"repl"` | How `tangsible debug` steers ansible: `"repl"` (ansible-core's own task debugger, through a shadow copy spliced with `debugger: always`), `"hooks"` (hooks on ansible's strategy layer, `design-docs/DebugHooks.md`; needs ansible-core 2.16 or newer) or `"auto"` (`hooks` when the installed ansible-core is one the hooks work on, else `repl`; the top bar says when it fell back). `$TANGSIBLE_DEBUG_BACKEND` overrides it for one run. An invalid value warns and uses `"repl"`. |
-
 ## `[colors]`
 
 `design-docs/ColorConfig.md` documents a separate `[colors]` table for
