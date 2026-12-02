@@ -24,6 +24,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"code.aw.net/claude/tangsible/internal/origin"
 )
@@ -32,7 +34,10 @@ const (
 	vaultPlaceholder = "<vaulted>"
 	// minMaskedSecretLen: a shorter secret ("1", "yes") would shred every
 	// value it happens to occur in, so it is only masked as a whole value.
+	// wordOnlyMaxLen: up to this length a secret is masked inside another
+	// string only as a whole word (the same thresholds as ansible-core 2.22).
 	minMaskedSecretLen = 4
+	wordOnlyMaxLen     = 6
 
 	// debugSnapshotExpr asks the debugger REPL for task_vars plus the
 	// vault description; the helper lives in the callback plugin.
@@ -42,9 +47,15 @@ const (
 // vaultMask says which parts of a snapshot are vault-protected: Vaulted
 // holds key/index paths (strings and numbers) of wholly protected values,
 // Secrets the decrypted strings, to be found inside derived values too.
+//
+// Exempt names top-level variables the substring search skips: Ansible's own
+// magic variables (role_path, playbook_dir, ...) are never derived from a
+// secret, and a secret like a user name that happens to occur in a path
+// would otherwise blank it out. Whole-value masking (Vaulted) still applies.
 type vaultMask struct {
 	Vaulted [][]any
 	Secrets []string
+	Exempt  map[string]bool
 }
 
 // parseSnapshotQuery splits tangsible_snapshot's JSON reply into the
@@ -59,7 +70,16 @@ func parseSnapshotQuery(raw json.RawMessage) (json.RawMessage, vaultMask, map[st
 	if json.Unmarshal(raw, &reply) != nil || len(reply.Vars) == 0 {
 		return nil, vaultMask{}, nil, false
 	}
-	return reply.Vars, vaultMask{Vaulted: reply.Vaulted, Secrets: reply.Secrets}, reply.Origins, true
+	mask := vaultMask{Vaulted: reply.Vaulted, Secrets: reply.Secrets}
+	for name, o := range reply.Origins {
+		if o.Kind == "builtin" {
+			if mask.Exempt == nil {
+				mask.Exempt = map[string]bool{}
+			}
+			mask.Exempt[name] = true
+		}
+	}
+	return reply.Vars, mask, reply.Origins, true
 }
 
 // maskSnapshot returns vars with every vaulted path replaced by
@@ -79,7 +99,16 @@ func maskSnapshot(vars json.RawMessage, mask vaultMask) json.RawMessage {
 	for _, path := range mask.Vaulted {
 		root = setAtPath(root, path)
 	}
-	root = replaceSecrets(root, secretPattern(mask.Secrets))
+	pat := newSecretMasker(mask.Secrets)
+	if top, ok := root.(map[string]any); ok {
+		for k, v := range top {
+			if !mask.Exempt[k] {
+				top[k] = replaceSecrets(v, pat)
+			}
+		}
+	} else {
+		root = replaceSecrets(root, pat)
+	}
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
 	enc.SetEscapeHTML(false)
@@ -114,29 +143,78 @@ func setAtPath(node any, path []any) any {
 	return node
 }
 
-// secretPattern matches any secret long enough to be searched for, longest
-// first so an overlapping shorter one can't split it.
-func secretPattern(secrets []string) *regexp.Regexp {
-	var parts []string
-	for _, s := range secrets {
-		if len(s) >= minMaskedSecretLen {
-			parts = append(parts, regexp.QuoteMeta(s))
-		}
-	}
-	if len(parts) == 0 {
-		return nil
-	}
-	sort.Slice(parts, func(i, j int) bool { return len(parts[i]) > len(parts[j]) })
-	return regexp.MustCompile("(?i)" + strings.Join(parts, "|"))
+// secretMasker finds secrets inside strings the way ansible-core 2.22's own
+// output masking does (design-docs/Data Tagging.md): a secret shorter than
+// minMaskedSecretLen is never searched for, one of up to wordOnlyMaxLen
+// characters only where it stands as a whole word, longer ones anywhere.
+// Matches that overlap or touch form one run (two short secrets side by
+// side are masked together); a run is masked when it is long enough
+// (wordOnlyMaxLen+1 characters) or has a non-alphanumeric neighbour on both
+// ends. Unlike ansible's, matching ignores case.
+type secretMasker struct {
+	res []*regexp.Regexp
 }
 
-func replaceSecrets(node any, pat *regexp.Regexp) any {
+func newSecretMasker(secrets []string) *secretMasker {
+	m := &secretMasker{}
+	for _, s := range secrets {
+		if len(s) >= minMaskedSecretLen {
+			m.res = append(m.res, regexp.MustCompile("(?i)"+regexp.QuoteMeta(s)))
+		}
+	}
+	if len(m.res) == 0 {
+		return nil
+	}
+	return m
+}
+
+func (m *secretMasker) mask(text string) string {
+	var spans [][2]int
+	for _, re := range m.res {
+		for _, loc := range re.FindAllStringIndex(text, -1) {
+			spans = append(spans, [2]int{loc[0], loc[1]})
+		}
+	}
+	if len(spans) == 0 {
+		return text
+	}
+	sort.Slice(spans, func(i, j int) bool { return spans[i][0] < spans[j][0] })
+	var out strings.Builder
+	last := 0
+	for i := 0; i < len(spans); {
+		start, end := spans[i][0], spans[i][1]
+		for i++; i < len(spans) && spans[i][0] <= end; i++ {
+			if spans[i][1] > end {
+				end = spans[i][1]
+			}
+		}
+		if end-start > wordOnlyMaxLen || (!alnumBefore(text, start) && !alnumAt(text, end)) {
+			out.WriteString(text[last:start])
+			out.WriteString(vaultPlaceholder)
+			last = end
+		}
+	}
+	out.WriteString(text[last:])
+	return out.String()
+}
+
+func alnumBefore(text string, i int) bool {
+	r, _ := utf8.DecodeLastRuneInString(text[:i])
+	return i > 0 && (unicode.IsLetter(r) || unicode.IsNumber(r))
+}
+
+func alnumAt(text string, i int) bool {
+	r, _ := utf8.DecodeRuneInString(text[i:])
+	return i < len(text) && (unicode.IsLetter(r) || unicode.IsNumber(r))
+}
+
+func replaceSecrets(node any, pat *secretMasker) any {
 	if pat == nil {
 		return node
 	}
 	switch n := node.(type) {
 	case string:
-		return pat.ReplaceAllLiteralString(n, vaultPlaceholder)
+		return pat.mask(n)
 	case map[string]any:
 		for k, v := range n {
 			n[k] = replaceSecrets(v, pat)

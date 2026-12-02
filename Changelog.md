@@ -6,6 +6,10 @@
 
 - Shell completion for `-t`/`--tags`/`--skip-tags` (the playbook's tags) and `-l`/`--limit` (the inventory's hosts and groups), in bash and fish
 
+### Fixed
+
+- `debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched
+
 ## [0.6.0] - 2026-11-28
 
 ### Added

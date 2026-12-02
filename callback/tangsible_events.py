@@ -276,19 +276,48 @@ def _json_default(value):
         return str(value)
     except Exception:
         return _PLACEHOLDER
+# Like ansible-core 2.22's own masking: a secret under _MIN_SECRET_LEN
+# characters is never searched for, one up to _WORD_ONLY_MAX_LEN only where it
+# is a whole word, longer ones anywhere; matches that overlap or touch form one
+# run, masked when long enough or bounded by non-alphanumerics. Case-insensitive.
 _MIN_SECRET_LEN = 4
+_WORD_ONLY_MAX_LEN = 6
 
 
-def _mask(node, secret_pattern):
-    """Replace every occurrence of a secret inside string leaves of node."""
-    if secret_pattern is None:
+def _secret_patterns(secrets):
+    return [re.compile(re.escape(s), re.IGNORECASE) for s in secrets if len(s) >= _MIN_SECRET_LEN]
+
+
+def _mask_text(text, patterns):
+    spans = sorted(m.span() for pat in patterns for m in pat.finditer(text))
+    out, last, i = [], 0, 0
+    while i < len(spans):
+        start, end = spans[i]
+        i += 1
+        while i < len(spans) and spans[i][0] <= end:
+            end = max(end, spans[i][1])
+            i += 1
+        bounded = not (start > 0 and text[start - 1].isalnum()) and not (
+            end < len(text) and text[end].isalnum()
+        )
+        if end - start > _WORD_ONLY_MAX_LEN or bounded:
+            out.append(text[last:start])
+            out.append(_PLACEHOLDER)
+            last = end
+    out.append(text[last:])
+    return "".join(out)
+
+
+def _mask(node, patterns):
+    """Replace secrets inside string leaves of node (see _mask_text)."""
+    if not patterns:
         return node
     if isinstance(node, str):
-        return secret_pattern.sub(_PLACEHOLDER, node)
+        return _mask_text(node, patterns)
     if isinstance(node, dict):
-        return {key: _mask(value, secret_pattern) for key, value in node.items()}
+        return {key: _mask(value, patterns) for key, value in node.items()}
     if isinstance(node, list):
-        return [_mask(value, secret_pattern) for value in node]
+        return [_mask(value, patterns) for value in node]
     return node
 
 
@@ -334,11 +363,7 @@ def tangsible_variables(task_vars, stub_path=None):
     for path in snap["vaulted"]:
         if path and path[0] in plain:
             _set_at_path(plain, path)
-    parts = [re.escape(s) for s in snap["secrets"] if len(s) >= _MIN_SECRET_LEN]
-    pattern = None
-    if parts:
-        parts.sort(key=len, reverse=True)
-        pattern = re.compile("|".join(parts), re.IGNORECASE)
+    pattern = _secret_patterns(snap["secrets"])
     return {
         "variables": _mask(plain, pattern),
         "origins": {name: info for name, info in origins.items() if name in plain},

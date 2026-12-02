@@ -56,3 +56,68 @@ func TestParseSnapshotQuery(t *testing.T) {
 		t.Error("a bare task_vars object must not parse as a helper reply")
 	}
 }
+
+func TestMaskSnapshotExemptAndFloor(t *testing.T) {
+	vars := json.RawMessage(`{"role_path":"/home/claude/r","dest":"/home/claude/x","user":"claude","url":"pg://hunter2pass@db"}`)
+	mask := vaultMask{
+		Vaulted: [][]any{{"user"}},
+		Secrets: []string{"claude", "hunter2pass"},
+		Exempt:  map[string]bool{"role_path": true},
+	}
+	var got map[string]string
+	if err := json.Unmarshal(maskSnapshot(vars, mask), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["role_path"] != "/home/claude/r" || got["dest"] != "/home/<vaulted>/x" {
+		t.Errorf("exempt variable searched, or a whole-word short secret missed: %v", got)
+	}
+	if got["user"] != "<vaulted>" || got["url"] != "pg://<vaulted>@db" {
+		t.Errorf("whole value and long secret still masked: %v", got)
+	}
+	mask.Secrets = []string{"claude-long-secret"}
+	vars = json.RawMessage(`{"role_path":"/x/claude-long-secret","other":"/x/claude-long-secret"}`)
+	if err := json.Unmarshal(maskSnapshot(vars, mask), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["role_path"] != "/x/claude-long-secret" || got["other"] != "/x/<vaulted>" {
+		t.Errorf("exempt variable searched anyway: %v", got)
+	}
+}
+
+func TestParseSnapshotQueryExemptsBuiltins(t *testing.T) {
+	_, mask, _, _ := parseSnapshotQuery(json.RawMessage(`{"vars":{},"origins":{"role_path":{"kind":"builtin"},"a":{"kind":"fact"}}}`))
+	if !mask.Exempt["role_path"] || mask.Exempt["a"] {
+		t.Errorf("got %v", mask.Exempt)
+	}
+}
+
+// The expectations are what ansible-core 2.22's own masker does with the same
+// secrets (checked against 2.22.0b2), except that matching here ignores case.
+func TestSecretMaskerLikeAnsible(t *testing.T) {
+	m := newSecretMasker([]string{"abcd", "efgh", "longsecret1", "xy"})
+	for in, want := range map[string]string{
+		"/abcd/":          "/<vaulted>/",
+		"abcd_x":          "<vaulted>_x",
+		"-abcd-":          "-<vaulted>-",
+		"abcd.":           "<vaulted>.",
+		"abcd":            "<vaulted>",
+		"abcd1":           "abcd1",
+		"1abcd":           "1abcd",
+		"abcdX":           "abcdX",
+		"\u00e9 abcd":     "\u00e9 <vaulted>",
+		"abcdefgh":        "<vaulted>",
+		"abcd efgh":       "<vaulted> <vaulted>",
+		"abcdx efgh":      "abcdx <vaulted>",
+		"xabcdefghx":      "x<vaulted>x",
+		"xlongsecret1x":   "x<vaulted>x",
+		"pre-LONGSECRET1": "pre-<vaulted>",
+		"xy xy":           "xy xy",
+	} {
+		if got := m.mask(in); got != want {
+			t.Errorf("mask(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if newSecretMasker([]string{"abc"}) != nil {
+		t.Error("a secret under 4 characters must never be searched for")
+	}
+}
