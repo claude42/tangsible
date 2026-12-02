@@ -49,7 +49,9 @@ instead, to try plugin edits without rebuilding. Fixtures in `testdata/` are des
 vault fixtures, ...).
 
 `completions/` (bash, fish) is hand-maintained: update it whenever verbs or
-flags change.
+flags change. The values of `-t`/`-l` come from the hidden `tangsible
+__complete` (`internal/complete`, `completions/README.md`): keep the scripts
+thin, put rules there.
 
 Testing philosophy: `design-docs/TESTING.md` (pure functions first; tmux for
 the UI). When checking the TUI live in tmux: `capture-pane -e` emits

@@ -27,3 +27,23 @@ No separate zsh script is provided; zsh's `bashcompinit` can load the bash
 script above (`autoload -U bashcompinit && bashcompinit` in `.zshrc`, then
 source `tangsible.bash`).
 
+
+## What completes
+
+Verbs, playbooks, roles, every `ansible-playbook` flag, and - for `run`,
+`rerun`, `debug` and `view` - the values of `-t`/`--tags`/`--skip-tags` (the tags
+found in the playbook's source, including its roles) and, for those and `role`,
+of `-l`/`--limit` (the inventory's hosts and groups). They are looked up by
+`tangsible` itself (a hidden `tangsible __complete`, `internal/complete`), so
+the scripts stay thin:
+
+- **Tags** come from a static scan of the playbook (the typed one, else the
+  default playbook), no ansible run: about 0.3 s for a project of 50 roles.
+  Tags only a dynamic include defines are not found.
+- **Hosts** run `ansible-inventory --list` with the `-i`, `--vault-id`,
+  `--vault-password-file` and `-e` options typed so far (about 0.4 s), killed
+  after 3 s so a slow inventory never hangs the prompt. A failing inventory
+  just offers nothing.
+- A comma list (`-t web,ng<TAB>`) completes its last item; in a host pattern
+  `:`, `,`, `!` and `&` (`web:!db`, `web:&prod`) work too. `~regex` patterns
+  are left alone.

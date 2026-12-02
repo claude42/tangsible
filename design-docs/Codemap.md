@@ -407,6 +407,18 @@ run/rerun/role session and by revisit's own rerun.
   depend on each other for this; this package is what broke that
   cycle).
 
+## internal/complete
+
+- **complete.go** - the hidden `tangsible __complete <tags|hosts> <word> --
+  <words before it>` the completion scripts call: the playbook's tags (the
+  static `source.BuildTaskSourceIndex` scan, no ansible run) and the
+  inventory's hosts and groups (`ansible-inventory --list` with the
+  inventory/vault options typed so far, 3 s timeout); comma/colon lists
+  complete their last item, `!`/`&` modifiers are kept. Prints one
+  replacement per line and nothing else, ever.
+- **bash_test.go** - drives `completions/tangsible.bash` the way bash does
+  (words split at `:`, `&`, `=`) against a stub `tangsible`.
+
 ## internal/host
 
 - **host.go** - the "host"/"hosts" verbs: a standalone five-tab view

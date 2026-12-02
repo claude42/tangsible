@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Shell completion for `-t`/`--tags`/`--skip-tags` (the playbook's tags) and `-l`/`--limit` (the inventory's hosts and groups), in bash and fish
+
 ## [0.6.0] - 2026-11-28
 
 ### Added
