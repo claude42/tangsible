@@ -168,6 +168,7 @@ func jinjaStringLiteral(s string) string {
 // role_path/inventory_dir/inventory_file, which *are* overridable and so
 // need no help here). It is the user's real project directory.
 func resolveTaskValues(taskPath, taskSource, host string, rest []string, extraVarsFile, realPlaybookDir string) (string, error) {
+	taskSource = stripYAMLCommentLines(taskSource)
 	// An expression that raises on an undefined name (a loop variable
 	// inside hostvars[item], say) aborts the whole render, taking every
 	// resolvable expression of the task down with it. Such expressions are
@@ -399,4 +400,38 @@ func resolveTaskValuesFromSnapshot(taskPath, taskSource, host string, rest []str
 	}
 	text = resolveConditionsInText(text, taskSource, snapshot)
 	return resolveRegisterInText(text, snapshot), nil
+}
+
+// blockScalarStart matches a line that opens a YAML block scalar (`key: |`,
+// `- >-`, ...): the more deeply indented lines after it are text, not YAML.
+var blockScalarStart = regexp.MustCompile(`(^|[:\-]\s+)[|>][+-]?[0-9]?[+-]?\s*(#.*)?$`)
+
+// stripYAMLCommentLines drops the lines that are only a YAML comment from a
+// task's source text. The text is rendered as a Jinja template, which knows
+// nothing of YAML: a {{ }} in a comment (the source of a task runs on to the
+// next one, so a commented-out task below is part of it) would be evaluated,
+// and could fail. Lines inside a block scalar are kept, a `#` there is text.
+func stripYAMLCommentLines(src string) string {
+	lines := strings.Split(src, "\n")
+	out := make([]string, 0, len(lines))
+	blockParent := -1 // indent of the line that opened a block scalar; -1: none
+	for _, line := range lines {
+		trimmed := strings.TrimLeft(line, " \t")
+		indent := len(line) - len(trimmed)
+		if blockParent >= 0 {
+			if trimmed == "" || indent > blockParent {
+				out = append(out, line)
+				continue
+			}
+			blockParent = -1
+		}
+		if strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if blockScalarStart.MatchString(strings.TrimRight(line, " \t")) {
+			blockParent = indent
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
 }

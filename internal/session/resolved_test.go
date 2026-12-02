@@ -232,3 +232,32 @@ func TestResolveTaskValuesFromSnapshot_IgnoresBecome_Live(t *testing.T) {
 		t.Errorf("got %q, want 2", got)
 	}
 }
+
+func TestStripYAMLCommentLines(t *testing.T) {
+	src := "- name: a\n" +
+		"  ansible.builtin.copy:\n" +
+		"    src: \"{{ x }}\"\n" +
+		"  loop: \"{{ y }}\"  # kept: only whole-line comments go\n" +
+		"  shell: |\n" +
+		"    echo hi\n" +
+		"    # a comment for the shell, text for YAML\n" +
+		"\n" +
+		"    echo {{ z }}\n" +
+		"#- name: commented out\n" +
+		"#  debug: msg=\"{{ lookup('file', inventory_hostname) }}\"\n" +
+		"  # indented comment\n" +
+		"  when: ok\n"
+	want := "- name: a\n" +
+		"  ansible.builtin.copy:\n" +
+		"    src: \"{{ x }}\"\n" +
+		"  loop: \"{{ y }}\"  # kept: only whole-line comments go\n" +
+		"  shell: |\n" +
+		"    echo hi\n" +
+		"    # a comment for the shell, text for YAML\n" +
+		"\n" +
+		"    echo {{ z }}\n" +
+		"  when: ok\n"
+	if got := stripYAMLCommentLines(src); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
