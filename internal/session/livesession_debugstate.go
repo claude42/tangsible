@@ -52,7 +52,7 @@ type debugState struct {
 	// QueueUpdateDraw immediately once debugrun.Spawn succeeds, before
 	// the blocking call that follows it (the exact race a previous,
 	// separate debug TUI already fixed once - must not regress here).
-	sess *debugrun.Session
+	sess debugrun.Driver
 	// refresher rebuilds the shadow copy for a restart ('r'); see
 	// debugRestart. restarting is true from the moment a restart
 	// begins until its new copy is installed.

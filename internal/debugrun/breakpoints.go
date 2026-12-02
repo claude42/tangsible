@@ -120,7 +120,7 @@ const (
 // that only wants some work done for a pause that will actually be
 // surfaced reads willSurface to decide (debug itself no longer does: it
 // queries every pause).
-func RunWithBreakpoints(sess *Session, bps *BreakpointSet, mode StepMode, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
+func RunWithBreakpoints(sess Driver, bps *BreakpointSet, mode StepMode, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
 	pause, eof, err := sess.Start()
 	return applyPolicy(sess, bps, mode, "", pause, eof, err, stopRequested, onPause)
 }
@@ -132,7 +132,7 @@ func RunWithBreakpoints(sess *Session, bps *BreakpointSet, mode StepMode, stopRe
 // meaningful only under StepNextTask, where it's what every further pause
 // is compared against; every other mode ignores it. stopRequested/
 // onPause: see RunWithBreakpoints.
-func ContinueWithBreakpoints(sess *Session, bps *BreakpointSet, mode StepMode, fromTask string, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
+func ContinueWithBreakpoints(sess Driver, bps *BreakpointSet, mode StepMode, fromTask string, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
 	pause, eof, err := sess.Continue()
 	return applyPolicy(sess, bps, mode, fromTask, pause, eof, err, stopRequested, onPause)
 }
@@ -168,7 +168,7 @@ func ContinueWithBreakpoints(sess *Session, bps *BreakpointSet, mode StepMode, f
 // re-pause of targetTask/targetHost, or a different task entirely if the
 // target was somehow never seen again - e.g. consumed some other way -
 // false for every interleaved one silently driven past.
-func RedoUntilTarget(sess *Session, targetTask, targetHost string, onPause func(Pause, bool)) (Pause, bool, error) {
+func RedoUntilTarget(sess Driver, targetTask, targetHost string, onPause func(Pause, bool)) (Pause, bool, error) {
 	pause, eof, err := sess.Redo()
 	for {
 		if err != nil || eof {
@@ -211,7 +211,7 @@ func RedoUntilTarget(sess *Session, targetTask, targetHost string, onPause func(
 // sitting at. willSurface is computed once and reused for both onPause's
 // own parameter and the return decision below, so the two can never
 // disagree.
-func applyPolicy(sess *Session, bps *BreakpointSet, mode StepMode, fromTask string, pause Pause, eof bool, err error, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
+func applyPolicy(sess Driver, bps *BreakpointSet, mode StepMode, fromTask string, pause Pause, eof bool, err error, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
 	for {
 		willSurface := (stopRequested != nil && stopRequested()) || mode == StepOne || bps.Has(pause.Task) ||
 			(mode == StepNextTask && pause.Task != fromTask)

@@ -471,7 +471,7 @@ func (s *liveSession) debugRedo() {
 // based ambiguity breakpoints themselves already do (debugverb.
 // TaskLabel's own doc comment: two tasks sharing an exact name alias to
 // the same breakpoint) - a known, pre-existing limitation, not a new one.
-func (s *liveSession) debugOnPause(sess *debugrun.Session) func(debugrun.Pause, bool) {
+func (s *liveSession) debugOnPause(sess debugrun.Driver) func(debugrun.Pause, bool) {
 	return func(pause debugrun.Pause, _ bool) {
 		raw, meta, ok := s.debugCaptureSnapshot(sess)
 		if !ok {
@@ -496,7 +496,7 @@ func (s *liveSession) debugOnPause(sess *debugrun.Session) func(debugrun.Pause, 
 // helper can't be queried, it falls back to a bare task_vars with an empty
 // mask. ok=false on any query failure, the same silent-fallback contract
 // debugOnPause's own inline version already had.
-func (s *liveSession) debugCaptureSnapshot(sess *debugrun.Session) (json.RawMessage, snapshotMeta, bool) {
+func (s *liveSession) debugCaptureSnapshot(sess debugrun.Driver) (json.RawMessage, snapshotMeta, bool) {
 	var meta snapshotMeta
 	raw, err := sess.Query(debugSnapshotExpr)
 	if err == nil {
@@ -618,7 +618,7 @@ func (s *liveSession) debugSetWatch(expr, target, value string) bool {
 // unchanged on any error (no register: on this task, a query failure,
 // unparseable JSON) - the same silent-fallback contract the rest of this
 // cache's consumers already rely on.
-func mergeRegisteredResult(raw json.RawMessage, sess *debugrun.Session) json.RawMessage {
+func mergeRegisteredResult(raw json.RawMessage, sess debugrun.Driver) json.RawMessage {
 	merged, _ := mergeRegisteredResultNamed(raw, sess)
 	return merged
 }
@@ -636,7 +636,7 @@ const registeredValuesExpr = `(dict(result.utr.registered_values or {}) if hasat
 // mergeRegisteredResultNamed is mergeRegisteredResult that also reports the
 // (first, by name) register name it merged under ("" when it left raw
 // unchanged).
-func mergeRegisteredResultNamed(raw json.RawMessage, sess *debugrun.Session) (json.RawMessage, string) {
+func mergeRegisteredResultNamed(raw json.RawMessage, sess debugrun.Driver) (json.RawMessage, string) {
 	regRaw, err := sess.Query(registeredValuesExpr)
 	if err != nil {
 		return raw, ""
@@ -805,8 +805,8 @@ func (s *liveSession) debugFinish() {
 // normal live run uses) into s.debug.cursor, for the session's whole
 // lifetime. Runs on its own goroutine; every mutation goes through
 // QueueUpdateDraw, same discipline as debugStartOrContinue.
-func (s *liveSession) debugDrainEvents(sess *debugrun.Session) {
-	for item := range sess.Events {
+func (s *liveSession) debugDrainEvents(sess debugrun.Driver) {
+	for item := range sess.EventStream() {
 		if !item.IsEvent {
 			continue
 		}
@@ -942,7 +942,7 @@ func (s *liveSession) debugRestart(args []string) {
 // endDebugSession closes sess's pipes (EOF makes a paused debugger quit)
 // and waits for the child, killing it if it does not leave within a few
 // seconds.
-func endDebugSession(sess *debugrun.Session) {
+func endDebugSession(sess debugrun.Driver) {
 	done := make(chan struct{})
 	go func() {
 		sess.Close()
