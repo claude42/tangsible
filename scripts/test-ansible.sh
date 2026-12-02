@@ -88,6 +88,20 @@ if [ ! -d "$site/ansible_collections/ansible/posix" ]; then
 	}
 fi
 
+# A newer cryptography than an older ansible-core expects makes every
+# ansible process print a "CryptographyDeprecationWarning: DSA is deprecated"
+# to stderr, which the tests that parse ansible's output (vault interop,
+# Variables, View's reload error) trip over. Filtered inside the venv with a
+# .pth file (run by every interpreter of the venv at startup): neither
+# PYTHONWARNINGS (the e2e tests run in tmux, which does not pass this script's
+# environment on to a server that is already running) nor sitecustomize
+# (Debian's own, in the stdlib directory, shadows one in site-packages) reaches
+# every process.
+quiet=$site/tangsible-quiet.pth
+if [ ! -f "$quiet" ]; then
+	echo 'import warnings; warnings.filterwarnings("ignore", message=".*DSA is deprecated.*")' >"$quiet"
+fi
+
 export PATH=$venv/bin:$PATH
 if [ "${ISOLATE:-1}" = 1 ]; then
 	home=$(mktemp -d)
