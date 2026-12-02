@@ -55,6 +55,7 @@ series unless a line says so; "Tested releases" at the end has the results of
 | 20 | Execution-environment image conventions, Galaxy API | D | `internal/ee`, `internal/runner/ee.go`, `internal/eeinit/galaxy.go` | EE runs fail to start; collection versions unresolved |
 | 22 | Rendering a template whose variables are undefined: the wording of ansible's error, and `default()` on an undefined expression | C/D | `internal/template/template.go`, `internal/jinjawrap` | no tolerant render: the tab shows ansible's own error, as before |
 | 21 | The variable sources, one at a time: `PlaybookCLI._play_prereqs`, `get_vars_from_path`, `Group`/`Host`/`Role` variable methods, `VARIABLE_PRECEDENCE` | A | `internal/varscrawl/loader.py` | the host views' Variables tab shows the error; or the order is wrong (the check against ansible's own answer marks it) |
+| 23 | Debug hooks: `StrategyBase._queue_task`/`_process_pending_results`/`_execute_meta` (names, parameters), the result object shapes, `PlayIterator._host_states`/`set_state_for_host`, `_play._removed_hosts`, `_tqm._failed_hosts`/`_unreachable_hosts`/`_stats`, `_blocked_hosts`, `TemplateEngine`, `Task.load_data`/`post_validate`/`_validate_register`, `task._parent`/`statically_loaded`/`get_path()` | A | `internal/debughooks/launcher.py` | the launcher reports `unsupported` (exit 125) at start-up and tangsible falls back to the REPL backend; an instance attribute that moved fails the one command (an error reply), not the run |
 
 ## 1. The callback plugin: hooks and objects (class B, A)
 
@@ -430,6 +431,38 @@ Not ansible-core, but the same kind of risk:
   registry (ghcr.io) for image tags. Best effort; never fails the command
   (`EEInit.md`).
 
+## 23. Debug hooks (class A) - `internal/debughooks`
+
+`launcher.py` runs `ansible-playbook` in-process with hooks on `StrategyBase`
+(`DebugHooks.md`). It was written from ansible-core's own `Debugger` and
+`debug_closure`, and what it assumes is checked or tolerated like this:
+
+* **The three hooked methods and their leading parameters** (`HOOKED` in the
+  launcher) are checked at start-up by `unsupported_reason`: a missing method
+  or a renamed parameter ends the launcher with `{"ev":"unsupported"}` and exit
+  status 125 before anything runs, so the caller can use the REPL backend.
+* **The result object has three shapes** (`TaskResult` up to 2.18,
+  `_RawTaskResult` 2.19/2.20, `HostTaskResult` with `.utr` from 2.21); `_unpack`
+  tells them apart by attribute. A fourth shape raises on the first result.
+* **Redo** restores one host's entries of `_tqm._stats` (`STAT_KEYS`),
+  `_failed_hosts`, `_unreachable_hosts`, `_play._removed_hosts` and the
+  iterator's host state, taken before ansible processes the result; sets
+  `_blocked_hosts` (free) and re-queues. A moved attribute fails that one
+  command with an error reply. Not replicated from core: `run_once` failure
+  marks on other hosts.
+* **Redo after a `set` rebuilds the task** (`load_data` + `post_validate` with
+  `TemplateEngine` on 2.19+, `Templar` before), plus on 2.22 a repair of
+  `register:` (`_validate_register`). Same assumptions as the REPL backend's
+  `update_task` step.
+* **Templating an expression** needs `trust_as_template` from 2.19, and the
+  native environment (`AnsibleNativeEnvironment`) before it, to get typed
+  values.
+* **Meta tasks** never reach `_queue_task`; `_execute_meta` is observed only.
+* **Driver loss** is detected by polling the command pipe from the hooks
+  (no thread: a threaded process makes every worker fork a multi-threaded one).
+
+Checked by `internal/debughooks/tests` (`make test-ansible` suite `hooks`).
+
 ## 22. Undefined variables in a template (class C/D) - `template`
 
 `tangsible template` renders a rewritten copy of the template when the plain
@@ -454,7 +487,7 @@ variables"). It assumes:
 ## Keeping this current
 
 * **When a new ansible-core series appears**, `make test-ansible VERSION=2.20`
-  (`scripts/test-ansible.sh`) runs all three suites below against it in a
+  (`scripts/test-ansible.sh`) runs the suites below against it in a
   virtualenv of its own, with an empty HOME and no `ANSIBLE_*` variables so
   the result is about the release and not your setup. By hand, the same, in
   this order:

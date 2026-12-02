@@ -292,13 +292,25 @@ step) - headless, consumed by `internal/debugverb.PrepareSession`.
 - **strategy.go** - `ForceLinearStrategy`: rewrites non-linear play
   `strategy:` values to `linear` in the copy (debug needs lockstep).
 
+## internal/debughooks
+
+Debug mode's hook backend (`design-docs/DebugHooks.md`): `launcher.py`, an
+embedded Python script (`embed.go`, `Script`) that runs `ansible-playbook`
+in-process with hooks on `StrategyBase`, and the line-delimited JSON protocol
+documented at its top. `tests/` (`harness.py`, `test_hooks.py`) run real
+playbooks through it against every supported ansible-core
+(`testdata/debughooks/`, `make test-ansible`'s `hooks` suite). The Go client
+that implements `debugrun.Driver` over this protocol is not written yet.
+
 ## internal/debugrun
 
 Debug mode's live process driver (`design-docs/DebugMode.md`'s M1 build
 step) - headless; the two previous primitives (`internal/debugcopy`,
 `internal/source.ListTaskLocations`) feed it a spliced shadow copy to
 run, and `internal/session`'s own orchestration goroutine
-(`livesession_debug.go`'s `debugStartOrContinue`) drives it.
+(`livesession_debug.go`'s `debugStartOrContinue`) drives it. `driver.go`
+holds the `Driver` interface `internal/session` talks to (`Session`, the REPL
+backend, is one implementation; `internal/debughooks` will be the other).
 
 - **session.go** - `Session`/`Spawn`: runs one `ansible-playbook`
   invocation against a shadow copy, with the bundled jsonl callback wired

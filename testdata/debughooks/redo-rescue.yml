@@ -1,0 +1,13 @@
+# A failure that a rescue would handle: redoing it with the variable set must
+# leave no trace of the rescue (no rescue task, rescued=0).
+- hosts: h1
+  gather_facts: false
+  tasks:
+    - block:
+        - name: flaky
+          command: "test '{{ ok_now | default('no') }}' = yes"
+      rescue:
+        - name: rescue
+          debug: msg=rescued
+    - name: after
+      debug: msg=after

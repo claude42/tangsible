@@ -1,0 +1,2 @@
+- name: role inner
+  debug: msg=role

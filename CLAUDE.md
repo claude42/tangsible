@@ -33,6 +33,9 @@ go test ./...                     # unit tests; -run <Name> for one
 "$(head -1 "$(command -v ansible-playbook)" | sed 's/^#! *//')" -m unittest discover -s callback-tests
                                   # callback plugin: ansible's own interpreter (some tests
                                   #   import ansible; python3 on PATH may lack it, e.g. macOS)
+"$(head -1 "$(command -v ansible-playbook)" | sed 's/^#! *//')" -m unittest discover -s internal/debughooks/tests
+                                  # debug hook launcher (design-docs/DebugHooks.md): same interpreter rule;
+                                  #   real ansible-playbook runs, slow-ish (~1 min)
 go test -tags e2e ./...           # + tmux-driven e2e (e2e/rerun_test.go; needs tmux, ansible-playbook;
                                   #   e2e/ee_test.go also needs podman + TANGSIBLE_EE_IMAGE=<pulled image>, e.g.
                                   #   podman pull ghcr.io/ansible-community/community-ee-base:latest)

@@ -1,0 +1,15 @@
+- hosts: h1
+  gather_facts: false
+  tasks:
+    - name: top
+      debug: msg=top
+    - name: include_tasks
+      include_tasks: tasks/inc.yml
+    - name: import_tasks
+      import_tasks: tasks/imp.yml
+    - name: include_role
+      include_role: { name: r1 }
+    - name: a meta
+      meta: flush_handlers
+    - name: last
+      debug: msg=last

@@ -1,9 +1,12 @@
 # Debug hooks: an alternative to the REPL for debug mode
 
-Status: **spiked 2026-12-01, nothing implemented.** `DebugMode.md` describes
-what debug mode is today (the `debugger:` keyword spliced into a shadow copy,
-driven through ansible-core's task-debugger REPL). This document records a
-second way to get the same - and more - and what the spike showed.
+Status: **spiked 2026-12-01; launcher and its tests built 2026-12-02**
+(`internal/debughooks`, plan steps 1 and 2 below). The Go client, the TUI
+wiring and the backend switch are not written. `DebugMode.md` describes what
+debug mode is today (the `debugger:` keyword spliced into a shadow copy,
+driven through ansible-core's task-debugger REPL), which stays the default; this
+document records the second way to get the same - and more - and how it is
+being introduced.
 
 ## Idea
 
@@ -46,26 +49,43 @@ All on `StrategyBase`, which `linear`, `free` and `host_pinned` inherit
 Patching the methods on the class is enough; ansibug's swap of the instance's
 `__class__` is not needed.
 
-## Protocol (spike)
+## Protocol
 
-JSON lines on two inherited fds (`TANGSIBLE_HOOK_FDS="3,4"`), next to the
-unchanged jsonl event fd of `OwnCallbackPlugin.md`.
+The authority is the docstring of `internal/debughooks/launcher.py`; in short,
+JSON lines on two inherited fds (`TANGSIBLE_HOOK_FDS="<in>,<out>"`), next to
+the unchanged jsonl event fd of `OwnCallbackPlugin.md`:
 
-```
-child -> driver   {"ev":"queue","host","task","action","path","chain":[{type,name,path,static}],"nvars"}
-                  {"ev":"result","host","task","failed","skipped","unreachable"}
-                  {"ev":"resultstop","host","task","rc","msg"}      (only with TANGSIBLE_HOOK_RESULT_STOP=1)
-                  {"ev":"meta","host","task","action","raw","path"}
-driver -> child   {"cmd":"eval","id":N,"expr":"..."}   -> {"ev":"eval","id":N,"ok":bool,"value":repr}
-                  {"cmd":"set","name":"x","expr":"..."} -> {"ev":"set","ok":bool}
-                  {"cmd":"go"} | {"cmd":"redo"} | {"cmd":"quit"}
-```
+- `TANGSIBLE_HOOK_STOPS` names where the strategy thread parks: `queue`
+  (before every task), `result` (after every result), `failed` (after an
+  unignored failed/unreachable result). Events always flow, `"wait": true`
+  says the thread is now parked and reading commands.
+- Events: `hello` (protocol version, ansible version, stops, whether redo is
+  possible) or `unsupported` (+ exit 125), `queue`, `result`, `meta`, `reply`.
+  A `queue`/`result` event carries host, task, uuid, action, path, line and
+  (queue) the parent `chain`.
+- Commands: `eval` (a Jinja expression, JSON value back; at a result stop the
+  result is `result`), `set` (a path like `["d","k",0]` and a Jinja
+  expression), `go`, `redo`, `quit`.
+- While parked **the strategy thread itself reads and answers** the commands
+  until `go`/`redo`: no reader thread, no locking - nothing else touches
+  `task_vars` or the iterator while it is parked, and no thread means workers
+  are not forked from a multi-threaded process.
+- A vanished consumer is a quit, never a resume: a closed command pipe while
+  parked, or - polled from the hooks, which the strategy loop runs every few
+  milliseconds - while running, leaves through `SystemExit(99)` like a `quit`.
+- Everything the launcher assumes of ansible is checked at start-up
+  (`unsupported_reason`); on failure it answers `unsupported` and exits 125
+  without running, so the caller can fall back to the REPL backend.
 
-While stopped, **the strategy thread itself reads and answers the commands**
-in a loop until `go`/`redo`. No reader thread, no locking: nothing else
-touches `task_vars` or the iterator while the strategy thread is parked. If
-the driver closes its end, the loop returns and the run continues without
-debugging.
+What changed from the spike's protocol: one `reply` event type with an id and
+JSON values instead of `repr` strings, versioned `hello`, selectable stops
+(the spike only knew queue stops and failed-result stops), `set` takes a path
+and writes copy-on-write (the containers are shared with ansible's variable
+cache, a write in place leaks into later tasks), and redo restores the host's
+own bookkeeping from a snapshot taken before the result was processed (stats
+counters, failed/unreachable marks, `_removed_hosts`, iterator state) instead
+of the hand-picked decrements of the spike - exact for a rescued, ignored,
+skipped or successful result too.
 
 ## What the spike showed
 
@@ -182,30 +202,63 @@ above. `make test-ansible` would need the debug verb in its matrix.
   results are processed. For a debugger that is acceptable (the REPL does
   the same); the live tree is fed by the callback plugin, which was not
   measured during a pause.
-- **Not spiked:** `host_pinned`; `ignore_errors`/`rescue`/`always` blocks
-  around a redo; `run_once`/`serial`/`throttle` with redo (core's
+- **Not covered by tests yet:** `host_pinned`; `run_once`/`serial`/`throttle` with redo (core's
   `debug_closure` has a `run_once` branch that resets *other* hosts' states -
   not replicated); `delegate_to`; handlers (`Handler` tasks take the same
   `_queue_task` path but the redo of one was not tried); a pause surviving
-  `--forks` worker saturation; the driver vanishing mid-pause (the spike
-  resumes unattended; a real one probably should quit instead); 2.17.
+  `--forks` worker saturation. (Covered since the launcher: a redo around
+  `rescue`, a redo of a successful task, the driver vanishing, 2.17.)
 - **Redo header.** Core does not re-send `v2_playbook_on_task_start` on
   redo (`DebugMode.md` round 9); the re-run's result appears under the old
   header. Unchanged by this approach.
 - **meta** (above) remains unpausable and unreadable (no `task_vars`).
 - **Restart** (`r`) still means a new process; unchanged.
 
-## Suggested path
+## Decisions (2026-12-02) and plan
 
-1. Spike done (this document). 2. Decide: backend behind `debugrun`'s session
-interface, selected by capability, with the REPL backend as fallback while
-the hook one reaches parity - or a clean switch. 3. Implement the launcher
-under `internal/debughooks/` (embedded like `staticplay`'s script) with its own
-Python tests (`callback-tests`-style) run under ansible's interpreter, and
-add the debug verb to `make test-ansible`. 4. Retire `debugcopy` and the REPL
-code once the e2e tests pass on the hook backend.
+Decided with the project owner:
+
+- **The two backends coexist** for the time being; the REPL one stays the
+  default, a config key `[debug] backend = "repl" | "hooks"` (plus an
+  environment override) selects, and later perhaps `auto` = hooks with a
+  fall-back to the REPL one when the launcher answers `unsupported`. The aim is
+  to retire the REPL in the long run, but not before the hook backend has
+  proven itself against ansible-core releases (a scheduled run of the matrix
+  including ansible `devel` is part of that).
+- **Minimum ansible-core 2.16** (the launcher's tests run 2.16 to 2.22).
+- **Breakpoint identity** moves to `(file, line)` for the hook backend; across
+  a restart (`r`, the file may have been edited) re-mapped by `(file, task
+  name, nth occurrence)`. User-visible: two tasks sharing a name no longer
+  share a breakpoint.
+- **`expr = value` in the watch box is a Jinja expression** with the hook
+  backend (other variables, filters, `true`/`none`; no Python comprehensions).
+- **A vanished tangsible quits the run** (above).
+
+Plan:
+
+1. **Done.** `debugrun.Driver`: the interface `internal/session` uses, the REPL
+   `Session` its only implementation; no behaviour change (unit and e2e debug
+   tests unchanged).
+2. **Done.** The launcher with its permanent tests (`internal/debughooks/tests`,
+   22 tests, run by `make test-ansible`'s `hooks` suite: green on 2.16 - 2.22).
+3. The Go client implementing `Driver` over the protocol, behind the backend
+   switch; a first vertical slice: run to a breakpoint, next task, step, the
+   Resolved tab. **Two things to settle there:** the REPL backend's natural stop
+   is *after* a task (every task has `debugger: always`), the hooks' is *before*
+   - the first slice should use `result` stops to behave like the REPL backend
+   and add before-stops as a feature afterwards; and the Resolved/watch data
+   needs a "task_vars as JSON" command **with the same vault masking** the
+   callback plugin's snapshot applies (the launcher's `eval` is unmasked, like
+   the REPL's `Query`; the masking lives in the Go/plugin side today).
+4. Redo, set (Jinja) and the watch explorer on the hook backend; breakpoints by
+   path:line.
+5. Parity with the REPL backend's e2e tests, then the `auto` default; the REPL
+   code and `internal/debugcopy` are removed only later.
 
 ## Spike source (excerpts)
+
+(The spike itself was deleted; the launcher in `internal/debughooks` is its
+successor. The excerpts show the idea.)
 
 The hook skeleton (the strategy thread serves commands while parked):
 

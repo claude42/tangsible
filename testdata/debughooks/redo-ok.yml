@@ -1,0 +1,6 @@
+# A task that succeeds (changed): redoing it must not double its recap counts.
+- hosts: h1
+  gather_facts: false
+  tasks:
+    - name: once
+      command: echo hi
