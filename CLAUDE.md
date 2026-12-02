@@ -368,7 +368,8 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   HookSession`, `design-docs/DebugHooks.md`) drives the same TUI through the
   `debugrun.Driver` interface instead of the REPL: no `debugger:` splice
   (the copy is kept for the free→linear rewrite and the skeleton), Jinja
-  instead of Python in `Query` and in the value of `expr = value`;
+  instead of Python in `Query` and in the value of `expr = value`, and
+  breakpoints keyed by `path:line` (`debugverb.LocationKey`) instead of task name;
   `TANGSIBLE_DEBUG_BACKEND=hooks go test -tags e2e -run Debug ./e2e` runs the
   debug e2e tests on it.
 - **Variables** (`Variables.md`): the Variables tab of `host`/`hosts`/`inventory` - where each variable of a host is defined, all definitions in ansible's order of precedence; Enter on a definition shows its file in the tab. `internal/varscrawl/loader.py` makes `VariableManager.get_vars`'s own calls one source at a time (so each layer keeps file and line) and also asks ansible for its merged answer; `varscrawl.merge` puts ansible's winner on top and flags a disagreement (`?`). Host side only; play-level variables are v2. Private ansible API: `AnsibleInternals.md` #21.

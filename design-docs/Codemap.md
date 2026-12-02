@@ -399,6 +399,9 @@ possible, and `internal/session` (`main.go`'s `VerbDebug` case,
   `SessionPrep` for `internal/session` to build a `liveSession` around. A
   fatal error comes back as a `*StartError` (message + exit status), never
   an `os.Exit`: `session.planDebug` turns it into its own `startError`.
+- **breakkey.go** - the hook backend's breakpoint identity: `LocationKey`
+  (a task row's `path:line`, worked out from the source before the task has
+  run), `RemapLocationKeys` (armed locations across a restart).
 - **cursor.go** - `SeedState` pre-builds the whole predicted
   `*playbook.PlaybookState` directly from `PrepareSession`'s own skeleton
   (so breakpoints can be armed before anything has run) - deliberately

@@ -266,8 +266,26 @@ Plan:
    - Breakpoints are still keyed by task label (step 4 changes that), the
      top bar says `(hook backend)`, and an `unsupported` launcher is an error
      for now (the `auto` fall-back is step 5).
-4. Redo, set (Jinja) and the watch explorer on the hook backend; breakpoints by
-   path:line.
+4. **Done.** Redo, set (Jinja) and the watch explorer already worked on the hook
+   backend after step 3 (the REPL backend's e2e tests for them pass on it).
+   Breakpoints by path:line:
+   - `Pause.Loc` ("path:line", from the launcher's event, run through the copy's
+     path mapping) and `BreakpointSet.HasPause`: a breakpoint matches a pause by
+     location or, for a task whose location is unknown, by label.
+   - A task row's key (`session.debugBreakKey`, `debugverb.LocationKey`): its
+     reported `Path` once it has run; before that (the skeleton has names only)
+     the nth task of that name in the tree is taken to be the nth one of that
+     name in the files (`source.TaskLocation.Name`), a role's `role : name` also
+     matching `name`. Wrong only for same-named tasks whose execution order
+     differs from their file order (roles, includes) - and corrected by the
+     reported path once the task has run. An unrendered `{{ }}` name has no
+     location and keeps a label breakpoint.
+   - A restart (`r`) remaps armed locations by `(file, name, nth in that file)`
+     (`debugverb.RemapLocationKeys`); a deleted task's breakpoint is dropped.
+   - e2e: `TestE2E_Debug_Hooks_BreakpointIsOnTheLineNotTheName` (arming the
+     second of two same-named tasks runs past the first; it fails on `repl`).
+   - Not done: removing the shadow copy for this backend (needs a way to force
+     `linear` without rewriting files) - see step 5.
 5. Parity with the REPL backend's e2e tests, then the `auto` default; the REPL
    code and `internal/debugcopy` are removed only later.
 
