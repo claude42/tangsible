@@ -54,6 +54,11 @@ color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "lig
 # pull_arguments = []         # extra arguments for the pull, e.g. ["--tls-verify=false"]
 # extra_mounts = []           # ["SOURCE:DESTINATION[:ro,z,...]", e.g. "~/.aws:/runner/home/.aws:ro"]
 
+# Debug mode (tangsible debug), design-docs/DebugMode.md. "hooks" is the newer
+# backend (design-docs/DebugHooks.md); TANGSIBLE_DEBUG_BACKEND overrides it.
+# [debug]
+# backend = "repl"            # "repl" | "hooks"
+
 [colors]
 # The whole TUI's own base background (every unstyled cell) - unlike
 # every other key below, this one is pushed into tview's own global

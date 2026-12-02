@@ -457,6 +457,12 @@ Not ansible-core, but the same kind of risk:
 * **Templating an expression** needs `trust_as_template` from 2.19, and the
   native environment (`AnsibleNativeEnvironment`) before it, to get typed
   values.
+* **`snapshot`** calls `tangsible_snapshot` of the callback plugin through
+  `sys.modules["ansible.plugins.callback.tangsible_events"]` (the plugin is
+  loaded in the same process; plain vars when it is not). **`registered`**
+  reads `utr.registered_values` (2.22+), else `task.register` (the name) with
+  the result's dict - the same two shapes the REPL backend's expression
+  handles. The pause label is `str(task)` (`TASK: ...`/`HANDLER: ...`).
 * **Meta tasks** never reach `_queue_task`; `_execute_meta` is observed only.
 * **Driver loss** is detected by polling the command pipe from the hooks
   (no thread: a threaded process makes every worker fork a multi-threaded one).

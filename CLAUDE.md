@@ -363,7 +363,14 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   task's arguments are re-templated first, `update_task`, `debugrun.
   Session.Redo`), but never a later task - only valid while the current
   selection is exactly the live pause (`debugIsPaused`), since that's the
-  only task/host `task_vars` exists for right now.
+  only task/host `task_vars` exists for right now. A second backend
+  (`[debug] backend = "hooks"` / `TANGSIBLE_DEBUG_BACKEND`, `debugrun.
+  HookSession`, `design-docs/DebugHooks.md`) drives the same TUI through the
+  `debugrun.Driver` interface instead of the REPL: no `debugger:` splice
+  (the copy is kept for the free→linear rewrite and the skeleton), Jinja
+  instead of Python in `Query` and in the value of `expr = value`;
+  `TANGSIBLE_DEBUG_BACKEND=hooks go test -tags e2e -run Debug ./e2e` runs the
+  debug e2e tests on it.
 - **Variables** (`Variables.md`): the Variables tab of `host`/`hosts`/`inventory` - where each variable of a host is defined, all definitions in ansible's order of precedence; Enter on a definition shows its file in the tab. `internal/varscrawl/loader.py` makes `VariableManager.get_vars`'s own calls one source at a time (so each layer keeps file and line) and also asks ansible for its merged answer; `varscrawl.merge` puts ansible's winner on top and flags a disagreement (`?`). Host side only; play-level variables are v2. Private ansible API: `AnsibleInternals.md` #21.
 - **Execution environments** (`ExecutionEnvironments.md`): `run`/`rerun`/
   `role` (and a rerun from `revisit`) run in a podman container when

@@ -1,8 +1,10 @@
 # Debug hooks: an alternative to the REPL for debug mode
 
 Status: **spiked 2026-12-01; launcher and its tests built 2026-12-02**
-(`internal/debughooks`, plan steps 1 and 2 below). The Go client, the TUI
-wiring and the backend switch are not written. `DebugMode.md` describes what
+(`internal/debughooks`, plan steps 1 and 2 below); **first vertical slice
+(step 3) wired the same day**: `[debug] backend = "hooks"` (or
+`TANGSIBLE_DEBUG_BACKEND=hooks`) runs debug mode on the hook backend, and
+the REPL backend's e2e debug tests pass on it unchanged. `DebugMode.md` describes what
 debug mode is today (the `debugger:` keyword spliced into a shadow copy,
 driven through ansible-core's task-debugger REPL), which stays the default; this
 document records the second way to get the same - and more - and how it is
@@ -241,15 +243,29 @@ Plan:
    tests unchanged).
 2. **Done.** The launcher with its permanent tests (`internal/debughooks/tests`,
    22 tests, run by `make test-ansible`'s `hooks` suite: green on 2.16 - 2.22).
-3. The Go client implementing `Driver` over the protocol, behind the backend
-   switch; a first vertical slice: run to a breakpoint, next task, step, the
-   Resolved tab. **Two things to settle there:** the REPL backend's natural stop
-   is *after* a task (every task has `debugger: always`), the hooks' is *before*
-   - the first slice should use `result` stops to behave like the REPL backend
-   and add before-stops as a feature afterwards; and the Resolved/watch data
-   needs a "task_vars as JSON" command **with the same vault masking** the
-   callback plugin's snapshot applies (the launcher's `eval` is unmasked, like
-   the REPL's `Query`; the masking lives in the Go/plugin side today).
+3. **Done (first slice).** `debugrun.HookSession`, the Go client implementing
+   `Driver` over the protocol (`hooks.go`), behind the backend switch
+   (`config.DebugBackend`: `$TANGSIBLE_DEBUG_BACKEND`, else `[debug] backend`,
+   else `repl`). What it does and where it differs from the REPL backend:
+   - Stops are `result` stops, i.e. *after* a task like the REPL backend's
+     `debugger: always`; before-task stops stay a later feature. A pause's task
+     label is ansible's own (`str(task)`: `TASK: name`, `HANDLER: name`), sent as
+     `label`, so `BreakpointSet`, `RedoUntilTarget` and the TUI are untouched.
+   - The Resolved tab and watch data come from three typed commands
+     (`snapshot` = the callback plugin's `tangsible_snapshot`, so the vault
+     mask and origins are the same ones as with the REPL; `vars`; `registered`),
+     which are `Driver.Snapshot/TaskVars/Registered` - the session no longer
+     sends Python expressions. `Driver.Query` is a Jinja expression on this
+     backend, a Python one on the REPL backend.
+   - `Set` keeps the `task_vars["a"][0]` target the watch panel builds (parsed
+     back into the launcher's path) and takes a Jinja expression as the value.
+   - The run uses a shadow copy **without** the `debugger: always` splice
+     (`debugverb.Options{Hooks: true}`; a `debugger:` keyword would start the
+     REPL on top of the hooks): still a copy, for the free→linear rewrite and
+     the skeleton, with an identity path mapping.
+   - Breakpoints are still keyed by task label (step 4 changes that), the
+     top bar says `(hook backend)`, and an `unsupported` launcher is an error
+     for now (the `auto` fall-back is step 5).
 4. Redo, set (Jinja) and the watch explorer on the hook backend; breakpoints by
    path:line.
 5. Parity with the REPL backend's e2e tests, then the `auto` default; the REPL

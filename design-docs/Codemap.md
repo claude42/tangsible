@@ -300,7 +300,7 @@ in-process with hooks on `StrategyBase`, and the line-delimited JSON protocol
 documented at its top. `tests/` (`harness.py`, `test_hooks.py`) run real
 playbooks through it against every supported ansible-core
 (`testdata/debughooks/`, `make test-ansible`'s `hooks` suite). The Go client
-that implements `debugrun.Driver` over this protocol is not written yet.
+that implements `debugrun.Driver` over this protocol is `debugrun/hooks.go`.
 
 ## internal/debugrun
 
@@ -310,7 +310,12 @@ step) - headless; the two previous primitives (`internal/debugcopy`,
 run, and `internal/session`'s own orchestration goroutine
 (`livesession_debug.go`'s `debugStartOrContinue`) drives it. `driver.go`
 holds the `Driver` interface `internal/session` talks to (`Session`, the REPL
-backend, is one implementation; `internal/debughooks` will be the other).
+backend, is one implementation; `HookSession` in `hooks.go`, driving the
+`internal/debughooks` launcher, is the other, chosen by `[debug] backend`).
+`hooks.go` - `SpawnHooks`/`HookSession`: the launcher as a child of
+`python3 -c` under ansible's own interpreter, two extra pipes (fds 4/5), a
+reader goroutine for the launcher's events, typed requests with ids;
+`parseSetTarget` turns the watch panel's assignment target into a path.
 
 - **session.go** - `Session`/`Spawn`: runs one `ansible-playbook`
   invocation against a shadow copy, with the bundled jsonl callback wired
