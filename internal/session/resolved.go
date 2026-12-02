@@ -268,7 +268,20 @@ func renderTaskValues(taskPath, wrapped, host string, rest []string, extraVarsFi
 	fmt.Fprintf(&b, "        src: %s\n", tplPath)
 	fmt.Fprintf(&b, "        dest: %s\n", outputPath)
 
+	// The stub lives in the project's own directory when it can (removed
+	// right after): ansible sets playbook_dir from the playbook's location,
+	// and a lookup that reads the filesystem relative to it (a glob over a
+	// cache directory, say) must see the project, not an empty temp dir.
+	// Where that fails (read-only, nonexistent) the temp dir is the fallback
+	// and the output's own path rewrite below does what it can.
 	stubPath := filepath.Join(tmpDir, "stub.yml")
+	if realPlaybookDir != "" {
+		if f, err := os.CreateTemp(realPlaybookDir, ".tangsible-resolve-*.yml"); err == nil {
+			stubPath = f.Name()
+			f.Close()
+			defer os.Remove(stubPath)
+		}
+	}
 	if err := os.WriteFile(stubPath, []byte(b.String()), 0o600); err != nil {
 		return "", err
 	}
