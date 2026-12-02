@@ -286,8 +286,34 @@ Plan:
      second of two same-named tasks runs past the first; it fails on `repl`).
    - Not done: removing the shadow copy for this backend (needs a way to force
      `linear` without rewriting files) - see step 5.
-5. Parity with the REPL backend's e2e tests, then the `auto` default; the REPL
-   code and `internal/debugcopy` are removed only later.
+5. **Done, except the default.** Parity, `auto`, no shadow copy:
+   - The debug e2e tests pass on both backends (`TANGSIBLE_DEBUG_BACKEND=hooks
+     go test -tags e2e -run Debug ./e2e`), and `make test-ansible` has an
+     `e2ehooks` suite doing exactly that per ansible-core release (with the
+     `hooks` suite: 2.16 - 2.22 green, see AnsibleInternals "Tested releases").
+   - **The hook backend uses the real files**: no copy, no splice
+     (`debugverb.buildDirect`; `CopyDir` is `PlaybookDir`, so the "undo the
+     copy's paths" steps are no-ops, and the path mapping is the identity one).
+     Forcing `linear` moved into the launcher: it wraps `Play.post_validate` and
+     sets `play.strategy = "linear"` after ansible has templated the play's
+     keywords, so the strategy plugin and the callback plugin (which reads
+     `play.strategy` to tell lockstep from per-host reporting) agree - wrapping
+     the strategy lookup alone left the callback reporting per host and the tree
+     empty. The launcher reports the first override as a `strategy` event; the
+     top bar's "(free → linear)" note comes from a read-only scan of the files
+     (`debugcopy.HasNonLinearStrategy`), like the copy's rewrite.
+   - **`[debug] backend = "auto"`** (and `TANGSIBLE_DEBUG_BACKEND=auto`): before
+     anything is built, `debugrun.ProbeHooks` runs the launcher in probe mode
+     (`TANGSIBLE_HOOK_PROBE=1`: the `unsupported_reason` check, no run, exit 125
+     when unsupported); a probe that says no - or cannot run at all - makes the
+     session a REPL one, and the top bar says why (`(repl backend: ...)`). The
+     decision is made once per session and kept across `r`. A launcher that
+     passes the probe but then fails differently at run time is an error, not a
+     fall-back.
+   - **The default stays `repl`.** Making `auto` the default is a one-word
+     change (`config.DebugBackendDefault`) to be made once the hook backend has
+     run against ansible `devel` for a while; the REPL code and
+     `internal/debugcopy` go only after that.
 
 ## Spike source (excerpts)
 

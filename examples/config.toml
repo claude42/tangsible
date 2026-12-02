@@ -57,7 +57,7 @@ color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "lig
 # Debug mode (tangsible debug), design-docs/DebugMode.md. "hooks" is the newer
 # backend (design-docs/DebugHooks.md); TANGSIBLE_DEBUG_BACKEND overrides it.
 # [debug]
-# backend = "repl"            # "repl" | "hooks"
+# backend = "repl"            # "repl" | "hooks" | "auto" (hooks where ansible-core allows, else repl)
 
 [colors]
 # The whole TUI's own base background (every unstyled cell) - unlike

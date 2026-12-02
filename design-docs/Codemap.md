@@ -315,7 +315,8 @@ backend, is one implementation; `HookSession` in `hooks.go`, driving the
 `hooks.go` - `SpawnHooks`/`HookSession`: the launcher as a child of
 `python3 -c` under ansible's own interpreter, two extra pipes (fds 4/5), a
 reader goroutine for the launcher's events, typed requests with ids;
-`parseSetTarget` turns the watch panel's assignment target into a path.
+`parseSetTarget` turns the watch panel's assignment target into a path;
+`ProbeHooks` runs the launcher in probe mode (`[debug] backend = "auto"`).
 
 - **session.go** - `Session`/`Spawn`: runs one `ansible-playbook`
   invocation against a shadow copy, with the bundled jsonl callback wired
@@ -399,6 +400,9 @@ possible, and `internal/session` (`main.go`'s `VerbDebug` case,
   `SessionPrep` for `internal/session` to build a `liveSession` around. A
   fatal error comes back as a `*StartError` (message + exit status), never
   an `os.Exit`: `session.planDebug` turns it into its own `startError`.
+- **buildDirect** (debugverb.go) - the hook backend's `SessionPrep`: the real
+  files, no shadow copy (the launcher forces `linear`); `debugcopy.
+  HasNonLinearStrategy` only feeds the "free → linear" note.
 - **breakkey.go** - the hook backend's breakpoint identity: `LocationKey`
   (a task row's `path:line`, worked out from the source before the task has
   run), `RemapLocationKeys` (armed locations across a restart).

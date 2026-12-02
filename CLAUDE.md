@@ -366,8 +366,9 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   only task/host `task_vars` exists for right now. A second backend
   (`[debug] backend = "hooks"` / `TANGSIBLE_DEBUG_BACKEND`, `debugrun.
   HookSession`, `design-docs/DebugHooks.md`) drives the same TUI through the
-  `debugrun.Driver` interface instead of the REPL: no `debugger:` splice
-  (the copy is kept for the free→linear rewrite and the skeleton), Jinja
+  `debugrun.Driver` interface instead of the REPL: the real files (no shadow
+  copy, no `debugger:` splice; the launcher forces `linear`), `auto` = hooks
+  unless `debugrun.ProbeHooks` says the ansible-core is unsupported, Jinja
   instead of Python in `Query` and in the value of `expr = value`, and
   breakpoints keyed by `path:line` (`debugverb.LocationKey`) instead of task name;
   `TANGSIBLE_DEBUG_BACKEND=hooks go test -tags e2e -run Debug ./e2e` runs the

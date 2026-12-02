@@ -457,6 +457,10 @@ Not ansible-core, but the same kind of risk:
 * **Templating an expression** needs `trust_as_template` from 2.19, and the
   native environment (`AnsibleNativeEnvironment`) before it, to get typed
   values.
+* **Forcing `linear`** wraps `Play.post_validate` and assigns `play.strategy`
+  (a field attribute; ansible's own `post_validate` assigns the same way), after
+  which `TaskQueueManager.run` reads it for the strategy plugin and the
+  callbacks. A moved `Play.post_validate` is caught by the start-up check.
 * **`snapshot`** calls `tangsible_snapshot` of the callback plugin through
   `sys.modules["ansible.plugins.callback.tangsible_events"]` (the plugin is
   loaded in the same process; plain vars when it is not). **`registered`**
@@ -521,6 +525,11 @@ Results of `make test-ansible VERSION=...` (all three suites, a venv with
 |---|---|---|---|---|
 | 2.19.11 | ok | ok | ok | the series everything was developed on |
 | 2.22.0 (2026-11-26) | ok | ok | ok | needed a port of the debug mode, see below |
+
+The debug hook backend (#23) is tested separately, per release, by the `hooks`
+suite (the launcher's Python tests) and the `e2ehooks` suite (the debug e2e
+tests on `TANGSIBLE_DEBUG_BACKEND=hooks`): both **ok on 2.16, 2.17, 2.18, 2.19,
+2.20, 2.21 and 2.22** (2026-12-02). Not covered yet: ansible `devel`.
 
 The Variables tab (#21) came after this table: its `internal/varscrawl`
 tests (the loader against `testdata/variables`, including that the crawl and
