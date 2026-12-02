@@ -356,6 +356,25 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual([e["was"] for e in run.seen if e["ev"] == "strategy"], ["free"])
 
+    def test_redo_does_not_park_at_the_queue_stop_again(self):
+        run = Run("vars.yml", stops="queue,result")
+        self.addCleanup(run.kill)
+        run.until("queue", task="first", wait=True)
+        run.go()
+        e = run.until("result", task="first", wait=True)
+        self.assertTrue(run.call("redo")["ok"])
+        mark = len(run.seen)
+        e = run.next()
+        # the re-run is announced without a stop, and its result is the next stop
+        self.assertEqual((e["ev"], e["task"], e["wait"]), ("queue", "first", False))
+        e = run.next()
+        self.assertEqual((e["ev"], e["task"], e["wait"]), ("result", "first", True))
+        self.assertEqual([x for x in run.seen[mark:] if x.get("wait") and x["ev"] == "queue"], [])
+        run.go()
+        run.until("queue", task="second", wait=True)
+        run.send(cmd="quit")
+        self.assertEqual(run.finish()[0], 99)
+
     def test_redo_is_refused_at_a_queue_stop(self):
         run = Run("vars.yml", stops="queue")
         self.addCleanup(run.kill)

@@ -420,8 +420,8 @@ def _retemplate(strategy, task, task_vars):
 # the hooks
 
 
-def _on_queue(strategy, host, task, task_vars):
-    wait = "queue" in _stops
+def _on_queue(strategy, host, task, task_vars, park_here=True):
+    wait = "queue" in _stops and park_here
     path, line = _location(task)
     _chan.send(
         {
@@ -446,10 +446,10 @@ def make_hooks(StrategyBase):
     orig_results = StrategyBase._process_pending_results
     orig_meta = StrategyBase._execute_meta
 
-    def _queue_task(self, host, task, task_vars, play_context):
+    def _queue_task(self, host, task, task_vars, play_context, park_here=True):
         _chan.check_alive()
         _queued[(host.name, task._uuid)] = (task_vars, play_context)
-        _on_queue(self, host, task, task_vars)
+        _on_queue(self, host, task, task_vars, park_here)
         return orig_queue(self, host, task, task_vars, play_context)
 
     def _process_pending_results(self, iterator, *args, **kwargs):
@@ -500,7 +500,10 @@ def make_hooks(StrategyBase):
                             task = _retemplate(self, task, task_vars)
                         except Exception as exc:
                             _chan.send({"ev": "warning", "error": "update_task failed, re-running the old task: %s" % exc})
-                    self._queue_task(host, task, task_vars, play_context)  # parks again if "queue" is a stop
+                    # announced, but not parked at: the consumer asked for a re-run,
+                    # it next wants the result (and may have changed the variables
+                    # just now, at this very stop)
+                    self._queue_task(host, task, task_vars, play_context, park_here=False)
                     out.extend(self._process_pending_results(iterator, *args, **kwargs))
                     continue
             out.append(raw)

@@ -1118,6 +1118,9 @@ func TaskHasWarnings(task *playbook.TaskNode) bool {
 // both the paused one and carry a warning at once, and there's only one
 // column to show either in.
 func HostLabel(task *playbook.TaskNode, host string, layout DurationLayout, selected bool, marker string) string {
+	if _, ran := task.Hosts[host]; !ran {
+		return pendingHostLabel(task, host, layout, selected, marker)
+	}
 	o := task.Hosts[host]
 	// The whole prefix (not just host) is escaped as one unit - safe even
 	// though most of it (parens, digits, the fixed padding) is never
@@ -1143,6 +1146,20 @@ func HostLabel(task *playbook.TaskNode, host string, layout DurationLayout, sele
 		return prefix + fmt.Sprintf("[%s:%s:b]%s[-:-:-]", SelectedRowTextColor, tag, line)
 	}
 	return prefix + fmt.Sprintf("[%s]%s[-]", tag, line)
+}
+
+// pendingHostLabel is the row of a host in task.HostOrder with no result yet:
+// a debug session paused before the task runs on it (hook backend).
+func pendingHostLabel(task *playbook.TaskNode, host string, layout DurationLayout, selected bool, marker string) string {
+	prefix := tview.Escape(HostIndent)
+	if marker != "" {
+		prefix = marker
+	}
+	line := tview.Escape(HostAndDurationPrefix(task, host, layout)) + "not run yet"
+	if selected {
+		return prefix + fmt.Sprintf("[%s:%s:b]%s[-:-:-]", SelectedRowTextColor, NothingReportedColor, line)
+	}
+	return prefix + fmt.Sprintf("[%s]%s[-]", NothingReportedColor, line)
 }
 
 // WrapText splits text into display lines no wider than width runes, at

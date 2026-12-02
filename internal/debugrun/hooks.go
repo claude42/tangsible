@@ -49,9 +49,9 @@ func (e *UnsupportedError) Error() string {
 // one JSON document per line. Where the REPL backend (Session) scrapes a
 // text prompt, everything here is a typed message.
 //
-// It pauses after each task's result (stops=result), which is where the REPL
-// backend's debugger: always pauses too, so the policy layer and the TUI see
-// the same Pause stream whichever backend is underneath.
+// It parks before each task runs on a host (the queue stop: PhaseBefore) and
+// after its result is in (the result stop: PhaseResult); the policy layer
+// decides which of the two the user sees (pauseSurfaces).
 type HookSession struct {
 	cmd     *exec.Cmd
 	events  <-chan runner.StreamItem
@@ -70,19 +70,23 @@ type HookSession struct {
 
 // hookEvent is one line from the launcher; Raw keeps the whole document.
 type hookEvent struct {
-	Ev     string          `json:"ev"`
-	Host   string          `json:"host"`
-	Task   string          `json:"task"`
-	Label  string          `json:"label"`
-	Path   string          `json:"path"`
-	Line   int             `json:"line"`
-	Wait   bool            `json:"wait"`
-	ID     int             `json:"id"`
-	OK     bool            `json:"ok"`
-	Value  json.RawMessage `json:"value"`
-	Error  string          `json:"error"`
-	Reason string          `json:"reason"`
-	Proto  int             `json:"proto"`
+	Ev    string `json:"ev"`
+	Host  string `json:"host"`
+	Task  string `json:"task"`
+	Label string `json:"label"`
+	Path  string `json:"path"`
+	Line  int    `json:"line"`
+	Wait  bool   `json:"wait"`
+	// Failed, Unreachable and Ignored come with a result event.
+	Failed      bool            `json:"failed"`
+	Unreachable bool            `json:"unreachable"`
+	Ignored     bool            `json:"ignored"`
+	ID          int             `json:"id"`
+	OK          bool            `json:"ok"`
+	Value       json.RawMessage `json:"value"`
+	Error       string          `json:"error"`
+	Reason      string          `json:"reason"`
+	Proto       int             `json:"proto"`
 	// Ansible and Redo come with hello.
 	Ansible string `json:"ansible"`
 	Redo    bool   `json:"redo"`
@@ -163,7 +167,7 @@ func SpawnHooks(playbook string, args []string, opts HookOptions) (*HookSession,
 		"ANSIBLE_STDOUT_CALLBACK=minimal",
 		"TANGSIBLE_EVENT_FD=3",
 		"TANGSIBLE_HOOK_FDS=4,5",
-		"TANGSIBLE_HOOK_STOPS=result",
+		"TANGSIBLE_HOOK_STOPS=queue,result",
 		"TANGSIBLE_ANSIBLE_PLAYBOOK="+ansiblePlaybook,
 	)
 
@@ -242,7 +246,13 @@ func (s *HookSession) nextPause() (Pause, bool, error) {
 			if label == "" {
 				label = "TASK: " + ev.Task
 			}
-			return Pause{Host: ev.Host, Task: label, Loc: s.location(ev)}, false, nil
+			p := Pause{Host: ev.Host, Task: label, Loc: s.location(ev), Phase: PhaseResult}
+			if ev.Ev == "queue" {
+				p.Phase = PhaseBefore
+			} else {
+				p.Failed = (ev.Failed || ev.Unreachable) && !ev.Ignored
+			}
+			return p, false, nil
 		}
 	}
 	// The launcher is gone. Before it ever said hello that is a failure with

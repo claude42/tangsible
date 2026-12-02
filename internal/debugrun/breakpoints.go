@@ -210,7 +210,7 @@ func RedoUntilTarget(sess Driver, targetTask, targetHost string, onPause func(Pa
 		if err != nil || eof {
 			return pause, eof, err
 		}
-		if pause.Task == targetTask && pause.Host == targetHost || pause.Task != targetTask {
+		if pause.Task == targetTask && pause.Host == targetHost || pause.Task != targetTask || pause.Before() {
 			if onPause != nil {
 				onPause(pause, true)
 			}
@@ -221,6 +221,19 @@ func RedoUntilTarget(sess Driver, targetTask, targetHost string, onPause func(Pa
 		}
 		pause, eof, err = sess.Continue()
 	}
+}
+
+// pauseSurfaces is the part of the surface decision that depends on the
+// pause itself (StepOne and a requested stop surface every pause and are
+// decided by the caller): the hook backend's after-the-result pauses only
+// surface for a failure - a breakpoint or a next-task step already stopped
+// before the task - everything else by breakpoint or, under StepNextTask,
+// by being a different task from the one stepped from.
+func pauseSurfaces(p Pause, bps *BreakpointSet, mode StepMode, fromTask string) bool {
+	if p.Phase == PhaseResult {
+		return p.Failed
+	}
+	return bps.HasPause(p) || (mode == StepNextTask && p.Task != fromTask)
 }
 
 // applyPolicy is the loop both entry points share: under StepOne the very
@@ -249,8 +262,8 @@ func RedoUntilTarget(sess Driver, targetTask, targetHost string, onPause func(Pa
 // disagree.
 func applyPolicy(sess Driver, bps *BreakpointSet, mode StepMode, fromTask string, pause Pause, eof bool, err error, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
 	for {
-		willSurface := (stopRequested != nil && stopRequested()) || mode == StepOne || bps.HasPause(pause) ||
-			(mode == StepNextTask && pause.Task != fromTask)
+		stop := stopRequested != nil && stopRequested() // always polled: it is consumed when seen
+		willSurface := stop || mode == StepOne || pauseSurfaces(pause, bps, mode, fromTask)
 		if err == nil && !eof && onPause != nil {
 			onPause(pause, willSurface)
 		}

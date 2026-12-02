@@ -57,6 +57,27 @@ func startDebugSession(t *testing.T, playbookYAML string, extra map[string]strin
 	return s, workDir
 }
 
+// hooksBackend reports whether the debug sessions of this test run use the hook
+// backend (TANGSIBLE_DEBUG_BACKEND), which stops before a task as well as after
+// it, and also stops at an unarmed failure.
+func hooksBackend() bool {
+	b := os.Getenv("TANGSIBLE_DEBUG_BACKEND")
+	return b == "hooks" || b == "auto"
+}
+
+// stepToResult is for a test written for the REPL backend, whose pause on an
+// armed task is after the task has run: the hook backend stops before it, so
+// this steps on (F11) to the pause after it. A no-op on the REPL backend.
+func stepToResult(s *tmuxSession) {
+	if !hooksBackend() {
+		return
+	}
+	s.waitFor("not run yet", 20*time.Second)
+	s.send("Escape")
+	s.waitFor("F11: step", 5*time.Second)
+	s.send("F11")
+}
+
 // TestE2E_Debug_BreakpointPausesThenRunsToCompletion arms a breakpoint on
 // the last of three tasks, runs with F5, and checks the pause (earlier
 // tasks done, the run not finished, the bottom bar switched to the paused
@@ -116,7 +137,7 @@ func TestE2E_Debug_BreakpointPausesThenRunsToCompletion(t *testing.T) {
 	if strings.Contains(paused, "Playbook completed successfully") {
 		t.Errorf("the run finished instead of pausing at the breakpoint:\n%s", paused)
 	}
-	if !strings.Contains(paused, "F12: redo") {
+	if !hooksBackend() && !strings.Contains(paused, "F12: redo") { // before the task there is nothing to redo
 		t.Errorf("paused bar should offer F12: redo:\n%s", paused)
 	}
 	for _, task := range []string{"first task", "second task"} {
@@ -221,6 +242,7 @@ func TestE2E_Debug_FailedTaskPausesAndRedoRecovers(t *testing.T) {
 	s.send("F9")
 	s.waitForFieldValue("flaky task", "●", 5*time.Second)
 	s.send("F5")
+	stepToResult(s)
 	got := s.waitFor("Status: Failed", 20*time.Second)
 	if !strings.Contains(got, "Task:   flaky task") {
 		t.Errorf("expected the pause on the armed, failing task:\n%s", got)
@@ -278,6 +300,7 @@ func TestE2E_Debug_WatchSetVariableThenRedo(t *testing.T) {
 	s.send("F9")
 	s.waitForFieldValue("judged task", "●", 5*time.Second)
 	s.send("F5")
+	stepToResult(s)
 	s.waitFor("Status: Failed", 20*time.Second)
 	s.send("Escape")
 	s.waitFor("F12: redo", 5*time.Second)
@@ -341,6 +364,7 @@ func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 	s.send("F9") // the initial selection is the first task
 	s.waitForFieldValue("echo task", "●", 5*time.Second)
 	s.send("F5")
+	stepToResult(s)
 	s.waitFor("Task:   echo task", 20*time.Second)
 	s.send("Escape")
 	s.waitFor("F12: redo", 5*time.Second)
@@ -364,7 +388,11 @@ func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 
 	// F11 steps on to the later task, which must see the original value.
 	s.send("F11")
+	stepToResult(s) // the hook backend stops before the later task; its result is one step on
 	got = s.waitFor("Task:   later task", 20*time.Second)
+	if hooksBackend() {
+		got = s.waitFor("later-", 20*time.Second)
+	}
 	if !strings.Contains(got, "later-hello") {
 		t.Errorf("a set must not reach later tasks (want later-hello):\n%s", got)
 	}
@@ -390,8 +418,16 @@ func TestE2E_Debug_UnarmedFailureEndsTheRun(t *testing.T) {
 
 	s.waitFor("F5: run", 15*time.Second)
 	s.send("F5")
+	if hooksBackend() {
+		// The hook backend stops at a failure whether armed or not (that is
+		// where a redo is possible); continuing from it ends the run.
+		s.waitFor("Status: Failed", 20*time.Second)
+		s.send("Escape")
+		s.waitFor("F12: redo", 5*time.Second)
+		s.send("F5")
+	}
 	got := s.waitFor("finished - r: restart", 20*time.Second)
-	if strings.Contains(got, "F12: redo") {
+	if !hooksBackend() && strings.Contains(got, "F12: redo") {
 		t.Errorf("an unarmed failure must not leave a pause to redo:\n%s", got)
 	}
 	if recap := lineContaining(got, "localhost :"); !strings.Contains(recap, "failed=1") {
@@ -530,6 +566,12 @@ ghost ansible_host=203.0.113.1 ansible_connection=ssh ansible_ssh_common_args='-
 
 	s.waitFor("F5: run", 15*time.Second)
 	s.send("F5")
+	if hooksBackend() { // stops at the unreachable host too, like at any failure
+		s.waitFor("Status: Unreachable", 30*time.Second)
+		s.send("Escape")
+		s.waitFor("F5: continue", 5*time.Second)
+		s.send("F5")
+	}
 	got := s.waitFor("finished - r: restart", 30*time.Second) // the session is over
 	if strings.Contains(got, "Playbook failed") || !strings.Contains(got, "one or more hosts were unreachable") {
 		t.Errorf("an unreachable host should read as benign, not a failure:\n%s", got)
@@ -789,6 +831,70 @@ func TestE2E_Debug_Hooks_BreakpointIsOnTheLineNotTheName(t *testing.T) {
 	if !strings.Contains(lineContaining(paused, "middle"), "localhost") {
 		t.Errorf("the run stopped at the first dup (breakpoint by name), not at the armed one:\n%s", paused)
 	}
+	s.send("F5")
+	s.waitFor("Playbook completed successfully", 20*time.Second)
+}
+
+// TestE2E_Debug_Hooks_StopsBeforeTheTaskAndASetAppliesToIt: the hook backend's
+// step stops before the task has run (a marker file proves it), and a variable
+// set there is what the task then runs with - no redo needed.
+func TestE2E_Debug_Hooks_StopsBeforeTheTaskAndASetAppliesToIt(t *testing.T) {
+	requireE2ETools(t)
+	t.Setenv("TANGSIBLE_DEBUG_BACKEND", "hooks")
+	marker := filepath.Join(t.TempDir(), "ran")
+	s, _ := startDebugSession(t, fmt.Sprintf(`- name: before play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  vars:
+    greeting: hello
+  tasks:
+    - name: touch task
+      command: touch %s
+
+    - name: greet task
+      command: echo {{ greeting }}
+`, shellQuote(marker)), nil, "-i localhost,")
+
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("F11")
+	got := s.waitFor("not run yet", 20*time.Second)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatalf("the task had already run at the pause before it:\n%s", got)
+	}
+	for _, want := range []string{"Task:   touch task", "Variables"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the drill-down at a before-pause should show %q:\n%s", want, got)
+		}
+	}
+	s.send("Escape")
+	if bar := s.waitFor("F11: step", 5*time.Second); strings.Contains(bar, "F12: redo") {
+		t.Errorf("there is nothing to redo before the task ran:\n%s", bar)
+	}
+
+	// Next task: stops before "greet task" (touch task ran meanwhile).
+	s.send("F10")
+	s.waitFor("Task:   greet task", 20*time.Second)
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("touch task should have run by now: %v", err)
+	}
+	s.send("Escape")
+	s.waitFor("F11: step", 5*time.Second)
+	s.send("v")
+	s.waitFor("Type variable name", 5*time.Second)
+	s.send("greeting = 'changed'")
+	s.send("Enter")
+	s.waitFor("greeting = \"changed\" (just set)", 10*time.Second)
+	s.send("Escape")
+	s.waitFor("F11: step", 5*time.Second)
+
+	// Step on: the task runs with the new value and its result is shown.
+	s.send("F11")
+	got = s.waitFor("Status: Changed", 20*time.Second)
+	if !strings.Contains(got, "changed;") && !strings.Contains(got, "changed\n") {
+		t.Errorf("the task should have echoed the value set before it ran:\n%s", got)
+	}
+	s.send("Escape")
 	s.send("F5")
 	s.waitFor("Playbook completed successfully", 20*time.Second)
 }

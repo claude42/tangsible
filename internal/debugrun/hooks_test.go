@@ -66,17 +66,17 @@ func hooksFixture(t *testing.T, playbook string) *HookSession {
 func TestHookSession_PausesQueriesSetsAndRedoes(t *testing.T) {
 	s := hooksFixture(t, "register.yml")
 
+	// Before the task: its variables, nothing of a result yet.
 	p, eof, err := s.Start()
 	if err != nil || eof {
 		t.Fatalf("Start = %v, eof %v, %v\n%s", p, eof, err, s.Output())
 	}
-	if p.Host != "h1" || p.Task != "TASK: reg" || !strings.HasSuffix(p.Loc, "/register.yml:6") {
+	if p.Host != "h1" || p.Task != "TASK: reg" || !strings.HasSuffix(p.Loc, "/register.yml:6") || !p.Before() {
 		t.Fatalf("first pause = %+v", p)
 	}
 	if s.Ansible() == "" {
 		t.Error("no ansible version from hello")
 	}
-
 	raw, err := s.Snapshot()
 	if err != nil {
 		t.Fatal(err)
@@ -93,27 +93,48 @@ func TestHookSession_PausesQueriesSetsAndRedoes(t *testing.T) {
 	if _, err := s.Query("1 +"); err == nil {
 		t.Error("a broken expression did not fail")
 	}
-	if v, err := s.Query("result.stdout"); err != nil || string(v) != `"old"` {
-		t.Fatalf("Query(result.stdout) = %s, %v", v, err)
+	if _, err := s.Query("result.stdout"); err == nil {
+		t.Error("a result before the task ran")
 	}
-	reg, err := s.Registered()
-	if err != nil || !strings.Contains(string(reg), `"out"`) {
-		t.Fatalf("Registered = %s, %v", reg, err)
+	if reg, err := s.Registered(); err != nil || strings.TrimSpace(string(reg)) != "{}" {
+		t.Fatalf("Registered before the task = %s, %v", reg, err)
+	}
+	if _, _, err := s.Redo(); err == nil {
+		t.Fatal("a redo before the task ran was accepted")
 	}
 
+	// A change made here is what the task is run with.
 	if err := s.Set(`task_vars["greeting"]`, `'new'`); err != nil {
 		t.Fatal(err)
 	}
-	p, eof, err = s.Redo()
-	if err != nil || eof || p.Host != "h1" || p.Task != "TASK: reg" {
-		t.Fatalf("Redo = %+v, eof %v, %v", p, eof, err)
+	p, eof, err = s.Continue()
+	if err != nil || eof || p.Phase != PhaseResult || p.Task != "TASK: reg" || p.Failed {
+		t.Fatalf("Continue = %+v, eof %v, %v", p, eof, err)
 	}
 	if v, err := s.Query("result.stdout"); err != nil || string(v) != `"new"` {
+		t.Fatalf("result.stdout = %s, %v", v, err)
+	}
+	if reg, err := s.Registered(); err != nil || !strings.Contains(string(reg), `"out"`) {
+		t.Fatalf("Registered = %s, %v", reg, err)
+	}
+
+	// Redo: the next pause is the result again, not another stop before it.
+	if err := s.Set(`task_vars["greeting"]`, `'newer'`); err != nil {
+		t.Fatal(err)
+	}
+	p, eof, err = s.Redo()
+	if err != nil || eof || p.Phase != PhaseResult || p.Host != "h1" || p.Task != "TASK: reg" {
+		t.Fatalf("Redo = %+v, eof %v, %v", p, eof, err)
+	}
+	if v, err := s.Query("result.stdout"); err != nil || string(v) != `"newer"` {
 		t.Fatalf("after redo result.stdout = %s, %v", v, err)
 	}
 
 	p, eof, err = s.Continue()
-	if err != nil || eof || p.Task != "TASK: show" {
+	if err != nil || eof || p.Task != "TASK: show" || !p.Before() {
+		t.Fatalf("Continue = %+v, eof %v, %v", p, eof, err)
+	}
+	if p, eof, err = s.Continue(); err != nil || eof || p.Phase != PhaseResult {
 		t.Fatalf("Continue = %+v, eof %v, %v", p, eof, err)
 	}
 	if reg, _ := s.Registered(); strings.TrimSpace(string(reg)) != "{}" {

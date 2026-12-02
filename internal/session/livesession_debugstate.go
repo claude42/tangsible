@@ -130,6 +130,14 @@ type debugState struct {
 	// does. "" / nil once there's nothing pending.
 	pendingOpenTask *playbook.TaskNode
 	pendingOpenHost string
+	// pausedBefore: the pause the session sits at is the hook backend's
+	// before-the-task one (the task has not run on pausedHost yet): no result
+	// to redo, and the variables can still be changed for the run to come.
+	pausedBefore bool
+	// pendingBefore is a before-pause whose task the jsonl stream has not
+	// announced yet (it travels on another pipe); debugDrainEvents places it
+	// once the cursor reaches that task.
+	pendingBefore *debugrun.Pause
 	// taskVarsCache holds the raw task_vars JSON captured
 	// (debugOnPause, livesession_debug.go) for *every* pause reached,
 	// surfaced or not - design-docs/DebugMode.md's "Resolved Variables

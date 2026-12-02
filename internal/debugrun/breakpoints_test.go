@@ -541,3 +541,106 @@ func TestBreakpointSet_HasPauseMatchesLocationOrLabel(t *testing.T) {
 		t.Errorf("Keys = %v", got)
 	}
 }
+
+// scriptedDriver replays a fixed pause sequence (only Start/Continue are used
+// by the policy).
+type scriptedDriver struct {
+	Driver
+	pauses []Pause
+	next   int
+}
+
+func (d *scriptedDriver) take() (Pause, bool, error) {
+	if d.next >= len(d.pauses) {
+		return Pause{}, true, nil
+	}
+	d.next++
+	return d.pauses[d.next-1], false, nil
+}
+func (d *scriptedDriver) Start() (Pause, bool, error)    { return d.take() }
+func (d *scriptedDriver) Continue() (Pause, bool, error) { return d.take() }
+
+// hookPauses: tasks A and B on two hosts, the hook backend's way: before and
+// after each run; B fails on h1.
+func hookPauses() []Pause {
+	return []Pause{
+		{Host: "h1", Task: "TASK: A", Loc: "/p/s.yml:3", Phase: PhaseBefore},
+		{Host: "h1", Task: "TASK: A", Loc: "/p/s.yml:3", Phase: PhaseResult},
+		{Host: "h2", Task: "TASK: A", Loc: "/p/s.yml:3", Phase: PhaseBefore},
+		{Host: "h2", Task: "TASK: A", Loc: "/p/s.yml:3", Phase: PhaseResult},
+		{Host: "h1", Task: "TASK: B", Loc: "/p/s.yml:7", Phase: PhaseBefore},
+		{Host: "h1", Task: "TASK: B", Loc: "/p/s.yml:7", Phase: PhaseResult, Failed: true},
+		{Host: "h2", Task: "TASK: B", Loc: "/p/s.yml:7", Phase: PhaseBefore},
+		{Host: "h2", Task: "TASK: B", Loc: "/p/s.yml:7", Phase: PhaseResult},
+	}
+}
+
+func TestPolicy_HookPhases(t *testing.T) {
+	type want struct {
+		host, task string
+		phase      Phase
+	}
+	run := func(mode StepMode, bps *BreakpointSet, from string, skip int) Pause {
+		d := &scriptedDriver{pauses: hookPauses()[skip:]}
+		var p Pause
+		var eof bool
+		var err error
+		if skip == 0 {
+			p, eof, err = RunWithBreakpoints(d, bps, mode, nil, nil)
+		} else {
+			d.next = 0
+			p, eof, err = ContinueWithBreakpoints(d, bps, mode, from, nil, nil)
+		}
+		if err != nil || eof {
+			t.Fatalf("eof %v, %v", eof, err)
+		}
+		return p
+	}
+	got := func(p Pause) want { return want{p.Host, p.Task, p.Phase} }
+
+	// Nothing armed: run through until the failure, shown after the task.
+	if g := got(run(RunTillBreakpoint, NewBreakpointSet(), "", 0)); g != (want{"h1", "TASK: B", PhaseResult}) {
+		t.Errorf("no breakpoint: %+v", g)
+	}
+	// A breakpoint stops before the task, on its first host.
+	bps := NewBreakpointSet()
+	bps.Set("/p/s.yml:7")
+	if g := got(run(RunTillBreakpoint, bps, "", 0)); g != (want{"h1", "TASK: B", PhaseBefore}) {
+		t.Errorf("breakpoint on B: %+v", g)
+	}
+	// A step stops at the very next pause, before or after.
+	if g := got(run(StepOne, NewBreakpointSet(), "", 0)); g != (want{"h1", "TASK: A", PhaseBefore}) {
+		t.Errorf("first step: %+v", g)
+	}
+	if g := got(run(StepOne, NewBreakpointSet(), "", 1)); g != (want{"h1", "TASK: A", PhaseResult}) {
+		t.Errorf("step from before: %+v", g)
+	}
+	// Next task, from A's before-pause on h1: skips A's other hosts and results,
+	// stops before B.
+	if g := got(run(StepNextTask, NewBreakpointSet(), "TASK: A", 1)); g != (want{"h1", "TASK: B", PhaseBefore}) {
+		t.Errorf("next task: %+v", g)
+	}
+	// ... and a failure on the way still shows.
+	d := &scriptedDriver{pauses: []Pause{
+		{Host: "h2", Task: "TASK: A", Phase: PhaseResult, Failed: true},
+		{Host: "h1", Task: "TASK: B", Phase: PhaseBefore},
+	}}
+	if p, _, _ := ContinueWithBreakpoints(d, NewBreakpointSet(), StepNextTask, "TASK: A", nil, nil); p.Phase != PhaseResult || !p.Failed {
+		t.Errorf("a failure during next-task: %+v", p)
+	}
+}
+
+func TestRedoUntilTarget_ReturnsABeforePause(t *testing.T) {
+	d := &redoDriver{scriptedDriver: scriptedDriver{pauses: []Pause{
+		{Host: "h2", Task: "TASK: A", Phase: PhaseResult}, // interleaved, driven past
+		{Host: "h2", Task: "TASK: A", Phase: PhaseBefore}, // not an interleaved result: surfaced
+	}}}
+	p, _, err := RedoUntilTarget(d, "TASK: A", "h1", nil)
+	if err != nil || p.Phase != PhaseBefore || p.Host != "h2" {
+		t.Errorf("got %+v, %v", p, err)
+	}
+}
+
+type redoDriver struct{ scriptedDriver }
+
+func (d *redoDriver) Redo() (Pause, bool, error) { return d.take() }

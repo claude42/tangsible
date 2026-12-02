@@ -39,11 +39,15 @@ import (
 func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, resolved, docs, file uikit.ResolvedRender) {
 	s.search.clear()
 	names, contents := uikit.BuildOutputTabs(task, host, s.sourceIndex, resolved, docs, file)
-	if text, ok := s.debugVariablesTab(task, host); ok && len(names) > 0 && names[len(names)-1] == "Details" {
-		// Before Details, which stays last.
-		at := len(names) - 1
-		names = append(names[:at], append([]string{"Variables"}, names[at:]...)...)
-		contents = append(contents[:at], append([]string{text}, contents[at:]...)...)
+	if text, ok := s.debugVariablesTab(task, host); ok && len(names) > 0 {
+		if names[len(names)-1] == "Details" {
+			// Before Details, which stays last.
+			at := len(names) - 1
+			names = append(names[:at], append([]string{"Variables"}, names[at:]...)...)
+			contents = append(contents[:at], append([]string{text}, contents[at:]...)...)
+		} else if _, ran := task.Hosts[host]; !ran { // paused before the task: no Details tab
+			names, contents = append(names, "Variables"), append(contents, text)
+		}
 	}
 	s.setOutputTabs(names, contents)
 }

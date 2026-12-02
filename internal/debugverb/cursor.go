@@ -16,6 +16,7 @@ package debugverb
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/debugrun"
@@ -254,7 +255,9 @@ func (c *Cursor) Apply(ev playbook.RawEvent) (recordedHost string, taskChanged b
 				// rows never appeared on Enter at all, armed breakpoint
 				// or not - HostOrder stayed permanently empty since
 				// nothing else in this package ever touched it.
-				if _, seen := c.CurrentTask.Hosts[host]; !seen {
+				// Not "no Hosts entry yet": a host paused before its task ran
+				// (hook backend) is already in HostOrder as a placeholder.
+				if !slices.Contains(c.CurrentTask.HostOrder, host) {
 					c.CurrentTask.HostOrder = append(c.CurrentTask.HostOrder, host)
 				}
 				c.CurrentTask.Hosts[host] = OutcomeFor(ev.Event, raw)

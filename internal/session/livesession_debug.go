@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -137,6 +138,9 @@ func (s *liveSession) debugBottomBarHint() string {
 		return " restarting... "
 	case s.processDone.Load() && s.everStarted:
 		return " finished - r: restart  F9: breakpoint "
+	case s.debug.pausedHost != "" && s.debug.pausedBefore:
+		// Before the task ran: F11 steps to its result (where a redo is possible).
+		return " F5: continue  F9: breakpoint  F10: next task  F11: step  r: restart "
 	case s.debug.pausedHost != "":
 		return " F5: continue  F9: breakpoint  F10: next task  F11: step  F12: redo  r: restart "
 	case s.debug.loopDriving && s.debug.stopPending.Load():
@@ -446,7 +450,7 @@ func (s *liveSession) debugConsumeStopRequest() bool {
 // re-pause of the redone task/host, or - rare - a pause for a *different*
 // task if the target was somehow never seen again.
 func (s *liveSession) debugRedo() {
-	if s.debug.driving || s.debug.restarting || s.debug.sess == nil || s.debug.pausedHost == "" {
+	if s.debug.driving || s.debug.restarting || s.debug.sess == nil || s.debug.pausedHost == "" || s.debug.pausedBefore {
 		return
 	}
 	targetTask, targetHost := s.debug.lastPauseTask, s.debug.pausedHost
@@ -753,9 +757,18 @@ func (s *liveSession) debugApplyPauseResult(pause debugrun.Pause, eof bool, err 
 	}
 	s.debug.pausedHost = pause.Host
 	s.debug.lastPauseTask = pause.Task
+	s.debug.pausedBefore = pause.Before()
+	s.debug.pendingBefore = nil
 	s.debugRefreshChrome()
 	if s.debug.cursor == nil || s.debug.cursor.CurrentTask == nil {
 		s.rebuild()
+		return
+	}
+	if pause.Before() {
+		if !s.debugPlaceBefore(pause) {
+			s.debug.pendingBefore = &pause
+			s.rebuild()
+		}
 		return
 	}
 	task := s.debug.cursor.CurrentTask
@@ -766,6 +779,25 @@ func (s *liveSession) debugApplyPauseResult(pause debugrun.Pause, eof bool, err 
 	}
 	s.debug.pendingOpenTask, s.debug.pendingOpenHost = task, pause.Host
 	s.rebuild()
+}
+
+// debugPlaceBefore shows a before-the-task pause: the host gets a "not run
+// yet" row under the task (the cursor's current one) and the drill-down opens
+// on it, where the variables can be read and changed. false when the jsonl
+// stream has not reached the pause's task yet (the caller retries when it
+// does).
+func (s *liveSession) debugPlaceBefore(pause debugrun.Pause) bool {
+	task := s.debug.cursor.CurrentTask
+	if task == nil || debugverb.TaskLabel(task.Name, task.IsHandler) != pause.Task {
+		return false
+	}
+	if !slices.Contains(task.HostOrder, pause.Host) {
+		task.HostOrder = append(task.HostOrder, pause.Host)
+	}
+	s.debug.pendingBefore = nil
+	s.debug.pendingOpenTask, s.debug.pendingOpenHost = nil, ""
+	s.showOutputWithOrigin(task, pause.Host, false)
+	return true
 }
 
 // debugFinish marks the session done once debugrun reports eof (the
@@ -836,8 +868,11 @@ func (s *liveSession) debugDrainEvents(sess debugrun.Driver) {
 			if ev.Event == "v2_runner_on_unreachable" {
 				s.state.HadUnreachable = true
 			}
-			if taskChanged {
+			if taskChanged && s.debug.pendingBefore == nil {
 				s.debug.pausedHost = ""
+			}
+			if p := s.debug.pendingBefore; p != nil && s.debugPlaceBefore(*p) {
+				return
 			}
 			// Finishes debugApplyPauseResult's own pending-open dance
 			// (see debug.pendingOpenTask/Host's own doc comment,
@@ -928,6 +963,7 @@ func (s *liveSession) debugRestart(args []string) {
 	// ignores everything once debug.sess is no longer its own.
 	s.debug.sess = nil
 	s.debug.pausedHost = ""
+	s.debug.pausedBefore, s.debug.pendingBefore = false, nil
 	s.debug.pendingOpenTask, s.debug.pendingOpenHost = nil, ""
 	s.watch.clearJustSet()
 	if s.viewingOutput {

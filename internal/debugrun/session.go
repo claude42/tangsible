@@ -47,7 +47,35 @@ type Pause struct {
 	// when the backend knows it - the hook backend does, the REPL one does
 	// not ("").
 	Loc string
+	// Phase says where in the task's life the run is parked; the zero value
+	// is the REPL backend's only kind.
+	Phase Phase
+	// Failed: a PhaseResult pause whose task failed (or its host was
+	// unreachable) and is not ignored.
+	Failed bool
 }
+
+// Phase is where a Pause sits relative to its task.
+type Phase int
+
+const (
+	// PhaseTask is a pause after the task ran, the only kind the REPL backend
+	// has (every task has debugger: always): breakpoints and steps apply to it
+	// in full.
+	PhaseTask Phase = iota
+	// PhaseBefore is the hook backend's pause before the task runs on the
+	// host: breakpoints and steps apply to it, and its variables can still be
+	// changed for the run about to happen.
+	PhaseBefore
+	// PhaseResult is the hook backend's pause after the task ran, its result
+	// known: surfaced only when stepping one by one or when the task failed
+	// (a breakpoint already stopped before it), so a redo and the registered
+	// values stay reachable.
+	PhaseResult
+)
+
+// Before reports whether the task has not run yet.
+func (p Pause) Before() bool { return p.Phase == PhaseBefore }
 
 // promptRe matches ansible-core's own debugger prompt
 // (ansible/plugins/strategy/__init__.py's Debugger class: "[%s] %s (debug)> ",
