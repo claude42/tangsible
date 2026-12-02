@@ -454,6 +454,10 @@ func (s *liveSession) debugRedo() {
 		return
 	}
 	targetTask, targetHost := s.debug.lastPauseTask, s.debug.pausedHost
+	s.debug.redoAwait = nil
+	if s.debug.cursor != nil && s.debug.cursor.CurrentTask != nil {
+		s.debug.redoAwait = &redoTarget{s.debug.cursor.CurrentTask, targetHost}
+	}
 	s.debug.driving = true
 	s.debugRefreshChrome()
 
@@ -761,6 +765,7 @@ func (s *liveSession) debugApplyPauseResult(pause debugrun.Pause, eof bool, err 
 	s.debug.pendingBefore = nil
 	s.debugRefreshChrome()
 	if s.debug.cursor == nil || s.debug.cursor.CurrentTask == nil {
+		s.debug.redoAwait = nil
 		s.rebuild()
 		return
 	}
@@ -772,7 +777,12 @@ func (s *liveSession) debugApplyPauseResult(pause debugrun.Pause, eof bool, err 
 		return
 	}
 	task := s.debug.cursor.CurrentTask
-	if _, ok := task.Hosts[pause.Host]; ok {
+	// A redo's host still holds its old outcome until the redone result
+	// event arrives: wait for it (debugDrainEvents opens the drill-down).
+	if a := s.debug.redoAwait; a != nil && (a.task != task || a.host != pause.Host) {
+		s.debug.redoAwait = nil // the redo ended somewhere else
+	}
+	if _, ok := task.Hosts[pause.Host]; ok && s.debug.redoAwait == nil {
 		s.debug.pendingOpenTask, s.debug.pendingOpenHost = nil, ""
 		s.showOutputWithOrigin(task, pause.Host, false)
 		return
@@ -867,6 +877,9 @@ func (s *liveSession) debugDrainEvents(sess debugrun.Driver) {
 			// failure (uikit.GenuineFailure).
 			if ev.Event == "v2_runner_on_unreachable" {
 				s.state.HadUnreachable = true
+			}
+			if a := s.debug.redoAwait; a != nil && host == a.host && s.debug.cursor.CurrentTask == a.task {
+				s.debug.redoAwait = nil // the redone result is in
 			}
 			if taskChanged && s.debug.pendingBefore == nil {
 				s.debug.pausedHost = ""

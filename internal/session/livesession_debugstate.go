@@ -130,6 +130,11 @@ type debugState struct {
 	// does. "" / nil once there's nothing pending.
 	pendingOpenTask *playbook.TaskNode
 	pendingOpenHost string
+	// redoAwait is set by F12 for the (task, host) being redone: that host
+	// still holds the previous run's outcome until the redone result event
+	// arrives (on another pipe than the pause), so opening the drill-down
+	// before then would show the stale result. Cleared by that event.
+	redoAwait *redoTarget
 	// pausedBefore: the pause the session sits at is the hook backend's
 	// before-the-task one (the task has not run on pausedHost yet): no result
 	// to redo, and the variables can still be changed for the run to come.
@@ -160,4 +165,11 @@ type debugState struct {
 	// names the user assigned in the watch panel, which override it.
 	originCache map[debugVarsKey]map[string]string
 	setNames    map[debugVarsKey]map[string]bool
+}
+
+// redoTarget identifies the task/host a redo is waiting to see a new result
+// for (debugState.redoAwait).
+type redoTarget struct {
+	task *playbook.TaskNode
+	host string
 }
