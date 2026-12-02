@@ -17,6 +17,7 @@ package debugrun
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -48,6 +49,25 @@ func TestParseSetTarget(t *testing.T) {
 	}
 }
 
+func requireAnsiblePlaybook(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("ansible-playbook"); err != nil {
+		t.Skip("ansible-playbook not found in PATH, skipping live debug-session test")
+	}
+}
+
+// repoRoot finds the repository root from this test file's own location, so
+// the bundled callback plugin (callback/tangsible_events.py) can be found the
+// way CLAUDE.md documents (TANGSIBLE_CALLBACK_DIR).
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	abs, err := filepath.Abs("../../")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return abs
+}
+
 // hooksFixture starts the launcher on testdata/debughooks/<playbook>.
 func hooksFixture(t *testing.T, playbook string) *HookSession {
 	t.Helper()
@@ -55,7 +75,7 @@ func hooksFixture(t *testing.T, playbook string) *HookSession {
 	root := repoRoot(t)
 	t.Setenv("TANGSIBLE_CALLBACK_DIR", filepath.Join(root, "callback"))
 	dir := filepath.Join(root, "testdata", "debughooks")
-	s, err := SpawnHooks(filepath.Join(dir, playbook), []string{"-i", filepath.Join(dir, "inventory.ini")}, HookOptions{})
+	s, err := SpawnHooks(filepath.Join(dir, playbook), []string{"-i", filepath.Join(dir, "inventory.ini")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,9 +204,8 @@ func TestHookSession_PauseCarriesTheTaskLocation(t *testing.T) {
 	if p.Loc != want {
 		t.Errorf("Loc = %q, want %q", p.Loc, want)
 	}
-	s.pathMap = map[string]string{want: "/real/register.yml:6"}
-	if got := s.location(hookEvent{Path: filepath.Join(repoRoot(t), "testdata", "debughooks", "register.yml"), Line: 6}); got != "/real/register.yml:6" {
-		t.Errorf("mapped Loc = %q", got)
+	if got := s.location(hookEvent{Path: "/x/y.yml"}); got != "" {
+		t.Errorf("a task without a known line has no Loc, got %q", got)
 	}
 }
 

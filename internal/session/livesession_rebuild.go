@@ -107,7 +107,7 @@ func (s *liveSession) updateTerminalProgress(progressPos, progressTotal int, fro
 // after ansible's own result event already cleared it from InFlight
 // (debugverb.Cursor.Apply's own terminal-event branch) - reported live:
 // the spinner froze the instant the real task finished, even though
-// debugOnPause then spends real time on two more debugger-REPL
+// debugOnPause then spends real time on two more launcher
 // round-trips (task_vars, then task.register/result._return_data,
 // livesession_debug.go) before the pause actually surfaces.
 // s.debug.driving only goes false once that work is done and the pause

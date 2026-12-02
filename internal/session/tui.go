@@ -87,13 +87,10 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// keeps every other debug field's own zero value (nil) meaningful on
 	// its own for every other Verb, with nothing to keep in sync.
 	s.debug.mode = debugCfg.BPS != nil
-	s.debug.copyPlaybookPath = debugCfg.CopyPlaybookPath
+	s.debug.playbook = debugCfg.Playbook
 	s.debug.bps = debugCfg.BPS
 	s.debug.cursor = debugCfg.Cursor
 	s.debug.playbookDir = debugCfg.PlaybookDir
-	s.debug.copyDir = debugCfg.CopyDir
-	s.debug.refresher = debugCfg.Refresher
-	s.debug.hooks = debugCfg.Hooks
 	s.debug.locations = debugCfg.Locations
 	s.view.data = c.View
 	if s.debug.mode {

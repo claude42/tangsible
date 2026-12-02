@@ -15,7 +15,6 @@
 package session
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -241,11 +240,10 @@ func (s *liveSession) debugToggleBreakpointFor(task *playbook.TaskNode) {
 }
 
 // debugBreakKey is the key task's breakpoint is armed under: its "path:line"
-// on the hook backend (so two tasks sharing a name are separate breakpoints),
-// when that can be worked out, else - and always on the REPL backend, which
-// sees nothing but the debugger's task label - the label.
+// (so two tasks sharing a name are separate breakpoints), when that can be
+// worked out, else the task's label.
 func (s *liveSession) debugBreakKey(task *playbook.TaskNode) string {
-	if s.debug.hooks && s.debug.cursor != nil {
+	if s.debug.cursor != nil {
 		if key := debugverb.LocationKey(s.debug.cursor.Nodes, task, s.debug.locations); key != "" {
 			return key
 		}
@@ -401,12 +399,9 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 	}()
 }
 
-// debugSpawn starts the child of the configured backend.
+// debugSpawn starts the child under the hook launcher.
 func (s *liveSession) debugSpawn() (debugrun.Driver, error) {
-	if s.debug.hooks {
-		return debugrun.SpawnHooks(s.debug.copyPlaybookPath, s.passthroughArgs, debugrun.HookOptions{PathMap: s.debug.cursor.PathMapping})
-	}
-	return debugrun.Spawn(s.debug.copyPlaybookPath, s.passthroughArgs)
+	return debugrun.SpawnHooks(s.debug.playbook, s.passthroughArgs)
 }
 
 // debugConsumeStopRequest is applyPolicy's own stopRequested parameter
@@ -483,13 +478,11 @@ func (s *liveSession) debugRedo() {
 //
 // Every pause is queried, whether or not it will be surfaced (the
 // Resolved tab then works for any task you navigate to): the query is
-// cheap now that readUntilPrompt only matches at a possible prompt end
-// (~90ms for a gather_facts-sized task_vars; it was ~0.75s, and was why
-// this used to be opt-in via --all-vars).
+// cheap (~90ms for a gather_facts-sized task_vars).
 //
 // Keyed by (pause.Task, pause.Host) - the debugger's own task label and
 // host, not resolveKey{*playbook.TaskNode, string} - deliberately: this
-// fires on the REPL-driving goroutine, in lockstep with the REPL's own
+// fires on the launcher-driving goroutine, in lockstep with its own
 // pause sequence, with no reliable way to correlate a given pause
 // against debug.cursor.CurrentTask, which is updated by an entirely
 // separate, independently-racing jsonl event stream (the exact same
@@ -534,7 +527,7 @@ func (s *liveSession) debugCaptureSnapshot(sess debugrun.Driver) (json.RawMessag
 			raw = vars
 			meta.mask = mask
 			base, _ := os.Getwd()
-			meta.origins = origin.Labels(origins, s.debug.copyDir, s.debug.playbookDir, base)
+			meta.origins = origin.Labels(origins, base)
 		} else {
 			err = errNoSnapshotHelper
 		}
@@ -553,7 +546,6 @@ func (s *liveSession) debugCaptureSnapshot(sess debugrun.Driver) (json.RawMessag
 		}
 		meta.origins[regName] = "registered"
 	}
-	raw = s.debugUnfakeShadowPaths(raw)
 	return raw, meta, true
 }
 
@@ -569,15 +561,15 @@ var errNoSnapshotHelper = errors.New("tangsible_snapshot reply unusable")
 // debugSetWatch performs design-docs/DebugMode.md's "Stage 5" set action
 // for the watch panel's "expr = value" form: target/value have already
 // been validated and resolved against the live pause by watchAttemptSet
-// (livesession_watch.go) - this only drives the actual REPL round-trip,
+// (livesession_watch.go) - this only drives the actual launcher round-trip,
 // mirroring debugRedo's own shape exactly (background goroutine,
 // s.debug.driving as the shared reentrancy guard every other debug key
 // already uses, QueueUpdateDraw to report back). Returns false - without
-// touching the REPL at all - when it isn't actually free right now, so
+// touching the launcher at all - when it isn't actually free right now, so
 // the caller knows not to clear the input field.
 //
 // On success, re-runs debugCaptureSnapshot to refresh the cache entry for
-// this exact pause: Session.Set's own mutation lands in the live
+// this exact pause: HookSession.Set's own mutation lands in the live
 // debugger's task_vars dict, not in s.debug.taskVarsCache, which is only
 // ever a snapshot copy taken at Query time - without this refresh the
 // panel would keep showing the stale, pre-set value until the next real
@@ -633,16 +625,11 @@ func (s *liveSession) debugSetWatch(expr, target, value string) bool {
 // raw's top-level object, if it has one - closing design-docs/
 // DebugMode.md's "Scope, deliberately not chased further here" gap for
 // failed_when:/changed_when:/until: referencing a result.rc-shaped
-// register target. task_vars itself is confirmed (DebugMode.md's
-// 2026-09-27 pivot spike) to be a pre-task snapshot that never reflects
-// this same task's own register: output - but since debugger: always
-// fires *after* the task completes (debug_closure wraps
-// StrategyBase._process_pending_results), the debugger's own scope at
-// that exact same pause separately exposes the completed task and its
-// result (Session.Query's own doc comment) - task.register gives the
-// variable name ansible would store the result under, and
-// result._return_data gives that value (Driver.Registered), confirmed live both queryable
-// at the same pause task_vars comes from. Leaves raw completely
+// register target. task_vars itself is a pre-task snapshot that never
+// reflects this same task's own register: output - but the launcher's
+// pause after the task ran knows the completed task's result:
+// Driver.Registered gives the name/value mapping the task registered (a
+// task at a pause before it ran registers nothing yet). Leaves raw completely
 // unchanged on any error (no register: on this task, a query failure,
 // unparseable JSON) - the same silent-fallback contract the rest of this
 // cache's consumers already rely on.
@@ -681,45 +668,6 @@ func mergeRegisteredResultNamed(raw json.RawMessage, sess debugrun.Driver) (json
 	return merged, names[0]
 }
 
-// debugUnfakeShadowPaths rewrites every occurrence of the shadow copy's
-// own root (s.debug.copyDir) in raw back to the user's real project tree
-// (s.debug.playbookDir) - design-docs/DebugMode.md's "faked paths" follow-
-// up: debug mode actually runs ansible-playbook against a disposable
-// hardlink shadow copy (internal/debugcopy.BuildShadowCopy), so magic
-// variables like role_path/playbook_dir genuinely, correctly reflect
-// that copy's own location - which reads as a confusing, unexpected path
-// to a user who never asked to see it. A plain, unconditional substring
-// replace is enough and nothing more is needed: BuildShadowCopy's own
-// hardlink walk gives every file in the copy the exact same relative
-// path it has in the real tree, so copyDir is always just playbookDir's
-// own string plus a fixed extra prefix - no per-variable-name logic, no
-// line-shift math the way debugcopy.BuildPathMapping's task-location
-// mapping needs (that one exists only because splicing shifts line
-// numbers; a bare directory path carries none). Applied once, here, to
-// the raw JSON bytes before they ever enter s.debug.taskVarsCache, so
-// every consumer (the watch explorer, and - via the Resolved tab's own
-// --extra-vars-fed stub render, resolveTaskValuesFromSnapshot - any
-// task referencing role_path/inventory_dir/inventory_file in its own
-// source) sees the rewritten value for free, with nothing further to
-// change at any of those call sites. Deliberately not scoped to any
-// particular variable name: a derived value (e.g. a register:ed
-// command's own captured stdout, merged in by mergeRegisteredResult just
-// above) that happens to contain the shadow path gets fixed the same
-// way. playbook_dir itself is the one magic variable this can't reach
-// inside the Resolved tab specifically - ansible-core injects it
-// unconditionally for every play, never overridable via --extra-vars
-// (confirmed live), so a task referencing it there needs
-// resolveTaskValues' own separate, output-side fix instead (resolved.go).
-// A no-op whenever either string is empty (every non-debug Verb, and
-// bytes.ReplaceAll's own special "insert between every byte" behavior
-// for an empty old value makes that guard required, not just tidy).
-func (s *liveSession) debugUnfakeShadowPaths(raw json.RawMessage) json.RawMessage {
-	if s.debug.copyDir == "" || s.debug.playbookDir == "" {
-		return raw
-	}
-	return bytes.ReplaceAll(raw, []byte(s.debug.copyDir), []byte(s.debug.playbookDir))
-}
-
 // debugApplyPauseResult runs on the event-loop goroutine (always called
 // from inside a QueueUpdateDraw callback - see debugStartOrContinue's own
 // doc comment). Auto-opens the drill-down for the surfaced pause's own
@@ -730,7 +678,7 @@ func (s *liveSession) debugUnfakeShadowPaths(raw json.RawMessage) json.RawMessag
 // contract, debugrun/breakpoints.go).
 //
 // Only opens immediately if that host's own result is already recorded
-// on debug.cursor.CurrentTask - the debugger's own REPL pause notification
+// on debug.cursor.CurrentTask - the launcher's own pause notification
 // (this function) and the jsonl event reporting that exact host's result
 // (debugDrainEvents, a completely separate pipe and goroutine) have no
 // ordering guarantee between them, confirmed live: opening before the
@@ -920,7 +868,7 @@ func (s *liveSession) debugDrainEvents(sess debugrun.Driver) {
 	}
 	// The event pipe only ever closes once the child itself has exited -
 	// independently of whether anything is currently blocked reading the
-	// REPL side. Needed for a real, confirmed-live gap (found once
+	// launcher side. Needed for a real, confirmed-live gap (found once
 	// already, in a previous, separate debug TUI): Ctrl-C while genuinely
 	// paused (no Start/Continue/Step call in flight) kills the child, but
 	// nothing was blocked on its pipes to notice - without this, the
@@ -959,7 +907,7 @@ func (s *liveSession) debugDrainEvents(sess debugrun.Driver) {
 // finished; while the child is running between pauses, or before anything
 // started, it does nothing. Works in the tree and over the drill-down.
 func (s *liveSession) debugResetKey() {
-	if s.debug.refresher == nil || s.debug.driving || s.debug.restarting {
+	if s.debug.playbook == "" || s.debug.driving || s.debug.restarting {
 		return
 	}
 	finished := s.processDone.Load() && s.everStarted
@@ -983,7 +931,7 @@ func (s *liveSession) debugSubmitRestart() {
 }
 
 // debugRestart ends the current debug session (if any) and rebuilds the
-// shadow copy and the predicted tree from the files on disk, with args as
+// predicted tree from the files on disk, with args as
 // the ansible-playbook arguments from now on (kept only once the rebuild
 // worked). Runs off the event loop; debugApplyRestart installs the result.
 func (s *liveSession) debugRestart(args []string) {
@@ -1001,14 +949,13 @@ func (s *liveSession) debugRestart(args []string) {
 	}
 	s.debugRefreshChrome()
 	s.rebuild()
-	refresher := s.debug.refresher
+	playbookPath := s.debug.playbook
 	go func() {
 		if old != nil {
 			endDebugSession(old)
 		}
-		prep, err := refresher.Reprepare(args)
+		prep, err := debugverb.Reprepare(playbookPath, args)
 		if s.quitting.Load() {
-			refresher.Cleanup() // the copy just built is not the one the exit cleanup saw
 			return
 		}
 		s.app.QueueUpdateDraw(func() { s.debugApplyRestart(prep, err) })
@@ -1055,13 +1002,9 @@ func (s *liveSession) debugApplyRestart(prep debugverb.SessionPrep, err error) {
 	s.state.Plays = seeded.Plays
 	tracker := runner.NewProgressTracker(prep.Skeleton)
 	s.progH.Store(tracker)
-	s.debug.cursor = debugverb.NewCursor(nodes, nodePlay, tracker, prep.PathMapping)
-	s.debug.copyPlaybookPath = prep.CopyPlaybookPath
-	s.debug.copyDir = prep.CopyDir
-	if s.debug.hooks {
-		// The playbook may have been edited: armed locations follow their task.
-		s.debug.bps.Replace(debugverb.RemapLocationKeys(s.debug.bps.Keys(), s.debug.locations, prep.Locations))
-	}
+	s.debug.cursor = debugverb.NewCursor(nodes, nodePlay, tracker)
+	// The playbook may have been edited: armed locations follow their task.
+	s.debug.bps.Replace(debugverb.RemapLocationKeys(s.debug.bps.Keys(), s.debug.locations, prep.Locations))
 	s.debug.locations = prep.Locations
 	s.passthroughArgs = prep.Rest
 	// Tasks may have moved or appeared: refresh the source lookups, as a

@@ -26,13 +26,10 @@ import (
 // (BreakpointSet, RunWithBreakpoints, ContinueWithBreakpoints,
 // RedoUntilTarget) and whatever actually steers the child.
 //
-// Session, the REPL backend (ansible-core's own task debugger, driven over
-// the child's stdin/stdout), is the only implementation today; the hook
-// backend of design-docs/DebugHooks.md (an embedded launcher patching
-// StrategyBase, talking over its own pipe pair) is the second one, and the
-// two coexist until the hook one has earned the default. Both report the
-// same Pause stream, so the policy functions and the TUI never need to know
-// which one is underneath.
+// HookSession (design-docs/DebugHooks.md: an embedded launcher patching
+// StrategyBase, talking over its own pipe pair) is the implementation; the
+// interface is what lets the policy functions be tested against a scripted
+// one.
 //
 // A Driver is not safe for concurrent use except Signal and Process, which
 // the TUI calls from the event loop while another goroutine is blocked
@@ -44,12 +41,11 @@ type Driver interface {
 	// Continue resumes past the current pause and blocks until the next
 	// one, or until the child exits (eof=true, the normal end of a run).
 	Continue() (pause Pause, eof bool, err error)
-	// Redo re-runs the task/host currently paused at (see Session.Redo for
-	// what "the next pause" may be afterwards).
+	// Redo re-runs the task/host currently paused at (see HookSession.Redo
+	// for what "the next pause" may be afterwards).
 	Redo() (pause Pause, eof bool, err error)
 	// Set assigns value to target (a variable path) in the paused task's
-	// own variables; what value may be is up to the backend (the REPL one
-	// takes raw Python, the hook one a Jinja expression).
+	// own variables; value is a Jinja expression.
 	Set(target, value string) error
 	// Query evaluates expr against the paused task and returns its
 	// JSON-encoded result without leaving the pause.
@@ -75,31 +71,3 @@ type Driver interface {
 	// Close ends the session and waits for the child to exit.
 	Close() error
 }
-
-var _ Driver = (*Session)(nil)
-
-// SnapshotExpr, TaskVarsExpr and RegisteredExpr are the debugger-scope
-// expressions behind the REPL backend's Snapshot, TaskVars and Registered.
-const (
-	SnapshotExpr = `__import__('sys').modules['ansible.plugins.callback.tangsible_events'].tangsible_snapshot(task_vars)`
-	TaskVarsExpr = `task_vars`
-	// RegisteredExpr is written for both result shapes ansible-core has had
-	// (design-docs/AnsibleInternals.md, "Tested releases"): before 2.22
-	// `task.register` is the variable's name and `result._return_data` its
-	// value; from 2.22 `result` is a HostTaskResult whose
-	// `utr.registered_values` is that mapping itself (and `task.register` a
-	// mapping too, so it can't be used the old way).
-	RegisteredExpr = `(dict(result.utr.registered_values or {}) if hasattr(result, 'utr') else ({task.register: result._return_data} if task.register else {}))`
-)
-
-// Snapshot implements Driver.
-func (s *Session) Snapshot() (json.RawMessage, error) { return s.Query(SnapshotExpr) }
-
-// TaskVars implements Driver.
-func (s *Session) TaskVars() (json.RawMessage, error) { return s.Query(TaskVarsExpr) }
-
-// Registered implements Driver.
-func (s *Session) Registered() (json.RawMessage, error) { return s.Query(RegisteredExpr) }
-
-// EventStream implements Driver.
-func (s *Session) EventStream() <-chan runner.StreamItem { return s.Events }

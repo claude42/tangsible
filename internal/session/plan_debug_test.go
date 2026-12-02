@@ -90,16 +90,14 @@ func TestPlanDebugBuildsAnIdleSeededSessionAndCleansUp(t *testing.T) {
 		t.Errorf("view = %v, titleNote = %q, want none", plan.view, plan.titleNote)
 	}
 	d := plan.debug
-	if d.BPS == nil || d.Cursor == nil || d.Refresher == nil || d.CopyPlaybookPath == "" {
+	if d.BPS == nil || d.Cursor == nil || d.Playbook != abs || d.PlaybookDir != filepath.Dir(abs) {
 		t.Errorf("debug config incomplete: %+v", d)
-	}
-	if fi, err := os.Stat(d.CopyDir); err != nil || !fi.IsDir() {
-		t.Fatalf("shadow copy %q is not there: %v", d.CopyDir, err)
 	}
 
 	env.cleanup.run()
-	if _, err := os.Stat(d.CopyDir); err == nil {
-		t.Errorf("shadow copy %q still there after cleanup", d.CopyDir)
+	// Nothing is copied or written into the project: the run uses the real files.
+	if entries, _ := os.ReadDir(filepath.Dir(abs)); len(entries) != 1 {
+		t.Errorf("the project directory has %d entries after planning, want just the playbook", len(entries))
 	}
 }
 

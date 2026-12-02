@@ -190,7 +190,7 @@ def _kind_of(name, value, facts):
 def tangsible_snapshot(task_vars):
     """Describe task_vars plus which of its values come from a vault.
 
-    Used by tangsible's debug mode through the debugger REPL. Returns
+    Used by tangsible's debug mode through the hook launcher. Returns
     ``{"vars": task_vars, "vaulted": [path, ...], "secrets": [str, ...],
     "origins": {name: {...}}}``:
     ``vaulted`` holds key/index paths of values that are vault-protected as a

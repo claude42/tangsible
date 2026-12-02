@@ -21,17 +21,13 @@ import (
 
 // BreakpointSet is the client-side policy design-docs/DebugMode.md's
 // "Step / Run can be the same mechanism, decided client-side" refinement
-// relies on: Session's own uniform debugger:-always splice means every
-// task produces a Pause, and this type decides, for each one, whether it's
-// a real breakpoint to surface to the user or something to silently
-// Continue past.
+// relies on: every task produces a Pause, and this type decides, for each
+// one, whether it's a real breakpoint to surface to the user or something to
+// silently continue past.
 //
-// Breakpoints are keyed by the debugger's own task label (Pause.Task, e.g.
-// "TASK: some task name") - the only identity a Pause carries; Session
-// never sees the source location that identifies a specific tree node.
-// Two tasks sharing an exact name alias to the same breakpoint; whether
-// that matters, and how to disambiguate it, is left to whatever builds the
-// picker UI on top of this (M3).
+// A key is a task's location ("path:line", precise: two tasks sharing a name
+// are separate breakpoints) or its label (Pause.Task, e.g. "TASK: some task
+// name": two tasks sharing an exact name alias to the same breakpoint).
 //
 // Safe for concurrent use: breakpoints are meant to be toggled live, from
 // a different goroutine than whatever is blocked driving the session.
@@ -117,8 +113,8 @@ const (
 	// StepOne surfaces the very next pause unconditionally, armed or not.
 	// This is "Step"/"Step Into" from design-docs/DebugMode.md's vision:
 	// both fall out for free here, since Ansible already flattens
-	// includes/roles/blocks into the same sequential pause stream Session
-	// exposes - there's no separate "step into" primitive to build.
+	// includes/roles/blocks into the same sequential pause stream the
+	// launcher exposes - there's no separate "step into" primitive to build.
 	StepOne
 	// StepNextTask auto-continues through every further pause that shares
 	// ContinueWithBreakpoints' own fromTask (i.e. every other host still
@@ -150,7 +146,7 @@ const (
 // about to return), computed and passed down rather than left for onPause
 // to recompute itself - design-docs/DebugMode.md's "Resolved Variables
 // tab, every task" - this is the only way a caller can ever query a
-// pause's own task_vars (Session.Query) for a task whose breakpoint isn't
+// pause's own task_vars (Driver.Query) for a task whose breakpoint isn't
 // armed: once applyPolicy's own loop calls Continue again, that pause's
 // data is gone for good, with nothing left to query it from. A caller
 // that only wants some work done for a pause that will actually be
@@ -180,30 +176,20 @@ func ContinueWithBreakpoints(sess Driver, bps *BreakpointSet, mode StepMode, fro
 // issuing the redo) via ordinary Continue calls, until the redone pause
 // itself resurfaces or a pause for a genuinely different task arrives.
 //
-// This exists because Session.Redo's own next pause is NOT reliably a
-// re-pause of the redone host at all: with another host's result for
-// the same task already pending in the same batch, that one surfaces
-// first (TestSession_Redo_MultiHostInterleaving, session_test.go) -
-// reported live, twice, as confusing, unacceptable behavior: pressing
-// redo on host A and being shown host B's own unrelated, never-redone
-// pause instead, with no way to tell the two apart from the UI alone.
-// Earlier rounds tried surfacing that interleaved pause plainly (an
-// ordinary pause, nothing hidden) and separately disabling a second F12
-// press until the redone one caught up - technically correct, but it
-// didn't fix the actual complaint: the tree still visibly, confusingly
-// jumped to a host the caller never asked to look at. This version
-// doesn't show the interleaved pause to the caller at all: it only
-// means the caller never gets a chance to interactively stop at that
-// other host's own breakpoint pause *this one time* (an ordinary,
-// future Continue/Step call would still stop there as usual, armed
-// breakpoint or not - this only ever affects the one pause being driven
-// past while chasing a specific redo). onPause still fires for every
-// pause encountered (so task_vars is still cached for it, same as for
-// any other not-shown-to-the-caller pause) -
-// willSurface is true only for the one ultimately returned (a genuine
-// re-pause of targetTask/targetHost, or a different task entirely if the
-// target was somehow never seen again - e.g. consumed some other way -
-// false for every interleaved one silently driven past.
+// This exists because a redo's next pause is not reliably a re-pause of the
+// redone host: another host's result for the same task already in flight can
+// surface first, and being shown host B's own unrelated, never-redone pause
+// after pressing redo on host A was reported live as confusing. So this
+// version doesn't show the interleaved pause to the caller at all: it only
+// means the caller never gets a chance to interactively stop at that other
+// host's own pause *this one time* (an ordinary, future Continue/Step call
+// would still stop there as usual, armed breakpoint or not). onPause still
+// fires for every pause encountered (so task_vars is still cached for it,
+// same as for any other not-shown-to-the-caller pause) - willSurface is true
+// only for the one ultimately returned (a genuine re-pause of
+// targetTask/targetHost, a before-the-task pause, or a different task
+// entirely if the target was somehow never seen again), false for every
+// interleaved one silently driven past.
 func RedoUntilTarget(sess Driver, targetTask, targetHost string, onPause func(Pause, bool)) (Pause, bool, error) {
 	pause, eof, err := sess.Redo()
 	for {
@@ -256,7 +242,7 @@ func pauseSurfaces(p Pause, bps *BreakpointSet, mode StepMode, fromTask string) 
 // genuine pause (err == nil, !eof) reached along the way, surfaced or
 // not, before the surface/continue decision - called synchronously, on
 // this same goroutine, since the whole point is to let a caller query the
-// REPL (Session.Query) while this exact pause is still the one it's
+// launcher (Driver.Query) while this exact pause is still the one it's
 // sitting at. willSurface is computed once and reused for both onPause's
 // own parameter and the return decision below, so the two can never
 // disagree.

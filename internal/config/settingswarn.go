@@ -67,9 +67,6 @@ func settingsWarnings(path string, cfg SettingsConfig, undecoded []toml.Key) []s
 	if e.SELinux != "" && !containsString(eeSELinuxModes, e.SELinux) {
 		warnings = append(warnings, fmt.Sprintf("tangsible: %s: invalid value %q for [execution_environment] selinux (allowed: %s), using \"auto\"", path, e.SELinux, strings.Join(eeSELinuxModes, ", ")))
 	}
-	if b := cfg.Debug.Backend; b != "" && !containsString(DebugBackends, strings.ToLower(strings.TrimSpace(b))) {
-		warnings = append(warnings, fmt.Sprintf("tangsible: %s: invalid value %q for [debug] backend (allowed: %s), using %q", path, b, strings.Join(DebugBackends, ", "), DebugBackendDefault))
-	}
 	for _, c := range generalChoices {
 		v := c.get(cfg)
 		if v == "" || slices.ContainsFunc(c.allowed, func(a string) bool { return strings.EqualFold(a, v) }) {

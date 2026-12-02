@@ -15,8 +15,8 @@
 //go:build e2e
 
 // End-to-end tests for `tangsible debug` (design-docs/DebugMode.md), sharing
-// e2e/rerun_test.go's tmux harness. The headless pieces (debugcopy,
-// debugrun, debugverb) are unit-tested; what only a real pty can show is
+// e2e/rerun_test.go's tmux harness. The headless pieces (debugrun,
+// debugverb) are unit-tested; what only a real pty can show is
 // the wiring between them and the TUI: that F9 arms a breakpoint, that F5
 // really runs a real ansible-playbook up to it and surfaces the pause, and
 // that the session ends cleanly afterwards.
@@ -57,21 +57,10 @@ func startDebugSession(t *testing.T, playbookYAML string, extra map[string]strin
 	return s, workDir
 }
 
-// hooksBackend reports whether the debug sessions of this test run use the hook
-// backend (TANGSIBLE_DEBUG_BACKEND), which stops before a task as well as after
-// it, and also stops at an unarmed failure.
-func hooksBackend() bool {
-	b := os.Getenv("TANGSIBLE_DEBUG_BACKEND")
-	return b == "hooks" || b == "auto"
-}
-
-// stepToResult is for a test written for the REPL backend, whose pause on an
-// armed task is after the task has run: the hook backend stops before it, so
-// this steps on (F11) to the pause after it. A no-op on the REPL backend.
+// stepToResult is for a test that wants the result of an armed task: debug
+// stops before a task runs (the "not run yet" view), so this steps on (F11)
+// to the pause after it.
 func stepToResult(s *tmuxSession) {
-	if !hooksBackend() {
-		return
-	}
 	s.waitFor("not run yet", 20*time.Second)
 	s.send("Escape")
 	s.waitFor("F11: step", 5*time.Second)
@@ -136,9 +125,6 @@ func TestE2E_Debug_BreakpointPausesThenRunsToCompletion(t *testing.T) {
 
 	if strings.Contains(paused, "Playbook completed successfully") {
 		t.Errorf("the run finished instead of pausing at the breakpoint:\n%s", paused)
-	}
-	if !hooksBackend() && !strings.Contains(paused, "F12: redo") { // before the task there is nothing to redo
-		t.Errorf("paused bar should offer F12: redo:\n%s", paused)
 	}
 	for _, task := range []string{"first task", "second task"} {
 		if !strings.Contains(lineContaining(paused, task), "localhost") {
@@ -389,20 +375,18 @@ func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 	// F11 steps on to the later task, which must see the original value.
 	s.send("F11")
 	stepToResult(s) // the hook backend stops before the later task; its result is one step on
-	got = s.waitFor("Task:   later task", 20*time.Second)
-	if hooksBackend() {
-		got = s.waitFor("later-", 20*time.Second)
-	}
+	s.waitFor("Task:   later task", 20*time.Second)
+	got = s.waitFor("later-", 20*time.Second)
 	if !strings.Contains(got, "later-hello") {
 		t.Errorf("a set must not reach later tasks (want later-hello):\n%s", got)
 	}
 }
 
-// TestE2E_Debug_UnarmedFailureEndsTheRun is the counterpart of the failing-
-// task test above: with no breakpoint on it, a failing task does not pause
-// (DebugMode.md: a failed task only pauses if armed) - the run just fails
-// like a plain ansible-playbook run would, and the debug keys switch off.
-func TestE2E_Debug_UnarmedFailureEndsTheRun(t *testing.T) {
+// TestE2E_Debug_UnarmedFailureStopsAndContinuingEndsTheRun: with no breakpoint
+// on it, a failing task still stops the run (where a redo is possible);
+// continuing from there ends it like a plain ansible-playbook run would, and
+// the debug keys switch off.
+func TestE2E_Debug_UnarmedFailureStopsAndContinuingEndsTheRun(t *testing.T) {
 	requireE2ETools(t)
 	s, _ := startDebugSession(t, `- name: failing play
   hosts: localhost
@@ -418,18 +402,13 @@ func TestE2E_Debug_UnarmedFailureEndsTheRun(t *testing.T) {
 
 	s.waitFor("F5: run", 15*time.Second)
 	s.send("F5")
-	if hooksBackend() {
-		// The hook backend stops at a failure whether armed or not (that is
-		// where a redo is possible); continuing from it ends the run.
-		s.waitFor("Status: Failed", 20*time.Second)
-		s.send("Escape")
-		s.waitFor("F12: redo", 5*time.Second)
-		s.send("F5")
-	}
+	// debug stops at a failure whether armed or not (that is where a redo is
+	// possible); continuing from it ends the run.
+	s.waitFor("Status: Failed", 20*time.Second)
+	s.send("Escape")
+	s.waitFor("F12: redo", 5*time.Second)
+	s.send("F5")
 	got := s.waitFor("finished - r: restart", 20*time.Second)
-	if !hooksBackend() && strings.Contains(got, "F12: redo") {
-		t.Errorf("an unarmed failure must not leave a pause to redo:\n%s", got)
-	}
 	if recap := lineContaining(got, "localhost :"); !strings.Contains(recap, "failed=1") {
 		t.Errorf("recap should count the failed task: %q\n%s", recap, got)
 	}
@@ -566,12 +545,11 @@ ghost ansible_host=203.0.113.1 ansible_connection=ssh ansible_ssh_common_args='-
 
 	s.waitFor("F5: run", 15*time.Second)
 	s.send("F5")
-	if hooksBackend() { // stops at the unreachable host too, like at any failure
-		s.waitFor("Status: Unreachable", 30*time.Second)
-		s.send("Escape")
-		s.waitFor("F5: continue", 5*time.Second)
-		s.send("F5")
-	}
+	// It stops at the unreachable host too, like at any failure.
+	s.waitFor("Status: Unreachable", 30*time.Second)
+	s.send("Escape")
+	s.waitFor("F5: continue", 5*time.Second)
+	s.send("F5")
 	got := s.waitFor("finished - r: restart", 30*time.Second) // the session is over
 	if strings.Contains(got, "Playbook failed") || !strings.Contains(got, "one or more hosts were unreachable") {
 		t.Errorf("an unreachable host should read as benign, not a failure:\n%s", got)
@@ -794,13 +772,11 @@ func TestE2E_Debug_ConfiguredEEIsIgnoredAndTheTopBarSaysSo(t *testing.T) {
 	}
 }
 
-// TestE2E_Debug_Hooks_BreakpointIsOnTheLineNotTheName: on the hook backend a
-// breakpoint belongs to one task, so arming the second of two tasks sharing a
-// name runs past the first (the REPL backend keys by name and would stop
-// there; design-docs/DebugHooks.md, "Decisions").
-func TestE2E_Debug_Hooks_BreakpointIsOnTheLineNotTheName(t *testing.T) {
+// TestE2E_Debug_BreakpointIsOnTheLineNotTheName: a breakpoint belongs to one
+// task, so arming the second of two tasks sharing a name runs past the first
+// (design-docs/DebugHooks.md, "Decisions").
+func TestE2E_Debug_BreakpointIsOnTheLineNotTheName(t *testing.T) {
 	requireE2ETools(t)
-	t.Setenv("TANGSIBLE_DEBUG_BACKEND", "hooks")
 	s, _ := startDebugSession(t, `- name: debug play
   hosts: localhost
   gather_facts: false
@@ -835,12 +811,11 @@ func TestE2E_Debug_Hooks_BreakpointIsOnTheLineNotTheName(t *testing.T) {
 	s.waitFor("Playbook completed successfully", 20*time.Second)
 }
 
-// TestE2E_Debug_Hooks_StopsBeforeTheTaskAndASetAppliesToIt: the hook backend's
+// TestE2E_Debug_StopsBeforeTheTaskAndASetAppliesToIt: the hook backend's
 // step stops before the task has run (a marker file proves it), and a variable
 // set there is what the task then runs with - no redo needed.
-func TestE2E_Debug_Hooks_StopsBeforeTheTaskAndASetAppliesToIt(t *testing.T) {
+func TestE2E_Debug_StopsBeforeTheTaskAndASetAppliesToIt(t *testing.T) {
 	requireE2ETools(t)
-	t.Setenv("TANGSIBLE_DEBUG_BACKEND", "hooks")
 	marker := filepath.Join(t.TempDir(), "ran")
 	s, _ := startDebugSession(t, fmt.Sprintf(`- name: before play
   hosts: localhost
@@ -902,9 +877,8 @@ func TestE2E_Debug_Hooks_StopsBeforeTheTaskAndASetAppliesToIt(t *testing.T) {
 // A drill-down open on a "not run yet" host (hook backend) must show the
 // result once the task has run: with the task the last one there is no next
 // pause to open a fresh view, so the open one has to refresh itself.
-func TestE2E_Debug_Hooks_OpenDrilldownShowsTheResultOfTheLastTask(t *testing.T) {
+func TestE2E_Debug_OpenDrilldownShowsTheResultOfTheLastTask(t *testing.T) {
 	requireE2ETools(t)
-	t.Setenv("TANGSIBLE_DEBUG_BACKEND", "hooks")
 	s, _ := startDebugSession(t, `- name: last play
   hosts: localhost
   gather_facts: false

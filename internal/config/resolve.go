@@ -172,12 +172,6 @@ type SettingsConfig struct {
 		SetEnv           map[string]string `toml:"set_env"`
 	} `toml:"execution_environment"`
 
-	// Debug is the [debug] table (design-docs/DebugHooks.md); see
-	// DebugBackend for the values.
-	Debug struct {
-		Backend string `toml:"backend"`
-	} `toml:"debug"`
-
 	// Colors is design-docs/ColorConfig.md's own `[colors]` table - see
 	// ColorsConfig's own doc comment (colorsconfig.go) for its shape and
 	// naming rule.
@@ -614,7 +608,6 @@ func MergedSettingsConfig() SettingsConfig {
 	merged.General.ColorScheme = firstNonEmpty(project.General.ColorScheme, global.General.ColorScheme, system.General.ColorScheme)
 	merged.General.Theme = firstNonEmpty(project.General.Theme, global.General.Theme, system.General.Theme)
 	mergeEE(&merged, project, global, system)
-	merged.Debug.Backend = firstNonEmpty(project.Debug.Backend, global.Debug.Backend, system.Debug.Backend)
 	merged.Colors = mergeColors(project.Colors, global.Colors, system.Colors)
 	return merged
 }

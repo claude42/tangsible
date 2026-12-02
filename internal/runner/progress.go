@@ -206,8 +206,8 @@ func BuildProgressSkeleton(playbook string, passthroughArgs []string) []Progress
 // "" on success) for a caller where a failed probe is fatal
 // (debugverb.PrepareSession) rather than "no progress bar, carry on"
 // like every other caller of the plain form above. keepFree keeps
-// strategy: free plays' tasks in the result (debug rewrites them to linear
-// first, debugcopy.ForceLinearStrategy, so they're matchable). Kept as a separate
+// strategy: free plays' tasks in the result (debug runs them as linear, so
+// they're matchable). Kept as a separate
 // function rather than changing BuildProgressSkeleton's own signature:
 // every other caller treats a failed probe as silently tolerable and
 // has no use for the extra return value.

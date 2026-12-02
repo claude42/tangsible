@@ -32,7 +32,7 @@ import (
 // a dozen local variables only some verbs use.
 
 // cleanupSet collects what a session has to remove when it ends: a role stub,
-// a trimmed playbook copy, the debug shadow copy, password files. Plan
+// a trimmed playbook copy, password files. Plan
 // functions add theirs as they create it; Main runs the set on every way out
 // (its deferred call, and every exit through exitCleanly), and the runner runs
 // it too when its own pre-flight gate ends the process. run is safe to call

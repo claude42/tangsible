@@ -243,7 +243,7 @@ func Main(build BuildInfo) {
 
 	var procH runner.ProcHandle
 	// cleanups holds what this session must remove when it ends: the role
-	// stub, a trimmed playbook copy, the debug shadow copy, the password
+	// stub, a trimmed playbook copy, the password
 	// files askPasswords generated. Deferred so every normal return path
 	// (including Main's own implicit end) runs it; os.Exit skips deferred
 	// functions, so every exit below the point something might be added goes
@@ -478,7 +478,7 @@ func Main(build BuildInfo) {
 	if plan.noRerun {
 		// debug never uses the plain SpawnGeneration-based mechanism above:
 		// that would spawn a real ansible-playbook run straight against the
-		// original playbook, bypassing the shadow copy/splice/REPL entirely.
+		// original playbook, bypassing the hook launcher entirely.
 		// nil disables the 'r' key outright - a case helptables.go,
 		// livesession_rebuild.go and livesession_input.go already handle as
 		// "no rerun available", the state a revisit session without one has.

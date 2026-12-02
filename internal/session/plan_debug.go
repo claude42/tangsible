@@ -26,12 +26,12 @@ import (
 // planDebug prepares "tangsible debug" (design-docs/DebugMode.md).
 //
 // debugverb.PrepareSession does everything "run" does up through resolving a
-// real, spawnable playbook - resolve the argument, reject --step, build the
-// shadow copy with the debugger: always splice, probe the skeleton - in one
-// call, since none of it is specific to the session's own tree-building the
-// way run's --start-at-play/--dialog handling is. It also asks for passwords
-// itself (so it does not use env.askPasswords), and its cleanup removes them
-// along with the copy.
+// real, spawnable playbook - resolve the argument, reject --step, probe the
+// skeleton - in one call, since none of it is specific to the session's own
+// tree-building the way run's --start-at-play/--dialog handling is. It also
+// asks for passwords itself (so it does not use env.askPasswords), and its
+// cleanup removes them. The run itself uses the real files: nothing is copied
+// or edited (design-docs/DebugHooks.md).
 //
 // Nothing is spawned here: the predicted tree, seeded from the skeleton
 // (debugverb.SeedState - Apply's own task/play identity resolution cannot
@@ -44,25 +44,20 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	if serr != nil {
 		return sessionPlan{}, serr
 	}
-	backend := config.DebugBackend(config.MergedSettingsConfig())
-	fallback := ""
-	if backend == "auto" {
-		if fallback = debugrun.ProbeHooks(); fallback == "" {
-			backend = "hooks"
-		} else {
-			backend = "repl"
-		}
-	}
-	hooks := backend == "hooks"
-	prep, prepCleanup, perr := debugverb.PrepareSession(args, debugverb.Options{Hooks: hooks})
+	// Whether the launcher can hook this ansible-core is asked while the
+	// skeleton is probed (both import ansible, so the wait overlaps).
+	unsupported := make(chan string, 1)
+	go func() { unsupported <- debugrun.ProbeHooks() }()
+	prep, prepCleanup, perr := debugverb.PrepareSession(args)
+	why := <-unsupported
 	if perr != nil {
 		return sessionPlan{}, startFailure(perr.Code, "%s", perr.Msg)
 	}
-
-	env.cleanup.add(func() {
+	if why != "" {
 		prepCleanup()
-		prep.Refresher.Cleanup() // the copy a restart ('r') made, if any
-	})
+		return sessionPlan{}, startFailure(1, "tangsible: debug cannot hook the installed ansible-core (%s)\nSupported: see design-docs/DebugHooks.md, \"Tested releases\"", firstLine(why, 200))
+	}
+	env.cleanup.add(prepCleanup)
 
 	state, nodes, nodePlay := debugverb.SeedState(prep.Skeleton)
 	// One tracker for the progress bar and the cursor that advances it as
@@ -72,12 +67,6 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	note := ""
 	if prep.ForcedLinear {
 		note += " (free → linear)"
-	}
-	if hooks {
-		note += " (hook backend)"
-	}
-	if fallback != "" {
-		note += " (repl backend: " + firstLine(fallback, 80) + ")"
 	}
 	if ignoredEE != "" {
 		note += " (host, not EE: " + ignoredEE + ")"
@@ -91,14 +80,11 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 		noRerun:      true,
 		titleNote:    note,
 		debug: debugverb.DebugConfig{
-			CopyPlaybookPath: prep.CopyPlaybookPath,
-			BPS:              debugrun.NewBreakpointSet(),
-			Cursor:           debugverb.NewCursor(nodes, nodePlay, progress, prep.PathMapping),
-			PlaybookDir:      prep.PlaybookDir,
-			CopyDir:          prep.CopyDir,
-			Refresher:        prep.Refresher,
-			Hooks:            hooks,
-			Locations:        prep.Locations,
+			Playbook:    prep.Playbook,
+			BPS:         debugrun.NewBreakpointSet(),
+			Cursor:      debugverb.NewCursor(nodes, nodePlay, progress),
+			PlaybookDir: prep.PlaybookDir,
+			Locations:   prep.Locations,
 		},
 	}, nil
 }

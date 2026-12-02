@@ -23,20 +23,13 @@ type debugState struct {
 	// completely unaffected (both are nil-safe either way, but this keeps
 	// the common case from ever touching debug-only state at all).
 	mode bool
-	// copyPlaybookPath is the absolute path into the shadow copy
-	// (debugverb.PrepareSession's own CopyPlaybookPath) - what F5/F10/F11
-	// actually spawn, never playbookName/targetPlaybook (the real
-	// playbook - display/sourceIndex/history use that instead).
-	copyPlaybookPath string
-	// playbookDir/copyDir are debugverb.DebugConfig's own
-	// PlaybookDir/CopyDir - the real project tree and the shadow copy's
-	// own root, respectively. Used by debugUnfakeShadowPaths
-	// (livesession_debug.go) to rewrite the shadow copy's own path back
-	// to the user's real one wherever it leaks into a captured task_vars
-	// snapshot (role_path, playbook_dir, etc. - design-docs/DebugMode.md's
-	// "faked paths" follow-up). Both empty for every non-debug Verb.
+	// playbook is the playbook's absolute path - what F5/F10/F11 spawn and
+	// what a restart ('r') probes again. playbookDir is its directory
+	// (debugverb.DebugConfig.PlaybookDir): what the Resolved tab's render
+	// stub runs in, so playbook_dir is the user's real project. Both empty
+	// for every non-debug Verb.
+	playbook    string
 	playbookDir string
-	copyDir     string
 	// bps is this session's own armed-breakpoint set (F9 toggles
 	// it) - keyed by debugverb.TaskLabel(task.Name), the debugger's own
 	// prompt text, the only identity a Pause carries (internal/debugrun).
@@ -50,25 +43,18 @@ type debugState struct {
 	cursor *debugverb.Cursor
 	// sess is nil until the user's first F5/F10/F11 - see
 	// debugStartOrContinue's own doc comment for why it's published via
-	// QueueUpdateDraw immediately once debugrun.Spawn succeeds, before
+	// QueueUpdateDraw immediately once debugrun.SpawnHooks succeeds, before
 	// the blocking call that follows it (the exact race a previous,
 	// separate debug TUI already fixed once - must not regress here).
 	sess debugrun.Driver
-	// refresher rebuilds the shadow copy for a restart ('r'); see
-	// debugRestart. restarting is true from the moment a restart
-	// begins until its new copy is installed.
-	refresher *debugverb.Refresher
-	// hooks: the session runs on the hook backend (debugrun.SpawnHooks)
-	// instead of the REPL one.
-	hooks bool
 	// locations are the playbook tree's tasks, for breakpoints by location
-	// (hook backend; debugverb.LocationKey).
+	// (debugverb.LocationKey).
 	locations  []source.TaskLocation
 	restarting bool
 	// driving is true while a Start/Continue/Step call is in flight
 	// on its own goroutine - guards against a second one starting
 	// concurrently (F5 held down, a double keypress, ...), the same
-	// single-flight role Session's own REPL channel requires.
+	// single-flight role the launcher's request/reply channel requires.
 	driving bool
 	// loopDriving is true only while debugStartOrContinue's own
 	// RunWithBreakpoints/ContinueWithBreakpoints call (F5/F10/F11's
@@ -79,7 +65,7 @@ type debugState struct {
 	// livesession_input.go) only makes sense for the applyPolicy loop:
 	// RedoUntilTarget is already bounded/single-target (its own doc
 	// comment, debugrun/breakpoints.go) and debugSetWatch is one bounded
-	// REPL round-trip - neither a multi-pause loop a soft stop could act
+	// launcher round-trip - neither a multi-pause loop a soft stop could act
 	// on. q during either of those two still sends a real SIGINT exactly
 	// as it always has, gated on this field being false. Set/cleared
 	// alongside driving in debugStartOrContinue/
@@ -101,7 +87,7 @@ type debugState struct {
 	// pausedHost is "" unless genuinely paused at a breakpoint right
 	// now - distinct from s.processDone (CLAUDE.md's "Generation outcome
 	// ordering" invariant covers that one; a pause is the child process
-	// very much still running, just blocked on its own REPL pipe, an
+	// very much still running, parked by the launcher, an
 	// entirely different condition from the process having exited).
 	pausedHost string
 	// lastPauseTask is the most recent real pause's own task label
@@ -111,14 +97,14 @@ type debugState struct {
 	// past" is whatever task the session is paused at *right now*, read
 	// in debugStartOrContinue before the next Continue call even starts.
 	// Kept distinct from pausedHost/cursor.CurrentTask - this
-	// is the debugger's own REPL-stream label, not the jsonl-stream-
+	// is the launcher's own label for the task, not the jsonl-stream-
 	// derived *playbook.TaskNode those two track (debugOnPause's own doc
 	// comment explains why the two can't be reliably correlated for
 	// every pause in an auto-continued sequence).
 	lastPauseTask string
 	// pendingOpenTask/pendingOpenHost hold a pause's own
 	// (task, host) when the drill-down can't be auto-opened for it yet -
-	// the debugger's own REPL pause notification and the jsonl event
+	// the launcher's own pause notification and the jsonl event
 	// reporting that exact host's result arrive on two entirely
 	// independent pipes/goroutines with no ordering guarantee between
 	// them, and opening before the event arrives would show an Output

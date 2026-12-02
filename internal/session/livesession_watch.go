@@ -469,8 +469,8 @@ func (s *liveSession) watchShowRejected(expr string) {
 
 // watchAttemptSet is handleWatchOpenKey's own Enter-time handler for the
 // watch panel's "expr = value" form (design-docs/DebugMode.md's "Stage
-// 5"). Every contextual check happens synchronously here, before the REPL
-// is ever touched: expr's own grammar, a non-empty value, and - critically
+// 5"). Every contextual check happens synchronously here, before the launcher
+// is ever asked: expr's own grammar, a non-empty value, and - critically
 // - that the current selection *is* the exact live pause (debugIsPaused),
 // since task_vars is only live/mutable for that one pause. A rejection
 // here leaves the typed text in place, same convention a plain syntax

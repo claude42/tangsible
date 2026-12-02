@@ -27,7 +27,7 @@ Written from ansible-core's own source (plugins/strategy/__init__.py: the
 Private ansible API, by necessity: every assumption is listed in
 design-docs/AnsibleInternals.md and checked at start-up (``unsupported_reason``)
 so an ansible-core that moved something fails fast with a distinct exit code
-(125) instead of half-working; tangsible then falls back to the REPL backend.
+(125) instead of half-working; tangsible then refuses to start the debug session.
 
 Channel
 -------

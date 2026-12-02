@@ -36,7 +36,7 @@ import (
 
 // UnsupportedError is the hook backend's own "this ansible-core is not
 // something I can hook" (the launcher's unsupported event, exit status 125):
-// the caller falls back to the REPL backend or says so.
+// the caller says so.
 type UnsupportedError struct{ Reason string }
 
 func (e *UnsupportedError) Error() string {
@@ -46,16 +46,14 @@ func (e *UnsupportedError) Error() string {
 // HookSession is the hook backend's Driver (design-docs/DebugHooks.md): the
 // embedded launcher (internal/debughooks) runs ansible-playbook in-process
 // with hooks on its strategy layer and talks to us over two extra pipes,
-// one JSON document per line. Where the REPL backend (Session) scrapes a
-// text prompt, everything here is a typed message.
+// one JSON document per line, every message typed.
 //
 // It parks before each task runs on a host (the queue stop: PhaseBefore) and
 // after its result is in (the result stop: PhaseResult); the policy layer
 // decides which of the two the user sees (pauseSurfaces).
 type HookSession struct {
-	cmd     *exec.Cmd
-	events  <-chan runner.StreamItem
-	pathMap map[string]string
+	cmd    *exec.Cmd
+	events <-chan runner.StreamItem
 
 	cmdW io.WriteCloser // commands to the launcher
 	hook chan hookEvent // events from the launcher; closed when its pipe ends
@@ -95,31 +93,19 @@ type hookEvent struct {
 // hookProto is the launcher protocol version this client speaks.
 const hookProto = 1
 
-// HookOptions are SpawnHooks' optional settings.
-type HookOptions struct {
-	// PathMap translates a task's "path:line" as the run reports it (inside a
-	// shadow copy) into the real tree's; nil when the run is on the real
-	// files.
-	PathMap map[string]string
-}
-
-// location is ev's task location as the real tree names it, "" when the
-// launcher did not know one.
+// location is ev's task location ("path:line"), "" when the launcher did not
+// know one.
 func (s *HookSession) location(ev hookEvent) string {
 	if ev.Path == "" || ev.Line == 0 {
 		return ""
 	}
-	loc := ev.Path + ":" + strconv.Itoa(ev.Line)
-	if real, ok := s.pathMap[loc]; ok {
-		return real
-	}
-	return loc
+	return ev.Path + ":" + strconv.Itoa(ev.Line)
 }
 
 // SpawnHooks starts ansible-playbook under the launcher against playbook
-// (the real playbook: nothing is spliced into it), with the same
-// event-plugin, color and strategy settings Spawn uses.
-func SpawnHooks(playbook string, args []string, opts HookOptions) (*HookSession, error) {
+// (the real playbook: nothing is copied or edited), with the bundled event
+// plugin on its own descriptor; the launcher forces the linear strategy.
+func SpawnHooks(playbook string, args []string) (*HookSession, error) {
 	pluginEnv, err := runner.CallbackPluginEnv()
 	if err != nil {
 		return nil, err
@@ -180,11 +166,10 @@ func SpawnHooks(playbook string, args []string, opts HookOptions) (*HookSession,
 	closeAll(stdoutW, eventW, cmdR, hookW)
 
 	s := &HookSession{
-		cmd:     cmd,
-		events:  runner.ScanEvents(eventR, nil),
-		pathMap: opts.PathMap,
-		cmdW:    cmdW,
-		hook:    make(chan hookEvent, 64),
+		cmd:    cmd,
+		events: runner.ScanEvents(eventR, nil),
+		cmdW:   cmdW,
+		hook:   make(chan hookEvent, 64),
 	}
 	go func() { // the child's own output: only the tail is kept
 		_, _ = io.Copy(&s.tail, stdoutR)
