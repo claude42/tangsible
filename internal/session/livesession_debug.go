@@ -838,6 +838,7 @@ func (s *liveSession) debugFinish() {
 	}
 	s.watch.clearJustSet() // reached directly by debugDrainEvents too, not only via debugApplyPauseResult
 	s.debug.pausedHost = ""
+	s.debug.pausedBefore, s.debug.pendingBefore = false, nil
 	s.debug.pendingOpenTask, s.debug.pendingOpenHost = nil, ""
 	s.everStarted = true
 	if s.debug.sess != nil {
@@ -867,6 +868,14 @@ func (s *liveSession) debugDrainEvents(sess debugrun.Driver) {
 			if s.debug.cursor == nil || s.debug.sess != sess {
 				return // a restart replaced this session; its events are stale
 			}
+			// The drill-down open on a host that has not run yet (a before-
+			// pause) shows the "not run yet" tabs; they are only built when
+			// the view opens, so the result arriving must rebuild them.
+			wasPending := false
+			if s.viewingOutput && s.outputTask != nil {
+				_, ran := s.outputTask.Hosts[s.outputHost]
+				wasPending = !ran
+			}
 			host, taskChanged := s.debug.cursor.Apply(ev)
 			if host != "" {
 				s.state.NoteHost(host)
@@ -886,6 +895,14 @@ func (s *liveSession) debugDrainEvents(sess debugrun.Driver) {
 			}
 			if p := s.debug.pendingBefore; p != nil && s.debugPlaceBefore(*p) {
 				return
+			}
+			if wasPending && s.viewingOutput && s.outputTask != nil && host == s.outputHost {
+				if _, ran := s.outputTask.Hosts[host]; ran {
+					tab := s.outputTabs.ActiveName()
+					s.showOutputWithOrigin(s.outputTask, host, s.viewingOutputFromRecap)
+					s.outputTabs.SetActiveByName(tab)
+					return
+				}
 			}
 			// Finishes debugApplyPauseResult's own pending-open dance
 			// (see debug.pendingOpenTask/Host's own doc comment,

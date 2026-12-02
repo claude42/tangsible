@@ -898,3 +898,31 @@ func TestE2E_Debug_Hooks_StopsBeforeTheTaskAndASetAppliesToIt(t *testing.T) {
 	s.send("F5")
 	s.waitFor("Playbook completed successfully", 20*time.Second)
 }
+
+// A drill-down open on a "not run yet" host (hook backend) must show the
+// result once the task has run: with the task the last one there is no next
+// pause to open a fresh view, so the open one has to refresh itself.
+func TestE2E_Debug_Hooks_OpenDrilldownShowsTheResultOfTheLastTask(t *testing.T) {
+	requireE2ETools(t)
+	t.Setenv("TANGSIBLE_DEBUG_BACKEND", "hooks")
+	s, _ := startDebugSession(t, `- name: last play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: only task
+      command: echo hello
+`, nil, "-i localhost,")
+
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("F11")
+	s.waitFor("not run yet", 20*time.Second)
+	s.send("F10") // the drill-down stays open
+	got := s.waitFor("Status: Changed", 20*time.Second)
+	if strings.Contains(got, "not run yet") {
+		t.Errorf("the drill-down still shows the task as not run:\n%s", got)
+	}
+	if !strings.Contains(got, "Output") {
+		t.Errorf("the tabs of a task that ran should appear:\n%s", got)
+	}
+}
