@@ -518,3 +518,26 @@ func TestBreakpointSet_ClearDisarms(t *testing.T) {
 	// Clearing something never armed is a no-op, not an error.
 	bps.Clear("TASK: never armed")
 }
+
+func TestBreakpointSet_HasPauseMatchesLocationOrLabel(t *testing.T) {
+	b := NewBreakpointSet()
+	p := Pause{Host: "h", Task: "TASK: same", Loc: "/p/s.yml:5"}
+	if b.HasPause(p) {
+		t.Fatal("empty set matched")
+	}
+	b.Set("/p/s.yml:9")
+	if b.HasPause(p) {
+		t.Error("a breakpoint on another line of a task with the same name matched")
+	}
+	b.Set("/p/s.yml:5")
+	if !b.HasPause(p) {
+		t.Error("the location breakpoint did not match")
+	}
+	b.Replace([]string{"TASK: same"})
+	if !b.HasPause(p) || !b.HasPause(Pause{Task: "TASK: same"}) {
+		t.Error("the label breakpoint must still match, with or without a location")
+	}
+	if got := b.Keys(); len(got) != 1 || got[0] != "TASK: same" {
+		t.Errorf("Keys = %v", got)
+	}
+}

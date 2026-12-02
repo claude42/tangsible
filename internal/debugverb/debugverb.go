@@ -93,6 +93,9 @@ type SessionPrep struct {
 	ForcedLinear bool
 	// Refresher rebuilds the copy for a restart; nil only in tests.
 	Refresher *Refresher
+	// Locations are the playbook tree's tasks (source.ListTaskLocations),
+	// what the hook backend's breakpoints by location are worked out from.
+	Locations []source.TaskLocation
 }
 
 // StartError is a failure to prepare a debug session: what to print on
@@ -243,6 +246,7 @@ func buildCopy(absPlaybook string, rest []string, locs []source.TaskLocation, op
 		PlaybookDir:      playbookDir,
 		CopyDir:          copyDir,
 		ForcedLinear:     forcedLinear,
+		Locations:        locs,
 	}, copyCleanup, nil
 }
 

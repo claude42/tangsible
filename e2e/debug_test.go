@@ -751,3 +751,44 @@ func TestE2E_Debug_ConfiguredEEIsIgnoredAndTheTopBarSaysSo(t *testing.T) {
 		t.Errorf("the top bar should say debug runs on the host although an image is configured:\n%s", got)
 	}
 }
+
+// TestE2E_Debug_Hooks_BreakpointIsOnTheLineNotTheName: on the hook backend a
+// breakpoint belongs to one task, so arming the second of two tasks sharing a
+// name runs past the first (the REPL backend keys by name and would stop
+// there; design-docs/DebugHooks.md, "Decisions").
+func TestE2E_Debug_Hooks_BreakpointIsOnTheLineNotTheName(t *testing.T) {
+	requireE2ETools(t)
+	t.Setenv("TANGSIBLE_DEBUG_BACKEND", "hooks")
+	s, _ := startDebugSession(t, `- name: debug play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: dup
+      command: echo one
+
+    - name: middle
+      command: echo two
+
+    - name: dup
+      command: echo three
+`, nil, "-i localhost,")
+
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("Down", "Down")
+	s.send("F9")
+	s.waitFor("●", 5*time.Second)
+	if n := strings.Count(s.capture(), "●"); n != 1 {
+		t.Fatalf("one task armed, %d markers:\n%s", n, s.capture())
+	}
+
+	s.send("F5")
+	s.waitFor("Task:   dup", 20*time.Second)
+	s.send("Escape")
+	paused := s.waitFor("F5: continue", 5*time.Second)
+	if !strings.Contains(lineContaining(paused, "middle"), "localhost") {
+		t.Errorf("the run stopped at the first dup (breakpoint by name), not at the armed one:\n%s", paused)
+	}
+	s.send("F5")
+	s.waitFor("Playbook completed successfully", 20*time.Second)
+}

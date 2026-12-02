@@ -53,7 +53,7 @@ import (
 // just "debug": false whenever debug.mode is false, so a plain run's own
 // rendering is completely unaffected.
 func (s *liveSession) debugArmed(t *playbook.TaskNode) bool {
-	return s.debug.mode && s.debug.bps.Has(debugverb.TaskLabel(t.Name, t.IsHandler))
+	return s.debug.mode && s.debug.bps.Has(s.debugBreakKey(t))
 }
 
 // debugIsPaused reports whether (t, host) is the exact pause the
@@ -227,13 +227,26 @@ func (s *liveSession) debugToggleBreakpointFor(task *playbook.TaskNode) {
 	if task == nil {
 		return
 	}
-	label := debugverb.TaskLabel(task.Name, task.IsHandler)
-	if s.debug.bps.Has(label) {
-		s.debug.bps.Clear(label)
+	key := s.debugBreakKey(task)
+	if s.debug.bps.Has(key) {
+		s.debug.bps.Clear(key)
 	} else {
-		s.debug.bps.Set(label)
+		s.debug.bps.Set(key)
 	}
 	s.rebuild()
+}
+
+// debugBreakKey is the key task's breakpoint is armed under: its "path:line"
+// on the hook backend (so two tasks sharing a name are separate breakpoints),
+// when that can be worked out, else - and always on the REPL backend, which
+// sees nothing but the debugger's task label - the label.
+func (s *liveSession) debugBreakKey(task *playbook.TaskNode) string {
+	if s.debug.hooks && s.debug.cursor != nil {
+		if key := debugverb.LocationKey(s.debug.cursor.Nodes, task, s.debug.locations); key != "" {
+			return key
+		}
+	}
+	return debugverb.TaskLabel(task.Name, task.IsHandler)
 }
 
 // debugTaskAtFirstColumn reports the task row at screen position (x, y) -
@@ -387,7 +400,7 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 // debugSpawn starts the child of the configured backend.
 func (s *liveSession) debugSpawn() (debugrun.Driver, error) {
 	if s.debug.hooks {
-		return debugrun.SpawnHooks(s.debug.copyPlaybookPath, s.passthroughArgs)
+		return debugrun.SpawnHooks(s.debug.copyPlaybookPath, s.passthroughArgs, debugrun.HookOptions{PathMap: s.debug.cursor.PathMapping})
 	}
 	return debugrun.Spawn(s.debug.copyPlaybookPath, s.passthroughArgs)
 }
@@ -979,6 +992,11 @@ func (s *liveSession) debugApplyRestart(prep debugverb.SessionPrep, err error) {
 	s.debug.cursor = debugverb.NewCursor(nodes, nodePlay, tracker, prep.PathMapping)
 	s.debug.copyPlaybookPath = prep.CopyPlaybookPath
 	s.debug.copyDir = prep.CopyDir
+	if s.debug.hooks {
+		// The playbook may have been edited: armed locations follow their task.
+		s.debug.bps.Replace(debugverb.RemapLocationKeys(s.debug.bps.Keys(), s.debug.locations, prep.Locations))
+	}
+	s.debug.locations = prep.Locations
 	s.passthroughArgs = prep.Rest
 	// Tasks may have moved or appeared: refresh the source lookups, as a
 	// rerun does. Entries of deleted tasks stay but are never looked up.

@@ -54,7 +54,7 @@ func hooksFixture(t *testing.T, playbook string) *HookSession {
 	root := repoRoot(t)
 	t.Setenv("TANGSIBLE_CALLBACK_DIR", filepath.Join(root, "callback"))
 	dir := filepath.Join(root, "testdata", "debughooks")
-	s, err := SpawnHooks(filepath.Join(dir, playbook), []string{"-i", filepath.Join(dir, "inventory.ini")})
+	s, err := SpawnHooks(filepath.Join(dir, playbook), []string{"-i", filepath.Join(dir, "inventory.ini")}, HookOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestHookSession_PausesQueriesSetsAndRedoes(t *testing.T) {
 	if err != nil || eof {
 		t.Fatalf("Start = %v, eof %v, %v\n%s", p, eof, err, s.Output())
 	}
-	if p != (Pause{Host: "h1", Task: "TASK: reg"}) {
+	if p.Host != "h1" || p.Task != "TASK: reg" || !strings.HasSuffix(p.Loc, "/register.yml:6") {
 		t.Fatalf("first pause = %+v", p)
 	}
 	if s.Ansible() == "" {
@@ -104,7 +104,7 @@ func TestHookSession_PausesQueriesSetsAndRedoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, eof, err = s.Redo()
-	if err != nil || eof || p != (Pause{Host: "h1", Task: "TASK: reg"}) {
+	if err != nil || eof || p.Host != "h1" || p.Task != "TASK: reg" {
 		t.Fatalf("Redo = %+v, eof %v, %v", p, eof, err)
 	}
 	if v, err := s.Query("result.stdout"); err != nil || string(v) != `"new"` {
@@ -149,5 +149,21 @@ func TestHookSession_EventsFlowAndCloseWhileParkedQuits(t *testing.T) {
 	err := s.Close() // never resumes: the launcher exits 99
 	if code := runner.ExitCodeOf(err); code != 99 {
 		t.Errorf("exit code after Close while parked = %d (%v), want 99", code, err)
+	}
+}
+
+func TestHookSession_PauseCarriesTheTaskLocation(t *testing.T) {
+	s := hooksFixture(t, "register.yml")
+	p, _, err := s.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(repoRoot(t), "testdata", "debughooks", "register.yml") + ":6"
+	if p.Loc != want {
+		t.Errorf("Loc = %q, want %q", p.Loc, want)
+	}
+	s.pathMap = map[string]string{want: "/real/register.yml:6"}
+	if got := s.location(hookEvent{Path: filepath.Join(repoRoot(t), "testdata", "debughooks", "register.yml"), Line: 6}); got != "/real/register.yml:6" {
+		t.Errorf("mapped Loc = %q", got)
 	}
 }

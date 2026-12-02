@@ -53,6 +53,10 @@ type TaskLocation struct {
 	// last non-blank line.
 	EndLine int
 
+	// Name is the task's literal name: value ("" when it has none; an
+	// unrendered "{{ ... }}" is kept as written).
+	Name string
+
 	// IndentCols is the 0-indexed column (number of leading spaces) this
 	// task's own sibling keys are written at - e.g. 2 for "- name: foo"
 	// followed by "  command: bar". A new sibling key spliced in at this
@@ -962,8 +966,13 @@ func recordLocation(path string, item *yaml.Node, endLine int, locations *[]Task
 	if endLine < start {
 		endLine = start
 	}
+	name := ""
+	if n := mappingValue(item, "name"); n != nil && n.Kind == yaml.ScalarNode {
+		name = n.Value
+	}
 	*locations = append(*locations, TaskLocation{
 		Path:       path,
+		Name:       name,
 		StartLine:  start,
 		EndLine:    endLine,
 		IndentCols: item.Content[0].Column - 1,

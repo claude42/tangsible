@@ -94,6 +94,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.debug.copyDir = debugCfg.CopyDir
 	s.debug.refresher = debugCfg.Refresher
 	s.debug.hooks = debugCfg.Hooks
+	s.debug.locations = debugCfg.Locations
 	s.view.data = c.View
 	if s.debug.mode {
 		// debug keeps -t/--skip-tags/-l inside its passthrough arguments;

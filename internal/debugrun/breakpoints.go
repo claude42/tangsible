@@ -14,7 +14,10 @@
 
 package debugrun
 
-import "sync"
+import (
+	"sort"
+	"sync"
+)
 
 // BreakpointSet is the client-side policy design-docs/DebugMode.md's
 // "Step / Run can be the same mechanism, decided client-side" refinement
@@ -56,6 +59,39 @@ func (b *BreakpointSet) Clear(task string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.set, task)
+}
+
+// Keys returns every armed key (task labels and locations), sorted.
+func (b *BreakpointSet) Keys() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	keys := make([]string, 0, len(b.set))
+	for k := range b.set {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// Replace arms exactly keys.
+func (b *BreakpointSet) Replace(keys []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.set = make(map[string]bool, len(keys))
+	for _, k := range keys {
+		b.set[k] = true
+	}
+}
+
+// HasPause reports whether p is at an armed breakpoint: its location when the
+// backend reports one (the hook backend; a breakpoint on a location is
+// precise, two tasks sharing a name do not share it), else its task label.
+// A label breakpoint matches by either, so a task whose location could not be
+// worked out before the run still stops.
+func (b *BreakpointSet) HasPause(p Pause) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.set[p.Task] || (p.Loc != "" && b.set[p.Loc])
 }
 
 // Has reports whether the given task label is currently armed.
@@ -213,7 +249,7 @@ func RedoUntilTarget(sess Driver, targetTask, targetHost string, onPause func(Pa
 // disagree.
 func applyPolicy(sess Driver, bps *BreakpointSet, mode StepMode, fromTask string, pause Pause, eof bool, err error, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
 	for {
-		willSurface := (stopRequested != nil && stopRequested()) || mode == StepOne || bps.Has(pause.Task) ||
+		willSurface := (stopRequested != nil && stopRequested()) || mode == StepOne || bps.HasPause(pause) ||
 			(mode == StepNextTask && pause.Task != fromTask)
 		if err == nil && !eof && onPause != nil {
 			onPause(pause, willSurface)

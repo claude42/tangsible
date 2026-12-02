@@ -21,6 +21,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/debugrun"
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/runner"
+	"code.aw.net/claude/tangsible/internal/source"
 )
 
 // DebugConfig bundles everything internal/session's own NewLiveTUI needs
@@ -51,6 +52,8 @@ type DebugConfig struct {
 	// Hooks selects the hook backend (design-docs/DebugHooks.md) instead of
 	// the REPL one.
 	Hooks bool
+	// Locations is SessionPrep.Locations.
+	Locations []source.TaskLocation
 }
 
 // SeedState builds a *playbook.PlaybookState directly from skeleton

@@ -51,8 +51,9 @@ func (e *UnsupportedError) Error() string {
 // backend's debugger: always pauses too, so the policy layer and the TUI see
 // the same Pause stream whichever backend is underneath.
 type HookSession struct {
-	cmd    *exec.Cmd
-	events <-chan runner.StreamItem
+	cmd     *exec.Cmd
+	events  <-chan runner.StreamItem
+	pathMap map[string]string
 
 	cmdW io.WriteCloser // commands to the launcher
 	hook chan hookEvent // events from the launcher; closed when its pipe ends
@@ -71,6 +72,8 @@ type hookEvent struct {
 	Host   string          `json:"host"`
 	Task   string          `json:"task"`
 	Label  string          `json:"label"`
+	Path   string          `json:"path"`
+	Line   int             `json:"line"`
 	Wait   bool            `json:"wait"`
 	ID     int             `json:"id"`
 	OK     bool            `json:"ok"`
@@ -86,10 +89,31 @@ type hookEvent struct {
 // hookProto is the launcher protocol version this client speaks.
 const hookProto = 1
 
+// HookOptions are SpawnHooks' optional settings.
+type HookOptions struct {
+	// PathMap translates a task's "path:line" as the run reports it (inside a
+	// shadow copy) into the real tree's; nil when the run is on the real
+	// files.
+	PathMap map[string]string
+}
+
+// location is ev's task location as the real tree names it, "" when the
+// launcher did not know one.
+func (s *HookSession) location(ev hookEvent) string {
+	if ev.Path == "" || ev.Line == 0 {
+		return ""
+	}
+	loc := ev.Path + ":" + strconv.Itoa(ev.Line)
+	if real, ok := s.pathMap[loc]; ok {
+		return real
+	}
+	return loc
+}
+
 // SpawnHooks starts ansible-playbook under the launcher against playbook
 // (the real playbook: nothing is spliced into it), with the same
 // event-plugin, color and strategy settings Spawn uses.
-func SpawnHooks(playbook string, args []string) (*HookSession, error) {
+func SpawnHooks(playbook string, args []string, opts HookOptions) (*HookSession, error) {
 	pluginEnv, err := runner.CallbackPluginEnv()
 	if err != nil {
 		return nil, err
@@ -150,10 +174,11 @@ func SpawnHooks(playbook string, args []string) (*HookSession, error) {
 	closeAll(stdoutW, eventW, cmdR, hookW)
 
 	s := &HookSession{
-		cmd:    cmd,
-		events: runner.ScanEvents(eventR, nil),
-		cmdW:   cmdW,
-		hook:   make(chan hookEvent, 64),
+		cmd:     cmd,
+		events:  runner.ScanEvents(eventR, nil),
+		pathMap: opts.PathMap,
+		cmdW:    cmdW,
+		hook:    make(chan hookEvent, 64),
 	}
 	go func() { // the child's own output: only the tail is kept
 		_, _ = io.Copy(&s.tail, stdoutR)
@@ -215,7 +240,7 @@ func (s *HookSession) nextPause() (Pause, bool, error) {
 			if label == "" {
 				label = "TASK: " + ev.Task
 			}
-			return Pause{Host: ev.Host, Task: label}, false, nil
+			return Pause{Host: ev.Host, Task: label, Loc: s.location(ev)}, false, nil
 		}
 	}
 	// The launcher is gone. Before it ever said hello that is a failure with

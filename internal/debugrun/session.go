@@ -43,6 +43,10 @@ import (
 type Pause struct {
 	Host string
 	Task string // the debugger's own task label verbatim, e.g. "TASK: some task name"
+	// Loc is the task's "path:line" (the real tree's, see HookOptions.PathMap)
+	// when the backend knows it - the hook backend does, the REPL one does
+	// not ("").
+	Loc string
 }
 
 // promptRe matches ansible-core's own debugger prompt

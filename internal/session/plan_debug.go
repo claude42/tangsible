@@ -84,6 +84,7 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 			CopyDir:          prep.CopyDir,
 			Refresher:        prep.Refresher,
 			Hooks:            hooks,
+			Locations:        prep.Locations,
 		},
 	}, nil
 }

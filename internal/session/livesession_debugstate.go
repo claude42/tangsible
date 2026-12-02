@@ -7,6 +7,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/debugrun"
 	"code.aw.net/claude/tangsible/internal/debugverb"
 	"code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/source"
 )
 
 // debugState is the debug verb's own part of liveSession (s.debug): the
@@ -59,7 +60,10 @@ type debugState struct {
 	refresher *debugverb.Refresher
 	// hooks: the session runs on the hook backend (debugrun.SpawnHooks)
 	// instead of the REPL one.
-	hooks      bool
+	hooks bool
+	// locations are the playbook tree's tasks, for breakpoints by location
+	// (hook backend; debugverb.LocationKey).
+	locations  []source.TaskLocation
 	restarting bool
 	// driving is true while a Start/Continue/Step call is in flight
 	// on its own goroutine - guards against a second one starting
