@@ -369,8 +369,11 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   `debugrun.Driver` interface instead of the REPL: the real files (no shadow
   copy, no `debugger:` splice; the launcher forces `linear`), `auto` = hooks
   unless `debugrun.ProbeHooks` says the ansible-core is unsupported, Jinja
-  instead of Python in `Query` and in the value of `expr = value`, and
+  instead of Python in `Query` and in the value of `expr = value`,
   breakpoints keyed by `path:line` (`debugverb.LocationKey`) instead of task name;
+  it stops *before* a task (breakpoint, F10, F11: `debugrun.PhaseBefore`, a
+  "not run yet" host row, `set` applies to the run) and shows the result only
+  for F11 or a failure (`debugrun.pauseSurfaces`);
   `TANGSIBLE_DEBUG_BACKEND=hooks go test -tags e2e -run Debug ./e2e` runs the
   debug e2e tests on it.
 - **Variables** (`Variables.md`): the Variables tab of `host`/`hosts`/`inventory` - where each variable of a host is defined, all definitions in ansible's order of precedence; Enter on a definition shows its file in the tab. `internal/varscrawl/loader.py` makes `VariableManager.get_vars`'s own calls one source at a time (so each layer keeps file and line) and also asks ansible for its merged answer; `varscrawl.merge` puts ansible's winner on top and flags a disagreement (`?`). Host side only; play-level variables are v2. Private ansible API: `AnsibleInternals.md` #21.

@@ -457,6 +457,9 @@ Not ansible-core, but the same kind of risk:
 * **Templating an expression** needs `trust_as_template` from 2.19, and the
   native environment (`AnsibleNativeEnvironment`) before it, to get typed
   values.
+* **A redo does not stop at `queue` again**: the launcher passes a flag to its
+  own patched `_queue_task` for the re-queue it does itself (nothing of core's
+  signature changes; core's own calls leave it at the default).
 * **Forcing `linear`** wraps `Play.post_validate` and assigns `play.strategy`
   (a field attribute; ansible's own `post_validate` assigns the same way), after
   which `TaskQueueManager.run` reads it for the strategy plugin and the

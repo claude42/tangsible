@@ -216,6 +216,44 @@ above. `make test-ansible` would need the debug verb in its matrix.
 - **meta** (above) remains unpausable and unreadable (no `task_vars`).
 - **Restart** (`r`) still means a new process; unchanged.
 
+## Stops before the task (hook backend)
+
+The first slices stopped after a task like the REPL backend (a pause only
+exists after `debugger: always` has run the task). The hook backend now parks
+at **both** launcher stops, `queue` and `result`, and `Pause.Phase` tells them
+apart (`debugrun.PhaseBefore`, `PhaseResult`; the REPL backend's pauses are
+`PhaseTask`, the zero value, with the old rules).
+
+Which pauses the user sees (`debugrun.pauseSurfaces`; a requested stop (q) and
+F11 are unconditional):
+
+| pause | surfaces when |
+|---|---|
+| before the task, on a host | a breakpoint is armed on it, or F10 reaches a new task, or F11 |
+| after the result | the task failed (or the host was unreachable) and it is not ignored, or F11 |
+
+So F5 runs to the next armed task - stopping *before* it - or to the first
+failure, shown after it (where a redo is possible; the REPL backend lets an
+unarmed failure end the run, the hook backend stops at it). F11 from a before
+pause runs the task on that host and stops at its result; F10 skips the rest of
+the task's hosts, results included, and stops before the next task. F12 (redo)
+and the registered values exist at an after-pause only; the bottom bar leaves
+F12 out before the task.
+
+At a before-pause the host has no result yet, so the tree shows a placeholder
+row (`localhost: not run yet`, `uikit.pendingHostLabel`; the host is in
+`HostOrder` but has no `Hosts` entry, which `debugverb.Cursor` tolerates) and
+the drill-down shows Task, Task definition, Resolved and Variables - no Output.
+`set` there changes what the task is about to run with, no redo needed. The
+pause and the jsonl event announcing its task travel on different pipes, so a
+before-pause whose task the cursor has not reached yet waits
+(`debug.pendingBefore`) and is placed when it has.
+
+Launcher: a redo's own re-queue is announced but does not stop at `queue` again
+(`park_here=False`), so a redo goes from the after-pause straight to the new
+result. `RedoUntilTarget` surfaces a before-pause that follows and drives past
+only other hosts' after-pauses of the same task.
+
 ## Decisions (2026-12-02) and plan
 
 Decided with the project owner:
