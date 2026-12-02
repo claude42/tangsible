@@ -83,7 +83,15 @@ func repoRoot(t *testing.T) string {
 // used throughout that doc's own manual testing.
 func e2eCallbackEnv(t *testing.T) string {
 	t.Helper()
-	return fmt.Sprintf("TANGSIBLE_CALLBACK_DIR=%s", shellQuote(filepath.Join(repoRoot(t), "callback")))
+	env := fmt.Sprintf("TANGSIBLE_CALLBACK_DIR=%s", shellQuote(filepath.Join(repoRoot(t), "callback")))
+	// The tmux server's own environment is what a session inherits, not this
+	// process's: pass the debug backend on explicitly, so
+	// TANGSIBLE_DEBUG_BACKEND=hooks go test -tags e2e ./e2e runs the debug
+	// tests on the hook backend.
+	if b := os.Getenv("TANGSIBLE_DEBUG_BACKEND"); b != "" {
+		env += " TANGSIBLE_DEBUG_BACKEND=" + shellQuote(b)
+	}
+	return env
 }
 
 // shellQuote wraps s in single quotes, escaping any embedded ones - safe

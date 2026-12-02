@@ -48,6 +48,9 @@ type DebugConfig struct {
 	CopyDir     string
 	// Refresher rebuilds the copy and skeleton for a restart (r).
 	Refresher *Refresher
+	// Hooks selects the hook backend (design-docs/DebugHooks.md) instead of
+	// the REPL one.
+	Hooks bool
 }
 
 // SeedState builds a *playbook.PlaybookState directly from skeleton

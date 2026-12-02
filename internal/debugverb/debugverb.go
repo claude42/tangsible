@@ -41,6 +41,13 @@ import (
 	"code.aw.net/claude/tangsible/internal/source"
 )
 
+// Options say which debug backend the session is prepared for.
+type Options struct {
+	// Hooks is the hook backend (design-docs/DebugHooks.md): the copy gets
+	// no debugger: always splice.
+	Hooks bool
+}
+
 // SessionPrep is PrepareSession's own successful result - everything
 // internal/session needs to build a debug liveSession.
 type SessionPrep struct {
@@ -112,7 +119,7 @@ func startErrorf(code int, format string, a ...any) *StartError {
 // inside, so the caller prints it. cleanup removes the shadow copy and the
 // password files; it is nil when an error is returned (everything made so
 // far is already removed then).
-func PrepareSession(args []string) (prep SessionPrep, cleanup func(), serr *StartError) {
+func PrepareSession(args []string, opts Options) (prep SessionPrep, cleanup func(), serr *StartError) {
 	playbookArg, rest, explicit := config.SplitPlaybookArgsAmongOptions(args)
 	if !explicit {
 		playbookArg, _ = config.ResolvePlaybook()
@@ -153,12 +160,12 @@ func PrepareSession(args []string) (prep SessionPrep, cleanup func(), serr *Star
 		return SessionPrep{}, nil, startErrorf(1, "tangsible: %v", err)
 	}
 
-	prep, shadowCleanup, err := buildCopy(absPlaybook, rest, locs)
+	prep, shadowCleanup, err := buildCopy(absPlaybook, rest, locs, opts)
 	if err != nil {
 		credCleanup()
 		return SessionPrep{}, nil, startErrorf(1, "tangsible: %v", err)
 	}
-	prep.Refresher = &Refresher{playbook: absPlaybook, latest: shadowCleanup}
+	prep.Refresher = &Refresher{playbook: absPlaybook, opts: opts, latest: shadowCleanup}
 	return prep, func() { shadowCleanup(); credCleanup() }, nil
 }
 
@@ -167,7 +174,7 @@ func PrepareSession(args []string) (prep SessionPrep, cleanup func(), serr *Star
 // copy's own cleanup. Shared by PrepareSession and Refresher.Reprepare;
 // rest already has its password prompts swapped for files. The error text
 // is the whole message (no "tangsible:" prefix), possibly several lines.
-func buildCopy(absPlaybook string, rest []string, locs []source.TaskLocation) (SessionPrep, func(), error) {
+func buildCopy(absPlaybook string, rest []string, locs []source.TaskLocation, opts Options) (SessionPrep, func(), error) {
 	playbookDir := filepath.Dir(absPlaybook)
 	relPlaybook, err := filepath.Rel(playbookDir, absPlaybook)
 	if err != nil {
@@ -186,15 +193,23 @@ func buildCopy(absPlaybook string, rest []string, locs []source.TaskLocation) (S
 	// debug's skeleton-by-position tree needs a lockstep strategy.
 	forcedLinear := debugcopy.ForceLinearStrategy(playbookDir, copyDir, absPlaybook, locs)
 
-	if err := debugcopy.SpliceDebuggerAlways(playbookDir, copyDir, locs); err != nil {
-		copyCleanup()
-		return SessionPrep{}, nil, fmt.Errorf("couldn't prepare a debug copy of %s: %v", playbookDir, err)
+	// The REPL backend steers through ansible's own debugger, which needs
+	// debugger: always on every task; the hook backend needs nothing in the
+	// files (and a debugger: keyword would start the REPL on top of it).
+	if !opts.Hooks {
+		if err := debugcopy.SpliceDebuggerAlways(playbookDir, copyDir, locs); err != nil {
+			copyCleanup()
+			return SessionPrep{}, nil, fmt.Errorf("couldn't prepare a debug copy of %s: %v", playbookDir, err)
+		}
 	}
 
 	// Computed from the exact same locs SpliceDebuggerAlways just used,
 	// so the line-shift math always agrees with whatever that call
 	// actually spliced - see BuildPathMapping's own doc comment.
 	pathMapping := debugcopy.BuildPathMapping(playbookDir, copyDir, locs)
+	if opts.Hooks {
+		pathMapping = debugcopy.BuildPathMappingUnspliced(playbookDir, copyDir, locs)
+	}
 
 	// Probed against the already-spliced copy, with the exact passthrough
 	// args the real debug run is about to use (runner.BuildProgressSkeleton's
@@ -237,6 +252,7 @@ func buildCopy(absPlaybook string, rest []string, locs []source.TaskLocation) (S
 // the session's exit removes the copy actually in use.
 type Refresher struct {
 	playbook string
+	opts     Options
 
 	mu     sync.Mutex
 	latest func()
@@ -252,7 +268,7 @@ func (r *Refresher) Reprepare(rest []string) (SessionPrep, error) {
 	if len(locs) == 0 {
 		return SessionPrep{}, fmt.Errorf("no tasks found in %s", r.playbook)
 	}
-	prep, cleanup, err := buildCopy(r.playbook, rest, locs)
+	prep, cleanup, err := buildCopy(r.playbook, rest, locs, r.opts)
 	if err != nil {
 		return SessionPrep{}, err
 	}

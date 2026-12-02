@@ -43,14 +43,15 @@ Events (launcher -> consumer)::
 
     {"ev":"hello","proto":1,"ansible":"2.19.11","stops":["queue"],"redo":true}
     {"ev":"unsupported","reason":"..."}               then exit status 125
-    {"ev":"queue","host","task","uuid","action","path","line","chain":[...],"wait":bool}
-    {"ev":"result","host","task","uuid","action","path","line",
+    {"ev":"queue","host","task","label","uuid","action","path","line","chain":[...],"wait":bool}
+    {"ev":"result","host","task","label","uuid","action","path","line",
         "failed","skipped","unreachable","changed","ignored","wait":bool}
     {"ev":"meta","host","task","action","raw","path","line"}      (observed only)
     {"ev":"reply","id":N,"ok":true,"value":...,"type":"int"}
     {"ev":"reply","id":N,"ok":false,"error":"..."}
 
-``wait`` true means the thread is now parked and is reading commands.
+``label`` is ansible's own name for the task as its debugger prints it
+(``TASK: name``, ``HANDLER: name``). ``wait`` true means the thread is now parked and is reading commands.
 ``chain`` is the task's parent chain, innermost first: ``{"type","name","path",
 "line","static"}`` for each block / include / role (``static``: an import).
 
@@ -58,6 +59,11 @@ Commands (consumer -> launcher; ``id`` is echoed in the reply)::
 
     {"cmd":"eval","id":N,"expr":"inventory_hostname ~ '-x'"}   Jinja expression
     {"cmd":"set","id":N,"path":["foo","bar",0],"expr":"..."}   Jinja expression
+    {"cmd":"snapshot","id":N}  task_vars plus vault description and origins
+                               (the callback plugin's tangsible_snapshot)
+    {"cmd":"vars","id":N}      task_vars alone
+    {"cmd":"registered","id":N}  what the paused task registered, name -> value
+                               (only at a result stop; {} otherwise)
     {"cmd":"go"}                                               resume
     {"cmd":"redo","id":N}      re-run the task (only parked at result/failed)
     {"cmd":"quit"}             stop the run, exit status 99
@@ -187,6 +193,26 @@ def _template(loader, variables, expr):
     return templar.template(text)
 
 
+def _snapshot_of(task_vars):
+    """The callback plugin's tangsible_snapshot (vars + vault mask + origins),
+    which lives in this very process; plain vars when it is not loaded."""
+    module = sys.modules.get("ansible.plugins.callback.tangsible_events")
+    helper = getattr(module, "tangsible_snapshot", None)
+    if helper is None:
+        return {"vars": _jsonable(task_vars), "vaulted": [], "secrets": [], "origins": {}}
+    return _jsonable(helper(task_vars))
+
+
+def _registered(task, data, raw):
+    """What a result registered: name -> value. 2.22+ keeps the mapping on the
+    result (utr.registered_values); before, task.register is the name."""
+    utr = getattr(raw, "utr", None)
+    if utr is not None and hasattr(utr, "registered_values"):
+        return dict(utr.registered_values or {})
+    name = getattr(task, "register", None)
+    return {name: data} if isinstance(name, str) and name else {}
+
+
 def _location(obj):
     """(path, line) of a task/block/play, or (None, None)."""
     get_path = getattr(obj, "get_path", None)
@@ -281,7 +307,7 @@ def set_variable(task_vars, path, value):
 # parking: the strategy thread serves the consumer until it says go
 
 
-def park(strategy, task_vars, extra=None, on_redo=None):
+def park(strategy, task_vars, extra=None, on_redo=None, registered=None):
     """Answer commands until go/redo. Returns (action, vars_changed)."""
     changed = False
     while True:
@@ -297,6 +323,12 @@ def park(strategy, task_vars, extra=None, on_redo=None):
                 env = dict(task_vars, **extra) if extra else task_vars
                 value = _template(strategy._loader, env, cmd["expr"])
                 _chan.send({"ev": "reply", "id": cid, "ok": True, "value": _jsonable(value), "type": type(value).__name__})
+            elif name == "snapshot":
+                _chan.send({"ev": "reply", "id": cid, "ok": True, "value": _snapshot_of(task_vars)})
+            elif name == "vars":
+                _chan.send({"ev": "reply", "id": cid, "ok": True, "value": _jsonable(task_vars)})
+            elif name == "registered":
+                _chan.send({"ev": "reply", "id": cid, "ok": True, "value": _jsonable(registered or {})})
             elif name == "set":
                 env = dict(task_vars, **extra) if extra else task_vars
                 set_variable(task_vars, cmd["path"], _template(strategy._loader, env, cmd["expr"]))
@@ -388,6 +420,7 @@ def _on_queue(strategy, host, task, task_vars):
             "ev": "queue",
             "host": host.name,
             "task": task.get_name(),
+            "label": str(task),
             "uuid": task._uuid,
             "action": task.action,
             "path": path,
@@ -431,6 +464,7 @@ def make_hooks(StrategyBase):
                     "ev": "result",
                     "host": host.name,
                     "task": task.get_name(),
+                    "label": str(task),
                     "uuid": task._uuid,
                     "action": task.action,
                     "path": path,
@@ -451,7 +485,7 @@ def make_hooks(StrategyBase):
                     # free would otherwise queue the host's next task while the re-run is in flight
                     self._blocked_hosts[host.name] = True
 
-                action, changed = park(self, task_vars, {"result": r["data"]}, on_redo)
+                action, changed = park(self, task_vars, {"result": r["data"]}, on_redo, _registered(task, r["data"], raw))
                 if action == "redo":
                     if changed:
                         try:

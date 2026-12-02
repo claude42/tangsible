@@ -54,6 +54,16 @@ type Driver interface {
 	// Query evaluates expr against the paused task and returns its
 	// JSON-encoded result without leaving the pause.
 	Query(expr string) (json.RawMessage, error)
+	// Snapshot returns the paused task's variables together with the vault
+	// description and origins (the callback plugin's tangsible_snapshot
+	// reply: {"vars","vaulted","secrets","origins"}); an error when the
+	// helper is unavailable, in which case the caller falls back to TaskVars.
+	Snapshot() (json.RawMessage, error)
+	// TaskVars returns the paused task's variables alone, as a JSON object.
+	TaskVars() (json.RawMessage, error)
+	// Registered returns what the paused task registered, as a JSON object
+	// of name -> value ({} for a task without register:).
+	Registered() (json.RawMessage, error)
 	// EventStream is the ordinary jsonl event stream (runner.ScanEvents) the
 	// child produces independently of the debugger; closed when the child's
 	// event pipe ends.
@@ -67,6 +77,29 @@ type Driver interface {
 }
 
 var _ Driver = (*Session)(nil)
+
+// SnapshotExpr, TaskVarsExpr and RegisteredExpr are the debugger-scope
+// expressions behind the REPL backend's Snapshot, TaskVars and Registered.
+const (
+	SnapshotExpr = `__import__('sys').modules['ansible.plugins.callback.tangsible_events'].tangsible_snapshot(task_vars)`
+	TaskVarsExpr = `task_vars`
+	// RegisteredExpr is written for both result shapes ansible-core has had
+	// (design-docs/AnsibleInternals.md, "Tested releases"): before 2.22
+	// `task.register` is the variable's name and `result._return_data` its
+	// value; from 2.22 `result` is a HostTaskResult whose
+	// `utr.registered_values` is that mapping itself (and `task.register` a
+	// mapping too, so it can't be used the old way).
+	RegisteredExpr = `(dict(result.utr.registered_values or {}) if hasattr(result, 'utr') else ({task.register: result._return_data} if task.register else {}))`
+)
+
+// Snapshot implements Driver.
+func (s *Session) Snapshot() (json.RawMessage, error) { return s.Query(SnapshotExpr) }
+
+// TaskVars implements Driver.
+func (s *Session) TaskVars() (json.RawMessage, error) { return s.Query(TaskVarsExpr) }
+
+// Registered implements Driver.
+func (s *Session) Registered() (json.RawMessage, error) { return s.Query(RegisteredExpr) }
 
 // EventStream implements Driver.
 func (s *Session) EventStream() <-chan runner.StreamItem { return s.Events }

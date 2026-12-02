@@ -292,6 +292,28 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("got new", out)
 
+    def test_snapshot_vars_registered_and_label_at_a_result_stop(self):
+        run = Run("register.yml", stops="result")
+        self.addCleanup(run.kill)
+        e = run.until("result", task="reg")
+        self.assertEqual(e["label"], "TASK: reg")
+        self.assertTrue(e["wait"])
+        snap = run.call("snapshot")
+        self.assertTrue(snap["ok"], snap)
+        self.assertEqual(sorted(snap["value"])[:2], ["origins", "secrets"])
+        self.assertIn("inventory_hostname", snap["value"]["vars"])
+        plain = run.call("vars")
+        self.assertIn("inventory_hostname", plain["value"])
+        reg = run.call("registered")
+        self.assertEqual(list(reg["value"]), ["out"])
+        self.assertEqual(reg["value"]["out"]["stdout"], "old")
+        run.go()
+        run.until("result", task="show")
+        self.assertEqual(run.call("registered")["value"], {})
+        run.go()
+        rc, out = run.finish()
+        self.assertEqual(rc, 0, out)
+
     def test_redo_is_refused_at_a_queue_stop(self):
         run = Run("vars.yml", stops="queue")
         self.addCleanup(run.kill)

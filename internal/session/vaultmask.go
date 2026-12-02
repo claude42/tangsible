@@ -33,10 +33,6 @@ const (
 	// minMaskedSecretLen: a shorter secret ("1", "yes") would shred every
 	// value it happens to occur in, so it is only masked as a whole value.
 	minMaskedSecretLen = 4
-
-	// debugSnapshotExpr asks the debugger REPL for task_vars plus the
-	// vault description; the helper lives in the callback plugin.
-	debugSnapshotExpr = `__import__('sys').modules['ansible.plugins.callback.tangsible_events'].tangsible_snapshot(task_vars)`
 )
 
 // vaultMask says which parts of a snapshot are vault-protected: Vaulted

@@ -56,7 +56,10 @@ type debugState struct {
 	// refresher rebuilds the shadow copy for a restart ('r'); see
 	// debugRestart. restarting is true from the moment a restart
 	// begins until its new copy is installed.
-	refresher  *debugverb.Refresher
+	refresher *debugverb.Refresher
+	// hooks: the session runs on the hook backend (debugrun.SpawnHooks)
+	// instead of the REPL one.
+	hooks      bool
 	restarting bool
 	// driving is true while a Start/Continue/Step call is in flight
 	// on its own goroutine - guards against a second one starting

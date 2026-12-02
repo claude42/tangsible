@@ -42,7 +42,8 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	if serr != nil {
 		return sessionPlan{}, serr
 	}
-	prep, prepCleanup, perr := debugverb.PrepareSession(args)
+	hooks := config.DebugBackend(config.MergedSettingsConfig()) == "hooks"
+	prep, prepCleanup, perr := debugverb.PrepareSession(args, debugverb.Options{Hooks: hooks})
 	if perr != nil {
 		return sessionPlan{}, startFailure(perr.Code, "%s", perr.Msg)
 	}
@@ -60,6 +61,9 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	note := ""
 	if prep.ForcedLinear {
 		note += " (free → linear)"
+	}
+	if hooks {
+		note += " (hook backend)"
 	}
 	if ignoredEE != "" {
 		note += " (host, not EE: " + ignoredEE + ")"
@@ -79,6 +83,7 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 			PlaybookDir:      prep.PlaybookDir,
 			CopyDir:          prep.CopyDir,
 			Refresher:        prep.Refresher,
+			Hooks:            hooks,
 		},
 	}, nil
 }

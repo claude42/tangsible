@@ -348,7 +348,7 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 
 	if s.debug.sess == nil {
 		go func() {
-			sess, err := debugrun.Spawn(s.debug.copyPlaybookPath, s.passthroughArgs)
+			sess, err := s.debugSpawn()
 			if err != nil {
 				s.app.QueueUpdateDraw(func() {
 					s.debug.driving = false
@@ -382,6 +382,14 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 			s.debugApplyPauseResult(pause, eof, perr)
 		})
 	}()
+}
+
+// debugSpawn starts the child of the configured backend.
+func (s *liveSession) debugSpawn() (debugrun.Driver, error) {
+	if s.debug.hooks {
+		return debugrun.SpawnHooks(s.debug.copyPlaybookPath, s.passthroughArgs)
+	}
+	return debugrun.Spawn(s.debug.copyPlaybookPath, s.passthroughArgs)
 }
 
 // debugConsumeStopRequest is applyPolicy's own stopRequested parameter
@@ -498,7 +506,7 @@ func (s *liveSession) debugOnPause(sess debugrun.Driver) func(debugrun.Pause, bo
 // debugOnPause's own inline version already had.
 func (s *liveSession) debugCaptureSnapshot(sess debugrun.Driver) (json.RawMessage, snapshotMeta, bool) {
 	var meta snapshotMeta
-	raw, err := sess.Query(debugSnapshotExpr)
+	raw, err := sess.Snapshot()
 	if err == nil {
 		vars, mask, origins, parsed := parseSnapshotQuery(raw)
 		if parsed {
@@ -512,7 +520,7 @@ func (s *liveSession) debugCaptureSnapshot(sess debugrun.Driver) (json.RawMessag
 	}
 	if err != nil {
 		meta = snapshotMeta{}
-		raw, err = sess.Query("task_vars")
+		raw, err = sess.TaskVars()
 		if err != nil {
 			return nil, snapshotMeta{}, false
 		}
@@ -612,8 +620,7 @@ func (s *liveSession) debugSetWatch(expr, target, value string) bool {
 // that exact same pause separately exposes the completed task and its
 // result (Session.Query's own doc comment) - task.register gives the
 // variable name ansible would store the result under, and
-// result._return_data gives that value (registeredValuesExpr: the same
-// through result.utr on ansible-core 2.22+), confirmed live both queryable
+// result._return_data gives that value (Driver.Registered), confirmed live both queryable
 // at the same pause task_vars comes from. Leaves raw completely
 // unchanged on any error (no register: on this task, a query failure,
 // unparseable JSON) - the same silent-fallback contract the rest of this
@@ -623,21 +630,11 @@ func mergeRegisteredResult(raw json.RawMessage, sess debugrun.Driver) json.RawMe
 	return merged
 }
 
-// registeredValuesExpr is the debugger-scope expression for what the paused
-// task registered, as a name -> value mapping, written for both result
-// shapes ansible-core has had (design-docs/AnsibleInternals.md, "Tested
-// releases"): before 2.22 `task.register` is the variable's name and
-// `result._return_data` its value; from 2.22 `result` is a HostTaskResult
-// whose `utr.registered_values` is that mapping itself (and `task.register`
-// a mapping too, so it can't be used the old way). Empty for a task without
-// register:.
-const registeredValuesExpr = `(dict(result.utr.registered_values or {}) if hasattr(result, 'utr') else ({task.register: result._return_data} if task.register else {}))`
-
 // mergeRegisteredResultNamed is mergeRegisteredResult that also reports the
 // (first, by name) register name it merged under ("" when it left raw
 // unchanged).
 func mergeRegisteredResultNamed(raw json.RawMessage, sess debugrun.Driver) (json.RawMessage, string) {
-	regRaw, err := sess.Query(registeredValuesExpr)
+	regRaw, err := sess.Registered()
 	if err != nil {
 		return raw, ""
 	}

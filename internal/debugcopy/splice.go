@@ -110,6 +110,21 @@ func BuildPathMapping(playbookDir, copyDir string, locations []source.TaskLocati
 	return mapping
 }
 
+// BuildPathMappingUnspliced is BuildPathMapping for a copy nothing was
+// spliced into (the hook backend, which needs no debugger: line): every task
+// sits at the same line in the copy, so the mapping only swaps the directory.
+func BuildPathMappingUnspliced(playbookDir, copyDir string, locations []source.TaskLocation) map[string]string {
+	mapping := make(map[string]string, len(locations))
+	for _, loc := range locations {
+		rel, err := filepath.Rel(playbookDir, loc.Path)
+		if err != nil {
+			continue
+		}
+		mapping[fmt.Sprintf("%s:%d", filepath.Join(copyDir, rel), loc.StartLine)] = fmt.Sprintf("%s:%d", loc.Path, loc.StartLine)
+	}
+	return mapping
+}
+
 // spliceFile inserts a "debugger: always" sibling key for every loc into
 // one file. Processes locations bottom-to-top (highest EndLine first) so
 // each insertion's line-number shift never invalidates an
