@@ -15,8 +15,6 @@
 package variables
 
 import (
-	"fmt"
-
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
@@ -45,12 +43,97 @@ type copyTarget struct {
 
 type copyDialog struct {
 	target copyTarget
-	list   *uikit.TreeList
+	box    *copyBox
 	modal  tview.Primitive
 	choice copyChoice
-	// filling guards the changed callback, which Clear/AddItem/SetCurrentItem
-	// fire while the rows are rebuilt (as Pane.rebuilding does for the list).
-	filling bool
+}
+
+var copyChoices = []struct {
+	key   rune
+	label string
+}{
+	{'v', "value"},
+	{'d', "definition"},
+}
+
+const (
+	copyLabelWidth   = 10 // "definition"
+	copyMaxPreview   = 44
+	copyMinWidth     = 44
+	copyBoxHeight    = 5 // border, two choices, hint, border
+	copyHint         = "Esc: cancel"
+	copyBorderMargin = 4 // border and one cell of padding on each side
+)
+
+// copyBox is the dialog's box: a single-line border with the title, one row
+// per choice (key, what, a dim preview of what it copies) and a hint. It
+// draws everything itself, so the border does not turn into tview's heavy
+// "focused" one.
+type copyBox struct {
+	*tview.Box
+	title    string
+	previews [2]string
+	choice   *copyChoice
+	pick     func(copyChoice)
+}
+
+func (b *copyBox) Draw(screen tcell.Screen) {
+	b.Box.DrawForSubclass(screen, b) // the background
+	x, y, w, h := b.GetRect()
+	if w < copyMinWidth/2 || h < copyBoxHeight {
+		return
+	}
+	border := tcell.StyleDefault.Foreground(tcell.GetColor(uikit.DialogBorderColor)).Background(tview.Styles.PrimitiveBackgroundColor)
+	for col := x + 1; col < x+w-1; col++ {
+		screen.SetContent(col, y, '─', nil, border)
+		screen.SetContent(col, y+h-1, '─', nil, border)
+	}
+	for row := y + 1; row < y+h-1; row++ {
+		screen.SetContent(x, row, '│', nil, border)
+		screen.SetContent(x+w-1, row, '│', nil, border)
+	}
+	screen.SetContent(x, y, '┌', nil, border)
+	screen.SetContent(x+w-1, y, '┐', nil, border)
+	screen.SetContent(x, y+h-1, '└', nil, border)
+	screen.SetContent(x+w-1, y+h-1, '┘', nil, border)
+
+	inner := w - 2 - 2 // inside the border, one cell of padding each side
+	tview.Print(screen, "[::b] "+tview.Escape(b.title)+" [::-]", x+2, y, inner, tview.AlignLeft, tcell.GetColor(uikit.StandardTextColor))
+	for i, c := range copyChoices {
+		selected := copyChoice(i) == *b.choice
+		previewW := max(0, inner-3-copyLabelWidth-2)
+		row := styled(selected,
+			seg{string(c.key) + "  ", uikit.KeyHighlightColor},
+			seg{fit(c.label, copyLabelWidth), uikit.StandardTextColor},
+			seg{"  ", ""},
+			seg{fit(b.previews[i], previewW), uikit.AnnotationColor},
+		)
+		if selected { // the bar spans the whole row, padding included
+			for col := x + 1; col < x+w-1; col++ {
+				screen.SetContent(col, y+1+i, ' ', nil, tcell.StyleDefault.Background(tcell.GetColor(uikit.SelectedRowBackgroundColor)))
+			}
+		}
+		tview.Print(screen, row, x+2, y+1+i, inner, tview.AlignLeft, tcell.GetColor(uikit.StandardTextColor))
+	}
+	tview.Print(screen, "[::d]"+tview.Escape(copyHint)+"[::-]", x+2, y+1+len(copyChoices), inner, tview.AlignRight, tcell.GetColor(uikit.AnnotationColor))
+}
+
+// MouseHandler: a click on a choice picks it; everything else inside the box
+// is taken (nothing behind it may react).
+func (b *copyBox) MouseHandler() func(action tview.MouseAction, event *tcell.EventMouse, setFocus func(p tview.Primitive)) (bool, tview.Primitive) {
+	return func(action tview.MouseAction, event *tcell.EventMouse, setFocus func(p tview.Primitive)) (bool, tview.Primitive) {
+		x, y := event.Position()
+		if !b.InRect(x, y) {
+			return false, nil
+		}
+		if action == tview.MouseLeftClick {
+			_, top, _, _ := b.GetRect()
+			if i := y - top - 1; i >= 0 && i < len(copyChoices) {
+				b.pick(copyChoice(i))
+			}
+		}
+		return true, nil
+	}
 }
 
 // copyModal is the dialog's overlay page. It takes every mouse event inside
@@ -58,7 +141,7 @@ type copyDialog struct {
 // click outside the box.
 type copyModal struct {
 	tview.Primitive
-	list  *uikit.TreeList
+	box   *copyBox
 	close func()
 }
 
@@ -66,7 +149,7 @@ func (m *copyModal) MouseHandler() func(action tview.MouseAction, event *tcell.E
 	inner := m.Primitive.MouseHandler()
 	return func(action tview.MouseAction, event *tcell.EventMouse, setFocus func(p tview.Primitive)) (bool, tview.Primitive) {
 		x, y := event.Position()
-		if action == tview.MouseLeftClick && !m.list.InRect(x, y) {
+		if action == tview.MouseLeftClick && !m.box.InRect(x, y) {
 			m.close()
 			return true, nil
 		}
@@ -74,14 +157,6 @@ func (m *copyModal) MouseHandler() func(action tview.MouseAction, event *tcell.E
 		rx, ry, rw, rh := m.GetRect()
 		return consumed || (x >= rx && x < rx+rw && y >= ry && y < ry+rh), capture
 	}
-}
-
-var copyChoices = []struct {
-	key   rune
-	label string
-}{
-	{'v', "Copy the value"},
-	{'d', "Copy the definition"},
 }
 
 // currentTarget is the definition "y" acts on: the one shown in the file
@@ -125,39 +200,33 @@ func (p *Pane) openCopy() string {
 		return "nothing to copy on this row - select a variable or one of its definitions"
 	}
 	dlg := &copyDialog{target: t}
-	dlg.list = uikit.NewTreeList()
-	dlg.list.SetBorder(true).SetBorderPadding(0, 0, 1, 1).
-		SetBorderColor(tcell.GetColor(uikit.DialogBorderColor)).
-		SetTitleColor(tcell.GetColor(uikit.StandardTextColor)).
-		SetTitle(" Copy " + t.name + " ")
-	dlg.list.SetChangedFunc(func(i int) {
-		if p.copy == dlg && !dlg.filling {
-			dlg.choice = copyChoice(i)
-			p.fillCopy(dlg)
-		}
-	})
-	p.fillCopy(dlg)
-	const width = 40
-	dlg.modal = &copyModal{Primitive: uikit.CenteredModal(dlg.list, width, len(copyChoices)+3), list: dlg.list, close: p.closeCopy}
+	title := "Copy " + t.name
+	if loc := locationLabel(t.def, p.base); loc != "" {
+		title += " · " + loc
+	}
+	box := &copyBox{Box: tview.NewBox(), title: title, choice: &dlg.choice, pick: func(c copyChoice) {
+		p.notice = p.doCopy(c) // a click: the key path returns the message to the bar instead
+		p.tell()
+	}}
+	box.previews[copyValue], box.previews[copyDefinition] = copyPreviews(t.name, t.def)
+	dlg.box = box
+
+	// as wide as the longest line needs, within the pane
+	want := len([]rune(title)) + copyBorderMargin + 2
+	for _, pv := range box.previews {
+		want = max(want, 3+copyLabelWidth+2+min(len([]rune(pv)), copyMaxPreview)+copyBorderMargin)
+	}
+	avail := p.lastWidth
+	if avail <= 0 {
+		avail = 100
+	}
+	width := min(max(want, copyMinWidth), max(avail-4, 20))
+
+	dlg.modal = &copyModal{Primitive: uikit.CenteredModal(box, width, copyBoxHeight), box: box, close: p.closeCopy}
 	p.copy = dlg
 	p.pages.AddPage("copy", dlg.modal, true, true)
 	p.updateInfo()
 	return ""
-}
-
-// fillCopy (re)builds the rows: the cursor's styling is part of the row text.
-func (p *Pane) fillCopy(dlg *copyDialog) {
-	dlg.filling = true
-	defer func() { dlg.filling = false }()
-	dlg.list.Clear()
-	for i, ch := range copyChoices {
-		c := copyChoice(i)
-		dlg.list.AddItem(styled(dlg.choice == c, seg{fmt.Sprintf("%c  %s", ch.key, ch.label), ""}), func() {
-			p.notice = p.doCopy(c) // a click: the key path returns the message to the bar instead
-			p.tell()
-		})
-	}
-	dlg.list.SetCurrentItem(int(dlg.choice))
 }
 
 func (p *Pane) closeCopy() {
@@ -176,13 +245,16 @@ func (p *Pane) closeCopy() {
 // copyKey is HandleKey while the dialog is open: it takes every key.
 func (p *Pane) copyKey(event *tcell.EventKey) (bool, string) {
 	dlg := p.copy
+	move := func(delta int) {
+		dlg.choice = copyChoice(min(max(int(dlg.choice)+delta, 0), len(copyChoices)-1))
+	}
 	switch event.Key() {
 	case tcell.KeyEscape:
 		p.closeCopy()
 	case tcell.KeyUp:
-		dlg.list.SetCurrentItem(int(dlg.choice) - 1)
+		move(-1)
 	case tcell.KeyDown:
-		dlg.list.SetCurrentItem(int(dlg.choice) + 1)
+		move(1)
 	case tcell.KeyEnter:
 		return true, p.doCopy(dlg.choice)
 	case tcell.KeyRune:
@@ -192,9 +264,9 @@ func (p *Pane) copyKey(event *tcell.EventKey) (bool, string) {
 		case 'd':
 			return true, p.doCopy(copyDefinition)
 		case 'k':
-			dlg.list.SetCurrentItem(int(dlg.choice) - 1)
+			move(-1)
 		case 'j':
-			dlg.list.SetCurrentItem(int(dlg.choice) + 1)
+			move(1)
 		}
 	}
 	return true, ""

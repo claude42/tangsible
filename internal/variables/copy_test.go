@@ -261,3 +261,30 @@ func TestCopyDialogArrowsMoveTheChoice(t *testing.T) {
 		t.Errorf("Enter on the definition: dialog %v, copied %q", p.copy, got)
 	}
 }
+
+func TestCopyPreviews(t *testing.T) {
+	enc, _ := vaultcrypto.Encrypt("x", "pw")
+	vaulted := writeFile(t, "v.yml", "pass: !vault |\n"+indent(enc))
+	block := writeFile(t, "g.yml", "servers:\n  - a\n  - b\n")
+	whole := writeFile(t, "w.yml", "$ANSIBLE_VAULT;1.1;AES256\n3633\n")
+	for name, tc := range map[string]struct {
+		d          varscrawl.Definition
+		val, defin string
+	}{
+		"scalar": {varscrawl.Definition{Level: "extra vars", Value: json.RawMessage(`"x y"`), Desc: "-e"}, "x y", "servers: x y"},
+		"block":  {varscrawl.Definition{Value: json.RawMessage(`["a","b"]`), Path: block, Line: 2}, `["a","b"]`, "servers: …"},
+		"vault":  {varscrawl.Definition{Value: json.RawMessage(`"<vaulted>"`), Path: vaulted, Line: 1}, "(vaulted, copied decrypted)", "pass: !vault | …"},
+	} {
+		n := "servers"
+		if name == "vault" {
+			n = "pass"
+		}
+		v, d := copyPreviews(n, tc.d)
+		if v != tc.val || d != tc.defin {
+			t.Errorf("%s: previews %q / %q, want %q / %q", name, v, d, tc.val, tc.defin)
+		}
+	}
+	if _, d := copyPreviews("x", varscrawl.Definition{Value: json.RawMessage(`1`), Path: whole, Line: 1}); !strings.Contains(d, "encrypted") {
+		t.Errorf("whole-file vault: %q", d)
+	}
+}

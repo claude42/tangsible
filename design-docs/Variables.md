@@ -294,6 +294,12 @@ entry) says so in the bottom bar instead of opening the dialog.
 `valueText`), `variables/copydialog.go` (the dialog), `vault.SecretsFor` (the
 vault passwords of ansible-playbook's options, environment and ansible.cfg;
 never prompts, so a password that would be asked for is an error message).
+* The dialog (`copyBox`, drawn by itself: a single-line border, not tview's
+  heavy focused one) has the variable and the definition's location in the
+  title, one row per choice with a dim one-line preview of what it copies
+  (the value as the list shows it, the first line of the definition; a
+  vaulted value says it is copied decrypted), a full-width selection bar and
+  an `Esc: cancel` hint.
 * The dialog is an overlay page of the pane. While it is open `HandleKey`
   takes every key; the mouse works too: a click on a choice copies, a click
   outside the box closes, a click inside it elsewhere does nothing.

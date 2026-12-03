@@ -101,6 +101,25 @@ func definitionText(name string, d varscrawl.Definition) (text string, rebuilt b
 	return out, rebuilt, nil
 }
 
+// copyPreviews are one line each of what the two choices of the copy dialog
+// would copy: the value as the list shows it, and the first line of the
+// definition. They only read; nothing is decrypted.
+func copyPreviews(name string, d varscrawl.Definition) (value, definition string) {
+	value = valueSummary(d.Value)
+	if strings.HasPrefix(value, maskedPrefix) {
+		value = "(vaulted, copied decrypted)"
+	}
+	text, _, err := definitionText(name, d)
+	if err != nil {
+		return value, "(" + err.Error() + ")"
+	}
+	first, rest, more := strings.Cut(strings.TrimRight(text, "\n"), "\n")
+	if more && strings.TrimSpace(rest) != "" {
+		first += " …"
+	}
+	return value, first
+}
+
 // valueText is what "copy the value" copies: the full value, not the one-line
 // display form. A string is copied as it is, anything else as YAML. A vaulted
 // value is decrypted with the passwords secrets returns (called only when a
