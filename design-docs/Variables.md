@@ -37,7 +37,6 @@ views" at the end; the rest of this text describes the verb it started as.)
   * after leaving the editor, the tree shall be updated to show any changed
     values
 
-
 ## Discussion (2026-11-26)
 
 Decisions from the first round; the original idea above stays as written.
@@ -229,3 +228,58 @@ host and is faster than a play.
 * `tangsible_variables` in the callback plugin stays: the crawl's loader uses
   it to mask vaulted values.
 
+
+## Copy: what `y` does (2026-12-03)
+
+Decided. Supersedes the `y` of the "Moved into the host views" section (copy
+of the whole listing / of the whole file) and fills the "Not built: copy" gap.
+
+**Why.** Copying every variable at once is rarely what the user wants. More
+frequent: the value of one variable, or its whole definition.
+
+* `y` opens a small modal dialog for the selected variable (its name in the
+  title), with two choices, each with a one-key shortcut as well as
+  arrows + Enter:
+  * `v` - copy the **value**
+  * `d` - copy the **definition**
+  * `Esc` closes the dialog without copying
+* It works on a top-level node (the winning definition) and on a node below
+  it (that definition). It works the same in the file page opened with
+  `Enter`: `y` there also opens the dialog, it never copies the whole file
+  (also not while a search is active). Copying the whole listing or the
+  whole file is dropped, and with it the hidden plain-listing text view
+  (`plainListing`, `BodyTextView()`) of the list.
+* A short message in the bottom bar confirms what was copied.
+
+**Value.** The full value, not the one-line display form.
+* A string is copied raw, without quotes or YAML escaping.
+* A dict or list is copied as YAML.
+* A vaulted value is copied **decrypted**, with the configured vault
+  passwords (`internal/vaultcrypto`, the password files of `credfile`); the
+  crawl itself only carries the masked form, so the value is decrypted on
+  demand. The message says it was decrypted (the clipboard is visible to
+  tmux, ssh, clipboard managers). If no password fits the value's vault id,
+  nothing is copied and the message says so. A file encrypted as a whole
+  gets the notice of the file view instead (nothing is copied).
+
+**Definition.** Always YAML source code, nothing else: no file path, no
+comment.
+* From a YAML file: the verbatim source lines of the definition - the same
+  range the file page marks (the key's line plus the indented lines and list
+  items of its value). A vaulted value is therefore copied encrypted, as it
+  is in the file (`!vault |` header and block included).
+* A source that is not YAML or has no lines (inventory INI `key=value`,
+  `-e`, "ansible's answer" when the crawl never found the definition): the
+  definition is synthesized as `key: value` in YAML, the value as above
+  (vaulted ones stay masked as `<vaulted>`: there is no verbatim source to
+  copy).
+* A variable with a disagreement (`?`): its top row is ansible's own
+  definition, which is what a top-level node copies (verbatim if the crawl
+  found it in a file, else synthesized).
+
+**Edge cases.** A row without a definition to copy (e.g. a "not shown"
+entry) says so in the bottom bar instead of opening the dialog.
+
+**To update when built:** the Variables tab's help table and bottom bar,
+`Keyboard-shortcuts.md`, the Variables line of `CLAUDE.md` if it mentions
+copy.
