@@ -17,7 +17,11 @@ Everything here was developed and probed against **ansible-core 2.19.x**
 (mostly 2.19.11); the research notes name the probes (`VariableOrigins.md`,
 `Data Tagging.md`, `DebugMode.md`). Nothing has been verified against another
 series unless a line says so; "Tested releases" at the end has the results of
-`make test-ansible`.
+`make test-ansible`. **Supported target: ansible-core 2.19 and newer** (decided
+2026-12-03: the oldest maintained release is 2.20, Debian 13 ships 2.19); the
+test matrix is 2.19 - 2.22 (`make test-ansible-all`). Older releases are not
+blocked, only untested - except where a feature cannot work there and is left
+out (the Variables tab, #21) or has its own minimum (`debug`, #23: 2.16).
 
 ## How to read the risk column
 
@@ -487,7 +491,14 @@ Results of `make test-ansible VERSION=...` (all three suites, a venv with
 | ansible-core | callback (Python) | unit | e2e | Notes |
 |---|---|---|---|---|
 | 2.19.11 | ok | ok | ok | the series everything was developed on |
+| 2.20.12 | ok | ok | ok | 2026-12-03, hooks suite ok too |
+| 2.21.7 | ok | ok | ok | 2026-12-03, hooks suite ok too |
 | 2.22.0 (2026-11-26) | ok | ok | ok | needed a port of the debug mode, see below |
+
+2.16, 2.17 and 2.18 are outside the supported range. Run once on 2026-12-03:
+the debug hooks and the debug e2e tests are ok; the only failures were the
+Variables tab's tests (no data tags, see #21), which now skip there because the
+tab is not offered.
 
 Debug mode (#23) is tested per release by the `hooks` suite (the launcher's
 Python tests) and the `e2e` suite's debug tests: both **ok on 2.16, 2.17, 2.18,
@@ -497,8 +508,8 @@ Not covered yet: ansible `devel`.
 
 The Variables tab (#21) came after this table: its `internal/varscrawl`
 tests (the loader against `testdata/variables`, including that the crawl and
-ansible's own answer agree on every variable) pass on 2.19.11 and 2.22.0; the
-full `make test-ansible` has not been re-run since.
+ansible's own answer agree on every variable) pass on 2.19 - 2.22 (full matrix
+green 2026-12-03); before 2.19 the tab is not offered and its tests skip.
 
 **2.22.0** (first run: callback ok; 5 unit failures, 6 e2e failures; all
 fixed below, then all three suites green):

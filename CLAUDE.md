@@ -22,7 +22,7 @@ machinery (`internal/session`) - `debug` (`design-docs/DebugMode.md`)
 adds breakpoint/pause state on top, not a second TUI of its own;
 `template`, `host`/`hosts`/`inventory`, `vault`, `ee init`/`ee verify`/`ee build`/`ee push`/`ee inspect`, `version` are standalone
 programs that never build the live tree. Requires `ansible-playbook` and
-a real TTY. Root `main.go` just calls `session.Main`.
+a real TTY. Targets ansible-core 2.19+ (the oldest maintained release is 2.20; Debian 13 ships 2.19): that is what the tests run against; older ones are not blocked, but the Variables tab is not offered before 2.19 and `debug` needs 2.16+. Root `main.go` just calls `session.Main`.
 
 ## Commands
 
@@ -40,6 +40,7 @@ go test -tags e2e ./...           # + tmux-driven e2e (e2e/rerun_test.go; needs 
                                   #   e2e/ee_test.go also needs podman + TANGSIBLE_EE_IMAGE=<pulled image>, e.g.
                                   #   podman pull ghcr.io/ansible-community/community-ee-base:latest)
 make test-ansible VERSION=2.20      # all of the above against another ansible-core
+                                  #   (make test-ansible-all: the supported 2.19 - 2.22, ~6 min each)
                                   #   (scripts/test-ansible.sh: own venv, isolated HOME)
 go run . run testdata/outcomes.yml -i localhost,
 go run . run testdata/multihost.yml -i testdata/multihost-inventory.ini
@@ -374,7 +375,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   (`debugIsPaused`), since that's the only task/host `task_vars` exists for
   right now. The debug e2e tests (`go test -tags e2e -run Debug ./e2e`) and
   the launcher's Python tests (`make test-ansible`'s `hooks` suite) cover it.
-- **Variables** (`Variables.md`): the Variables tab of `host`/`hosts`/`inventory` - where each variable of a host is defined, all definitions in ansible's order of precedence; Enter on a definition shows its file in the tab. `internal/varscrawl/loader.py` makes `VariableManager.get_vars`'s own calls one source at a time (so each layer keeps file and line) and also asks ansible for its merged answer; `varscrawl.merge` puts ansible's winner on top and flags a disagreement (`?`). Host side only; play-level variables are v2. Private ansible API: `AnsibleInternals.md` #21.
+- **Variables** (`Variables.md`): the Variables tab of `host`/`hosts`/`inventory` (not offered before ansible-core 2.19, which has no data tags: `ansiblever.HostOrigins`) - where each variable of a host is defined, all definitions in ansible's order of precedence; Enter on a definition shows its file in the tab. `internal/varscrawl/loader.py` makes `VariableManager.get_vars`'s own calls one source at a time (so each layer keeps file and line) and also asks ansible for its merged answer; `varscrawl.merge` puts ansible's winner on top and flags a disagreement (`?`). Host side only; play-level variables are v2. Private ansible API: `AnsibleInternals.md` #21.
 - **Execution environments** (`ExecutionEnvironments.md`): `run`/`rerun`/
   `role` (and a rerun from `revisit`) run in a podman container when
   `[execution_environment]` or `--ee` names an image (`--no-ee` forces the

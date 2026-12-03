@@ -331,6 +331,13 @@ read the way ansible-playbook reads it, nothing run.
   hosts, every task with its source path) plus a `View` side table (the
   task facts and each play's host pattern, keyed by node); `PlayOf`.
 
+## internal/ansiblever
+
+- **ansiblever.go** - `Parse`/`AtLeast` read the ansible-core release out of
+  `ansible-playbook --version`; `HostOrigins` asks once per process whether it
+  is 2.19+ (data tags), which decides whether the host views offer the
+  Variables tab. An unreadable version counts as new enough.
+
 ## internal/varscrawl and internal/variables
 
 The host verbs' Variables tab (`design-docs/Variables.md`). `varscrawl` is the

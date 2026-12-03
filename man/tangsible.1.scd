@@ -73,7 +73,10 @@ The verb *run* is optional. An invocation whose first argument is not a verb is 
 # REQUIREMENTS
 
 *tangsible* requires *ansible-playbook*, *ansible-inventory*, *ansible-doc*, and
-*ansible-config* to be installed and on *PATH*.
+*ansible-config* to be installed and on *PATH*. ansible-core 2.19 or newer is
+what *tangsible* is developed and tested against; older releases are not
+blocked and mostly work, but the host views' Variables tab is not offered
+before 2.19, and *debug* needs 2.16 at least.
 
 # CONFIGURATION
 

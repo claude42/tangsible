@@ -324,7 +324,7 @@ default `go test ./...` suite:
   class of regression - real bugs only visible through the actual
   keystroke → focus → render pipeline. Deliberately kept separate and
   small, not a wholesale replacement for manual verification or for the
-  fast unit-test suite above: it needs `tmux` and `ansible-playbook`
+  fast unit-test suite above (it runs against the supported ansible-core range, 2.19+: `make test-ansible-all`; a test of a feature that does not exist on older releases skips there): it needs `tmux` and `ansible-playbook`
   installed (a real dependency-surface increase over "stdlib only"),
   spawns real processes and a real terminal (slow next to an in-process
   function call), and needs careful poll-until-condition waits rather than

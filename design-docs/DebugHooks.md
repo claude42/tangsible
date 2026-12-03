@@ -265,7 +265,7 @@ Decided with the project owner:
   **the REPL one is removed** (plan step 6) and so are the setting and the
   variable. Ansible `devel` has not been run yet; an ansible-core the launcher
   cannot hook is refused up front instead of falling back.
-- **Minimum ansible-core 2.16** (the launcher's tests run 2.16 to 2.22).
+- **Minimum ansible-core 2.16** (the launcher's tests ran on 2.16 to 2.22; the regularly tested range is 2.19+, see AnsibleInternals "Tested releases").
 - **Breakpoint identity** moves to `(file, line)` for the hook backend; across
   a restart (`r`, the file may have been edited) re-mapped by `(file, task
   name, nth occurrence)`. User-visible: two tasks sharing a name no longer

@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Tangsible now targets ansible-core 2.19 and newer (the oldest release still maintained, and what Debian 13 ships); that is what the tests run against. Older releases are not blocked, but the Variables tab of `host`/`hosts`/`inventory` is no longer offered before 2.19, where it showed almost nothing (it needs ansible's data tags)
 - `debug` no longer drives ansible-core's task debugger through a copy of your project: it runs `ansible-playbook` in-process under a launcher that hooks ansible's strategy layer (ansible-core 2.16 or newer; an older or unhookable release is refused up front), on the real files. It stops *before* a task runs (a breakpoint, `F10`, `F11`; a variable can be changed for it), and at any failure, not only an armed one. A breakpoint now belongs to one task, not to every task of that name. `expr = value` in the watch box takes a Jinja expression, not Python. `[debug] backend` and `TANGSIBLE_DEBUG_BACKEND` are gone
 - `ee init`: a play that targets hosts other than the controller adds the ssh client (`openssh-clients`/`openssh-client`) when the base image has none (a plain `fedora` image); the `docker_compose_v2*`, `docker_image_build` and `docker_stack*` modules add `docker-cli` (and `jsondiff` for the stack modules)
 - `ee init`: rules for about forty more API-style `community.general` modules and lookups (GitLab, GitHub, Jenkins, InfluxDB, Consul, ...), the RabbitMQ lookup, `containers.podman` (`podman`) and `kubernetes.core.helm*` (`helm`, a TODO outside Fedora)
