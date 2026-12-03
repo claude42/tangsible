@@ -96,9 +96,8 @@ Wild stuff
 * Debugging on EEs
 * Presets
 * Loops
-* In the Variables tab, use V to show the contents of a vaulted variable then
-  offer y to copy to clipboard
-  * or more general: offer dialog to copy definition or value
+* In the Variables tab, use V to show the contents of a vaulted variable
+  (copying is decided, see Variables.md "Copy")
 * Idempotence check
 * Lint integration (tangsible view --lint) -> sets markers in tree view
 
