@@ -340,7 +340,11 @@ Do not ask for confirmation.\&
 .SH INSPECT
 .PP
 \fBee inspect\fR describes an existing execution-environment \fIimage\fR (default:
-\fBimage\fR under \fB[execution_environment]\fR) in a screen of four tabs:
+\fBimage\fR under \fB[execution_environment]\fR) in a screen of four tabs.\& An image
+that is not an execution environment is refused: it must carry the label
+\fBansible-execution-environment=true\fR (which ansible-builder sets) or have
+\fBansible-core\fR in it; an image without the label is probed first, which takes
+a few seconds.\& The tabs:
 .PP
 \fBGeneral\fR
 .RS 4
@@ -418,7 +422,7 @@ passed.\& \fBee build\fR: the image was built.\& \fBee push\fR: every name was p
 .RE
 \fB1\fR
 .RS 4
-\fBee inspect\fR: the image is not present locally, \fBpodman\fR is missing, or the \fB--playbook\fR file can'\&t be read.\& \fBee init\fR: no draft was written (the file is a symlink or a directory, \fBpodman\fR is
+\fBee inspect\fR: the image is not present locally, is not an execution environment, \fBpodman\fR is missing, or the \fB--playbook\fR file can'\&t be read.\& \fBee init\fR: no draft was written (the file is a symlink or a directory, \fBpodman\fR is
 missing, the base image couldn'\&t be pulled or inspected, or the playbook
 couldn'\&t be read).\& \fBee verify\fR: the build or a check failed, or it
 couldn'\&t start (a missing tool or file).\&

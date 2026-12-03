@@ -7,11 +7,11 @@
 - `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to after the fact as before.
 - `tangsible ee inspect [--base image] [image]`: inspects an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, what was added on top of the image. Can also run `ee verify`'s checks
 - The Variables tab's `y` copies the value or the definition (YAML source) of the selected variable, after a small dialog (`v`/`d`); a vaulted value is copied decrypted. It no longer copies the whole listing or file.
-
 - `tangsible ee build` and `ee verify`: the status line while building has a progress bar with a percentage (an estimate: every build stage counts the same)
 
 ### Changed
 
+- `tangsible ee inspect` refuses an image that is not an execution environment (no `ansible-execution-environment` label and no ansible-core in it), instead of showing a mostly empty screen; an image without the label is probed first
 - Tangsible now targets ansible-core 2.19 and newer
 - `tangsible ee init --ansible-core 2.22`: installs that ansible-core on top of the base image and pins every collection to its newest version that admits it
 - `tangsible ee init` now takes into account additional potential binary or Python dependencies of specific modules, lookups, filters or inventory plugins

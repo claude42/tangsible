@@ -367,3 +367,45 @@ func TestMissingImageMessage(t *testing.T) {
 		}
 	}
 }
+
+func TestHasEELabel(t *testing.T) {
+	for value, want := range map[string]bool{"true": true, "True": true, " true ": true, "false": false, "": false, "yes": false} {
+		info := &ImageInfo{Labels: map[string]string{eeLabel: value}}
+		if got := hasEELabel(info); got != want {
+			t.Errorf("label %q: %v", value, got)
+		}
+	}
+	if hasEELabel(&ImageInfo{}) || hasEELabel(&ImageInfo{Labels: map[string]string{"other": "true"}}) {
+		t.Error("no label is no EE")
+	}
+}
+
+func TestJudge(t *testing.T) {
+	labelled := &ImageInfo{Labels: map[string]string{eeLabel: "true"}}
+	plain := &ImageInfo{}
+	withCore := &Probe{Core: "2.20.1"}
+	for name, c := range map[string]struct {
+		info     *ImageInfo
+		probe    *Probe
+		probeErr string
+		want     verdict
+		why      string
+	}{
+		"label, nothing probed":           {labelled, nil, "", eeYes, ""},
+		"label, probe failed":             {labelled, nil, "the probe container failed", eeYes, ""},
+		"label, no python":                {labelled, nil, noPython, eeYes, ""},
+		"no label, ansible-core found":    {plain, withCore, "", eeYes, ""},
+		"no label, python but no ansible": {plain, &Probe{Python: "/usr/bin/python3"}, "", eeNo, "no ansible-core"},
+		"no label, no python":             {plain, nil, noPython, eeNo, "no python3"},
+		"no label, probe could not run":   {plain, nil, "the probe container failed: exit status 125", eeUnknown, "exit status 125"},
+		"no label, nothing at all":        {plain, nil, "", eeNo, "no ansible-core"},
+	} {
+		got, why := judge(c.info, c.probe, c.probeErr)
+		if got != c.want || !strings.Contains(why, c.why) {
+			t.Errorf("%s: %v %q, want %v containing %q", name, got, why, c.want, c.why)
+		}
+		if c.want == eeNo && !strings.Contains(why, eeLabel) {
+			t.Errorf("%s: the reason names the label: %q", name, why)
+		}
+	}
+}

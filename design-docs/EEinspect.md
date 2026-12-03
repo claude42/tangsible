@@ -220,6 +220,33 @@ local. Not done yet: ansible-playbook options for the Playbook tab's syntax chec
 digest (every run starts one container per image, about 2 s each), and the
 dnf-history "installed on request" refinement.
 
+### Only execution environments (2026-12-03)
+
+`ee inspect` refuses an image that is not an execution environment: a plain
+distribution image (`quay.io/fedora/fedora:41`) has no `python3` and no
+ansible, so most tabs would say nothing, and "inspect" it with other tools
+(`podman image inspect`, `dive`, ...). An image is an EE when
+- it carries the label `ansible-execution-environment=true`, which
+  ansible-builder 3.x puts on everything it builds (cheap: it is in the
+  `podman image inspect` the General tab needs anyway), or
+- the probe finds ansible-core in it - for the images built another way (an
+  older ansible-builder, a Containerfile of your own), which a label-only rule
+  would turn away.
+
+An image without the label is probed *before* the screen opens (a line says
+so on a terminal and is erased afterwards; the probe is the one the screen
+would run anyway, so its result is handed on, not repeated); a labelled one
+opens at once as before. Neither label nor ansible-core is an error (exit 1):
+"does not look like an execution environment: it has no
+ansible-execution-environment label and no python3 (or no ansible-core)". A
+probe that could not run for another reason (the container failed to start) is
+not "no": the message says it could not tell, with the reason. `judge` (pure)
+decides; `Run` prints.
+
+Not checked: the base image (`--base`, the configured or found one) is meant
+to be a plain distribution, and the comparison already copes with one. There
+is no `--force`: other tools can look at a non-EE.
+
 A base without python3 (`quay.io/fedora/fedora:41`) cannot run the probe, which
 used to switch the comparison off altogether. Now `runPackageProbe` lists its
 system packages with `sh` and `rpm`/`dpkg-query` (not apk), and its Python

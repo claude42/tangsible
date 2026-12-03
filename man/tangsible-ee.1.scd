@@ -279,7 +279,11 @@ for lack of a login, *tangsible* adds the line
 # INSPECT
 
 *ee inspect* describes an existing execution-environment _image_ (default:
-*image* under *[execution_environment]*) in a screen of four tabs:
+*image* under *[execution_environment]*) in a screen of four tabs. An image
+that is not an execution environment is refused: it must carry the label
+*ansible-execution-environment=true* (which ansible-builder sets) or have
+*ansible-core* in it; an image without the label is probed first, which takes
+a few seconds. The tabs:
 
 *General*
 	The image's own details (name, version, documentation and URL from its OCI
@@ -342,7 +346,7 @@ tabs, */* searches, *n* and *N* step through matches, *y* copies the tab,
 	passed. *ee build*: the image was built. *ee push*: every name was pushed.
 
 *1*
-	*ee inspect*: the image is not present locally, *podman* is missing, or the *--playbook* file can't be read. *ee init*: no draft was written (the file is a symlink or a directory, *podman* is
+	*ee inspect*: the image is not present locally, is not an execution environment, *podman* is missing, or the *--playbook* file can't be read. *ee init*: no draft was written (the file is a symlink or a directory, *podman* is
 	missing, the base image couldn't be pulled or inspected, or the playbook
 	couldn't be read). *ee verify*: the build or a check failed, or it
 	couldn't start (a missing tool or file).

@@ -24,6 +24,8 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/term"
+
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/eeinit"
 	"code.aw.net/claude/tangsible/internal/eeverify"
@@ -76,18 +78,93 @@ func Run(args []string) int {
 		}
 		res.Playbook = opts.Playbook
 	}
+	// An image without the ansible-builder label has to show ansible-core in
+	// it before the screen opens; the probe that decides is the one the
+	// screen would run anyway, so it is handed on.
+	pre := probed{}
+	if !hasEELabel(info) {
+		pre = checkImage(settings, image)
+		switch v, why := judge(info, pre.probe, pre.err); v {
+		case eeNo:
+			fmt.Fprintf(os.Stderr, "tangsible: image %s does not look like an execution environment: %s\n", image, why)
+			return 1
+		case eeUnknown:
+			fmt.Fprintf(os.Stderr, "tangsible: could not tell whether image %s is an execution environment: %s\n", image, why)
+			return 1
+		}
+	}
 	cands := BaseCandidates(opts.Base, settings.BaseImage, definition, info)
 	runTUI(res, func(apply func(change func())) {
-		collect(res, settings, cands, apply)
+		collect(res, settings, cands, pre, apply)
 	})
 	return 0
+}
+
+// probed is the result of a probe that already ran (done false: none yet).
+type probed struct {
+	done  bool
+	probe *Probe
+	err   string
+}
+
+// checkImage probes image for the EE check, with a line on a terminal while
+// it takes (a container start), erased afterwards.
+func checkImage(settings config.EESettings, image string) probed {
+	tty := term.IsTerminal(int(os.Stderr.Fd()))
+	if tty {
+		fmt.Fprintf(os.Stderr, "tangsible: checking whether %s is an execution environment ...", image)
+	}
+	p, err := runProbe(settings, image)
+	if tty {
+		fmt.Fprint(os.Stderr, "\r\x1b[K")
+	}
+	return probed{done: true, probe: p, err: err}
+}
+
+// eeLabel is what ansible-builder (3.x) puts on every image it builds.
+const eeLabel = "ansible-execution-environment"
+
+// hasEELabel says whether the image carries the ansible-builder label.
+func hasEELabel(info *ImageInfo) bool {
+	return strings.EqualFold(strings.TrimSpace(info.Labels[eeLabel]), "true")
+}
+
+type verdict int
+
+const (
+	eeYes     verdict = iota // an execution environment
+	eeNo                     // none: no label, and no ansible-core in it
+	eeUnknown                // could not be told: the probe did not run
+)
+
+// judge decides whether an image is an execution environment: it is when it
+// carries the ansible-builder label, or - for the images built another way
+// (older ansible-builder, a Containerfile of your own) - when the probe finds
+// ansible-core in it. An image whose probe could not run for another reason
+// than a missing python3 is unknown, not "no": that is a failure to look, not
+// a finding. why explains eeNo and eeUnknown.
+func judge(info *ImageInfo, probe *Probe, probeErr string) (v verdict, why string) {
+	switch {
+	case hasEELabel(info):
+		return eeYes, ""
+	case probeErr == noPython:
+		return eeNo, "it has no " + eeLabel + " label and no python3, so no ansible in it"
+	case probeErr != "":
+		return eeUnknown, probeErr
+	case probe == nil || probe.Core == "":
+		return eeNo, "it has no " + eeLabel + " label and no ansible-core in it"
+	}
+	return eeYes, ""
 }
 
 // collect probes the image and its base. Every change to res is handed to
 // apply, which runs it on the screen's event loop and redraws: res is only
 // ever touched there, never from this goroutine.
-func collect(res *Result, settings config.EESettings, cands []Candidate, apply func(change func())) {
-	probe, probeErr := runProbe(settings, res.Image)
+func collect(res *Result, settings config.EESettings, cands []Candidate, pre probed, apply func(change func())) {
+	probe, probeErr := pre.probe, pre.err
+	if !pre.done {
+		probe, probeErr = runProbe(settings, res.Image)
+	}
 	apply(func() { res.Probe, res.ProbeErr = probe, probeErr })
 
 	inspect := func(name string) (*ImageInfo, error) { return InspectImage(settings.Engine, name) }
