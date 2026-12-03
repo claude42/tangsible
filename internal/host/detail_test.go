@@ -16,6 +16,8 @@ package host
 
 import (
 	"testing"
+
+	"github.com/rivo/tview"
 )
 
 func TestTabIndexByName(t *testing.T) {
@@ -35,5 +37,26 @@ func TestTabIndexByName(t *testing.T) {
 				t.Errorf("TabIndexByName(names, %q) = %d, want %d", c.name, got, c.want)
 			}
 		})
+	}
+}
+
+// The Variables tab is offered only where ansible tags values with their
+// origin (ansible-core 2.19+); names and views stay in step either way.
+func TestHostDetailTabsWithoutVariables(t *testing.T) {
+	defer func(f func() bool) { variablesTabEnabled = f }(variablesTabEnabled)
+	for _, on := range []bool{true, false} {
+		variablesTabEnabled = func() bool { return on }
+		names := HostDetailTabNames()
+		has := false
+		for _, n := range names {
+			has = has || n == "Variables"
+		}
+		if has != on {
+			t.Errorf("variables tab on=%v: tab names %v", on, names)
+		}
+		p := tview.NewBox()
+		if got := len(detailTabViews(p, p, p, p, p, p)); got != len(names) {
+			t.Errorf("on=%v: %d views for %d tabs", on, got, len(names))
+		}
 	}
 }

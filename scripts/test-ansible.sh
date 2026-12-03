@@ -4,6 +4,7 @@
 #   scripts/test-ansible.sh 2.20          # newest 2.20.x
 #   scripts/test-ansible.sh 2.20.3        # exactly that release
 #   make test-ansible VERSION=2.20
+#   make test-ansible-all                 # 2.19 - 2.22, one after the other
 #
 # Installs ansible-core into a virtualenv of its own (cached, reused by the
 # next run) and puts it first on PATH, which is all it takes: every test and

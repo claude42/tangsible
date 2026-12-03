@@ -27,7 +27,30 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 )
+
+// ansibleBanner is "ansible-playbook --version" of the ansible-playbook on
+// PATH, the release these tests run against.
+func ansibleBanner(t *testing.T) string {
+	t.Helper()
+	out, err := exec.Command("ansible-playbook", "--version").Output()
+	if err != nil {
+		t.Fatalf("ansible-playbook --version: %v", err)
+	}
+	return string(out)
+}
+
+// requireOrigins skips a test of the Variables tab on an ansible-core older
+// than 2.19, which has no data tags: the tab is not offered there
+// (TestE2E_Variables_NotOfferedBeforeOrigins).
+func requireOrigins(t *testing.T) {
+	t.Helper()
+	if !ansiblever.AtLeast(ansibleBanner(t), ansiblever.MinOrigins) {
+		t.Skip("the Variables tab needs ansible-core 2.19+")
+	}
+}
 
 // copyVariablesFixture copies testdata/variables into a temp dir (a test may
 // edit its files) and returns it.
@@ -71,6 +94,7 @@ func (s *tmuxSession) startVariables(t *testing.T, dir, env, args string) {
 // vars winning on a host with no host_vars of its own.
 func TestE2E_Variables_ListsDefinitionsInPrecedenceOrder(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t)
 	dir := copyVariablesFixture(t)
 	s := startTmuxSession(t)
 	s.startVariables(t, dir, "", "-i inventory/hosts.ini web1 site.yml")
@@ -105,6 +129,7 @@ func TestE2E_Variables_ListsDefinitionsInPrecedenceOrder(t *testing.T) {
 // win), then ← comes back.
 func TestE2E_Variables_HostsViewKeepsTheTabWhenHoppingHosts(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t)
 	dir := copyVariablesFixture(t)
 	bin := buildE2EBinary(t)
 	s := startTmuxSession(t)
@@ -135,6 +160,7 @@ func TestE2E_Variables_HostsViewKeepsTheTabWhenHoppingHosts(t *testing.T) {
 // definition's file and the list is read again when it returns.
 func TestE2E_Variables_EditsAFileAndReads(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t)
 	dir := copyVariablesFixture(t)
 	editor := filepath.Join(dir, "editor.sh")
 	if err := os.WriteFile(editor, []byte("#!/bin/sh\nsed -i.bak 's/^listen_port: 4000/listen_port: 4444/' \"$1\" && rm -f \"$1.bak\"\n"), 0o755); err != nil {
@@ -160,6 +186,7 @@ func TestE2E_Variables_EditsAFileAndReads(t *testing.T) {
 // can decrypt (an unused leftover) neither shows nor breaks the list.
 func TestE2E_Variables_MasksVaultedValuesAndIgnoresOnesNoPasswordOpens(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t)
 	dir := copyVariablesFixture(t)
 	good := filepath.Join(dir, "good.pass")
 	other := filepath.Join(dir, "other.pass")
@@ -199,6 +226,7 @@ func TestE2E_Variables_MasksVaultedValuesAndIgnoresOnesNoPasswordOpens(t *testin
 // tab: the file with the definition marked, copy, and Esc back to the list.
 func TestE2E_Variables_EnterOnADefinitionShowsItsFile(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t)
 	dir := copyVariablesFixture(t)
 	s := startTmuxSession(t)
 	s.startVariables(t, dir, "", "-i inventory/hosts.ini web1 site.yml")
@@ -227,6 +255,7 @@ func TestE2E_Variables_EnterOnADefinitionShowsItsFile(t *testing.T) {
 // file view: the file is edited and the view shows the new contents.
 func TestE2E_Variables_EditingFromTheFileShowsTheNewContents(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t)
 	dir := copyVariablesFixture(t)
 	editor := filepath.Join(dir, "editor.sh")
 	if err := os.WriteFile(editor, []byte("#!/bin/sh\nsed -i.bak 's/^listen_port: 3000/listen_port: 3333/' \"$1\" && rm -f \"$1.bak\"\n"), 0o755); err != nil {
@@ -241,5 +270,23 @@ func TestE2E_Variables_EditingFromTheFileShowsTheNewContents(t *testing.T) {
 	got := s.waitFor("listen_port: 3333", 20*time.Second)
 	if strings.Contains(got, "listen_port: 3000") {
 		t.Errorf("the old contents are still shown:\n%s", got)
+	}
+}
+
+// TestE2E_Variables_NotOfferedBeforeOrigins is the other side: an ansible-core
+// older than 2.19 gets a host view with no Variables tab at all (and the other
+// tabs as usual).
+func TestE2E_Variables_NotOfferedBeforeOrigins(t *testing.T) {
+	requireE2ETools(t)
+	if ansiblever.AtLeast(ansibleBanner(t), ansiblever.MinOrigins) {
+		t.Skip("this ansible-core offers the Variables tab")
+	}
+	dir := copyVariablesFixture(t)
+	s := startTmuxSession(t)
+	bin := buildE2EBinary(t)
+	s.send(fmt.Sprintf("cd %s && %s %s host -i inventory/hosts.ini web1 site.yml", shellQuote(dir), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	got := s.waitFor("Summary", 30*time.Second)
+	if strings.Contains(got, "Variables") || !strings.Contains(got, "Groups") {
+		t.Errorf("expected Summary, Facts, Groups, Plays and no Variables tab:\n%s", got)
 	}
 }

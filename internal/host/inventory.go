@@ -572,7 +572,7 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		selectedNode = target
 		rebuildRows()
 		showDetail(target)
-		for i := 0; i < TabIndexByName(HostDetailTabNames, activeTabName); i++ {
+		for i := 0; i < TabIndexByName(HostDetailTabNames(), activeTabName); i++ {
 			detailTabs.Next()
 		}
 	}

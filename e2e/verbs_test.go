@@ -23,6 +23,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 )
 
 // Smoke tests for the standalone verbs that never build the live tree:
@@ -122,13 +124,20 @@ func TestE2E_Host_ShowsSummaryAndGroups(t *testing.T) {
 	// "Plays" rather than "Summary": the latter is in the temp dir's name,
 	// so it would match the command line before the TUI is up.
 	got := s.waitFor("Plays", 30*time.Second)
-	for _, tab := range []string{"Summary", "Facts", "Variables", "Groups"} {
+	// The Variables tab is not offered before ansible-core 2.19.
+	tabs := []string{"Summary", "Facts", "Groups"}
+	toGroups := []string{"Tab", "Tab"} // Facts, Groups
+	if ansiblever.AtLeast(ansibleBanner(t), ansiblever.MinOrigins) {
+		tabs = []string{"Summary", "Facts", "Variables", "Groups"}
+		toGroups = []string{"Tab", "Tab", "Tab"} // Facts, Variables, Groups
+	}
+	for _, tab := range tabs {
 		if !strings.Contains(got, tab) {
 			t.Errorf("tab %q missing:\n%s", tab, got)
 		}
 	}
 	s.waitFor("host1", 30*time.Second)
-	s.send("Tab", "Tab", "Tab") // Facts, Variables, Groups
+	s.send(toGroups...)
 	s.waitFor("(direct)", 30*time.Second)
 	s.quitWithStatus(0)
 }

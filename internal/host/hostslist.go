@@ -213,7 +213,7 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		selectedIdx = newIdx
 		rebuildRows()
 		showDetail(hosts[newIdx])
-		for i := 0; i < TabIndexByName(HostDetailTabNames, activeTabName); i++ {
+		for i := 0; i < TabIndexByName(HostDetailTabNames(), activeTabName); i++ {
 			detailTabs.Next()
 		}
 	}

@@ -19,6 +19,7 @@ import (
 	"os"
 	"strings"
 
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"code.aw.net/claude/tangsible/internal/variables"
@@ -65,14 +66,25 @@ func (d summaryDoc) render() string {
 // n/N host-navigation (tabIndexByName), which needs to know this order to
 // restore the same tab after rebuilding a brand new TabbedPane for the
 // newly-selected host, since TabbedPane itself has no "jump to tab by
-// name" method, only relative Next()/Prev().
-var HostDetailTabNames = func() []string {
-	names := []string{"Summary", "Facts", "Variables", "Groups", "Plays"}
+// name" method, only relative Next()/Prev(). The Variables tab is left out
+// on an ansible-core older than 2.19 (variablesTabEnabled).
+func HostDetailTabNames() []string {
+	names := []string{"Summary", "Facts"}
+	if variablesTabEnabled() {
+		names = append(names, "Variables")
+	}
+	names = append(names, "Groups", "Plays")
 	if hostVarsTabEnabled {
 		names = append(names, "host_vars")
 	}
 	return names
-}()
+}
+
+// variablesTabEnabled reports whether the Variables tab is offered: it reads
+// the file and line every value came from out of ansible's data tags, which
+// exist from ansible-core 2.19 (design-docs/Variables.md). A variable only so
+// that a test can show the views either way.
+var variablesTabEnabled = ansiblever.HostOrigins
 
 // hostVarsTabEnabled shows the host_vars tab (the host's own inventory
 // variables and verbatim host_vars files). Hidden since the Variables tab
@@ -82,7 +94,11 @@ const hostVarsTabEnabled = false
 
 // detailTabViews lists the tab bodies in HostDetailTabNames' order.
 func detailTabViews(summary, facts, variables, groups, plays, hostVars tview.Primitive) []tview.Primitive {
-	views := []tview.Primitive{summary, facts, variables, groups, plays}
+	views := []tview.Primitive{summary, facts}
+	if variablesTabEnabled() {
+		views = append(views, variables)
+	}
+	views = append(views, groups, plays)
 	if hostVarsTabEnabled {
 		views = append(views, hostVars)
 	}
@@ -218,12 +234,19 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 	if cache != nil {
 		varsCache = cache.variables
 	}
-	varsPane := variables.New(app, hostname, playbook, rest, varsCache)
+	// No pane, and no crawl, where the tab is not offered; every user of the
+	// returned pane already copes with nil.
+	var varsPane *variables.Pane
+	var varsView tview.Primitive
+	if variablesTabEnabled() {
+		varsPane = variables.New(app, hostname, playbook, rest, varsCache)
+		varsView = varsPane.Primitive()
+	}
 
 	tabs := uikit.NewTabbedPane()
 	tabs.SetTabs(
-		HostDetailTabNames,
-		detailTabViews(summaryView, factsView, varsPane.Primitive(), groupsView, playsView, hostVarsView),
+		HostDetailTabNames(),
+		detailTabViews(summaryView, factsView, varsView, groupsView, playsView, hostVarsView),
 	)
 
 	// searchBar (design-docs/Search.md) replaces the plain footer TextView
