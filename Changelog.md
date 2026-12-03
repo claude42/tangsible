@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- `tangsible ee inspect quay.io/fedora/fedora`: when only another tag (`:41`) is present locally, the error now says that a name without a tag means `:latest` and names the tags that are there, instead of just "not present locally"
 - `tangsible template`: an undefined variable no longer replaces the whole render with an error - the rest of the template is shown and each unresolved `{{ expression }}` appears as its own, underlined text (an undefined variable in `{% if %}`/`{% for %}` or in an included file still shows the error)
 - `tangsible debug`: redoing a failed `run_once` task (`F12`) now brings the other hosts back into the play too; before, they stayed failed and the rest of the play skipped them
 - `tangsible debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched

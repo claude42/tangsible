@@ -16,6 +16,7 @@ package eeinspect
 
 import (
 	"errors"
+	"fmt"
 	"os/exec"
 	"reflect"
 	"strings"
@@ -335,5 +336,34 @@ func TestParsePackageList(t *testing.T) {
 	d := ParsePackageList("family\tdpkg\np\tbash\t5.2\tii \np\tgone\t1\trc \n")
 	if len(d.Packages) != 1 || d.Packages[0].Name != "bash" {
 		t.Errorf("dpkg keeps only installed packages: %+v", d.Packages)
+	}
+}
+
+func TestMissingImageMessage(t *testing.T) {
+	// a name without a tag means :latest: say so and name what is here
+	got := missingImageMessage("podman", "quay.io/fedora/fedora", []string{"quay.io/fedora/fedora:41", "quay.io/fedora/fedora:40"})
+	for _, want := range []string{"without a tag that means quay.io/fedora/fedora:latest", "quay.io/fedora/fedora:41, quay.io/fedora/fedora:40", "podman pull quay.io/fedora/fedora"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
+	}
+	// nothing of the repository here, or a tag was named: the plain message
+	plain := "image %s is not present locally (pull it first: podman pull %s)"
+	for _, image := range []string{"quay.io/fedora/fedora", "quay.io/fedora/fedora:42", "x@sha256:abc", "localhost:5000/ee:1"} {
+		local := []string(nil)
+		if image == "quay.io/fedora/fedora:42" {
+			local = []string{"quay.io/fedora/fedora:41"} // a named tag is taken literally
+		}
+		if got := missingImageMessage("podman", image, local); got != fmt.Sprintf(plain, image, image) {
+			t.Errorf("%s: %q", image, got)
+		}
+	}
+	for image, want := range map[string]bool{
+		"fedora": false, "quay.io/fedora/fedora": false, "localhost:5000/ee": false,
+		"fedora:41": true, "localhost:5000/ee:1": true, "x@sha256:abc": true,
+	} {
+		if got := hasTagOrDigest(image); got != want {
+			t.Errorf("hasTagOrDigest(%q) = %v", image, got)
+		}
 	}
 }

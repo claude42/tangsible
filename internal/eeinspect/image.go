@@ -116,6 +116,41 @@ func ParseImageInspect(out []byte) (*ImageInfo, error) {
 	return info, nil
 }
 
+// hasTagOrDigest says whether image names one: a name without it means
+// ":latest", which is not what is here when only another tag was pulled.
+func hasTagOrDigest(image string) bool {
+	last := image[strings.LastIndex(image, "/")+1:] // a registry's port is not a tag
+	return strings.Contains(last, ":") || strings.Contains(image, "@")
+}
+
+// missingImageMessage says an image is not here. For a name without a tag it
+// says what that means (":latest") and, when localTags (the full names of
+// images of the same repository that are here) has some, names them: the
+// likeliest cause is a pulled tag that is not latest, not a missing image.
+func missingImageMessage(engine, image string, localTags []string) string {
+	if hasTagOrDigest(image) || len(localTags) == 0 {
+		return fmt.Sprintf("image %s is not present locally (pull it first: %s pull %s)", image, engine, image)
+	}
+	return fmt.Sprintf("image %s is not present locally: without a tag that means %s:latest, but here is %s - name the tag, or pull it (%s pull %s)",
+		image, image, strings.Join(localTags, ", "), engine, image)
+}
+
+// localTags lists the images of image's repository that the engine has, as
+// "repository:tag". Best effort: any failure is no tags.
+func localTags(engine, image string) []string {
+	out, err := exec.Command(engine, "images", "--filter", "reference="+image, "--format", "{{.Repository}}:{{.Tag}}").Output()
+	if err != nil {
+		return nil
+	}
+	var tags []string
+	for _, l := range strings.Split(string(out), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.Contains(l, "<none>") {
+			tags = append(tags, l)
+		}
+	}
+	return tags
+}
+
 // InspectImage runs `engine image inspect` on image. An image that is not
 // there is reported as such, never pulled (a pull can be large).
 func InspectImage(engine, image string) (*ImageInfo, error) {
@@ -127,7 +162,7 @@ func InspectImage(engine, image string) (*ImageInfo, error) {
 			return nil, errors.New(msg)
 		}
 		if _, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("image %s is not present locally (pull it first: %s pull %s)", image, engine, image)
+			return nil, errors.New(missingImageMessage(engine, image, localTags(engine, image)))
 		}
 		return nil, fmt.Errorf("%s image inspect %s: %v: %s", engine, image, err, strings.TrimSpace(stderr.String()))
 	}
