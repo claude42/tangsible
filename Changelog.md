@@ -4,6 +4,7 @@
 
 ### Added
 
+- Shell completion for `-t`/`--tags`/`--skip-tags` (the playbook's tags) and `-l`/`--limit` (the inventory's hosts and groups), in bash and fish
 - `tangsible ee init --ansible-core 2.22`: installs that ansible-core on top of the base image (a real `ansible_core` entry in the draft) and pins every collection to its newest version that admits it (contradicts `--latest`)
 - `tangsible ee inspect --playbook site.yml` adds a Playbook tab: the checks of `ee verify` (syntax check, modules, lookups, binaries) run against the existing image
 - `tangsible ee inspect [--base image] [image]`: a tabbed view of an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, and, when its base image is local, what was added on top of it
@@ -30,6 +31,7 @@
 - `color_scheme = "light"` (and `"auto"` on a light terminal) now gives a built-in light palette instead of staying dark unless a theme was installed
 - `install.sh`: the download is no longer installed when neither `sha256sum` nor `shasum` is available (it used to warn and skip the check), and the checksum entry is matched by exact file name
 - `view`: a playbook that fails to load after a password prompt (`--ask-become-pass`, `--ask-vault-pass`) no longer leaves the typed password in a file in the runtime directory
+- `debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched
 
 ## [0.6.0] - 2026-11-28
 

@@ -8,6 +8,9 @@
 #   - Or source it directly, e.g. from ~/.bashrc:
 #       source /path/to/tangsible/completions/tangsible.bash
 #
+# The values of -t/--tags/--skip-tags and -l/--limit come from tangsible itself
+# (`tangsible __complete`, internal/complete) - see _tangsible_complete_value.
+#
 # Covers tangsible's own verbs and positionals (resolve.go/role.go/
 # template.go/host.go/inventory.go/revisit.go/vault.go) plus every flag
 # `ansible-playbook --help` lists, since every verb but vault/version
@@ -157,6 +160,31 @@ _tangsible_roles()
 	done | sort -u
 }
 
+# Candidates for the value of -t/--tags/--skip-tags (kind "tags": the
+# playbook's tags) or -l/--limit (kind "hosts": the inventory's hosts and
+# groups), asked of tangsible's own hidden `__complete` subcommand
+# (internal/complete). $1 kind, $2 the value typed so far (a comma list
+# completes its last item), the rest the words before it. It answers within
+# ~0.3 s and prints nothing when it cannot.
+#
+# The subcommand returns replacements for the whole value; bash replaces only
+# what follows the last COMP_WORDBREAKS character (':' and '&' are two of
+# them and part of host patterns, as in web:&db), so that much is cut off.
+_tangsible_complete_value()
+{
+	local kind=$1 value=$2 breaks=${COMP_WORDBREAKS//[[:space:]]/} cut=0 i c
+	shift 2
+	for ((i = ${#value} - 1; i >= 0; i--)); do
+		if [[ $breaks == *"${value:i:1}"* ]]; then
+			cut=$((i + 1))
+			break
+		fi
+	done
+	while IFS= read -r c; do
+		COMPREPLY+=("${c:cut}")
+	done < <("${COMP_WORDS[0]}" __complete "$kind" "$value" -- "$@" 2>/dev/null)
+}
+
 _tangsible()
 {
 	local cur prev verb
@@ -182,6 +210,30 @@ _tangsible()
 	*)
 		verb=run
 		first=1
+		;;
+	esac
+
+	# -t/--tags/--skip-tags and -l/--limit: the playbook's tags, the
+	# inventory's hosts. Read from the line itself (split at whitespace
+	# only), not COMP_WORDS: bash splits those at ':' and '=' too, which would
+	# cut a host pattern like web:db apart.
+	local -a lw
+	local line=${COMP_LINE:0:COMP_POINT} vkind= vvalue=
+	read -ra lw <<< "$line"
+	[[ $line == *[[:space:]] ]] && lw+=("")
+	local llast=${lw[${#lw[@]}-1]} lbefore=${lw[${#lw[@]}-2]}
+	case "$lbefore" in
+	-t | --tags | --skip-tags) vkind=tags vvalue=$llast ;;
+	-l | --limit) vkind=hosts vvalue=$llast ;;
+	esac
+	case "$llast" in
+	--tags=* | --skip-tags=*) vkind=tags vvalue=${llast#*=} ;;
+	--limit=*) vkind=hosts vvalue=${llast#*=} ;;
+	esac
+	case "$verb:$vkind" in
+	run:tags | rerun:tags | debug:tags | view:tags | run:hosts | rerun:hosts | role:hosts | debug:hosts | view:hosts)
+		_tangsible_complete_value "$vkind" "$vvalue" "${lw[@]:1:${#lw[@]}-2}"
+		return
 		;;
 	esac
 

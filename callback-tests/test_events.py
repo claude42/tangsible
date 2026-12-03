@@ -1010,6 +1010,23 @@ class JsonFallbackTests(unittest.TestCase):
         self.assertEqual(json.loads(text), {"a": 1, "b": "<vaulted>"})
 
 
+class SecretMaskTests(JsonFallbackTests):
+    """_mask_text: the thresholds of ansible-core 2.22's own masking (expected
+    values checked against 2.22.0b2), except that case is ignored."""
+
+    def test_like_ansible(self):
+        pats = self.plugin._secret_patterns(["abcd", "efgh", "longsecret1", "xy"])
+        for text, want in {
+            "/abcd/": "/<vaulted>/", "abcd_x": "<vaulted>_x", "-abcd-": "-<vaulted>-",
+            "abcd.": "<vaulted>.", "abcd": "<vaulted>", "abcd1": "abcd1", "1abcd": "1abcd",
+            "abcdX": "abcdX", "abcdefgh": "<vaulted>", "abcd efgh": "<vaulted> <vaulted>",
+            "abcdx efgh": "abcdx <vaulted>", "xabcdefghx": "x<vaulted>x",
+            "xlongsecret1x": "x<vaulted>x", "pre-LONGSECRET1": "pre-<vaulted>", "xy xy": "xy xy",
+        }.items():
+            self.assertEqual(self.plugin._mask_text(text, pats), want, text)
+        self.assertEqual(self.plugin._secret_patterns(["abc"]), [])
+
+
 class SnapshotHelperTests(unittest.TestCase):
     """tangsible_snapshot, queried through the real debugger REPL."""
 

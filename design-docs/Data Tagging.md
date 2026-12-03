@@ -92,9 +92,21 @@ A pure `maskSnapshot(vars, mask)`:
 - in every remaining string, replaces each occurrence of a `secret`
   (case-insensitive) with `<vaulted>` - this covers derived values:
   `pre-<vaulted>-post`, an uppercased copy, a registered `stdout` containing
-  the secret. `secrets` shorter than 4 characters are skipped (a vaulted
-  `"1"` or `"yes"` would otherwise shred every value). Not covered: values
+  the secret. The thresholds are ansible-core 2.22's own masking rules:
+  a secret under 4 characters is never searched for (a vaulted `"1"` or
+  `"yes"` would shred every value), one of 4-6 only as a whole word (both
+  neighbours non-alphanumeric), longer ones anywhere; matches that overlap or
+  touch form one run, masked when it is 7+ characters or bounded. Matching
+  ignores case (ansible's does not). Ansible's own magic variables (origin
+  kind `builtin`: `role_path`, `playbook_dir`, ...) are not searched at all. Not covered: values
   transformed beyond recognition (`length`, hashes, base64).
+- **Best effort, not a boundary.** A *derived* variable that is still an
+  unrendered template (`"pre-{{ secret }}"`, checked on 2.19.11) is covered
+  by masking the input; the search is only for strings already rendered
+  (`set_fact` results, registered `stdout`). It is also an oracle: a string
+  that shows up masked confirms to a reader who knows it that a secret has
+  exactly that text, which is why short secrets are left out. Whole-value
+  masking (tag/path) has neither problem.
 
 Consumers:
 - **Resolved tab:** `resolveTaskValuesFromSnapshot` renders from
@@ -113,7 +125,12 @@ case-insensitivity, the length floor). tmux e2e: Resolved tab shows
 `<vaulted>`, `v` shows the real value.
 
 **Open points.**
-1. The 4-character floor for substring masking: right trade-off?
+1. ~~The 4-character floor~~ Now ansible-core 2.22's rules (see above). A
+   short secret that is a whole word (`claude` in `/home/claude/x`) is still
+   masked, as ansible will. **When 2.22 is released, re-evaluate switching to
+   its API** (`ansible.module_utils.secrets`: `mask_secrets`, and its secret
+   registry for a more complete list). Beta finding: ansible masks the
+   debugger's own `p` output too, which may affect `Query`.
 2. A secret that cannot be decrypted (no vault password): the path is
    masked, but there is no string to match derived values against. Accept?
 3. Tasks using `no_log` stay separate (answer 6); the `secrets` set is a
