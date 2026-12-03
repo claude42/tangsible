@@ -944,14 +944,15 @@ markers are what a progress indication can use (seen in a real log):
 
 - `[n/m]` is the stage (the generated Containerfile has base, galaxy, builder
   and final: four), `STEP i/j` the step in that stage. A stage's step count is
-  printed only when the stage starts, so there is **no overall percentage**:
-  the total is not known up front, and one `pip install` or `dnf install` step
-  can run for a minute without any marker. The line shows stage and step, not
-  a bar.
+  printed only when the stage starts, so the total number of steps is not
+  known up front, and one `pip install` or `dnf install` step can run for a
+  minute without any marker. The first version showed stage and step, not a
+  bar; the bar (below) gives every stage an equal share instead.
 - Cache hits print `--> Using cache ...`; pulls of a base image print
   `Copying blob ...` lines, rewritten in place with `\r`; pip and dnf print
-  what they install. All of that is a better "is it alive" signal than the
-  markers, so the status line also carries the latest line.
+  what they install. The first version of the status line showed the latest
+  of those lines; nobody can read them at that speed, so it no longer does
+  (the full output is in the log and with `--show-output`).
 
 ### The status line
 
@@ -959,15 +960,18 @@ On stderr, redrawn in place once a second (and on each new marker), only when
 **stderr is a terminal** (`term.IsTerminal`); on a pipe or in CI nothing is
 added (the existing "building ..." line stays the only one). Format:
 
-    building  1m12s  [2/4] STEP 11/13  Collecting jmespath
+    building  1m12s  ████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░  31%
 
-- Elapsed time first, so a long step visibly ticks.
-- The latest marker, as `[n/m] STEP i/j`; before the first one (the pull of the
-  base image, ansible-builder's own start) it is left out.
-- The latest non-empty output line (ANSI escapes stripped, split on `\n` and
-  `\r`, so a progress bar updating itself is its latest state), truncated with
-  an ellipsis to the terminal width (`term.GetSize`, else `$COLUMNS`, else 80;
-  never wrapped, since a wrapped line cannot be redrawn).
+- Elapsed time first, which keeps ticking: that is the sign of life during a
+  long step.
+- A bar and a percentage once the first step marker is there
+  (`Tracker.Fraction`, see "The bar" below); before it (the pull of the base
+  image, ansible-builder's own start) only the time. The bar takes the width
+  that is left, up to 60 cells, and is left out below 10 (the percentage then
+  stands alone); the percentage has a fixed width so the bar does not jitter.
+- Nothing else: not the marker, not the latest output line. The width is the
+  terminal's (`term.GetSize`, else `$COLUMNS`, else 80), one column less so the
+  line is never wrapped (a wrapped line cannot be redrawn).
 - Drawn with `\r` and "erase to end of line"; cleared (the line erased) when
   the build ends, before the report is printed, and when interrupted; the
   existing "building ..." line above it stays.
@@ -976,6 +980,29 @@ added (the existing "building ..." line stays the only one). Format:
 
 The full output still goes to the log, and a failed build still shows the last
 lines of it in the report.
+
+### The bar
+
+Every stage counts the same (1/m), and each contributes how far it was ever
+seen to be, `(step - 1) / steps` of its latest marker (a step is shown as it
+starts, so the ones before it are done); the bar is the sum. Taking each
+stage's best, not the stage number, matters because stages do not run in order
+and independent ones run side by side (a real build printed `[1/4]`, `[3/4]`,
+`[4/4]`, then `[2/4]`): the bar can only grow. It is an estimate:
+- the stages differ in size (about 12, 13, 15 and 21 steps in ansible-builder's
+  Containerfile) and, far more, in time: a `pip`, `dnf` or `ansible-galaxy`
+  step takes most of it, so the bar moves fast through the cheap steps and
+  stands on the heavy ones (the ticking time is the sign of life);
+- a cache hit passes a step at once, so a rebuild jumps ahead;
+- a stage podman skips (unused: counted in `[n/m]`, never started) never moves,
+  so such a build ends short of full - ansible-builder's own four are all used;
+- it is not shown before the first marker (the pull of the base image).
+
+Counting steps exactly would need the generated Containerfile (its instructions
+per stage match podman's `STEP i/j`, `FROM` included, global `ARG`s before the
+first `FROM`, comments and blank lines not), which `ansible-builder build`
+writes into the private context before podman starts; not done, the equal
+share is simple enough.
 
 ### `--show-output`
 
@@ -999,10 +1026,10 @@ reaches `ansible-playbook`.
 - **Pure:** `ParseStep(line) (stage, stages, step, steps int, ok bool)` (the
   marker, tolerant of a leading ANSI colour and of `STEP` lines without a
   stage, which older podman prints as `STEP 3/13: ...`); `Tracker`, fed lines
-  (`Feed(line)`), holding the latest marker and latest line;
+  (`Feed(line)`), keeping how far each stage has come;
+  `Tracker.Fraction()`, the bar's value;
   `Tracker.Format(elapsed time.Duration, width int) string`, the status line
-  (truncation by display width, not bytes: runes, and the elapsed time and
-  marker are never cut off before the text is).
+  (cut by display width, not bytes: runes).
 - **Impure:** `Progress`, an `io.Writer` that splits what it is given into
   lines on `\n` and `\r` (keeping a partial line until its end), feeds the
   Tracker, and redraws from a ticker goroutine; `Close()` stops the ticker and
@@ -1016,9 +1043,9 @@ reaches `ansible-playbook`.
 
 Pure: `ParseStep` (the real marker, a coloured one, a step without a stage,
 lines that merely contain "STEP", `[0/0]`), `Tracker` over a recorded build log
-excerpt (latest marker and line; `\r` progress lines; ANSI), `Format` (width
-80 and 20, a very long line, no marker yet, elapsed over an hour, a multi-byte
-character at the cut). The writer's line splitting with chunks that cut a line
+excerpt (`Fraction`: stages in order, out of order, never backwards; `\r`
+progress lines; ANSI), `Format` (the bar's width at several terminal widths, up
+to 60 cells and none below 10, no marker yet, elapsed over an hour). The writer's line splitting with chunks that cut a line
 in two. No test draws to a real terminal.
 
 ### Changes elsewhere
@@ -1029,7 +1056,7 @@ completions (bash, fish), `README.md`, `Changelog.md`, `Codemap.md`,
 
 ### Not doing
 
-A percentage or a bar (not derivable, see above). A TUI for the build. Pulling
+A step-exact bar (see "The bar"). A TUI for the build. Pulling
 the base image with its own progress before the build (podman prints its blob
 lines, which the status line already shows). Colour in the status line.
 
@@ -1041,14 +1068,14 @@ lines, which the status line already shows). Colour in the status line.
   streams podman's complete output, so `BuildArgs` always passes `-v 3`; the log
   then holds the whole build, and a failed build's tail is the real error.
 - Stages do not run in order (a real build printed `[1/4]`, then `[3/4]` and
-  `[4/4]`, then `[2/4]`), so the marker is shown as the latest seen, not as a
-  position.
+  `[4/4]`, then `[2/4]`), so the bar uses each stage's best, not the stage
+  number as a position.
 - The output has `set -x` lines (`+ PYCMD=...`) and bare layer ids
-  (`--> 166933a0c7a6`); a layer id never replaces the latest line.
-- Measured in tmux: the line shows the marker and the instruction being run
-  (`building  8s  [2/4] STEP 13/13  RUN ANSIBLE_GALAXY_...`), truncated with an
-  ellipsis; it is erased when the build ends, successful or not; piped, nothing
-  is drawn; `--show-output` piped streams the output.
+  (`--> 166933a0c7a6`), which the tracker ignores like everything but step
+  markers.
+- Measured in tmux: `building  7s  ████████████░░░░░░░░░░░░░░░░ 60%`, the bar
+  as wide as the terminal allows; it is erased when the build ends, successful
+  or not; piped, nothing is drawn; `--show-output` piped streams the output.
 
 ### Open points
 

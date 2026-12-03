@@ -193,10 +193,11 @@ plugin imports only when it runs, or anything a syntax check does not execute.
 *--show-output*
 	Stream the build's complete output to the terminal (stderr) instead of
 	the status line. The status line, shown while the build runs when stderr is
-	a terminal, has the elapsed time, podman's latest *[stage/stages] STEP
-	step/steps* marker and the latest line of output; it is erased when the
-	build ends. There is no percentage: podman does not tell how many steps a
-	stage has until it gets there. The full output always goes to the log.
+	a terminal, has the elapsed time and a progress bar with a percentage; it is
+	erased when the build ends. The bar is an estimate:
+	podman does not tell how many steps a stage has until it gets there, so
+	every stage counts the same, and one long step (a *pip* or *dnf* install)
+	makes it stand still. The full output always goes to the log.
 	(*-v* and *--verbose* are not used for this: *ee verify* passes them to
 	*ansible-playbook*.)
 

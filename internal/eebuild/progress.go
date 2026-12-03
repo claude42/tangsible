@@ -16,17 +16,17 @@ import (
 // Step is a marker podman prints as a build step starts:
 // "[2/4] STEP 11/13: RUN ...". Stage is 0 where the marker has no stage
 // (older podman prints "STEP 3/13: ..."). A stage's step count is printed only
-// when that stage starts and the stages do not run in order, so there is no
-// overall percentage to derive from these.
+// when that stage starts and the stages do not run in order (independent ones
+// run side by side), so the total number of steps is not known up front: the
+// bar (Tracker.Fraction) gives every stage an equal share instead.
 type Step struct {
 	Stage, Stages int
 	Step, Steps   int
 }
 
 var (
-	stepMarker   = regexp.MustCompile(`^(?:\[(\d+)/(\d+)\] )?STEP (\d+)/(\d+): ?(.*)$`)
-	ansiEscape   = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
-	layerHashRow = regexp.MustCompile(`^--> [0-9a-f]{12,}$`)
+	stepMarker = regexp.MustCompile(`^(?:\[(\d+)/(\d+)\] )?STEP (\d+)/(\d+): ?(.*)$`)
+	ansiEscape = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 )
 
 // ParseStep reads a step marker from line (colours are ignored); text is what
@@ -44,50 +44,74 @@ func ParseStep(line string) (s Step, text string, ok bool) {
 	return s, m[5], true
 }
 
-func (s Step) String() string {
-	if s.Stage == 0 {
-		return fmt.Sprintf("STEP %d/%d", s.Step, s.Steps)
-	}
-	return fmt.Sprintf("[%d/%d] STEP %d/%d", s.Stage, s.Stages, s.Step, s.Steps)
-}
-
-// Tracker follows a build's output: the latest step marker and the latest
-// line worth showing.
+// Tracker follows a build's output: how far each stage has come, from the
+// step markers; every other line is ignored.
 type Tracker struct {
-	step    Step
 	hasStep bool
-	last    string
+	stages  int             // how many there are, from the markers
+	best    map[int]float64 // per stage: the most steps it was seen to have finished, as a fraction of its own
 }
 
 // Feed takes one line of output (without its line end).
 func (t *Tracker) Feed(line string) {
-	line = strings.TrimSpace(ansiEscape.ReplaceAllString(line, ""))
-	if line == "" {
+	s, _, ok := ParseStep(line)
+	if !ok {
 		return
 	}
-	if s, text, ok := ParseStep(line); ok {
-		t.step, t.hasStep, t.last = s, true, text
-		return
+	t.hasStep = true
+	t.stages = max(t.stages, s.Stages, 1)
+	if t.best == nil {
+		t.best = map[int]float64{}
 	}
-	// A bare layer id says nothing; the line before it does.
-	if layerHashRow.MatchString(line) {
-		return
+	// A step is shown as it starts: the ones before it are done.
+	t.best[s.Stage] = max(t.best[s.Stage], float64(s.Step-1)/float64(s.Steps))
+}
+
+// Fraction is how far the build has come, 0 to 1, and false before the first
+// step marker. Every stage counts the same, whatever its number of steps (they
+// are not known until a stage starts), and each is as far as it was ever seen
+// to be, so the stages running out of order or side by side never move the
+// bar backwards. A stage that podman skips never moves, so such a build ends
+// short of full; it is an estimate, not a measurement.
+func (t *Tracker) Fraction() (float64, bool) {
+	if !t.hasStep {
+		return 0, false
 	}
-	t.last = line
+	sum := 0.0
+	for _, f := range t.best {
+		sum += f
+	}
+	return min(sum/float64(t.stages), 1), true
+}
+
+// maxBar is the widest the bar gets, however wide the terminal is.
+const maxBar = 60
+
+// minBar is the narrowest it is worth drawing; below it the percentage stands
+// alone.
+const minBar = 10
+
+// bar draws f (0 to 1) in cells characters: "██████░░░░".
+func bar(f float64, cells int) string {
+	full := min(max(int(f*float64(cells)), 0), cells)
+	return strings.Repeat("█", full) + strings.Repeat("░", cells-full)
 }
 
 // Format is the status line for a build that has run for elapsed, at most
 // width columns wide (one less, so the terminal never wraps it; a wrapped line
-// cannot be redrawn): "building  1m12s  [2/4] STEP 11/13  Collecting jmespath".
-// The time and the marker are kept before the text is cut.
+// cannot be redrawn): "building  1m12s  ████████████░░░░░░░░░░░░░░░░ 41%".
+// The bar takes the width that is left, up to maxBar cells; the percentage has
+// a fixed width so the bar does not jitter. The time keeps ticking, which is
+// the sign of life. Before the first step marker there is only the time.
 func (t *Tracker) Format(elapsed time.Duration, width int) string {
-	head := "building  " + elapsed.Round(time.Second).String()
-	if t.hasStep {
-		head += "  " + t.step.String()
-	}
-	line := head
-	if t.last != "" {
-		line += "  " + t.last
+	line := "building  " + elapsed.Round(time.Second).String()
+	if f, ok := t.Fraction(); ok {
+		pct := fmt.Sprintf("%3d%%", int(f*100))
+		line += "  "
+		if n := min(width-1-len([]rune(line))-1-len(pct), maxBar); n >= minBar {
+			line += bar(f, n) + " "
+		}
+		line += pct
 	}
 	return truncate(line, width-1)
 }
@@ -152,7 +176,7 @@ func NewProgress(out io.Writer, width func() int) *Progress {
 func (p *Progress) Write(b []byte) (int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	before := p.t.step
+	before, _ := p.t.Fraction()
 	data := append(p.partial, b...)
 	start := 0
 	for i, c := range data {
@@ -162,7 +186,7 @@ func (p *Progress) Write(b []byte) (int, error) {
 		}
 	}
 	p.partial = append([]byte(nil), data[start:]...)
-	if p.t.step != before {
+	if after, _ := p.t.Fraction(); after != before {
 		p.drawLocked()
 	}
 	return len(b), nil

@@ -8,6 +8,8 @@
 - `tangsible ee inspect [--base image] [image]`: inspects an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, what was added on top of the image. Can also run `ee verify`'s checks
 - The Variables tab's `y` copies the value or the definition (YAML source) of the selected variable, after a small dialog (`v`/`d`); a vaulted value is copied decrypted. It no longer copies the whole listing or file.
 
+- `tangsible ee build` and `ee verify`: the status line while building has a progress bar with a percentage (an estimate: every build stage counts the same)
+
 ### Changed
 
 - Tangsible now targets ansible-core 2.19 and newer
