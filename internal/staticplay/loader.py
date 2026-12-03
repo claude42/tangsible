@@ -8,6 +8,12 @@
 import json
 import sys
 
+# Python warnings (a cryptography "DSA is deprecated" at import time, say) go
+# nowhere: this script's stderr is only ever shown as the error message.
+import warnings
+
+warnings.simplefilter("ignore")
+
 from ansible import context
 from ansible.cli.playbook import PlaybookCLI
 from ansible.parsing.dataloader import DataLoader
