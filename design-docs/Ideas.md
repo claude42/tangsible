@@ -98,6 +98,7 @@ Wild stuff
 * Loops
 * In the Variables tab, use V to show the contents of a vaulted variable then
   offer y to copy to clipboard
+  * or more general: offer dialog to copy definition or value
 * Idempotence check
 * Lint integration (tangsible view --lint) -> sets markers in tree view
 
