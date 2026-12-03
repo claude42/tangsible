@@ -77,11 +77,11 @@ func writeTimingCSV(w io.Writer, state *playbook.PlaybookState) error {
 }
 
 // timingCSVFileName is the file name the export dialog suggests: the
-// original run's own (statsCSVName, set for a revisited run), else named like
+// original run's own (stats.csvName, set for a revisited run), else named like
 // a revisit export from this run's start time and command line, with .csv.
 func (s *liveSession) timingCSVFileName() string {
-	if s.statsCSVName != "" {
-		return s.statsCSVName
+	if s.stats.csvName != "" {
+		return s.stats.csvName
 	}
 	e := revisit.RevisitEntry{
 		Playbook: s.targetPlaybook,
@@ -118,33 +118,33 @@ const statsExportTitle = " Export the timing as CSV (enter: save, esc: cancel) "
 // a file name written to the current directory (a path typed in works too);
 // an error goes in the dialog's own title so it can be fixed in place.
 func (s *liveSession) initStatsExportDialog() {
-	s.statsExportInput = tview.NewInputField().SetLabel("File: ")
-	uikit.StyleInputField(s.statsExportInput)
-	s.statsExportInput.SetLabelColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.exportInput = tview.NewInputField().SetLabel("File: ")
+	uikit.StyleInputField(s.stats.exportInput)
+	s.stats.exportInput.SetLabelColor(tcell.GetColor(uikit.StandardTextColor))
 	note := tview.NewTextView().SetTextColor(tcell.GetColor(uikit.StandardTextColor)).
 		SetText("One line per host and task: play, start and end time, result.")
-	s.statsExportFlex = tview.NewFlex().SetDirection(tview.FlexRow).
+	s.stats.exportFlex = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(tview.NewBox(), 1, 0, false). // top margin
-		AddItem(s.statsExportInput, 1, 0, true).
+		AddItem(s.stats.exportInput, 1, 0, true).
 		AddItem(tview.NewBox(), 1, 0, false).
 		AddItem(note, 1, 0, false)
-	s.statsExportFlex.SetBorder(true).SetBorderColor(tcell.GetColor(uikit.DialogBorderColor)).
+	s.stats.exportFlex.SetBorder(true).SetBorderColor(tcell.GetColor(uikit.DialogBorderColor)).
 		SetTitleColor(tcell.GetColor(uikit.StandardTextColor)).SetTitle(statsExportTitle)
-	s.pages.AddPage("statsexport", uikit.CenteredModal(s.statsExportFlex, 70, 7), true, false)
-	s.statsExportInput.SetDoneFunc(func(key tcell.Key) {
+	s.pages.AddPage("statsexport", uikit.CenteredModal(s.stats.exportFlex, 70, 7), true, false)
+	s.stats.exportInput.SetDoneFunc(func(key tcell.Key) {
 		switch key {
 		case tcell.KeyEnter:
-			path := strings.TrimSpace(s.statsExportInput.GetText())
+			path := strings.TrimSpace(s.stats.exportInput.GetText())
 			if path == "" {
 				return
 			}
 			if err := writeTimingCSVFile(path, s.state); err != nil {
-				s.statsExportFlex.SetTitle(" " + tview.Escape(err.Error()) + " ")
+				s.stats.exportFlex.SetTitle(" " + tview.Escape(err.Error()) + " ")
 				return
 			}
 			s.closeStatsExport()
-			s.statsBottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
-			s.statsBottomBar.SetText(" Exported the timing to " + tview.Escape(path) + " ")
+			s.stats.bottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
+			s.stats.bottomBar.SetText(" Exported the timing to " + tview.Escape(path) + " ")
 		case tcell.KeyEscape:
 			s.closeStatsExport()
 		}
@@ -152,15 +152,15 @@ func (s *liveSession) initStatsExportDialog() {
 }
 
 func (s *liveSession) openStatsExport() {
-	s.statsExportInput.SetText(s.timingCSVFileName())
-	s.statsExportFlex.SetTitle(statsExportTitle)
-	s.statsExportOpen = true
+	s.stats.exportInput.SetText(s.timingCSVFileName())
+	s.stats.exportFlex.SetTitle(statsExportTitle)
+	s.stats.exportOpen = true
 	s.pages.ShowPage("statsexport")
-	s.app.SetFocus(s.statsExportInput)
+	s.app.SetFocus(s.stats.exportInput)
 }
 
 func (s *liveSession) closeStatsExport() {
-	s.statsExportOpen = false
+	s.stats.exportOpen = false
 	s.pages.HidePage("statsexport")
-	s.app.SetFocus(s.statsTabs.Primitive())
+	s.app.SetFocus(s.stats.tabs.Primitive())
 }

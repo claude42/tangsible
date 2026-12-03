@@ -32,10 +32,18 @@ type Inputs struct {
 	// Installed maps a collection to its version on this host.
 	Installed map[string]string
 	// Galaxy is what Galaxy said about the collections that were asked
-	// (PinTargets), by collection; Latest says --latest was given, so its
+	// (PinTargets), by collection; Latest says --latest or --ansible-core was given, so its
 	// version wins over the host's.
 	Galaxy map[string]GalaxyInfo
 	Latest bool
+	// Requires is requires_ansible of the host's installed collections
+	// (InstalledRequires), by collection: what pin checks a host version
+	// against the image's ansible-core with.
+	Requires map[string]string
+	// AnsibleCore is the ansible-core version asked for with --ansible-core
+	// ("" = whatever the base image has): the draft installs it with a real
+	// ansible_core stanza, and Galaxy is asked against it.
+	AnsibleCore string
 	// ImageTag is the name suggested for the built image in the commented
 	// tags: stanza ("" means "my-ee:latest").
 	ImageTag string
@@ -137,7 +145,7 @@ func Draft(in Inputs) (string, Report) {
 	if f.Python != "" && !f.Pip {
 		dtodo("no pip found for %s in the base image", f.Python)
 	}
-	if f.Python != "" && f.AnsibleCore == "" {
+	if f.Python != "" && f.AnsibleCore == "" && in.AnsibleCore == "" {
 		dtodo("the base image has no ansible-core: uncomment ansible_core and ansible_runner below")
 	}
 	intro, body := stanza(f)
@@ -145,7 +153,27 @@ func Draft(in Inputs) (string, Report) {
 		dw("  # %s", line)
 	}
 	dw("")
-	for _, line := range body {
+	for i, line := range body {
+		// --ansible-core makes the ansible_core entry (two lines) a real one.
+		if in.AnsibleCore != "" && i >= 3 && i <= 4 {
+			if i == 3 {
+				dw("  # --ansible-core %s: installed on top of the base image's ansible-core%s.", in.AnsibleCore, baseCoreNote(f))
+			}
+			if i == 4 {
+				line = "  package_pip: " + CorePin(in.AnsibleCore)
+			}
+			dw("  %s", line)
+			continue
+		}
+		// A base without ansible-core has no ansible-runner either, and
+		// ansible-builder refuses an image without one: the entry is real.
+		if in.AnsibleCore != "" && f.AnsibleCore == "" && i >= 5 && i <= 6 {
+			if i == 5 {
+				dw("  # The base image has no ansible-core, so no ansible-runner either: installed too.")
+			}
+			dw("  %s", line)
+			continue
+		}
 		dw("  # %s", line)
 	}
 	dw("")
@@ -153,6 +181,7 @@ func Draft(in Inputs) (string, Report) {
 	// Binaries and implied packages: what can't be offered as a package is
 	// listed, the rest goes into one python:/system: stanza.
 	list, binSystem, binTodos := binaryPlan(in, &rep)
+	binTodos = append(binTodos, in.Implied.Todos...)
 	for _, l := range list {
 		dw("  # %s", l)
 	}
@@ -328,6 +357,15 @@ func mergeCollections(in Inputs, rep *Report) []mergedCollection {
 	return out
 }
 
+// imageCore is the ansible-core version the built image will have: the one
+// asked for with --ansible-core, else the base image's ("" = unknown).
+func (in Inputs) imageCore() string {
+	if in.AnsibleCore != "" {
+		return in.AnsibleCore
+	}
+	return in.Facts.AnsibleCore
+}
+
 // pin builds a name/version entry for coll and the notes that say where the
 // version comes from (or why there is none). The order: the host's installed
 // version, unless --latest and Galaxy named one; otherwise Galaxy's; otherwise
@@ -341,6 +379,14 @@ func pin(coll string, in Inputs, rep *Report) (*yaml.Node, []string) {
 	case host != "" && !(in.Latest && g.Version != ""):
 		node.Content = append(node.Content, str("version"), str(host))
 		rep.Pinned++
+		core := in.imageCore()
+		switch req := in.Requires[coll]; {
+		case req != "" && core != "" && !Admits(req, core):
+			rep.Todos++
+			notes = append(notes, "TODO: the host's version "+host+" requires ansible-core "+req+" (meta/runtime.yml), the image has "+core+": pick another version")
+		case req == "" && in.AnsibleCore != "":
+			notes = append(notes, "the host's version: Galaxy gave none that admits ansible-core "+in.AnsibleCore+", and its requires_ansible is unknown, so it is not checked against it")
+		}
 	case g.Version != "":
 		node.Content = append(node.Content, str("version"), str(g.Version))
 		rep.FromGalaxy++
@@ -503,6 +549,26 @@ func stanza(f BaseFacts) (intro, body []string) {
 		"ansible_runner:",
 		"  package_pip: ansible-runner",
 	}
+}
+
+func baseCoreNote(f BaseFacts) string {
+	if f.AnsibleCore == "" {
+		return ""
+	}
+	return " (" + f.AnsibleCore + ")"
+}
+
+// CorePin is the pip requirement for --ansible-core v: a full version
+// ("2.22.1", "2.22.0rc1") is pinned exactly, a series ("2.22") means its
+// newest release.
+func CorePin(v string) string {
+	if strings.Count(v, ".") == 1 && !strings.ContainsAny(v, "abrc") {
+		parts := strings.Split(v, ".")
+		if minor, err := strconv.Atoi(parts[1]); err == nil {
+			return fmt.Sprintf("ansible-core>=%s.%d,<%s.%d", parts[0], minor, parts[0], minor+1)
+		}
+	}
+	return "ansible-core==" + v
 }
 
 // locsText is "a.yml:1, b.yml:2, +3 more": at most maxLocs locations.

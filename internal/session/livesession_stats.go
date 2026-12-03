@@ -52,13 +52,13 @@ func (s *liveSession) openStatsView() {
 		return
 	}
 	s.viewingStats = true
-	s.statsTopBar.SetTextStyle(s.outputBottomBarNormalStyle())
-	s.statsBottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
-	s.statsBottomBar.SetText(statsBar)
-	s.statsTabs.SetHeaderStyle(s.outputBottomBarNormalStyle(), s.chromeColorName())
+	s.stats.topBar.SetTextStyle(s.outputBottomBarNormalStyle())
+	s.stats.bottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
+	s.stats.bottomBar.SetText(statsBar)
+	s.stats.tabs.SetHeaderStyle(s.outputBottomBarNormalStyle(), s.chromeColorName())
 	s.switchPage("stats")
 	s.rebuild() // renders the content at the current width
-	s.app.SetFocus(s.statsTabs.Primitive())
+	s.app.SetFocus(s.stats.tabs.Primitive())
 }
 
 // closeStatsView returns to the tree.
@@ -71,23 +71,23 @@ func (s *liveSession) closeStatsView() {
 
 // renderStats fills the tabs from the current state, at the page's width.
 func (s *liveSession) renderStats() {
-	s.statsTopBar.SetText(" Statistics")
-	s.statsOverviewView.SetText(renderHostOverview(s.state))
+	s.stats.topBar.SetText(" Statistics")
+	s.stats.overviewView.SetText(renderHostOverview(s.state))
 	stats, ok := computeRunStats(s.state)
 	if !ok {
-		s.statsHostsView.SetText("No timing was recorded for this run.")
-		s.statsPlaysView.SetText("No timing was recorded for this run.")
-		s.statsTimelineView.SetText("No timing was recorded for this run.")
-		s.statsTasksView.SetText("No timing was recorded for this run.")
-		s.statsAllTasksView.SetText("No timing was recorded for this run.")
+		s.stats.hostsView.SetText("No timing was recorded for this run.")
+		s.stats.playsView.SetText("No timing was recorded for this run.")
+		s.stats.timelineView.SetText("No timing was recorded for this run.")
+		s.stats.tasksView.SetText("No timing was recorded for this run.")
+		s.stats.allTasksView.SetText("No timing was recorded for this run.")
 		return
 	}
 	_, _, width, _ := s.pages.GetInnerRect()
-	s.statsHostsView.SetText(renderHostsTab(stats, width))
-	s.statsPlaysView.SetText(renderPlaysTab(stats, width))
-	s.statsTimelineView.SetText(renderTimelineTab(stats, width))
+	s.stats.hostsView.SetText(renderHostsTab(stats, width))
+	s.stats.playsView.SetText(renderPlaysTab(stats, width))
+	s.stats.timelineView.SetText(renderTimelineTab(stats, width))
 	s.renderTasks(stats, width)
-	s.statsAllTasksView.SetText(renderAllTasksTab(stats, width))
+	s.stats.allTasksView.SetText(renderAllTasksTab(stats, width))
 }
 
 // renderHostOverview is the recap's per-host table (the lines below Summary,
@@ -103,7 +103,7 @@ func renderHostOverview(state *playbook.PlaybookState) string {
 
 // statsPlayPicked: the user chose a play in the picker.
 func (s *liveSession) statsPlayPicked(string, int) {
-	if !s.statsSyncing {
+	if !s.stats.syncing {
 		s.renderStats()
 	}
 }
@@ -112,7 +112,7 @@ func (s *liveSession) statsPlayPicked(string, int) {
 // chosen play's timeline into the Tasks tab.
 func (s *liveSession) renderTasks(stats runStats, width int) {
 	if len(stats.PlayTasks) == 0 {
-		s.statsTasksView.SetText("No timing was recorded for the tasks.")
+		s.stats.tasksView.SetText("No timing was recorded for the tasks.")
 		return
 	}
 	names := make([]string, len(stats.PlayTasks))
@@ -123,58 +123,58 @@ func (s *liveSession) renderTasks(stats runStats, width int) {
 			widest = n
 		}
 	}
-	chosen, _ := s.statsPlayPicker.GetCurrentOption()
+	chosen, _ := s.stats.playPicker.GetCurrentOption()
 	if chosen < 0 || chosen >= len(names) {
 		chosen = 0
 	}
-	s.statsSyncing = true
+	s.stats.syncing = true
 	// SetOptions also replaces the selected callback, so it is passed here.
-	s.statsPlayPicker.SetOptions(names, s.statsPlayPicked)
-	s.statsPlayPicker.SetFieldWidth(widest + 2)
-	s.statsPlayPicker.SetCurrentOption(chosen)
-	s.statsSyncing = false
-	s.statsTasksView.SetText(renderTasksTab(stats.PlayTasks[chosen], width))
-	s.statsTasksView.ScrollToBeginning()
+	s.stats.playPicker.SetOptions(names, s.statsPlayPicked)
+	s.stats.playPicker.SetFieldWidth(widest + 2)
+	s.stats.playPicker.SetCurrentOption(chosen)
+	s.stats.syncing = false
+	s.stats.tasksView.SetText(renderTasksTab(stats.PlayTasks[chosen], width))
+	s.stats.tasksView.ScrollToBeginning()
 }
 
 // handleStatsViewKey is handleKey's dispatch while the statistics screen is
 // frontmost - checked before the global 'q' handling, which it replaces
 // (q backs out here, like the other views).
 func (s *liveSession) handleStatsViewKey(event *tcell.EventKey) *tcell.EventKey {
-	if s.statsPlayPicker.IsOpen() {
+	if s.stats.playPicker.IsOpen() {
 		// The open list owns every key (Esc closes just it). Called directly:
 		// see tabSearchPanel.handleComposingKey.
-		s.statsPlayPicker.InputHandler()(event, func(p tview.Primitive) { s.app.SetFocus(p) })
-		if !s.statsPlayPicker.IsOpen() {
-			s.app.SetFocus(s.statsTabs.Primitive())
+		s.stats.playPicker.InputHandler()(event, func(p tview.Primitive) { s.app.SetFocus(p) })
+		if !s.stats.playPicker.IsOpen() {
+			s.app.SetFocus(s.stats.tabs.Primitive())
 		}
 		return nil
 	}
-	if s.statsExportOpen {
+	if s.stats.exportOpen {
 		// The file name field owns every key (typed q/c must stay text).
 		// Called directly: see tabSearchPanel.handleComposingKey.
 		if event.Key() == tcell.KeyCtrlC {
 			s.closeStatsExport()
 		} else {
-			s.statsExportInput.InputHandler()(event, func(p tview.Primitive) { s.app.SetFocus(p) })
+			s.stats.exportInput.InputHandler()(event, func(p tview.Primitive) { s.app.SetFocus(p) })
 		}
 		return nil
 	}
 	switch {
-	case (event.Key() == tcell.KeyLeft || event.Key() == tcell.KeyRight) && s.statsTabs.ActiveName() == taskTimelineTab:
+	case (event.Key() == tcell.KeyLeft || event.Key() == tcell.KeyRight) && s.stats.tabs.ActiveName() == taskTimelineTab:
 		// Previous / next play, without opening the picker; stops at the ends.
-		i, _ := s.statsPlayPicker.GetCurrentOption()
+		i, _ := s.stats.playPicker.GetCurrentOption()
 		if event.Key() == tcell.KeyLeft {
 			i--
 		} else {
 			i++
 		}
-		if i >= 0 && i < s.statsPlayPicker.GetOptionCount() {
-			s.statsPlayPicker.SetCurrentOption(i)
+		if i >= 0 && i < s.stats.playPicker.GetOptionCount() {
+			s.stats.playPicker.SetCurrentOption(i)
 		}
 		return nil
-	case event.Key() == tcell.KeyRune && event.Rune() == 'p' && s.statsTabs.ActiveName() == taskTimelineTab:
-		s.statsPlayPicker.InputHandler()(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone),
+	case event.Key() == tcell.KeyRune && event.Rune() == 'p' && s.stats.tabs.ActiveName() == taskTimelineTab:
+		s.stats.playPicker.InputHandler()(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone),
 			func(p tview.Primitive) { s.app.SetFocus(p) })
 		return nil
 	case event.Key() == tcell.KeyEscape,
@@ -182,10 +182,10 @@ func (s *liveSession) handleStatsViewKey(event *tcell.EventKey) *tcell.EventKey 
 		s.closeStatsView()
 		return nil
 	case event.Key() == tcell.KeyTab:
-		s.statsTabs.Next()
+		s.stats.tabs.Next()
 		return nil
 	case event.Key() == tcell.KeyBacktab:
-		s.statsTabs.Prev()
+		s.stats.tabs.Prev()
 		return nil
 	case uikit.IsHelpKey(event):
 		s.help.Open(statsHelp, nil)
@@ -194,8 +194,8 @@ func (s *liveSession) handleStatsViewKey(event *tcell.EventKey) *tcell.EventKey 
 		s.openStatsExport()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'y':
-		s.statsBottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
-		s.statsBottomBar.SetText(uikit.CopyActiveTabStatus(s.statsTabs))
+		s.stats.bottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
+		s.stats.bottomBar.SetText(uikit.CopyActiveTabStatus(s.stats.tabs))
 		return nil
 	}
 	if translated, ok := s.translateKeyAlias(event); ok {
@@ -205,7 +205,7 @@ func (s *liveSession) handleStatsViewKey(event *tcell.EventKey) *tcell.EventKey 
 	case tcell.KeyUp, tcell.KeyDown, tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd:
 		// Called directly: see tabSearchPanel.handleComposingKey for why
 		// forwarding to a nested primitive doesn't reliably work here.
-		if tv, ok := s.statsTabs.ActiveTextView(); ok {
+		if tv, ok := s.stats.tabs.ActiveTextView(); ok {
 			if handler := tv.InputHandler(); handler != nil {
 				handler(event, func(p tview.Primitive) { s.app.SetFocus(p) })
 			}
@@ -219,25 +219,25 @@ func (s *liveSession) handleStatsViewKey(event *tcell.EventKey) *tcell.EventKey 
 // steal focus.
 func (s *liveSession) handleStatsViewMouse(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
 	x, y := event.Position()
-	if s.statsExportOpen {
+	if s.stats.exportOpen {
 		// A click outside the dialog must not reach the tabs under it.
-		if action == tview.MouseLeftClick && !uikit.InRect(x, y, s.statsExportFlex) {
+		if action == tview.MouseLeftClick && !uikit.InRect(x, y, s.stats.exportFlex) {
 			return nil, action
 		}
 		return event, action
 	}
-	if s.statsPlayPicker.IsOpen() || (s.statsTabs.ActiveName() == taskTimelineTab && uikit.InRect(x, y, s.statsPlayPicker)) {
-		s.statsPlayPicker.MouseHandler()(action, event, func(p tview.Primitive) { s.app.SetFocus(p) })
-		if !s.statsPlayPicker.IsOpen() {
-			s.app.SetFocus(s.statsTabs.Primitive())
+	if s.stats.playPicker.IsOpen() || (s.stats.tabs.ActiveName() == taskTimelineTab && uikit.InRect(x, y, s.stats.playPicker)) {
+		s.stats.playPicker.MouseHandler()(action, event, func(p tview.Primitive) { s.app.SetFocus(p) })
+		if !s.stats.playPicker.IsOpen() {
+			s.app.SetFocus(s.stats.tabs.Primitive())
 		}
 		return nil, action
 	}
 	if action == tview.MouseLeftClick {
-		s.statsTabs.HandleClick(x, y)
+		s.stats.tabs.HandleClick(x, y)
 		return nil, action
 	}
-	if (action == tview.MouseScrollUp || action == tview.MouseScrollDown) && uikit.InRect(x, y, s.statsTabs.Primitive()) {
+	if (action == tview.MouseScrollUp || action == tview.MouseScrollDown) && uikit.InRect(x, y, s.stats.tabs.Primitive()) {
 		return event, action
 	}
 	return nil, action

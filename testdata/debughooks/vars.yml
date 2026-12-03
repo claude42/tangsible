@@ -1,0 +1,13 @@
+# Two local hosts; "second" shows a variable the tests set at the queue stop;
+# "third" fails on h2 under ignore_errors, skips on h1.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - name: first
+      debug: msg="first on {{ inventory_hostname }}"
+    - name: second
+      debug: msg="foo={{ foo | default('unset') }} on {{ inventory_hostname }}"
+    - name: third
+      command: "false"
+      when: inventory_hostname == "h2"
+      ignore_errors: true

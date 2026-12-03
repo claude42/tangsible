@@ -5,9 +5,32 @@
 ### Added
 
 - Shell completion for `-t`/`--tags`/`--skip-tags` (the playbook's tags) and `-l`/`--limit` (the inventory's hosts and groups), in bash and fish
+- `tangsible ee init --ansible-core 2.22`: installs that ansible-core on top of the base image (a real `ansible_core` entry in the draft) and pins every collection to its newest version that admits it (contradicts `--latest`)
+- `tangsible ee inspect --playbook site.yml` adds a Playbook tab: the checks of `ee verify` (syntax check, modules, lookups, binaries) run against the existing image
+- `tangsible ee inspect [--base image] [image]`: a tabbed view of an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, and, when its base image is local, what was added on top of it
+
+### Changed
+
+- Tangsible now targets ansible-core 2.19 and newer (the oldest release still maintained, and what Debian 13 ships); that is what the tests run against. Older releases are not blocked, but the Variables tab of `host`/`hosts`/`inventory` is no longer offered before 2.19, where it showed almost nothing (it needs ansible's data tags)
+- `debug` no longer drives ansible-core's task debugger through a copy of your project: it runs `ansible-playbook` in-process under a launcher that hooks ansible's strategy layer (ansible-core 2.16 or newer; an older or unhookable release is refused up front), on the real files. It stops *before* a task runs (a breakpoint, `F10`, `F11`; a variable can be changed for it), and at any failure, not only an armed one. A breakpoint now belongs to one task, not to every task of that name. `expr = value` in the watch box takes a Jinja expression, not Python. `[debug] backend` and `TANGSIBLE_DEBUG_BACKEND` are gone
+- `ee init`: a play that targets hosts other than the controller adds the ssh client (`openssh-clients`/`openssh-client`) when the base image has none (a plain `fedora` image); the `docker_compose_v2*`, `docker_image_build` and `docker_stack*` modules add `docker-cli` (and `jsondiff` for the stack modules)
+- `ee init`: rules for about forty more API-style `community.general` modules and lookups (GitLab, GitHub, Jenkins, InfluxDB, Consul, ...), the RabbitMQ lookup, `containers.podman` (`podman`) and `kubernetes.core.helm*` (`helm`, a TODO outside Fedora)
+- `ee init`: the collections of dynamic inventory plugins, of `ansible.cfg`'s callback/strategy/cache/become plugins, of `become_method`/`strategy` keys and of fully qualified Jinja filters and tests are added to `dependencies.galaxy`
+- `ee init`: a collection version taken from the host gets a TODO when its `requires_ansible` rules out the image's ansible-core
+- `ee init`: more implied-dependency rules - the `community.mysql`/`community.mongodb`/`ldap_*` modules, the `consul_kv`, `etcd3`, `redis`, `dnstxt`, `keyring` and `passwordstore` lookups, the `jc` filter and a `winrm`/`psrp`/`docker`/`podman`/`kubectl` connection add their Python or system packages (and a collection's connection plugin its collection); the `onepassword`, `bitwarden` and `lastpass` lookups add a TODO for their command-line client
+- `ee init`: an `ansible_password`/`ansible_ssh_pass`/`ansible_ssh_password` variable in the project's YAML or its `group_vars`/`host_vars` adds `sshpass` to the draft (skipped when the base image has it)
+- `ee init`: a `json_query` filter adds `jmespath` and its collection, a `password_hash` filter adds `passlib`, to the draft (the packages are skipped when the base image already imports them)
+- `template`: an undefined variable no longer replaces the whole render with an error - the rest of the template is shown and each unresolved `{{ expression }}` appears as its own, underlined text (an undefined variable in `{% if %}`/`{% for %}` or in an included file still shows the error)
 
 ### Fixed
 
+- `debug` on ansible-core older than 2.19 no longer shows variables (Variables and Resolved tabs, watch values): it could not tell vault-encrypted values from others there and would have shown them decrypted. Everything else in `debug` is unchanged
+- `debug`: redoing a failed `run_once` task (`F12`) now brings the other hosts back into the play too; before, they stayed failed and the rest of the play skipped them
+- `ee inspect`: a base image without python3 (a plain distribution image such as `fedora`) no longer disables the comparison: its packages are listed with `rpm`/`dpkg-query`, and everything Python or Ansible in the image shows as added
+- `ee init`: a package an implied-dependency rule asks for (`rsync` for `synchronize`, `dnspython` for `dig`, `hvac` for `hashi_vault`) is no longer added when the base image already provides it (the binary exists, the Python module imports)
+- `color_scheme = "light"` (and `"auto"` on a light terminal) now gives a built-in light palette instead of staying dark unless a theme was installed
+- `install.sh`: the download is no longer installed when neither `sha256sum` nor `shasum` is available (it used to warn and skip the check), and the checksum entry is matched by exact file name
+- `view`: a playbook that fails to load after a password prompt (`--ask-become-pass`, `--ask-vault-pass`) no longer leaves the typed password in a file in the runtime directory
 - `debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched
 
 ## [0.6.0] - 2026-11-28

@@ -38,10 +38,6 @@ const (
 	// string only as a whole word (the same thresholds as ansible-core 2.22).
 	minMaskedSecretLen = 4
 	wordOnlyMaxLen     = 6
-
-	// debugSnapshotExpr asks the debugger REPL for task_vars plus the
-	// vault description; the helper lives in the callback plugin.
-	debugSnapshotExpr = `__import__('sys').modules['ansible.plugins.callback.tangsible_events'].tangsible_snapshot(task_vars)`
 )
 
 // vaultMask says which parts of a snapshot are vault-protected: Vaulted

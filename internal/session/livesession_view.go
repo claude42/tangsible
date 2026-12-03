@@ -29,17 +29,17 @@ import (
 // The view verb (design-docs/View.md): the tree of plays and tasks of a
 // playbook nothing has run, kept in the ordinary live session so the tree,
 // the two-pane layout, search and the drill-down are the real ones. While
-// s.view is set the session is idle - no generation, no hosts - Enter on a
+// s.view.data is set the session is idle - no generation, no hosts - Enter on a
 // task opens a three-tab drill-down (Task, Task definition, Docs), and 'r'
 // opens the usual re-run dialog; confirming it starts a real run in place
-// and clears s.view (endView), after which this is a plain run session.
+// and clears s.view.data (endView), after which this is a plain run session.
 
 // viewTaskInfo is what the drill-down of a static task shows.
 func (s *liveSession) viewTaskInfo(task *playbook.TaskNode) uikit.ViewTask {
-	t := s.view.Tasks[task]
+	t := s.view.data.Tasks[task]
 	info := uikit.ViewTask{Name: task.Name, Path: task.Path, Action: t.Action, Tags: t.Tags, When: t.When}
 	if play := staticplay.PlayOf(s.state, task); play != nil {
-		info.Hosts = viewHostsText(s.view.Hosts[play], s.view.Matched[play])
+		info.Hosts = viewHostsText(s.view.data.Hosts[play], s.view.data.Matched[play])
 	}
 	return info
 }
@@ -82,11 +82,11 @@ func (s *liveSession) viewFilterNote() string {
 func (s *liveSession) viewCounts() string {
 	tasks := len(uikit.AllTasks(s.state))
 	text := fmt.Sprintf("%d %s, %d", len(s.state.Plays), plural(len(s.state.Plays), "play", "plays"), tasks)
-	if total := s.view.TotalTasks; total > tasks && s.viewFilterNote() != "" {
+	if total := s.view.data.TotalTasks; total > tasks && s.viewFilterNote() != "" {
 		text += fmt.Sprintf(" of %d", total)
 	}
 	text += " " + plural(tasks, "task", "tasks")
-	if h := s.view.HiddenPlays; h > 0 {
+	if h := s.view.data.HiddenPlays; h > 0 {
 		text += fmt.Sprintf(" (%d hidden)", h)
 	}
 	return text
@@ -199,7 +199,7 @@ func (s *liveSession) showViewTask(task *playbook.TaskNode) {
 	}
 	s.renderViewTabs(task)
 	s.search.hint = viewOutputBar
-	s.outputBottomBar.SetText(viewOutputBar + s.viewNotice)
+	s.outputBottomBar.SetText(viewOutputBar + s.view.notice)
 	s.viewingOutput = true
 	s.viewingOutputFromRecap = false
 	s.currentID = task
@@ -278,10 +278,10 @@ func viewFind(state *playbook.PlaybookState, key viewTaskKey) *playbook.TaskNode
 // swaps the tree in place; a file that no longer loads leaves the old tree
 // with a note in the bottom bar.
 func (s *liveSession) viewReload() {
-	if s.view == nil || s.viewReloading {
+	if s.view.data == nil || s.view.reloading {
 		return
 	}
-	s.viewReloading = true
+	s.view.reloading = true
 	path := s.targetPlaybook
 	go func() {
 		loaded, err := staticplay.Load(path, s.viewOptions())
@@ -289,14 +289,14 @@ func (s *liveSession) viewReload() {
 			return
 		}
 		s.app.QueueUpdateDraw(func() {
-			s.viewReloading = false
+			s.view.reloading = false
 			s.viewApplyReload(loaded, err)
 		})
 	}()
 }
 
 func (s *liveSession) viewApplyReload(loaded staticplay.Playbook, err error) {
-	if s.view == nil { // the user has started a run meanwhile
+	if s.view.data == nil { // the user has started a run meanwhile
 		return
 	}
 	if err != nil {
@@ -320,7 +320,7 @@ func (s *liveSession) viewApplyReload(loaded staticplay.Playbook, err error) {
 	fresh, view := staticplay.Seed(loaded)
 	s.state.Reset()
 	s.state.Plays = fresh.Plays
-	s.view = view
+	s.view.data = view
 	// Tasks may have moved or appeared; entries of deleted tasks stay in the
 	// index but are never looked up (as for a rerun).
 	source.MergeSourceIndex(s.sourceIndex, s.targetPlaybook)
@@ -366,7 +366,7 @@ func (s *liveSession) viewApplyReload(loaded staticplay.Playbook, err error) {
 
 // viewNotify shows text after the bottom bar's hints for a few seconds.
 func (s *liveSession) viewNotify(text string) {
-	s.viewNotice = text
+	s.view.notice = text
 	s.viewRefreshBars()
 	go func() {
 		time.Sleep(4 * time.Second)
@@ -374,8 +374,8 @@ func (s *liveSession) viewNotify(text string) {
 			return
 		}
 		s.app.QueueUpdateDraw(func() {
-			if s.viewNotice == text {
-				s.viewNotice = ""
+			if s.view.notice == text {
+				s.view.notice = ""
 				s.viewRefreshBars()
 			}
 		})
@@ -383,11 +383,11 @@ func (s *liveSession) viewNotify(text string) {
 }
 
 func (s *liveSession) viewRefreshBars() {
-	if s.view == nil {
+	if s.view.data == nil {
 		return
 	}
 	if s.viewingOutput {
-		s.outputBottomBar.SetText(viewOutputBar + s.viewNotice)
+		s.outputBottomBar.SetText(viewOutputBar + s.view.notice)
 	}
 	s.bottomBar.SetText(s.currentMainBottomBarText())
 }
@@ -395,8 +395,8 @@ func (s *liveSession) viewRefreshBars() {
 // endView is called when the re-run dialog starts a real run: from here on
 // this is an ordinary run session.
 func (s *liveSession) endView() {
-	s.view = nil
-	s.viewNotice = ""
+	s.view.data = nil
+	s.view.notice = ""
 	s.search.hint = outputBar
 	s.outputBottomBar.SetText(outputBar)
 }

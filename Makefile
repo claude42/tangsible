@@ -48,3 +48,11 @@ clean-man:
 test-ansible:
 	@test -n "$(VERSION)" || { echo "usage: make test-ansible VERSION=2.20"; exit 2; }
 	@scripts/test-ansible.sh $(VERSION)
+
+# The supported range (design-docs/AnsibleInternals.md): 2.19 and newer. Slow
+# (about 6 minutes a release); every release's summary is printed, and the
+# exit status says whether all passed.
+ANSIBLE_VERSIONS ?= 2.19 2.20 2.21 2.22
+.PHONY: test-ansible-all
+test-ansible-all:
+	@fail=0; for v in $(ANSIBLE_VERSIONS); do scripts/test-ansible.sh $$v || fail=1; done; exit $$fail

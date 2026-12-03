@@ -67,16 +67,16 @@ import (
 // tview.Box (essentially every primitive in this app) reads
 // tview.Styles.PrimitiveBackgroundColor once, at construction, and
 // paints it across its own rect.
-var BackgroundColor = "black"
+var BackgroundColor = config.DefaultColor("background")
 
 // Outcome colors - see ColorTag, the single place that actually reads
 // these (playbook.Outcome -> tag name).
 var (
-	OutcomeOKColor          = "green"
-	OutcomeChangedColor     = "yellow"
-	OutcomeSkippedColor     = "teal"
-	OutcomeFailedColor      = "red"
-	OutcomeUnreachableColor = "maroon"
+	OutcomeOKColor          = config.DefaultColor("outcome_ok")
+	OutcomeChangedColor     = config.DefaultColor("outcome_changed")
+	OutcomeSkippedColor     = config.DefaultColor("outcome_skipped")
+	OutcomeFailedColor      = config.DefaultColor("outcome_failed")
+	OutcomeUnreachableColor = config.DefaultColor("outcome_unreachable")
 )
 
 // NothingReportedColor covers two meanings that read the same way -
@@ -86,7 +86,7 @@ var (
 // same reasoning, host/hosts' own ping-still-in-flight dot and the
 // revisit list's own aborted-run color (design-docs/Colors.md's own
 // "Merged so far" list).
-var NothingReportedColor = "gray"
+var NothingReportedColor = config.DefaultColor("nothing_reported")
 
 // AnnotationColor marks a supplementary annotation (a task's own source
 // location in the drill-down, host.go's "(from fact cache)" note, the
@@ -94,12 +94,12 @@ var NothingReportedColor = "gray"
 // NothingReportedColor even though today's default value is identical:
 // an annotation is present and simply secondary, not a "nothing to show
 // yet" placeholder.
-var AnnotationColor = "gray"
+var AnnotationColor = config.DefaultColor("annotation")
 
 // Row-title text colors.
 var (
-	TaskTitleColor = "silver" // a task row's own title text.
-	PlayTitleColor = "white"  // a play row's own title text.
+	TaskTitleColor = config.DefaultColor("task_title") // a task row's own title text.
+	PlayTitleColor = config.DefaultColor("play_title") // a play row's own title text.
 )
 
 // StandardTextColor is a shared, plain "just text" color, for content
@@ -115,7 +115,7 @@ var (
 // error-output lines, the recap's summary sentence), and every dialog's
 // title, field/checkbox labels and plain text, the help dialog's
 // descriptions included.
-var StandardTextColor = "silver"
+var StandardTextColor = config.DefaultColor("standard_text")
 
 // DialogBorderColor is every modal dialog's own border (the re-run form,
 // the search/filter dialogs, template's "Change host" dialog, the '?'
@@ -130,7 +130,7 @@ var StandardTextColor = "silver"
 // not a tag string), same "resolved once, at startup, before any dialog
 // exists" timing every other var here already relies on - just a plain
 // tcell.Color reader rather than a tag-string one.
-var DialogBorderColor = "silver"
+var DialogBorderColor = config.DefaultColor("dialog_border")
 
 // ControlTextColor/ControlBackgroundColor are every input control's own
 // colors: text input fields, their completion drop-downs, buttons and
@@ -143,8 +143,8 @@ var DialogBorderColor = "silver"
 // Styles.ContrastBackgroundColor blue). Not used by the yellow in-tab
 // search prompt, which deliberately looks the same everywhere.
 var (
-	ControlTextColor       = "white"
-	ControlBackgroundColor = "blue"
+	ControlTextColor       = config.DefaultColor("control_text")
+	ControlBackgroundColor = config.DefaultColor("control_background")
 )
 
 // Chrome text/backgrounds that can't be one tcell.Style the way
@@ -153,7 +153,7 @@ var (
 // or a tab bar's own per-tab coloring varies per-column within one line
 // (see ProgressFillLineAt, TabbedPane.renderHeader).
 var (
-	ProgressTextColor = "white" // top bar's progress-sweep text.
+	ProgressTextColor = config.DefaultColor("progress_text") // top bar's progress-sweep text.
 
 	// TabTextColor is the tab bar's own "light" color, used both as an
 	// inactive tab's own label text (chrome-color background) and,
@@ -162,7 +162,7 @@ var (
 	// the same two halves of one fg/bg swap, never independently
 	// meaningful - an inactive tab and the active tab are each other's
 	// color-inverse by design.
-	TabTextColor = "white"
+	TabTextColor = config.DefaultColor("tab_text")
 )
 
 // Chrome colors' own plain tag-name equivalents - BarStyle/ReplayBarStyle/
@@ -175,9 +175,9 @@ var (
 // the fourth, diff-mode chrome color, resolved by diff.ApplyColorConfig
 // instead of this file's own ApplyColorConfig below.
 var (
-	ChromeLiveColor    = "navy"
-	ChromeRevisitColor = "purple"
-	ChromeCheckColor   = "olive"
+	ChromeLiveColor    = config.DefaultColor("chrome_live")
+	ChromeRevisitColor = config.DefaultColor("chrome_revisit")
+	ChromeCheckColor   = config.DefaultColor("chrome_check")
 	// ChromeDebugRunningColor/ChromeDebugPausedColor (design-docs/
 	// DebugMode.md's "Stage 1 decisions") are a debug session's own two
 	// extra chrome states, on top of the four above: idle (before the
@@ -190,8 +190,8 @@ var (
 	// on yellow is nearly unreadable - orange keeps acceptable contrast
 	// while still reading as "active" rather than the other bars' muted
 	// tones.
-	ChromeDebugRunningColor = "orange"
-	ChromeDebugPausedColor  = "maroon"
+	ChromeDebugRunningColor = config.DefaultColor("chrome_debug_running")
+	ChromeDebugPausedColor  = config.DefaultColor("chrome_debug_paused")
 )
 
 // SelectedRowTextColor is every selected row's own text color, app-wide -
@@ -201,12 +201,12 @@ var (
 // "black" slot to a dark gray rather than true black (the same
 // base-16-vs-fixed-value trap already documented for red/maroon, see
 // ColorTag).
-var SelectedRowTextColor = "#1a1a1a"
+var SelectedRowTextColor = config.DefaultColor("selected_row_text")
 
 // SelectedRowBackgroundColor is the light background every selected
 // row's SelectedRowTextColor text sits on, across the tree, recap,
 // host/hosts, diff, and revisit views.
-var SelectedRowBackgroundColor = "lightgray"
+var SelectedRowBackgroundColor = config.DefaultColor("selected_row_background")
 
 // ProgressFillColor is topBarText's own "headline as a progress bar"
 // fill - defaults to a fixed hex value, not tcell's named "green", for
@@ -218,13 +218,13 @@ var SelectedRowBackgroundColor = "lightgray"
 // the nominal xterm green (#008000) for exactly that reason - nudged
 // dark enough to keep white bold text readable while still landing on a
 // fixed, non-remappable extended-256 slot.
-var ProgressFillColor = "#146414"
+var ProgressFillColor = config.DefaultColor("progress_fill")
 
 // WarningColor marks a ⚠ indicator wherever one appears (taskLabel's own
 // collapsed-row aggregate marker, hostLabel's own per-host marker,
 // recap.go's own "warnings" category) - a pinkish shade by default,
 // matching real ansible-playbook's own default [WARNING] color.
-var WarningColor = "hotpink"
+var WarningColor = config.DefaultColor("warning")
 
 // IgnoredColor marks recap.go's own "ignored" category (design-docs/
 // OwnCallbackPlugin.md) - deliberately distinct from both WarningColor
@@ -232,27 +232,27 @@ var WarningColor = "hotpink"
 // and every outcome color in ColorTag (an ignored failure still records
 // as OutcomeFailed - see TaskNode.Ignored's own doc comment - so reusing
 // red there would blur the very distinction this color exists to draw).
-var IgnoredColor = "orange"
+var IgnoredColor = config.DefaultColor("ignored")
 
 // SelectionColor marks the filter dialog's currently-selected filter
 // mode's own "*" marker.
-var SelectionColor = "aqua"
+var SelectionColor = config.DefaultColor("selection")
 
 // AsyncErrorColor marks an async fetch/render failure heading (host/hosts,
 // template) - kept separate from OutcomeFailedColor: it's Tangsible's own
 // Go code failing to get a result at all, not a playbook.Outcome.
-var AsyncErrorColor = "red"
+var AsyncErrorColor = config.DefaultColor("async_error")
 
 // Diff tab colors (ColorizedUnifiedDiff, within the drill-down).
 var (
-	DiffAddedColor   = "green"
-	DiffRemovedColor = "red"
-	DiffHunkColor    = "teal"
+	DiffAddedColor   = config.DefaultColor("diff_added")
+	DiffRemovedColor = config.DefaultColor("diff_removed")
+	DiffHunkColor    = config.DefaultColor("diff_hunk")
 )
 
 // DiffUnmatchedTaskColor marks the `tangsible diff` verb's own "Task only
 // present in the X run" note (internal/diff).
-var DiffUnmatchedTaskColor = "yellow"
+var DiffUnmatchedTaskColor = config.DefaultColor("diff_unmatched_task")
 
 // StatusBenignColor is the run-completion status line's own "exit 4, but
 // a real unreachable host, not a parser error" case (StatusRowText) -
@@ -262,7 +262,7 @@ var DiffUnmatchedTaskColor = "yellow"
 // they share a default value - "some hosts were unreachable" and "a
 // task reported changed" are unrelated facts that happen to get the
 // same attention-color today.
-var StatusBenignColor = "yellow"
+var StatusBenignColor = config.DefaultColor("status_benign")
 
 // KeyHighlightColor/ValueHighlightColor are the shared green-key/
 // lightsteelblue-value convention - one implementation
@@ -275,8 +275,8 @@ var StatusBenignColor = "yellow"
 // no value, and the two were found to want independently overridable
 // config keys.
 var (
-	KeyHighlightColor   = "green"
-	ValueHighlightColor = "lightsteelblue"
+	KeyHighlightColor   = config.DefaultColor("key_highlight")
+	ValueHighlightColor = config.DefaultColor("value_highlight")
 )
 
 // HeadingColor is a plain section-heading color - `uikit.SectionLabel`'s
@@ -286,7 +286,7 @@ var (
 // though both default to the same green: a heading has no accompanying
 // value the way a key does, and splitting them lets a config override
 // change one without the other.
-var HeadingColor = "green"
+var HeadingColor = config.DefaultColor("heading")
 
 // SummaryFailedColor is host/hosts' own Summary tab color for a
 // genuinely failed live result - kept separate from OutcomeFailedColor
@@ -295,7 +295,7 @@ var HeadingColor = "green"
 // merged into OutcomeUnreachableColor instead - both read the same way
 // as the tree's own Unreachable outcome - see design-docs/Colors.md's
 // "Merged so far" list.
-var SummaryFailedColor = "red"
+var SummaryFailedColor = config.DefaultColor("summary_failed")
 
 // TerminalDefaultColor is the config value meaning "the terminal's own
 // default color" (tcell.ColorDefault: nothing is sent, so the terminal's

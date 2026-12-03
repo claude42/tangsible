@@ -72,6 +72,9 @@ package reads.
 - **resolve.go** - `SettingsConfig`, `Verb` parsing, the playbook
   resolution cascade (env var → project config → XDG config →
   `site.yml`).
+- **colordefaults.go** - `ColorDefaults`: the built-in palette, one dark
+  and (where it differs) light value per `[colors]` key; `uikit`/`diff`
+  initialize their color vars from it (`ColorConfig.md`).
 - **ee.go** - `[execution_environment]`: `EESettings`/`EEFromSettings`
   (defaults), `--ee`/`--no-ee` (`ExtractEEFlags`, `HasEEFlag`),
   `ResolveEE`, `QueueWarning`.
@@ -123,6 +126,17 @@ package reads.
   `ansible-config dump`, built-in defaults as fallback), `Find` a role by
   name, `FromPath` the role a file belongs to.
 
+## internal/editor and internal/shebang
+
+Two tiny helpers that used to live inside a verb's package, so that
+unrelated packages imported it only for them.
+
+- **editor/editor.go** - `Preferred`: `$VISUAL`, then `$EDITOR`, then `vi`.
+  Used by `template`, `vault`, `variables` and `session`.
+- **shebang/shebang.go** - `InterpreterOf`: the interpreter named on a
+  tool's first line (how the embedded Python helpers find the Python that
+  has ansible installed). Used by `staticplay` and `varscrawl`.
+
 ## internal/eeinit
 
 `tangsible ee init` (`design-docs/EEInit.md`): drafts an
@@ -136,8 +150,16 @@ execution-environment.yml. The drafting is pure; host/probe/run do the I/O.
   shell tokenizer: segments, quotes, builtins, wrappers, heredocs).
 - **lookups.go** - `ScanLookups`/`ScanTemplate`: the lookup plugins used (in
   YAML strings, `with_*` keys and Jinja templates), `TemplateFiles`.
-- **rules.go** - `Rules` (the embedded table of packages a used lookup or
-  module needs but its collection doesn't declare) and `ImpliedPackages`.
+- **filters.go** - `ScanFilters`/`ScanTemplateFilters`: the uses of the
+  filters the rules name (`json_query`, `password_hash`).
+- **connvars.go** - `ScanVariableKeys`: the variables the rules name (a
+  password for ssh) set as a YAML key; `varsFiles` (group_vars/host_vars).
+- **sshclient.go** - `ScanRemotePlays` (plays that need an ssh client) and its rule.
+- **apirules.go** - the table of API-style modules/lookups and the Python library each needs (appended to `Rules` in `init`).
+- **plugintypes.go** - plugins that configuration names, not a task: `ScanInventoryPlugin` (`plugin:` in a dynamic inventory file), `ScanAnsibleCfg` (callback, strategy, cache, become plugins and the inventory paths of an `ansible.cfg`), `inventoryFiles`; `ConfigNeeded` (resolve.go) turns them, and the connection/become/strategy keys of `ScanVariableKeys`, into collections.
+- **rules.go** - `Rules` (the embedded table of packages a used lookup,
+  module or filter needs but its collection doesn't declare), `RuleProbes`
+  (what to ask the base image) and `ImpliedPackages`.
 - **packages.go** - `ParsePackages`, `ResolvePackages`: which package
   provides a missing binary (`--resolve-packages`; dnf / apt-file in a
   throw-away container).
@@ -192,6 +214,21 @@ the build step `ee verify` shares with it.
 - **args.go** - `ParseArgs`, `Usage`. **run.go** - `Run`: the verb (check,
   confirm, `podman push` per name in its own process group).
 
+## internal/eeinspect
+
+`tangsible ee inspect` (`design-docs/EEinspect.md`): a tabbed view of an
+existing image. Parsers, comparison and the tabs' text are pure.
+
+- **probe.py** / **probe.go** - the script run in the image (one JSON
+  document; embedded) and `ParseProbe`/`Probe`.
+- **image.go** - `ParseImageInspect`, `InspectImage` (`podman image inspect`).
+- **base.go** - `IsBaseOf` (layer prefix), `BaseCandidates`, `FindBase`,
+  `DefinitionBase`. **diff.go** - `Compare`, `ByInstallTime`.
+- **result.go** - `Result`. **view.go** - `Render*` (a tab's text,
+  `RenderPlaybook` for `--playbook`: `eeverify.CheckImage`'s result).
+- **args.go**, **run.go** (`Run`, `collect`, `runProbe`), **tui.go**,
+  **helptables.go** (`inspectHelp`, `inspectBar`).
+
 ## internal/eeverify
 
 `tangsible ee verify` (`design-docs/EEInit.md`, "Verifying a definition"):
@@ -236,46 +273,40 @@ Execution-environment command builder (`design-docs/ExecutionEnvironments.md`)
   `.yml`/`.yaml` file under the playbook's directory tree, plus the
   roles named in its `roles:` lists that live elsewhere on the roles path.
   `ListTaskLocations` walks the same tree for `TaskLocation` (file/line/
-  indent, not text) - debug mode's own splice-point data
-  (`design-docs/DebugMode.md`), not used by the drill-down itself.
+  indent, not text) - debug mode's breakpoint locations
+  (`design-docs/DebugHooks.md`), not used by the drill-down itself.
 
-## internal/debugcopy
+## internal/debughooks
 
-Debug mode's shadow-copy primitive (`design-docs/DebugMode.md`'s M0 build
-step) - headless, consumed by `internal/debugverb.PrepareSession`.
-
-- **shadowcopy.go** - `BuildShadowCopy`: a disposable, hardlinked copy of
-  a playbook's whole directory tree under `.tangsible/debug/<RunID>/`, so
-  a breakpointed run never touches the user's own tracked files and cost
-  is independent of repo size.
-- **splice.go** - `SpliceDebuggerAlways`: inserts a `debugger: always`
-  sibling key into every `source.TaskLocation` found, unlinking each
-  hardlinked file before writing so the original is never mutated through
-  the shared inode.
-- **strategy.go** - `ForceLinearStrategy`: rewrites non-linear play
-  `strategy:` values to `linear` in the copy (debug needs lockstep).
+Debug mode's hook backend (`design-docs/DebugHooks.md`): `launcher.py`, an
+embedded Python script (`embed.go`, `Script`) that runs `ansible-playbook`
+in-process with hooks on `StrategyBase`, and the line-delimited JSON protocol
+documented at its top. `tests/` (`harness.py`, `test_hooks.py`) run real
+playbooks through it against every supported ansible-core
+(`testdata/debughooks/`, `make test-ansible`'s `hooks` suite). The Go client
+that implements `debugrun.Driver` over this protocol is `debugrun/hooks.go`.
 
 ## internal/debugrun
 
-Debug mode's live process driver (`design-docs/DebugMode.md`'s M1 build
-step) - headless; the two previous primitives (`internal/debugcopy`,
-`internal/source.ListTaskLocations`) feed it a spliced shadow copy to
-run, and `internal/session`'s own orchestration goroutine
-(`livesession_debug.go`'s `debugStartOrContinue`) drives it.
+Debug mode's live process driver (`design-docs/DebugHooks.md`) - headless;
+`internal/session`'s own orchestration goroutine (`livesession_debug.go`'s
+`debugStartOrContinue`) drives it.
 
-- **session.go** - `Session`/`Spawn`: runs one `ansible-playbook`
-  invocation against a shadow copy, with the bundled jsonl callback wired
-  on one pipe (`Events`, reusing `runner.ScanEvents` unchanged) and
-  ansible-core's own built-in task debugger driven synchronously over a
-  second pipe pair (`Start`/`Continue`/`Query`) - plain pipes, not a pty;
-  `Query` sidesteps parsing the debugger's native Python-repr output by
-  having the query itself print JSON. `Session.Process()` exposes the
-  real child `*os.Process` - stored straight into `liveSession`'s own
-  `procH` the moment `Spawn` succeeds, so q/Ctrl-C reaches it through the
-  exact same generic path a plain run's own child already uses, no
-  debug-specific signal handling needed at all.
-- **breakpoints.go** - M2: `BreakpointSet` (live-togglable, mutex-guarded
-  set of armed task labels) and `StepMode`, consumed by
+- **driver.go** - the `Driver` interface `internal/session` talks to;
+  `HookSession` (hooks.go) is its one implementation.
+- **hooks.go** - `SpawnHooks`/`HookSession`: the launcher as a child of
+  `python3 -c` under ansible's own interpreter, two extra pipes (fds 4/5), a
+  reader goroutine for the launcher's events, typed requests with ids (the
+  jsonl event stream, `runner.ScanEvents`, comes on its own fd and is
+  `EventStream`); `Process()` exposes the real child, stored into
+  `liveSession`'s `procH` so q/Ctrl-C reaches it the way a plain run's child
+  is reached; `parseSetTarget` turns the watch panel's assignment target into
+  a path; `ProbeHooks` asks the launcher (probe mode) whether this
+  ansible-core can be hooked, asked at plan time.
+- **pause.go** - `Pause` (host, task label, `path:line`, `Phase`: before the
+  task or after its result, failed) and `Phase`.
+- **breakpoints.go** - `BreakpointSet` (live-togglable, mutex-guarded
+  set of armed `path:line` locations and task labels) and `StepMode`, consumed by
   `RunWithBreakpoints`/`ContinueWithBreakpoints` to decide, per `Pause`,
   whether to surface it or auto-`Continue` past it - `onPause`'s own
   `willSurface` parameter is that exact decision, passed down so a caller
@@ -299,6 +330,13 @@ read the way ansible-playbook reads it, nothing run.
 - **seed.go** - `Seed` turns that into a `playbook.PlaybookState` (no
   hosts, every task with its source path) plus a `View` side table (the
   task facts and each play's host pattern, keyed by node); `PlayOf`.
+
+## internal/ansiblever
+
+- **ansiblever.go** - `Parse`/`AtLeast` read the ansible-core release out of
+  `ansible-playbook --version`; `HostOrigins` asks once per process whether it
+  is 2.19+ (data tags), which decides whether the host views offer the
+  Variables tab. An unreadable version counts as new enough.
 
 ## internal/varscrawl and internal/variables
 
@@ -327,7 +365,7 @@ data (no tview), `variables` the tab's body.
 The "debug" verb's own headless glue (`design-docs/DebugMode.md`'s
 "Architecture decision (2026-10-18)" and its "Stage 2" plan) - no
 `tview`/`tcell`/`uikit` dependency at all, same boundary
-`internal/debugcopy`/`internal/debugrun` already keep. `debug` used to be
+`internal/debugrun` already keeps. `debug` used to be
 a second, standalone TUI of its own (M3: its own `debugApp`/`tui.go`/
 `helptables.go`, since removed); it's now built as an ordinary
 `internal/session` `liveSession` instead, with breakpoint/pause state
@@ -335,14 +373,20 @@ layered on top - this package is exactly the glue that makes that
 possible, and `internal/session` (`main.go`'s `VerbDebug` case,
 `livesession_debug.go`) is its only caller.
 
-- **debugverb.go** - `Refresher` (rebuilds the copy and skeleton for `r`, via the
-  shared `buildCopy`); `PrepareSession`: resolves "tangsible debug"'s own
+- **debugverb.go** - `PrepareSession`: resolves "tangsible debug"'s own
   arguments (rejects `--step` outright - a second, unhandled pause
-  mechanism), builds the shadow copy + `debugger:
-  always` splice (`internal/debugcopy`), and probes the spliced copy for
-  its task skeleton (`runner.BuildProgressSkeleton`) - everything up
-  through having a real, spawnable playbook ready, returned as
-  `SessionPrep` for `internal/session` to build a `liveSession` around.
+  mechanism) and probes the playbook's task skeleton
+  (`runner.BuildProgressSkeleton`) - everything up through having a real,
+  spawnable playbook ready, returned as `SessionPrep` for `internal/session`
+  to build a `liveSession` around (the run uses the real files: nothing is
+  copied or edited). `Reprepare` is the same for a restart (`r`). A fatal
+  error comes back as a `*StartError` (message + exit status), never an
+  `os.Exit`: `session.planDebug` turns it into its own `startError`.
+- **strategy.go** - `HasNonLinearStrategy`: only feeds the "free → linear"
+  note (the launcher forces `linear` itself).
+- **breakkey.go** - the hook backend's breakpoint identity: `LocationKey`
+  (a task row's `path:line`, worked out from the source before the task has
+  run), `RemapLocationKeys` (armed locations across a restart).
 - **cursor.go** - `SeedState` pre-builds the whole predicted
   `*playbook.PlaybookState` directly from `PrepareSession`'s own skeleton
   (so breakpoints can be armed before anything has run) - deliberately
@@ -396,8 +440,7 @@ run/rerun/role session and by revisit's own rerun.
 
 - **origin.go** - display labels for where a top-level variable's value
   comes from (`file:line` project-relative, `-e`, `fact`, `built-in`,
-  `registered`), with the debug shadow copy's paths/lines mapped back;
-  used by the debug watch panel and the host verb's Variables tab.
+  `registered`); used by the debug watch panel and the host verb's Variables tab.
 
 ## internal/inventory
 
@@ -421,22 +464,52 @@ run/rerun/role session and by revisit's own rerun.
 
 ## internal/host
 
-- **host.go** - the "host"/"hosts" verbs: a standalone five-tab view
-  of everything Tangsible can determine about one host (live facts, all
-  facts as YAML, inventory variables with their origin, inventory group chain, which plays would run; a host_vars tab
-  exists but is hidden).
+The "host"/"hosts" verbs: a standalone five-tab view of everything
+Tangsible can determine about one host (live facts, all facts as YAML,
+inventory variables with their origin, inventory group chain, which plays
+would run; a host_vars tab exists but is hidden). One package, split by
+concern (it was a single 2,700-line `host.go`):
+
+- **host.go** - `ParseHostArgs`, `RunHostVerb`, `RunHostsVerb`.
+- **groups.go** - inventory group membership (`HostGroupChain`,
+  `FetchHostGroups`) and the inventory-path helpers.
+- **vars.go** - host_vars/group_vars discovery and the Variables-adjacent
+  fetch (`FetchHostVars`, `DiscoverHostVarsFiles`).
+- **plays.go** - which plays run for the host (`FetchHostPlayEntries`,
+  `RenderHostPlays`), `RunAnsibleInventoryHost`, the heading helpers.
+- **stubs.go** - the stub playbooks (setup, summary, ping) and
+  `FetchHostPing`.
+- **facts.go** - fetching facts: `runHostStub*`, `FetchHostFacts` (fact-cache
+  fast path), extra mounts.
+- **factformat.go** - formatting them: RAM, processors, mounts,
+  virtualization, host keys, the characteristics block.
+- **recent.go** - the Summary tab's recent-runs section
+  (`StreamRecentRuns`).
+- **detail.go** - the tabbed detail view (`BuildHostDetailPrimitive`,
+  `HostDetailCache`, `RunHostDetailStandalone`).
+- **hostslist.go** - the "hosts" list (`HostRowText`, `RunHostsListTUI`).
 - **lastplayrun.go** - the Plays tab's per-play "last ran" line: replays
   the playbook's saved run logs newest first (`LastPlayRuns`).
 - **inventory.go** - the "inventory" verb: a collapsible tree view of the
-  whole inventory (groups as nodes, hosts as leaves), reusing host.go's
-  own stub-playbook/ping/five-tab detail machinery to open a host.
+  whole inventory (groups as nodes, hosts as leaves), reusing the
+  host package's own stub-playbook/ping/five-tab detail machinery to open a host.
 - **helptables.go** - shared by all three verbs: help tables and bottom
   bars.
 
 ## internal/template
 
 - **template.go** - the "template" verb: standalone Jinja2 template
-  debugger, one synchronous render per host switch.
+  debugger, one synchronous render per host switch. `RenderTemplateTolerant`
+  re-renders a rewritten copy when the plain render fails on an undefined
+  variable ("Undefined variables" in `Tangsible template.md`).
+
+## internal/jinjawrap
+
+- **wrap.go** - pure: `WrapUndefined` rewrites a Jinja template so each
+  `{{ expr }}` falls back to its own marked text instead of failing on an
+  undefined variable (a small Jinja tag scanner: comments, `{% raw %}`,
+  statements, string literals, nested braces, whitespace control);
+  `Split`/`Count` find the marked text again in the rendered output.
 
 ## internal/ansibledoc
 
@@ -480,8 +553,28 @@ thin constructor/wiring shell.
 
 - **ee.go** - `setupExecutionEnvironment` (run/rerun/role startup: flags,
   activation, image pull) and debug's rejection.
-- **main.go** - `Main()`: verb dispatch, generation lifecycle for
-  run/rerun/role. Called by root `main.go`.
+- **main.go** - `Main()`: verb dispatch (the standalone verbs, then one
+  `planX` per live-session verb) and the live session's lifecycle: the
+  first generation, `requestRerun`, `NewLiveTUI`, the tail after `app.Run()`
+  returns. Everything verb-specific is in the plan functions. Called by root
+  `main.go`.
+- **plan.go**, **plan_view.go**, **plan_debug.go**, **plan_role.go**, **plan_rerun.go**, **plan_run.go** - what
+  a verb's preparation hands to `Main`: `sessionPlan` (playbook, original
+  args, seeded state, view data, the debug setup, the role name, the first
+  generation if one was spawned, whether the session starts idle or without
+  `r`, a top-bar note, `done`) and `startError` (message plus exit status).
+  Plan functions never call `os.Exit`, so `Main` can run the cleanup; what
+  they create goes into the `cleanupSet` they get through `planEnv` (with
+  `askPasswords`, the process handle and the `run_dialog` setting), which
+  `Main` runs on every way out and the runner runs when its pre-flight gate
+  ends the process. One `planX` function per verb: `planView`, `planDebug`,
+  `planRole`, `planRerun` (history resolution, the checkboxes' data replayed
+  from the last run log, a role's new stub), `planRun` (`--start-at-play` trimming, the history
+  entry, the pre-flight gate, a forced dialog).
+- **signals.go** - `watchTermination` (SIGTERM/SIGHUP take the quit path:
+  signal the child, stop the app, exit 128+signal after the normal tail),
+  `stopAppUntil`, `interruptChildAndWait` (the last resort against an
+  orphaned child).
 - **tui.go** - `NewLiveTUI`: builds every widget, populates a
   `liveSession`, wires up callbacks, returns `(*tview.Application,
   func(playbook.RawEvent))`. 879 lines (was ~3400 before Phase 3) -
@@ -515,9 +608,13 @@ thin constructor/wiring shell.
     bottom bar string - the place to edit a binding's help text and bar
     hint. Every other verb package has its own `helptables.go` the same
     way (revisit, diff, host, template).
+  - **livesession_stdoutstate.go** - `stdoutState` (`s.stdout`: the `o`
+    view's text view, bars, search panel, follow flag and sync bookmark).
   - **livesession_stdout.go** - the raw-output view (`o`):
     `openStdoutView`/`syncStdoutView`/`handleStdoutViewKey`, following
     and holding lines back during a search.
+  - **livesession_statsstate.go** - `statsState` (`s.stats`: the page's bars,
+    tab views, play picker and CSV export dialog).
   - **livesession_stats.go**/**stats.go** - the statistics screen (`s`,
     `design-docs/Stats.md`): a page with a tab per statistic. `stats.go`
     is the tview-free part (`computeRunStats`, `renderHostsTab`,
@@ -541,14 +638,19 @@ thin constructor/wiring shell.
     shortcuts" section for the tier breakdown).
   - **livesession_mouse.go** - `handleMouse`, the mouse dispatcher, and
     its 7 named sub-methods (same per-mode split as the keyboard side).
-  - **livesession_view.go** - the `view` verb's session part: `s.view`
+  - **livesession_viewstate.go** - `viewState` (`s.view`: `data`, `notice`,
+    `reloading`).
+  - **livesession_view.go** - the `view` verb's session part: `s.view.data`
     (non-nil while the playbook is shown without having been run, set from
     `startupView`), Enter on a task row opens `showViewTask` (Task / Task
     definition / Docs, `uikit.BuildViewTabs`), `viewNavigateTask`,
     `viewTopBarLine`; the rest is `if s.view != nil` branches in
     rebuild/input/help. `r` is the ordinary re-run dialog; confirming it
     calls `endView` and the session is a plain run.
-  - **livesession_debug.go** - everything specific to `debugMode`
+  - **livesession_debugstate.go** - `debugState`, the debug verb's own
+    fields (`s.debug.mode`, `.bps`, `.cursor`, `.sess`, the pause and cache
+    fields); the zero value is every other verb's state.
+  - **livesession_debug.go** - everything specific to `s.debug.mode`
     (`design-docs/DebugMode.md`): `handleDebugKey`
     (F5/F9/F10/F11/F12, `livesession_input.go`'s own dispatcher calls into
     this one), `debugToggleBreakpoint(For)`/`debugTaskAtFirstColumn` (F9 and

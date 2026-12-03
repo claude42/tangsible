@@ -187,7 +187,7 @@ func rebuildConditionBlock(c taskCondition, resolved []string) string {
 }
 
 // resolveConditionExprs resolves exprs (in order) against snapshot's own
-// task_vars (debugTaskVarsCache's own captured JSON object, already the
+// task_vars (debug.taskVarsCache's own captured JSON object, already the
 // shape resolve_condition.py's "vars" expects - debug mode's only
 // caller) by shelling out to the embedded Python script. Any failure
 // (python3 missing, a malformed snapshot) returns an error; the caller

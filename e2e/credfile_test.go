@@ -137,6 +137,33 @@ func TestE2E_Rerun_AskBecomePassPromptsAtStartup(t *testing.T) {
 	s.quitCleanly()
 }
 
+// TestE2E_View_FailedLoadLeavesNoPasswordFile: a view that cannot read its
+// playbook ends after the password prompt; the private password file the
+// prompt's answer was written to must not outlive the process (it once did:
+// the failure path called os.Exit and so skipped the cleanup).
+func TestE2E_View_FailedLoadLeavesNoPasswordFile(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	workDir, runtimeDir := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(workDir, "bad.yml"), []byte("- hosts: all\n  tasks: [\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := startTmuxSession(t)
+	// XDG_RUNTIME_DIR is where the password files go, so this test sees them.
+	s.send(fmt.Sprintf("cd %s && XDG_RUNTIME_DIR=%s %s %s view bad.yml -K; echo EXIT=$?",
+		shellQuote(workDir), shellQuote(runtimeDir), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	s.waitFor("BECOME password:", 15*time.Second)
+	s.send("whatever", "Enter")
+	s.waitFor("EXIT=1", 15*time.Second)
+
+	// The process has exited (the shell printed its status), so whatever it
+	// cleaned up is gone by now.
+	left, _ := filepath.Glob(filepath.Join(runtimeDir, "tangsible-cred-*"))
+	if len(left) != 0 {
+		t.Errorf("password file directory left behind after the failed view: %v", left)
+	}
+}
+
 // TestE2E_Run_BothAskFlagsPromptInOrder: -K and --ask-vault-pass each get
 // their own prompt, in command-line order, and each secret reaches the right
 // flag (the vault one decrypts, the become one is accepted).

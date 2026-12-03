@@ -16,25 +16,26 @@ package debugverb
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/debugrun"
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/runner"
+	"code.aw.net/claude/tangsible/internal/source"
 )
 
 // DebugConfig bundles everything internal/session's own NewLiveTUI needs
 // to build a debug session - zero value (BPS == nil) for every other
-// Verb, which is what liveSession's own debugMode field is derived from.
+// Verb, which is what liveSession's own debug.mode field is derived from.
 // Defined here, not in internal/session itself, specifically so
 // internal/revisit's own injected NewLiveTUIFunc type (revisit.go - kept
 // deliberately separate from a direct import of internal/session, to
 // avoid an import cycle: internal/session already imports internal/
 // revisit) can reference it too, without importing internal/session.
 type DebugConfig struct {
-	// CopyPlaybookPath is the absolute path into the shadow copy - what
-	// F5/F10/F11 actually spawn (PrepareSession's own CopyPlaybookPath).
-	CopyPlaybookPath string
+	// Playbook is the absolute path of the playbook F5/F10/F11 spawn.
+	Playbook string
 	// BPS is this session's own armed-breakpoint set.
 	BPS *debugrun.BreakpointSet
 	// Cursor resolves a live jsonl event against the skeleton-seeded
@@ -42,17 +43,14 @@ type DebugConfig struct {
 	// (SeedState's second return value, wrapped - built by main.go right
 	// alongside state itself).
 	Cursor *Cursor
-	// PlaybookDir/CopyDir are SessionPrep's own fields of the same name -
-	// see there for why internal/session needs both.
+	// PlaybookDir is SessionPrep's own field of the same name.
 	PlaybookDir string
-	CopyDir     string
-	// Refresher rebuilds the copy and skeleton for a restart (r).
-	Refresher *Refresher
+	// Locations is SessionPrep.Locations.
+	Locations []source.TaskLocation
 }
 
 // SeedState builds a *playbook.PlaybookState directly from skeleton
-// (runner.BuildProgressSkeleton, probed against the already-spliced
-// shadow copy) - every play/task visible up front, before anything has
+// (runner.BuildProgressSkeleton) - every play/task visible up front, before anything has
 // run, rather than growing incrementally via PlaybookState.Apply the way
 // a plain run's own state does.
 //
@@ -135,16 +133,6 @@ type Cursor struct {
 	// second instance, so a debug session's progress percentage and its
 	// own row-resolution never disagree about where the run currently is.
 	Tracker *runner.ProgressTracker
-	// PathMapping is SessionPrep's own field of the same name
-	// (debugcopy.BuildPathMapping) - translates a live event's own
-	// task.path (against the shadow copy) back to the real tree's
-	// "path:line", so TaskNode.Path ends up something sourceIndex (built
-	// from the real tree) can actually look up. A missing entry (a task
-	// BuildPathMapping couldn't resolve, or a nil map for a caller that
-	// never built one - e.g. a test) just leaves Path "", same as if
-	// this field didn't exist at all - the Task definition/Resolved tabs
-	// already treat an empty Path as "nothing to show," not an error.
-	PathMapping map[string]string
 
 	playName string
 	// currentPlayNode is the *PlayNode the most recent play-start (or
@@ -160,11 +148,10 @@ type Cursor struct {
 	CurrentTask *playbook.TaskNode
 }
 
-// NewCursor returns a Cursor ready to track nodes/nodePlay/tracker/
-// pathMapping from the very start of a session (before any event has
-// arrived).
-func NewCursor(nodes []*playbook.TaskNode, nodePlay []*playbook.PlayNode, tracker *runner.ProgressTracker, pathMapping map[string]string) *Cursor {
-	return &Cursor{Nodes: nodes, NodePlay: nodePlay, Tracker: tracker, PathMapping: pathMapping}
+// NewCursor returns a Cursor ready to track nodes/nodePlay/tracker from the
+// very start of a session (before any event has arrived).
+func NewCursor(nodes []*playbook.TaskNode, nodePlay []*playbook.PlayNode, tracker *runner.ProgressTracker) *Cursor {
+	return &Cursor{Nodes: nodes, NodePlay: nodePlay, Tracker: tracker}
 }
 
 // Apply resolves one live jsonl event and, for a terminal outcome event,
@@ -221,14 +208,11 @@ func (c *Cursor) Apply(ev playbook.RawEvent) (recordedHost string, taskChanged b
 				}
 				// Set once, the first time this task is ever seen - never
 				// overwritten afterward (every later event for the same
-				// task reports the identical shadow-copy path/line
-				// anyway, so re-translating it every time would just be
-				// wasted map lookups, not a correctness concern either
-				// way).
-				if next.Path == "" && ev.Task.Path != "" {
-					if orig, ok := c.PathMapping[ev.Task.Path]; ok {
-						next.Path = orig
-					}
+				// task reports the identical path/line anyway). The run uses
+				// the real files, so it is the real tree's "path:line"
+				// that sourceIndex looks up.
+				if next.Path == "" {
+					next.Path = ev.Task.Path
 				}
 			}
 		}
@@ -248,7 +232,9 @@ func (c *Cursor) Apply(ev playbook.RawEvent) (recordedHost string, taskChanged b
 				// rows never appeared on Enter at all, armed breakpoint
 				// or not - HostOrder stayed permanently empty since
 				// nothing else in this package ever touched it.
-				if _, seen := c.CurrentTask.Hosts[host]; !seen {
+				// Not "no Hosts entry yet": a host paused before its task ran
+				// (hook backend) is already in HostOrder as a placeholder.
+				if !slices.Contains(c.CurrentTask.HostOrder, host) {
 					c.CurrentTask.HostOrder = append(c.CurrentTask.HostOrder, host)
 				}
 				c.CurrentTask.Hosts[host] = OutcomeFor(ev.Event, raw)

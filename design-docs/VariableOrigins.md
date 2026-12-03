@@ -16,9 +16,7 @@ research, kept for the reasoning.
 
 Shared pieces: the callback plugin's `tangsible_snapshot` /
 `tangsible_variables` (the Python side, `Origin` read by tag name), and
-`internal/origin` (labels: project-relative path and line, `-e`; a path in
-the debug shadow copy is mapped back to the real tree and the lines inserted
-for `debugger: always` are subtracted). Details: `Data Tagging.md` ("Design",
+`internal/origin` (labels: project-relative path and line, `-e`). Details: `Data Tagging.md` ("Design",
 "Variables tab on the host verb"), `HostVerb.md` ("Variables tab"),
 `DebugMode.md` ("Variables tab in the drill-down").
 

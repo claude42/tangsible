@@ -27,12 +27,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/runner"
+	"code.aw.net/claude/tangsible/internal/shebang"
 )
 
 //go:embed loader.py
@@ -98,7 +97,7 @@ func Parse(out []byte) (Playbook, error) {
 func Load(playbook string, options []string) (Playbook, error) {
 	python := "python3"
 	if runner.ExecutionEnvironment() == nil {
-		python = InterpreterOf("ansible-playbook", python)
+		python = shebang.InterpreterOf("ansible-playbook", python)
 	}
 	args := []string{"-c", loaderScript, playbook}
 	if filters(options) {
@@ -124,42 +123,4 @@ func Load(playbook string, options []string) (Playbook, error) {
 func filters(options []string) bool {
 	p := config.ParsePassthroughArgs(options)
 	return p.Tags != "" || p.SkipTags != "" || p.Hosts != ""
-}
-
-// InterpreterOf returns the interpreter named by tool's shebang line, or
-// fallback when the tool, or a usable shebang, isn't found.
-func InterpreterOf(tool, fallback string) string {
-	path, err := exec.LookPath(tool)
-	if err != nil {
-		return fallback
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return fallback
-	}
-	defer f.Close()
-	buf := make([]byte, 256)
-	n, _ := f.Read(buf)
-	return shebangInterpreter(string(buf[:n]), fallback)
-}
-
-// shebangInterpreter extracts the interpreter from the first line of a
-// script ("#!/usr/bin/python3 -s", "#!/usr/bin/env python3"), fallback when
-// there is none.
-func shebangInterpreter(head, fallback string) string {
-	line, _, _ := strings.Cut(head, "\n")
-	if !strings.HasPrefix(line, "#!") {
-		return fallback
-	}
-	fields := strings.Fields(strings.TrimPrefix(line, "#!"))
-	if len(fields) == 0 {
-		return fallback
-	}
-	if strings.HasSuffix(fields[0], "/env") {
-		if len(fields) > 1 && !strings.HasPrefix(fields[1], "-") {
-			return fields[1]
-		}
-		return fallback
-	}
-	return fields[0]
 }

@@ -31,7 +31,7 @@ import (
 
 // fakePodman answers `image exists` with success and the probe (`run ...
 // probe <binaries>`) with a Fedora-like image that lacks every binary asked
-// about except `ls`; every call is appended to the log.
+// about except `ls` (and, for a Python module, `json`); every call is appended to the log.
 const fakePodman = `#!/bin/sh
 echo "$*" >> "$FAKE_PODMAN_LOG"
 case "$1" in
@@ -48,7 +48,7 @@ run)
   seen=
   for a in "$@"; do
     if [ -n "$seen" ]; then
-      case "$a" in ls) ;; *) echo "missing=$a" ;; esac
+      case "$a" in ls) ;; py:json) ;; py:*) echo "missing_py=${a#py:}" ;; *) echo "missing=$a" ;; esac
     fi
     if [ "$a" = probe ]; then seen=1; fi
   done
@@ -164,6 +164,48 @@ func TestE2E_EEInit_WritesADraftFromTheFakeImage(t *testing.T) {
 	}
 	if log := e.podmanLog(); !strings.Contains(log, "image exists fake.example/base:1") || !strings.Contains(log, "probe jq") {
 		t.Errorf("podman calls:\n%s", log)
+	}
+}
+
+func TestE2E_EEInit_FilterNeedsItsPackageAndCollection(t *testing.T) {
+	e := newEEInitEnv(t, `- hosts: localhost
+  gather_facts: false
+  vars:
+    names: "{{ data | community.general.json_query('[*].name') }}"
+  tasks:
+    - ansible.builtin.debug: {msg: "{{ names }}"}
+`)
+	if out, errOut, code := e.run("--offline", "--base", "b:1", "site.yml"); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	}
+	def := e.draft()
+	for _, want := range []string{"community.general", "jmespath", "filter community.general.json_query (site.yml:4)"} {
+		if !strings.Contains(def, want) {
+			t.Errorf("draft lacks %q:\n%s", want, def)
+		}
+	}
+	if log := e.podmanLog(); !strings.Contains(log, "py:jmespath") {
+		t.Errorf("the probe was not asked about jmespath:\n%s", log)
+	}
+}
+
+func TestE2E_EEInit_PasswordVariableNeedsSshpass(t *testing.T) {
+	e := newEEInitEnv(t, eeInitPlaybook)
+	if err := os.MkdirAll(filepath.Join(e.dir, "group_vars"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.dir, "group_vars", "all.yml"), []byte("ansible_password: secret\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, errOut, code := e.run("--offline", "--base", "b:1", "site.yml"); code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	}
+	def := e.draft()
+	if !strings.Contains(def, "sshpass") || !strings.Contains(def, "variable ansible_password (group_vars/all.yml:1)") {
+		t.Errorf("draft:\n%s", def)
+	}
+	if strings.Contains(def, "secret") {
+		t.Errorf("the value must never reach the draft:\n%s", def)
 	}
 }
 

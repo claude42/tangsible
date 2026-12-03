@@ -15,14 +15,15 @@
 package session
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/debugrun"
 	"code.aw.net/claude/tangsible/internal/debugverb"
@@ -36,7 +37,7 @@ import (
 )
 
 // Debug mode (design-docs/DebugMode.md's "Stage 2"): a liveSession with
-// debugMode true gets new keys (F5/F9/F10/F11/F12/v - design-docs/
+// debug.mode true gets new keys (F5/F9/F10/F11/F12/v - design-docs/
 // DebugMode.md's "Stage 1" [keys] config section isn't wired yet) and one
 // background orchestration goroutine, parallel to runner.RunOneGeneration
 // rather than a modification of it - everything else (the tree, two-pane,
@@ -50,10 +51,10 @@ import (
 // debugArmed reports whether t has an armed breakpoint - FlattenRows' own
 // armed parameter, and the "selected row re-render"'s own marker
 // computation (livesession_rebuild.go). Safe to call for every Verb, not
-// just "debug": false whenever debugMode is false, so a plain run's own
+// just "debug": false whenever debug.mode is false, so a plain run's own
 // rendering is completely unaffected.
 func (s *liveSession) debugArmed(t *playbook.TaskNode) bool {
-	return s.debugMode && s.debugBPS.Has(debugverb.TaskLabel(t.Name, t.IsHandler))
+	return s.debug.mode && s.debug.bps.Has(s.debugBreakKey(t))
 }
 
 // debugIsPaused reports whether (t, host) is the exact pause the
@@ -62,7 +63,7 @@ func (s *liveSession) debugArmed(t *playbook.TaskNode) bool {
 // (livesession_rebuild.go). Safe to call for every Verb, same reasoning
 // as debugArmed.
 func (s *liveSession) debugIsPaused(t *playbook.TaskNode, host string) bool {
-	return s.debugMode && s.debugPausedHost == host && s.debugCursor != nil && s.debugCursor.CurrentTask == t
+	return s.debug.mode && s.debug.pausedHost == host && s.debug.cursor != nil && s.debug.cursor.CurrentTask == t
 }
 
 // debugChromeStyle picks the bottom bar's own style for the session's
@@ -74,9 +75,9 @@ func (s *liveSession) debugIsPaused(t *playbook.TaskNode, host string) bool {
 // so is already dynamic for free (chromeColorName's own doc comment).
 func (s *liveSession) debugChromeStyle() tcell.Style {
 	switch {
-	case s.debugDriving:
+	case s.debug.driving:
 		return uikit.DebugRunningBarStyle
-	case s.debugPausedHost != "":
+	case s.debug.pausedHost != "":
 		return uikit.DebugPausedBarStyle
 	default:
 		return s.liveChromeStyle
@@ -88,7 +89,7 @@ func (s *liveSession) debugChromeStyle() tcell.Style {
 // fall back on the way the top/split-header bars have). Unlike
 // s.liveChromeBg/s.chromeBg (tui.go) - resolved once at construction,
 // since chrome_live/revisit/check never change for a session's own
-// lifetime - debugDriving/debugPausedHost flip repeatedly within one
+// lifetime - debug.driving/debug.pausedHost flip repeatedly within one
 // session, so this reads uikit.ChromeDebugRunningColor/
 // ChromeDebugPausedColor fresh via tcell.GetColor on every call: a
 // config override (or a live edit of the vars themselves, as happened
@@ -96,9 +97,9 @@ func (s *liveSession) debugChromeStyle() tcell.Style {
 // own uikit.DebugRunningBarStyle/DebugPausedBarStyle.
 func (s *liveSession) debugChromeBg() tcell.Color {
 	switch {
-	case s.debugDriving:
+	case s.debug.driving:
 		return tcell.GetColor(uikit.ChromeDebugRunningColor)
-	case s.debugPausedHost != "":
+	case s.debug.pausedHost != "":
 		return tcell.GetColor(uikit.ChromeDebugPausedColor)
 	default:
 		return s.liveChromeBg
@@ -127,23 +128,26 @@ func (s *liveSession) debugRefreshChrome() {
 }
 
 // debugBottomBarHint is appended to the tree's own bottom bar
-// (currentMainBottomBarText) whenever debugMode is true - the F5/F9/F10/
+// (currentMainBottomBarText) whenever debug.mode is true - the F5/F9/F10/
 // F11/F12 keys have no existing tree binding to replace, so they're purely
 // additive, and the wording changes with the session's own current phase
 // (mirroring a previous, separate debug TUI's own debugBar* constants).
 func (s *liveSession) debugBottomBarHint() string {
 	switch {
-	case s.debugRestarting:
+	case s.debug.restarting:
 		return " restarting... "
 	case s.processDone.Load() && s.everStarted:
 		return " finished - r: restart  F9: breakpoint "
-	case s.debugPausedHost != "":
+	case s.debug.pausedHost != "" && s.debug.pausedBefore:
+		// Before the task ran: F11 steps to its result (where a redo is possible).
+		return " F5: continue  F9: breakpoint  F10: next task  F11: step  r: restart "
+	case s.debug.pausedHost != "":
 		return " F5: continue  F9: breakpoint  F10: next task  F11: step  F12: redo  r: restart "
-	case s.debugLoopDriving && s.debugStopPending.Load():
+	case s.debug.loopDriving && s.debug.stopPending.Load():
 		return " stopping after this task... (ctrl-c to interrupt now) "
-	case s.debugLoopDriving:
+	case s.debug.loopDriving:
 		return " running...  F6: stop after this task  ctrl-c: interrupt "
-	case s.debugDriving:
+	case s.debug.driving:
 		return " running... (ctrl-c to interrupt) "
 	default:
 		return " F5: run  F9: breakpoint  F10: next task  F11: step "
@@ -159,7 +163,7 @@ func (s *liveSession) debugBottomBarHint() string {
 // F10/F11/F12 are unclaimed anywhere else in this codebase (confirmed by
 // grep before adopting them), so this never shadows an existing binding.
 func (s *liveSession) handleDebugKey(event *tcell.EventKey) (*tcell.EventKey, bool) {
-	if !s.debugMode || s.viewingStats {
+	if !s.debug.mode || s.viewingStats {
 		return nil, false
 	}
 	switch event.Key() {
@@ -197,13 +201,13 @@ func (s *liveSession) handleDebugKey(event *tcell.EventKey) (*tcell.EventKey, bo
 // debugConsumeStopRequest), so the session is in the debugger right there.
 // A no-op unless an F5/F10/F11 drive loop is in flight - Ctrl-C stays the
 // way to interrupt a stuck task, since a soft stop only takes effect at the
-// next task boundary. Scoped to debugLoopDriving, not debugDriving: see that
+// next task boundary. Scoped to debug.loopDriving, not debug.driving: see that
 // field's doc comment (a slow F12 redo or watch-set must stay interruptible).
 func (s *liveSession) debugSoftStop() {
-	if !s.debugLoopDriving {
+	if !s.debug.loopDriving {
 		return
 	}
-	s.debugStopPending.Store(true)
+	s.debug.stopPending.Store(true)
 	s.debugRefreshChrome()
 }
 
@@ -227,13 +231,25 @@ func (s *liveSession) debugToggleBreakpointFor(task *playbook.TaskNode) {
 	if task == nil {
 		return
 	}
-	label := debugverb.TaskLabel(task.Name, task.IsHandler)
-	if s.debugBPS.Has(label) {
-		s.debugBPS.Clear(label)
+	key := s.debugBreakKey(task)
+	if s.debug.bps.Has(key) {
+		s.debug.bps.Clear(key)
 	} else {
-		s.debugBPS.Set(label)
+		s.debug.bps.Set(key)
 	}
 	s.rebuild()
+}
+
+// debugBreakKey is the key task's breakpoint is armed under: its "path:line"
+// (so two tasks sharing a name are separate breakpoints), when that can be
+// worked out, else the task's label.
+func (s *liveSession) debugBreakKey(task *playbook.TaskNode) string {
+	if s.debug.cursor != nil {
+		if key := debugverb.LocationKey(s.debug.cursor.Nodes, task, s.debug.locations); key != "" {
+			return key
+		}
+	}
+	return debugverb.TaskLabel(task.Name, task.IsHandler)
 }
 
 // debugTaskAtFirstColumn reports the task row at screen position (x, y) -
@@ -248,7 +264,7 @@ func (s *liveSession) debugToggleBreakpointFor(task *playbook.TaskNode) {
 // handed back so a caller can move the cursor there afterward without a
 // second lookup.
 func (s *liveSession) debugTaskAtFirstColumn(x, y int) (task *playbook.TaskNode, index int, ok bool) {
-	if !s.debugMode {
+	if !s.debug.mode {
 		return nil, 0, false
 	}
 	rectX, rectY, _, height := s.list.GetInnerRect()
@@ -279,13 +295,13 @@ func (s *liveSession) debugTaskAtFirstColumn(x, y int) (task *playbook.TaskNode,
 // live tree for the marker afterward, not assumed: pressing F9
 // immediately on open, then F5, ran the whole playbook with no pause at
 // all. Mirrors rebuild()'s own resolution instead of trusting currentID
-// whenever still following: debugCursor.CurrentTask once something has
+// whenever still following: debug.cursor.CurrentTask once something has
 // started, the first task row before that - the exact same two cases
 // rebuild() itself already picks between.
 func (s *liveSession) debugCursorTask() *playbook.TaskNode {
 	if s.following {
-		if s.debugCursor != nil && s.debugCursor.CurrentTask != nil {
-			return s.debugCursor.CurrentTask
+		if s.debug.cursor != nil && s.debug.cursor.CurrentTask != nil {
+			return s.debug.cursor.CurrentTask
 		}
 		for _, r := range s.currentRows {
 			if t, ok := r.ID.(*playbook.TaskNode); ok {
@@ -302,11 +318,11 @@ func (s *liveSession) debugCursorTask() *playbook.TaskNode {
 // background (debugrun.Session's own calls block on real process I/O)
 // and reports back through s.app.QueueUpdateDraw - mirrors a previous,
 // separate debug TUI's own startOrContinue exactly, down to the one real
-// trick it already had to learn the hard way: s.debugSess is published
+// trick it already had to learn the hard way: s.debug.sess is published
 // via QueueUpdateDraw *immediately* once debugrun.Spawn succeeds, before
 // the blocking RunWithBreakpoints call that follows it - not deferred
 // until that whole call returns. An earlier version of that previous TUI
-// deferred it, which left s.debugSess nil (so q/Ctrl-C force-quit the
+// deferred it, which left s.debug.sess nil (so q/Ctrl-C force-quit the
 // whole process outright) for as long as the first Start call's own
 // blocking duration - often several real task durations for a run with
 // no armed breakpoints - even though the real child was already alive
@@ -315,16 +331,16 @@ func (s *liveSession) debugCursorTask() *playbook.TaskNode {
 // no debug-specific branch needed there at all) can reach it exactly as
 // it already does for a plain run.
 func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
-	if s.debugDriving || s.debugRestarting || (s.processDone.Load() && s.everStarted) {
+	if s.debug.driving || s.debug.restarting || (s.processDone.Load() && s.everStarted) {
 		return
 	}
-	s.debugDriving = true
-	s.debugLoopDriving = true
+	s.debug.driving = true
+	s.debug.loopDriving = true
 	// Defensive, not load-bearing: applyPolicy already consumes a pending
 	// stop request the instant it's observed (debugConsumeStopRequest's
 	// own CompareAndSwap), so this only guards against a stale true
 	// somehow surviving into an unrelated new drive.
-	s.debugStopPending.Store(false)
+	s.debug.stopPending.Store(false)
 	// processDone starts forced true for debug's own idle state (main.go,
 	// NewLiveTUI's pendingSpawned doc comment - "safe to quit outright,
 	// nothing to interrupt") and is never otherwise touched until
@@ -336,7 +352,7 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 	// live: without this line, q while genuinely mid-task-run (not yet
 	// paused) force-quit tangsible on one press, child still running.
 	s.processDone.Store(false)
-	if s.debugSess == nil {
+	if s.debug.sess == nil {
 		// The heartbeat ticker NewLiveTUI started already returned on its
 		// first tick (processDone was true then), so nothing redraws the
 		// busy spinner between events until it is started again - same as
@@ -346,13 +362,13 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 	}
 	s.debugRefreshChrome()
 
-	if s.debugSess == nil {
+	if s.debug.sess == nil {
 		go func() {
-			sess, err := debugrun.Spawn(s.debugCopyPlaybookPath, s.passthroughArgs)
+			sess, err := s.debugSpawn()
 			if err != nil {
 				s.app.QueueUpdateDraw(func() {
-					s.debugDriving = false
-					s.debugLoopDriving = false
+					s.debug.driving = false
+					s.debug.loopDriving = false
 					s.everStarted = true
 					s.processDone.Store(true)
 					s.exitCode.Store(-1)
@@ -364,9 +380,9 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 				return
 			}
 			s.procH.Store(sess.Process())
-			s.app.QueueUpdateDraw(func() { s.debugSess = sess })
+			s.app.QueueUpdateDraw(func() { s.debug.sess = sess })
 			go s.debugDrainEvents(sess)
-			pause, eof, perr := debugrun.RunWithBreakpoints(sess, s.debugBPS, mode, s.debugConsumeStopRequest, s.debugOnPause(sess))
+			pause, eof, perr := debugrun.RunWithBreakpoints(sess, s.debug.bps, mode, s.debugConsumeStopRequest, s.debugOnPause(sess))
 			s.app.QueueUpdateDraw(func() {
 				s.debugApplyPauseResult(pause, eof, perr)
 			})
@@ -374,14 +390,19 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 		return
 	}
 
-	sess := s.debugSess
-	fromTask := s.debugLastPauseTask
+	sess := s.debug.sess
+	fromTask := s.debug.lastPauseTask
 	go func() {
-		pause, eof, perr := debugrun.ContinueWithBreakpoints(sess, s.debugBPS, mode, fromTask, s.debugConsumeStopRequest, s.debugOnPause(sess))
+		pause, eof, perr := debugrun.ContinueWithBreakpoints(sess, s.debug.bps, mode, fromTask, s.debugConsumeStopRequest, s.debugOnPause(sess))
 		s.app.QueueUpdateDraw(func() {
 			s.debugApplyPauseResult(pause, eof, perr)
 		})
 	}()
+}
+
+// debugSpawn starts the child under the hook launcher.
+func (s *liveSession) debugSpawn() (debugrun.Driver, error) {
+	return debugrun.SpawnHooks(s.debug.playbook, s.passthroughArgs)
 }
 
 // debugConsumeStopRequest is applyPolicy's own stopRequested parameter
@@ -389,22 +410,22 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 // own soft-stop request (handleGlobalQuit, livesession_input.go). A
 // check-and-clear via CompareAndSwap, not a plain Load: this is what
 // makes applyPolicy's own "consumed the instant it's observed true"
-// contract real, and what makes it safe for debugStopPending to need no
+// contract real, and what makes it safe for debug.stopPending to need no
 // mutex (CLAUDE.md's "Atomics only, no mutex") despite being written from
 // the event-loop goroutine and read here, repeatedly, on
 // debugStartOrContinue's own background one.
 func (s *liveSession) debugConsumeStopRequest() bool {
-	return s.debugStopPending.CompareAndSwap(true, false)
+	return s.debug.stopPending.CompareAndSwap(true, false)
 }
 
 // debugRedo drives one redo-and-wait call in the background (F12) -
 // re-running the exact task/host the debugger is currently paused at,
 // and showing nothing else until that exact result is back. A no-op
-// unless genuinely paused (s.debugPausedHost != "") - unlike F9, which
+// unless genuinely paused (s.debug.pausedHost != "") - unlike F9, which
 // operates on the cursor's own row regardless of pause state, redo only
 // means something relative to the pause itself, so there's nothing to
 // redo before F5 has ever been pressed or after the session has already
-// finished (debugSess == nil covers both). s.debugDriving (already set
+// finished (debug.sess == nil covers both). s.debug.driving (already set
 // for the goroutine's whole duration, same as every other debug key)
 // already guards against a second F12/F5/F10/F11 press interfering while
 // this runs - nothing extra needed for that.
@@ -425,14 +446,18 @@ func (s *liveSession) debugConsumeStopRequest() bool {
 // re-pause of the redone task/host, or - rare - a pause for a *different*
 // task if the target was somehow never seen again.
 func (s *liveSession) debugRedo() {
-	if s.debugDriving || s.debugRestarting || s.debugSess == nil || s.debugPausedHost == "" {
+	if s.debug.driving || s.debug.restarting || s.debug.sess == nil || s.debug.pausedHost == "" || s.debug.pausedBefore {
 		return
 	}
-	targetTask, targetHost := s.debugLastPauseTask, s.debugPausedHost
-	s.debugDriving = true
+	targetTask, targetHost := s.debug.lastPauseTask, s.debug.pausedHost
+	s.debug.redoAwait = nil
+	if s.debug.cursor != nil && s.debug.cursor.CurrentTask != nil {
+		s.debug.redoAwait = &redoTarget{s.debug.cursor.CurrentTask, targetHost}
+	}
+	s.debug.driving = true
 	s.debugRefreshChrome()
 
-	sess := s.debugSess
+	sess := s.debug.sess
 	go func() {
 		pause, eof, perr := debugrun.RedoUntilTarget(sess, targetTask, targetHost, s.debugOnPause(sess))
 		s.app.QueueUpdateDraw(func() {
@@ -454,24 +479,22 @@ func (s *liveSession) debugRedo() {
 //
 // Every pause is queried, whether or not it will be surfaced (the
 // Resolved tab then works for any task you navigate to): the query is
-// cheap now that readUntilPrompt only matches at a possible prompt end
-// (~90ms for a gather_facts-sized task_vars; it was ~0.75s, and was why
-// this used to be opt-in via --all-vars).
+// cheap (~90ms for a gather_facts-sized task_vars).
 //
 // Keyed by (pause.Task, pause.Host) - the debugger's own task label and
 // host, not resolveKey{*playbook.TaskNode, string} - deliberately: this
-// fires on the REPL-driving goroutine, in lockstep with the REPL's own
+// fires on the launcher-driving goroutine, in lockstep with its own
 // pause sequence, with no reliable way to correlate a given pause
-// against debugCursor.CurrentTask, which is updated by an entirely
+// against debug.cursor.CurrentTask, which is updated by an entirely
 // separate, independently-racing jsonl event stream (the exact same
-// race debugPendingOpenTask/Host already exists to cope with, for one
+// race debug.pendingOpenTask/Host already exists to cope with, for one
 // pause at a time - doing that reliably for every pause in an unbroken,
 // auto-continued run-to-completion sequence would need a comparably
 // complex buffering mechanism of its own). This accepts the same label-
 // based ambiguity breakpoints themselves already do (debugverb.
 // TaskLabel's own doc comment: two tasks sharing an exact name alias to
 // the same breakpoint) - a known, pre-existing limitation, not a new one.
-func (s *liveSession) debugOnPause(sess *debugrun.Session) func(debugrun.Pause, bool) {
+func (s *liveSession) debugOnPause(sess debugrun.Driver) func(debugrun.Pause, bool) {
 	return func(pause debugrun.Pause, _ bool) {
 		raw, meta, ok := s.debugCaptureSnapshot(sess)
 		if !ok {
@@ -479,12 +502,20 @@ func (s *liveSession) debugOnPause(sess *debugrun.Session) func(debugrun.Pause, 
 		}
 		s.app.QueueUpdateDraw(func() {
 			key := debugVarsKey{pause.Task, pause.Host}
-			s.debugTaskVarsCache[key] = raw
-			s.debugVaultMaskCache[key] = meta.mask
-			s.debugOriginCache[key] = meta.origins
+			s.debug.taskVarsCache[key] = raw
+			s.debug.vaultMaskCache[key] = meta.mask
+			s.debug.originCache[key] = meta.origins
 		})
 	}
 }
+
+// debugShowsVariables reports whether debug captures and shows variable values
+// (the Variables and Resolved tabs, the watch box). Before ansible-core 2.19 it
+// cannot tell which values are vaulted (no data tags, no EncryptedString), so
+// nothing could be masked: no snapshot is taken at all there, and every view
+// that needs one stays absent (design-docs/DebugMode.md, "Variables before
+// 2.19"). A variable so that a test can show either side.
+var debugShowsVariables = ansiblever.HostOrigins
 
 // debugCaptureSnapshot runs the task_vars capture sequence (Query of
 // the callback plugin's tangsible_snapshot + mergeRegisteredResult +
@@ -496,23 +527,26 @@ func (s *liveSession) debugOnPause(sess *debugrun.Session) func(debugrun.Pause, 
 // helper can't be queried, it falls back to a bare task_vars with an empty
 // mask. ok=false on any query failure, the same silent-fallback contract
 // debugOnPause's own inline version already had.
-func (s *liveSession) debugCaptureSnapshot(sess *debugrun.Session) (json.RawMessage, snapshotMeta, bool) {
+func (s *liveSession) debugCaptureSnapshot(sess debugrun.Driver) (json.RawMessage, snapshotMeta, bool) {
+	if !debugShowsVariables() {
+		return nil, snapshotMeta{}, false
+	}
 	var meta snapshotMeta
-	raw, err := sess.Query(debugSnapshotExpr)
+	raw, err := sess.Snapshot()
 	if err == nil {
 		vars, mask, origins, parsed := parseSnapshotQuery(raw)
 		if parsed {
 			raw = vars
 			meta.mask = mask
 			base, _ := os.Getwd()
-			meta.origins = origin.Labels(origins, s.debugCopyDir, s.debugPlaybookDir, base)
+			meta.origins = origin.Labels(origins, base)
 		} else {
 			err = errNoSnapshotHelper
 		}
 	}
 	if err != nil {
 		meta = snapshotMeta{}
-		raw, err = sess.Query("task_vars")
+		raw, err = sess.TaskVars()
 		if err != nil {
 			return nil, snapshotMeta{}, false
 		}
@@ -524,7 +558,6 @@ func (s *liveSession) debugCaptureSnapshot(sess *debugrun.Session) (json.RawMess
 		}
 		meta.origins[regName] = "registered"
 	}
-	raw = s.debugUnfakeShadowPaths(raw)
 	return raw, meta, true
 }
 
@@ -540,27 +573,27 @@ var errNoSnapshotHelper = errors.New("tangsible_snapshot reply unusable")
 // debugSetWatch performs design-docs/DebugMode.md's "Stage 5" set action
 // for the watch panel's "expr = value" form: target/value have already
 // been validated and resolved against the live pause by watchAttemptSet
-// (livesession_watch.go) - this only drives the actual REPL round-trip,
+// (livesession_watch.go) - this only drives the actual launcher round-trip,
 // mirroring debugRedo's own shape exactly (background goroutine,
-// s.debugDriving as the shared reentrancy guard every other debug key
+// s.debug.driving as the shared reentrancy guard every other debug key
 // already uses, QueueUpdateDraw to report back). Returns false - without
-// touching the REPL at all - when it isn't actually free right now, so
+// touching the launcher at all - when it isn't actually free right now, so
 // the caller knows not to clear the input field.
 //
 // On success, re-runs debugCaptureSnapshot to refresh the cache entry for
-// this exact pause: Session.Set's own mutation lands in the live
-// debugger's task_vars dict, not in s.debugTaskVarsCache, which is only
+// this exact pause: HookSession.Set's own mutation lands in the live
+// debugger's task_vars dict, not in s.debug.taskVarsCache, which is only
 // ever a snapshot copy taken at Query time - without this refresh the
 // panel would keep showing the stale, pre-set value until the next real
 // pause happened to recapture it.
 func (s *liveSession) debugSetWatch(expr, target, value string) bool {
-	if s.debugDriving || s.debugSess == nil {
+	if s.debug.driving || s.debug.sess == nil {
 		s.watchShowStatus("Not paused here - can't set a variable")
 		return false
 	}
-	sess := s.debugSess
-	label, host := s.debugLastPauseTask, s.debugPausedHost
-	s.debugDriving = true
+	sess := s.debug.sess
+	label, host := s.debug.lastPauseTask, s.debug.pausedHost
+	s.debug.driving = true
 	s.debugRefreshChrome()
 
 	go func() {
@@ -572,7 +605,7 @@ func (s *liveSession) debugSetWatch(expr, target, value string) bool {
 			raw, meta, ok = s.debugCaptureSnapshot(sess)
 		}
 		s.app.QueueUpdateDraw(func() {
-			s.debugDriving = false
+			s.debug.driving = false
 			s.debugRefreshChrome()
 			if setErr != nil {
 				s.watchShowStatus("Assignment failed: " + tview.Escape(setErr.Error()))
@@ -580,14 +613,14 @@ func (s *liveSession) debugSetWatch(expr, target, value string) bool {
 				return
 			}
 			if ok {
-				s.debugTaskVarsCache[debugVarsKey{label, host}] = raw
-				s.debugVaultMaskCache[debugVarsKey{label, host}] = meta.mask
-				s.debugOriginCache[debugVarsKey{label, host}] = meta.origins
+				s.debug.taskVarsCache[debugVarsKey{label, host}] = raw
+				s.debug.vaultMaskCache[debugVarsKey{label, host}] = meta.mask
+				s.debug.originCache[debugVarsKey{label, host}] = meta.origins
 				if ast, parsed := parseWatchExpr(expr); parsed {
-					names := s.debugSetNames[debugVarsKey{label, host}]
+					names := s.debug.setNames[debugVarsKey{label, host}]
 					if names == nil {
 						names = map[string]bool{}
-						s.debugSetNames[debugVarsKey{label, host}] = names
+						s.debug.setNames[debugVarsKey{label, host}] = names
 					}
 					names[ast.root] = true
 				}
@@ -604,40 +637,24 @@ func (s *liveSession) debugSetWatch(expr, target, value string) bool {
 // raw's top-level object, if it has one - closing design-docs/
 // DebugMode.md's "Scope, deliberately not chased further here" gap for
 // failed_when:/changed_when:/until: referencing a result.rc-shaped
-// register target. task_vars itself is confirmed (DebugMode.md's
-// 2026-09-27 pivot spike) to be a pre-task snapshot that never reflects
-// this same task's own register: output - but since debugger: always
-// fires *after* the task completes (debug_closure wraps
-// StrategyBase._process_pending_results), the debugger's own scope at
-// that exact same pause separately exposes the completed task and its
-// result (Session.Query's own doc comment) - task.register gives the
-// variable name ansible would store the result under, and
-// result._return_data gives that value (registeredValuesExpr: the same
-// through result.utr on ansible-core 2.22+), confirmed live both queryable
-// at the same pause task_vars comes from. Leaves raw completely
+// register target. task_vars itself is a pre-task snapshot that never
+// reflects this same task's own register: output - but the launcher's
+// pause after the task ran knows the completed task's result:
+// Driver.Registered gives the name/value mapping the task registered (a
+// task at a pause before it ran registers nothing yet). Leaves raw completely
 // unchanged on any error (no register: on this task, a query failure,
 // unparseable JSON) - the same silent-fallback contract the rest of this
 // cache's consumers already rely on.
-func mergeRegisteredResult(raw json.RawMessage, sess *debugrun.Session) json.RawMessage {
+func mergeRegisteredResult(raw json.RawMessage, sess debugrun.Driver) json.RawMessage {
 	merged, _ := mergeRegisteredResultNamed(raw, sess)
 	return merged
 }
 
-// registeredValuesExpr is the debugger-scope expression for what the paused
-// task registered, as a name -> value mapping, written for both result
-// shapes ansible-core has had (design-docs/AnsibleInternals.md, "Tested
-// releases"): before 2.22 `task.register` is the variable's name and
-// `result._return_data` its value; from 2.22 `result` is a HostTaskResult
-// whose `utr.registered_values` is that mapping itself (and `task.register`
-// a mapping too, so it can't be used the old way). Empty for a task without
-// register:.
-const registeredValuesExpr = `(dict(result.utr.registered_values or {}) if hasattr(result, 'utr') else ({task.register: result._return_data} if task.register else {}))`
-
 // mergeRegisteredResultNamed is mergeRegisteredResult that also reports the
 // (first, by name) register name it merged under ("" when it left raw
 // unchanged).
-func mergeRegisteredResultNamed(raw json.RawMessage, sess *debugrun.Session) (json.RawMessage, string) {
-	regRaw, err := sess.Query(registeredValuesExpr)
+func mergeRegisteredResultNamed(raw json.RawMessage, sess debugrun.Driver) (json.RawMessage, string) {
+	regRaw, err := sess.Registered()
 	if err != nil {
 		return raw, ""
 	}
@@ -663,45 +680,6 @@ func mergeRegisteredResultNamed(raw json.RawMessage, sess *debugrun.Session) (js
 	return merged, names[0]
 }
 
-// debugUnfakeShadowPaths rewrites every occurrence of the shadow copy's
-// own root (s.debugCopyDir) in raw back to the user's real project tree
-// (s.debugPlaybookDir) - design-docs/DebugMode.md's "faked paths" follow-
-// up: debug mode actually runs ansible-playbook against a disposable
-// hardlink shadow copy (internal/debugcopy.BuildShadowCopy), so magic
-// variables like role_path/playbook_dir genuinely, correctly reflect
-// that copy's own location - which reads as a confusing, unexpected path
-// to a user who never asked to see it. A plain, unconditional substring
-// replace is enough and nothing more is needed: BuildShadowCopy's own
-// hardlink walk gives every file in the copy the exact same relative
-// path it has in the real tree, so copyDir is always just playbookDir's
-// own string plus a fixed extra prefix - no per-variable-name logic, no
-// line-shift math the way debugcopy.BuildPathMapping's task-location
-// mapping needs (that one exists only because splicing shifts line
-// numbers; a bare directory path carries none). Applied once, here, to
-// the raw JSON bytes before they ever enter s.debugTaskVarsCache, so
-// every consumer (the watch explorer, and - via the Resolved tab's own
-// --extra-vars-fed stub render, resolveTaskValuesFromSnapshot - any
-// task referencing role_path/inventory_dir/inventory_file in its own
-// source) sees the rewritten value for free, with nothing further to
-// change at any of those call sites. Deliberately not scoped to any
-// particular variable name: a derived value (e.g. a register:ed
-// command's own captured stdout, merged in by mergeRegisteredResult just
-// above) that happens to contain the shadow path gets fixed the same
-// way. playbook_dir itself is the one magic variable this can't reach
-// inside the Resolved tab specifically - ansible-core injects it
-// unconditionally for every play, never overridable via --extra-vars
-// (confirmed live), so a task referencing it there needs
-// resolveTaskValues' own separate, output-side fix instead (resolved.go).
-// A no-op whenever either string is empty (every non-debug Verb, and
-// bytes.ReplaceAll's own special "insert between every byte" behavior
-// for an empty old value makes that guard required, not just tidy).
-func (s *liveSession) debugUnfakeShadowPaths(raw json.RawMessage) json.RawMessage {
-	if s.debugCopyDir == "" || s.debugPlaybookDir == "" {
-		return raw
-	}
-	return bytes.ReplaceAll(raw, []byte(s.debugCopyDir), []byte(s.debugPlaybookDir))
-}
-
 // debugApplyPauseResult runs on the event-loop goroutine (always called
 // from inside a QueueUpdateDraw callback - see debugStartOrContinue's own
 // doc comment). Auto-opens the drill-down for the surfaced pause's own
@@ -712,7 +690,7 @@ func (s *liveSession) debugUnfakeShadowPaths(raw json.RawMessage) json.RawMessag
 // contract, debugrun/breakpoints.go).
 //
 // Only opens immediately if that host's own result is already recorded
-// on debugCursor.CurrentTask - the debugger's own REPL pause notification
+// on debug.cursor.CurrentTask - the launcher's own pause notification
 // (this function) and the jsonl event reporting that exact host's result
 // (debugDrainEvents, a completely separate pipe and goroutine) have no
 // ordering guarantee between them, confirmed live: opening before the
@@ -720,12 +698,12 @@ func (s *liveSession) debugUnfakeShadowPaths(raw json.RawMessage) json.RawMessag
 // <host>" with every other tab missing too (nothing to show yet on any
 // of them), until navigating away and back re-opened it correctly - by
 // which point the race had already resolved. When the event hasn't
-// arrived yet, this just remembers the target (debugPendingOpenTask/
+// arrived yet, this just remembers the target (debug.pendingOpenTask/
 // Host) and rebuilds; debugDrainEvents' own event-apply path finishes
 // the job once it does.
 func (s *liveSession) debugApplyPauseResult(pause debugrun.Pause, eof bool, err error) {
-	s.debugDriving = false
-	s.debugLoopDriving = false
+	s.debug.driving = false
+	s.debug.loopDriving = false
 	s.watch.clearJustSet() // Stage 5: the live pause is about to change either way
 	if err != nil {
 		s.everStarted = true
@@ -741,21 +719,55 @@ func (s *liveSession) debugApplyPauseResult(pause debugrun.Pause, eof bool, err 
 		s.debugFinish()
 		return
 	}
-	s.debugPausedHost = pause.Host
-	s.debugLastPauseTask = pause.Task
+	s.debug.pausedHost = pause.Host
+	s.debug.lastPauseTask = pause.Task
+	s.debug.pausedBefore = pause.Before()
+	s.debug.pendingBefore = nil
 	s.debugRefreshChrome()
-	if s.debugCursor == nil || s.debugCursor.CurrentTask == nil {
+	if s.debug.cursor == nil || s.debug.cursor.CurrentTask == nil {
+		s.debug.redoAwait = nil
 		s.rebuild()
 		return
 	}
-	task := s.debugCursor.CurrentTask
-	if _, ok := task.Hosts[pause.Host]; ok {
-		s.debugPendingOpenTask, s.debugPendingOpenHost = nil, ""
+	if pause.Before() {
+		if !s.debugPlaceBefore(pause) {
+			s.debug.pendingBefore = &pause
+			s.rebuild()
+		}
+		return
+	}
+	task := s.debug.cursor.CurrentTask
+	// A redo's host still holds its old outcome until the redone result
+	// event arrives: wait for it (debugDrainEvents opens the drill-down).
+	if a := s.debug.redoAwait; a != nil && (a.task != task || a.host != pause.Host) {
+		s.debug.redoAwait = nil // the redo ended somewhere else
+	}
+	if _, ok := task.Hosts[pause.Host]; ok && s.debug.redoAwait == nil {
+		s.debug.pendingOpenTask, s.debug.pendingOpenHost = nil, ""
 		s.showOutputWithOrigin(task, pause.Host, false)
 		return
 	}
-	s.debugPendingOpenTask, s.debugPendingOpenHost = task, pause.Host
+	s.debug.pendingOpenTask, s.debug.pendingOpenHost = task, pause.Host
 	s.rebuild()
+}
+
+// debugPlaceBefore shows a before-the-task pause: the host gets a "not run
+// yet" row under the task (the cursor's current one) and the drill-down opens
+// on it, where the variables can be read and changed. false when the jsonl
+// stream has not reached the pause's task yet (the caller retries when it
+// does).
+func (s *liveSession) debugPlaceBefore(pause debugrun.Pause) bool {
+	task := s.debug.cursor.CurrentTask
+	if task == nil || debugverb.TaskLabel(task.Name, task.IsHandler) != pause.Task {
+		return false
+	}
+	if !slices.Contains(task.HostOrder, pause.Host) {
+		task.HostOrder = append(task.HostOrder, pause.Host)
+	}
+	s.debug.pendingBefore = nil
+	s.debug.pendingOpenTask, s.debug.pendingOpenHost = nil, ""
+	s.showOutputWithOrigin(task, pause.Host, false)
+	return true
 }
 
 // debugFinish marks the session done once debugrun reports eof (the
@@ -785,37 +797,46 @@ func (s *liveSession) debugFinish() {
 		return
 	}
 	s.watch.clearJustSet() // reached directly by debugDrainEvents too, not only via debugApplyPauseResult
-	s.debugPausedHost = ""
-	s.debugPendingOpenTask, s.debugPendingOpenHost = nil, ""
+	s.debug.pausedHost = ""
+	s.debug.pausedBefore, s.debug.pendingBefore = false, nil
+	s.debug.pendingOpenTask, s.debug.pendingOpenHost = nil, ""
 	s.everStarted = true
-	if s.debugSess != nil {
-		waitErr := s.debugSess.Close()
+	if s.debug.sess != nil {
+		waitErr := s.debug.sess.Close()
 		code := runner.ExitCodeOf(waitErr)
 		s.exitCode.Store(int32(code))
 	}
 	s.processDone.Store(true)
-	s.debugDriving = false
-	s.debugLoopDriving = false
+	s.debug.driving = false
+	s.debug.loopDriving = false
 	s.debugRefreshChrome()
 	s.rebuild()
 }
 
 // debugDrainEvents feeds the session's own jsonl stream (runner.
 // ScanEvents, via debugrun.Session.Events - the exact same mechanism a
-// normal live run uses) into s.debugCursor, for the session's whole
+// normal live run uses) into s.debug.cursor, for the session's whole
 // lifetime. Runs on its own goroutine; every mutation goes through
 // QueueUpdateDraw, same discipline as debugStartOrContinue.
-func (s *liveSession) debugDrainEvents(sess *debugrun.Session) {
-	for item := range sess.Events {
+func (s *liveSession) debugDrainEvents(sess debugrun.Driver) {
+	for item := range sess.EventStream() {
 		if !item.IsEvent {
 			continue
 		}
 		ev := item.Ev
 		s.app.QueueUpdateDraw(func() {
-			if s.debugCursor == nil || s.debugSess != sess {
+			if s.debug.cursor == nil || s.debug.sess != sess {
 				return // a restart replaced this session; its events are stale
 			}
-			host, taskChanged := s.debugCursor.Apply(ev)
+			// The drill-down open on a host that has not run yet (a before-
+			// pause) shows the "not run yet" tabs; they are only built when
+			// the view opens, so the result arriving must rebuild them.
+			wasPending := false
+			if s.viewingOutput && s.outputTask != nil {
+				_, ran := s.outputTask.Hosts[s.outputHost]
+				wasPending = !ran
+			}
+			host, taskChanged := s.debug.cursor.Apply(ev)
 			if host != "" {
 				s.state.NoteHost(host)
 			}
@@ -826,17 +847,31 @@ func (s *liveSession) debugDrainEvents(sess *debugrun.Session) {
 			if ev.Event == "v2_runner_on_unreachable" {
 				s.state.HadUnreachable = true
 			}
-			if taskChanged {
-				s.debugPausedHost = ""
+			if a := s.debug.redoAwait; a != nil && host == a.host && s.debug.cursor.CurrentTask == a.task {
+				s.debug.redoAwait = nil // the redone result is in
+			}
+			if taskChanged && s.debug.pendingBefore == nil {
+				s.debug.pausedHost = ""
+			}
+			if p := s.debug.pendingBefore; p != nil && s.debugPlaceBefore(*p) {
+				return
+			}
+			if wasPending && s.viewingOutput && s.outputTask != nil && host == s.outputHost {
+				if _, ran := s.outputTask.Hosts[host]; ran {
+					tab := s.outputTabs.ActiveName()
+					s.showOutputWithOrigin(s.outputTask, host, s.viewingOutputFromRecap)
+					s.outputTabs.SetActiveByName(tab)
+					return
+				}
 			}
 			// Finishes debugApplyPauseResult's own pending-open dance
-			// (see debugPendingOpenTask/Host's own doc comment,
+			// (see debug.pendingOpenTask/Host's own doc comment,
 			// livesession.go) the moment this exact host's result
 			// actually arrives - whichever of the two reaches the
 			// event-loop goroutine first.
-			if host != "" && host == s.debugPendingOpenHost && s.debugCursor.CurrentTask == s.debugPendingOpenTask {
-				task, h := s.debugPendingOpenTask, s.debugPendingOpenHost
-				s.debugPendingOpenTask, s.debugPendingOpenHost = nil, ""
+			if host != "" && host == s.debug.pendingOpenHost && s.debug.cursor.CurrentTask == s.debug.pendingOpenTask {
+				task, h := s.debug.pendingOpenTask, s.debug.pendingOpenHost
+				s.debug.pendingOpenTask, s.debug.pendingOpenHost = nil, ""
 				s.showOutputWithOrigin(task, h, false)
 				return
 			}
@@ -845,7 +880,7 @@ func (s *liveSession) debugDrainEvents(sess *debugrun.Session) {
 	}
 	// The event pipe only ever closes once the child itself has exited -
 	// independently of whether anything is currently blocked reading the
-	// REPL side. Needed for a real, confirmed-live gap (found once
+	// launcher side. Needed for a real, confirmed-live gap (found once
 	// already, in a previous, separate debug TUI): Ctrl-C while genuinely
 	// paused (no Start/Continue/Step call in flight) kills the child, but
 	// nothing was blocked on its pipes to notice - without this, the
@@ -858,7 +893,7 @@ func (s *liveSession) debugDrainEvents(sess *debugrun.Session) {
 	// (not just here) guards against running twice; see its own doc
 	// comment.
 	s.app.QueueUpdateDraw(func() {
-		if s.debugSess == sess {
+		if s.debug.sess == sess {
 			s.debugFinish()
 		}
 	})
@@ -870,7 +905,7 @@ func (s *liveSession) debugDrainEvents(sess *debugrun.Session) {
 // the real child process into s.procH the moment it's spawned - so it
 // already reaches the right process, exactly as it already does for a
 // plain run. q is almost the same story (handleGlobalQuit, same file) -
-// except while debugLoopDriving is true, where it requests a soft stop
+// except while debug.loopDriving is true, where it requests a soft stop
 // instead (debugConsumeStopRequest's own doc comment, design-docs/
 // DebugMode.md's "q's own soft stop while actively driving") rather than
 // touching the real process at all.
@@ -884,11 +919,11 @@ func (s *liveSession) debugDrainEvents(sess *debugrun.Session) {
 // finished; while the child is running between pauses, or before anything
 // started, it does nothing. Works in the tree and over the drill-down.
 func (s *liveSession) debugResetKey() {
-	if s.debugRefresher == nil || s.debugDriving || s.debugRestarting {
+	if s.debug.playbook == "" || s.debug.driving || s.debug.restarting {
 		return
 	}
 	finished := s.processDone.Load() && s.everStarted
-	paused := !finished && s.debugSess != nil && s.debugPausedHost != ""
+	paused := !finished && s.debug.sess != nil && s.debug.pausedHost != ""
 	if !finished && !paused {
 		return
 	}
@@ -908,31 +943,31 @@ func (s *liveSession) debugSubmitRestart() {
 }
 
 // debugRestart ends the current debug session (if any) and rebuilds the
-// shadow copy and the predicted tree from the files on disk, with args as
+// predicted tree from the files on disk, with args as
 // the ansible-playbook arguments from now on (kept only once the rebuild
 // worked). Runs off the event loop; debugApplyRestart installs the result.
 func (s *liveSession) debugRestart(args []string) {
-	old := s.debugSess
-	s.debugRestarting = true
+	old := s.debug.sess
+	s.debug.restarting = true
 	// Nil first: the old session's drain goroutine (debugDrainEvents)
-	// ignores everything once debugSess is no longer its own.
-	s.debugSess = nil
-	s.debugPausedHost = ""
-	s.debugPendingOpenTask, s.debugPendingOpenHost = nil, ""
+	// ignores everything once debug.sess is no longer its own.
+	s.debug.sess = nil
+	s.debug.pausedHost = ""
+	s.debug.pausedBefore, s.debug.pendingBefore = false, nil
+	s.debug.pendingOpenTask, s.debug.pendingOpenHost = nil, ""
 	s.watch.clearJustSet()
 	if s.viewingOutput {
 		s.closeOutput()
 	}
 	s.debugRefreshChrome()
 	s.rebuild()
-	refresher := s.debugRefresher
+	playbookPath := s.debug.playbook
 	go func() {
 		if old != nil {
 			endDebugSession(old)
 		}
-		prep, err := refresher.Reprepare(args)
+		prep, err := debugverb.Reprepare(playbookPath, args)
 		if s.quitting.Load() {
-			refresher.Cleanup() // the copy just built is not the one the exit cleanup saw
 			return
 		}
 		s.app.QueueUpdateDraw(func() { s.debugApplyRestart(prep, err) })
@@ -942,7 +977,7 @@ func (s *liveSession) debugRestart(args []string) {
 // endDebugSession closes sess's pipes (EOF makes a paused debugger quit)
 // and waits for the child, killing it if it does not leave within a few
 // seconds.
-func endDebugSession(sess *debugrun.Session) {
+func endDebugSession(sess debugrun.Driver) {
 	done := make(chan struct{})
 	go func() {
 		sess.Close()
@@ -960,7 +995,7 @@ func endDebugSession(sess *debugrun.Session) {
 // into the session's state (in place - the state pointer is shared) and
 // returns every piece of view state to what a new session starts with.
 func (s *liveSession) debugApplyRestart(prep debugverb.SessionPrep, err error) {
-	s.debugRestarting = false
+	s.debug.restarting = false
 	if err != nil {
 		// The old copy is still there; the run is over, so another r tries
 		// again once the playbook is fixed.
@@ -979,17 +1014,18 @@ func (s *liveSession) debugApplyRestart(prep debugverb.SessionPrep, err error) {
 	s.state.Plays = seeded.Plays
 	tracker := runner.NewProgressTracker(prep.Skeleton)
 	s.progH.Store(tracker)
-	s.debugCursor = debugverb.NewCursor(nodes, nodePlay, tracker, prep.PathMapping)
-	s.debugCopyPlaybookPath = prep.CopyPlaybookPath
-	s.debugCopyDir = prep.CopyDir
+	s.debug.cursor = debugverb.NewCursor(nodes, nodePlay, tracker)
+	// The playbook may have been edited: armed locations follow their task.
+	s.debug.bps.Replace(debugverb.RemapLocationKeys(s.debug.bps.Keys(), s.debug.locations, prep.Locations))
+	s.debug.locations = prep.Locations
 	s.passthroughArgs = prep.Rest
 	// Tasks may have moved or appeared: refresh the source lookups, as a
 	// rerun does. Entries of deleted tasks stay but are never looked up.
 	source.MergeSourceIndex(s.sourceIndex, prep.Playbook)
 
-	s.debugLastPauseTask = ""
-	s.debugStopPending.Store(false)
-	s.debugDriving, s.debugLoopDriving = false, false
+	s.debug.lastPauseTask = ""
+	s.debug.stopPending.Store(false)
+	s.debug.driving, s.debug.loopDriving = false, false
 	s.expanded = map[*playbook.TaskNode]bool{}
 	s.autoExpanded = map[*playbook.TaskNode]bool{}
 	s.messageTasks = nil
@@ -1007,10 +1043,10 @@ func (s *liveSession) debugApplyRestart(prep debugverb.SessionPrep, err error) {
 	s.lastAppliedSelectedIndex = -1
 	s.resolveCache = map[resolveKey]uikit.ResolvedRender{}
 	s.fileCache = map[resolveKey]uikit.ResolvedRender{}
-	s.debugTaskVarsCache = map[debugVarsKey]json.RawMessage{}
-	s.debugVaultMaskCache = map[debugVarsKey]vaultMask{}
-	s.debugOriginCache = map[debugVarsKey]map[string]string{}
-	s.debugSetNames = map[debugVarsKey]map[string]bool{}
+	s.debug.taskVarsCache = map[debugVarsKey]json.RawMessage{}
+	s.debug.vaultMaskCache = map[debugVarsKey]vaultMask{}
+	s.debug.originCache = map[debugVarsKey]map[string]string{}
+	s.debug.setNames = map[debugVarsKey]map[string]bool{}
 	s.everStarted = false
 	s.processDone.Store(true) // the idle state: nothing to interrupt
 	s.exitCode.Store(0)

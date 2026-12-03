@@ -54,6 +54,62 @@ color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "lig
 # pull_arguments = []         # extra arguments for the pull, e.g. ["--tls-verify=false"]
 # extra_mounts = []           # ["SOURCE:DESTINATION[:ro,z,...]", e.g. "~/.aws:/runner/home/.aws:ro"]
 
+[colors]) for the full reference.
+#
+# All three tables cascade project (.tangsible/config.toml) -> global
+# ($XDG_CONFIG_HOME/tangsible/config.toml) -> system
+# (/etc/tangsible/config.toml) -> the hardcoded default shown here.
+
+[general]
+# default_playbook has no real default - left commented out. If unset
+# here (and in the global/system tiers), Tangsible falls back to
+# $TANGSIBLE_PLAYBOOK, then ./site.yml if that file exists.
+# default_playbook = "site.yml"
+
+default_tree_state = "collapsed"    # "collapsed" | "expanded"
+two_pane_layout = true
+color = true
+run_dialog = "default"              # "default" | "never" | "always"
+notify_playbook_finished = "off"    # "off" | "osc9" | "osc777" | "osc99" | "bell"
+notify_task_failed = "off"          # "off" | "osc9" | "osc777" | "osc99" | "bell"
+notify_task_failed_max = 5
+terminal_progress = "auto"          # "auto" | "on" | "off" - OSC 9;4 taskbar/tab progress, see design-docs/ProgressIndicator.md
+template_hosts_max = 10
+color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "light" - see design-docs/ColorConfig.md
+
+# theme has no real default - left commented out (no theme applied). Set
+# it to a theme file's own name (minus .toml), found under
+# <prefix>/share/tangsible/themes/ or $XDG_DATA_HOME/tangsible/themes/ -
+# see design-docs/ColorConfig.md's own addendum.
+# theme = "solarized"
+
+# Run run/rerun/role inside an execution environment (podman, Linux) instead
+# of with the host's ansible-core - see design-docs/ExecutionEnvironments.md.
+# Without an image everything runs on the host; --ee <image> / --no-ee
+# override it per invocation.
+# [execution_environment]
+# image = "ghcr.io/ansible-community/community-ee-base:latest"
+# base_image = "ghcr.io/ansible-community/community-ee-base:2.21.6-1"   # base for `tangsible ee init` (never `image`)
+# engine = "podman"           # the only engine so far; another value warns and uses podman
+# network = "host"            # share the host's network stack - for DNS/routing problems
+# selinux = "auto"            # "auto" | "disable" | "z" | "Z" | "none"
+# read_only = false           # mount the project read-only
+# run_as_root = false         # run as root, not as you: become on localhost needs no sudo password, but the default ssh user becomes root
+# ssh_agent = true            # forward $SSH_AUTH_SOCK
+# ssh_known_hosts = true      # mount ~/.ssh/known_hosts and /etc/ssh/ssh_known_hosts (public host keys)
+# ssh_dir = false             # mount ~/.ssh read-only (known_hosts, config - but also your keys)
+# pass_env = ["AWS_*", "KUBECONFIG"]   # host variables to pass in (names or PREFIX_*); a path-valued one also needs an extra_mounts entry
+# set_env = { LANG = "C.UTF-8" }       # variables to set in the container
+# pull_policy = "missing"     # "missing" | "always" | "never" | "tag" - when to pull the image
+# container_options = []      # extra `podman run` flags, e.g. ["--cap-add=NET_RAW", "--memory=2g"]; -v, -e, --userns, --network ... are refused (see the docs)
+# pull_arguments = []         # extra arguments for the pull, e.g. ["--tls-verify=false"]
+# extra_mounts = []           # ["SOURCE:DESTINATION[:ro,z,...]", e.g. "~/.aws:/runner/home/.aws:ro"]
+
+# Debug mode (tangsible debug), design-docs/DebugMode.md. "hooks" is the newer
+# backend (design-docs/DebugHooks.md); TANGSIBLE_DEBUG_BACKEND overrides it.
+# [debug]
+# backend = "repl"            # "repl" | "hooks" | "auto" (hooks where ansible-core allows, else repl)
+
 [colors]
 # The whole TUI's own base background (every unstyled cell) - unlike
 # every other key below, this one is pushed into tview's own global
@@ -164,10 +220,9 @@ search_current_match_background = "orange"
 # addendum) hold only the keys that actually need to differ by
 # general.color_scheme - commented out here since none of the defaults
 # above actually need a light-mode override yet; shown as an example of
-# the shape, not a recommendation. Note there's no built-in light
-# palette: setting general.color_scheme = "light" alone changes nothing
-# unless [colors.light] (or a theme's own [light] table) actually sets
-# something, background included:
+# the shape, not a recommendation. general.color_scheme = "light"
+# already brings a built-in light palette (white background, darker text
+# colors); these tables only override it:
 # [colors.dark]
 # selected_row_text = "#1a1a1a"
 #

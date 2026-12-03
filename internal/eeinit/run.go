@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ type Options struct {
 	// collection, preferring its answer to the host's version.
 	Offline bool
 	Latest  bool
+	// AnsibleCore (--ansible-core) is the ansible-core version the image
+	// shall have, installed on top of the base image's.
+	AnsibleCore string
 	// Tags are the image names (-t/--tag, repeatable) written into the
 	// definition's options.tags instead of the commented suggestion.
 	Tags []string
@@ -79,6 +83,20 @@ func ParseArgs(args []string) (Options, error) {
 			o.Offline = true
 		case a == "--latest":
 			o.Latest = true
+		case a == "--ansible-core":
+			if i+1 >= len(args) {
+				return o, errors.New("--ansible-core needs a version")
+			}
+			i++
+			o.AnsibleCore = args[i]
+			if err := checkCore(o.AnsibleCore); err != nil {
+				return o, err
+			}
+		case strings.HasPrefix(a, "--ansible-core="):
+			o.AnsibleCore = strings.TrimPrefix(a, "--ansible-core=")
+			if err := checkCore(o.AnsibleCore); err != nil {
+				return o, err
+			}
 		case strings.HasPrefix(a, "-"):
 			return o, fmt.Errorf("unknown option %s", a)
 		case o.Playbook != "":
@@ -93,7 +111,28 @@ func ParseArgs(args []string) (Options, error) {
 	if o.Offline && o.Latest {
 		return o, errors.New("--offline and --latest contradict each other: --latest is what asks the registry and Galaxy")
 	}
+	if o.Offline && o.AnsibleCore != "" {
+		return o, errors.New("--offline and --ansible-core contradict each other: --ansible-core is what asks the registry and Galaxy")
+	}
+	if o.Latest && o.AnsibleCore != "" {
+		return o, errors.New("--latest and --ansible-core contradict each other: --ansible-core picks the base image and the collections for that ansible-core, --latest the newest of both")
+	}
 	return o, nil
+}
+
+var coreVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?((a|b|rc)[0-9]+)?$`)
+
+// newest says Galaxy is asked for every collection and its newest release that
+// admits the image's ansible-core replaces the host's version: --latest, and
+// --ansible-core (which is asked for a core the host's versions were not
+// chosen for).
+func (o Options) newest() bool { return o.Latest || o.AnsibleCore != "" }
+
+func checkCore(v string) error {
+	if !coreVersion.MatchString(v) {
+		return fmt.Errorf("--ansible-core needs a version such as 2.22 or 2.22.1, not %q", v)
+	}
+	return nil
 }
 
 func containsBaseFlag(args []string) bool {
@@ -106,7 +145,7 @@ func containsBaseFlag(args []string) bool {
 }
 
 // Usage is the synopsis printed with a usage error.
-const Usage = "usage: tangsible ee init [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [-t tag ...] [playbook.yml]"
+const Usage = "usage: tangsible ee init [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core version] [-t tag ...] [playbook.yml]"
 
 // RunEEVerb is `tangsible ee init ...`; it returns the exit code. (ee verify
 // is internal/eeverify's.)
@@ -161,11 +200,13 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		case opts.Offline:
 		case opts.Latest:
 			fmt.Fprintln(stderr, "tangsible: looking for the newest base image ...")
+		case opts.AnsibleCore != "":
+			fmt.Fprintf(stderr, "tangsible: looking for a base image for ansible-core %s ...\n", opts.AnsibleCore)
 		default:
 			fmt.Fprintln(stderr, "tangsible: looking for a base image matching this host's ansible-core ...")
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		choice := ChooseDefaultBase(ctx, NewRegistryClient(), HostAnsibleCore(), opts.Latest, opts.Offline)
+		choice := chooseBase(ctx, opts)
 		cancel()
 		base, baseNote = choice.Image, choice.Note
 		if choice.Warning != "" {
@@ -191,11 +232,42 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	uses, todos, commands, lookups, roles := proj.Uses, proj.Todos, proj.Commands, proj.Lookups, proj.Roles
 	templatedLookups := proj.TemplatedLookups
 
+	moduleDocs, err := LookupPlugins("module", UniqueCandidates(uses))
+	if err != nil {
+		return err
+	}
+	found := collectionsOfDocs(moduleDocs)
+	needed, unresolved := Resolve(uses, roles, found)
+	todos = append(todos, unresolved...)
+	plugins := ModulePlugins(uses, found)
+
+	// Lookups: their collections join the needed ones, and the rules look at
+	// them and at the modules.
+	lookupDocs, err := LookupPlugins("lookup", LookupCandidates(lookups))
+	if err != nil {
+		return err
+	}
+	lookupNeeded, lookupPlugins, lookupTodos := ResolveLookups(lookups, lookupDocs)
+	needed = MergeNeeded(needed, lookupNeeded)
+	todos = append(todos, lookupTodos...)
+	plugins = append(plugins, lookupPlugins...)
+	plugins = append(plugins, proj.Filters...)
+	plugins = append(plugins, proj.Vars...)
+	needed = MergeNeeded(needed, FilterNeeded(proj.Filters))
+	needed = MergeNeeded(needed, ConfigNeeded(proj.Vars))
+
 	// The base image, asked about the binaries controller-side tasks run.
 	binaries, templatedCommands := ScanBinaries(commands, filepath.Dir(abs))
 	names := make([]string, len(binaries))
 	for i, b := range binaries {
 		names[i] = b.Name
+	}
+	// ... and about the binaries and Python modules the rules' packages
+	// provide (an image that has rsync needs no rsync package).
+	for _, n := range RuleProbes(plugins) {
+		if !contains(names, n) {
+			names = append(names, n)
+		}
 	}
 	facts, err := ProbeBase(settings.Engine, base, names)
 	if err != nil {
@@ -223,27 +295,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 			missing[i].Packages = pkgs[missing[i].Name]
 		}
 	}
-	moduleDocs, err := LookupPlugins("module", UniqueCandidates(uses))
-	if err != nil {
-		return err
-	}
-	found := collectionsOfDocs(moduleDocs)
-	needed, unresolved := Resolve(uses, roles, found)
-	todos = append(todos, unresolved...)
-	plugins := ModulePlugins(uses, found)
-
-	// Lookups: their collections join the needed ones, and the rules look at
-	// them and at the modules.
-	lookupDocs, err := LookupPlugins("lookup", LookupCandidates(lookups))
-	if err != nil {
-		return err
-	}
-	lookupNeeded, lookupPlugins, lookupTodos := ResolveLookups(lookups, lookupDocs)
-	needed = MergeNeeded(needed, lookupNeeded)
-	todos = append(todos, lookupTodos...)
-	plugins = append(plugins, lookupPlugins...)
-
-	installed, err := InstalledCollections()
+	installed, installedDirs, err := installedCollections()
 	if err != nil {
 		fmt.Fprintf(stderr, "tangsible: no versions to pin: %v\n", err)
 	}
@@ -252,7 +304,11 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	galaxy := galaxyPins(opts, Inputs{Needed: needed, Requirements: req, Installed: installed}, facts.AnsibleCore, stderr)
+	core := facts.AnsibleCore
+	if opts.AnsibleCore != "" {
+		core = opts.AnsibleCore
+	}
+	galaxy := galaxyPins(opts, Inputs{Needed: needed, Requirements: req, Installed: installed}, core, stderr)
 
 	text, rep := Draft(Inputs{
 		Playbook:         displayPath(abs, cwd),
@@ -265,8 +321,10 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		Requirements:     req,
 		RequirementsPath: reqPath,
 		Installed:        installed,
+		Requires:         InstalledRequires(neededNames(needed, req), installedDirs),
 		Galaxy:           galaxy,
-		Latest:           opts.Latest,
+		Latest:           opts.newest(),
+		AnsibleCore:      opts.AnsibleCore,
 		ImageTag:         SuggestTag(cwd),
 		Tags:             opts.Tags,
 
@@ -275,7 +333,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		PackagesFailed:    packagesFailed,
 		TemplatedCommands: templatedCommands,
 
-		Implied:          ImpliedPackages(plugins),
+		Implied:          ImpliedPackages(plugins, facts),
 		TemplatedLookups: templatedLookups,
 	})
 	// The file operations come last, after all the slow work: an interrupt
@@ -294,6 +352,26 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	return nil
 }
 
+// chooseBase is ChooseDefaultBase for the options: matched to the host's
+// ansible-core, or to the one asked for with --ansible-core, and then, when
+// no release of the community image has that series yet, the newest release
+// (the closest to build on; the requested ansible-core goes on top of it).
+func chooseBase(ctx context.Context, opts Options) BaseChoice {
+	if opts.AnsibleCore == "" {
+		return ChooseDefaultBase(ctx, NewRegistryClient(), HostAnsibleCore(), opts.Latest, opts.Offline)
+	}
+	c := NewRegistryClient()
+	choice := ChooseDefaultBase(ctx, c, opts.AnsibleCore, false, opts.Offline)
+	if choice.Warning != "" && !opts.Offline {
+		choice = ChooseDefaultBase(ctx, c, opts.AnsibleCore, true, false)
+	}
+	for i, n := range choice.Note {
+		n = strings.ReplaceAll(n, "this host's ansible-core series", "the series of ansible-core")
+		choice.Note[i] = strings.ReplaceAll(n, "this host's ansible-core", "ansible-core")
+	}
+	return choice
+}
+
 // galaxyPins asks Galaxy about the collections the draft will pin itself and
 // the host lacks (all of them with --latest). It never fails the run: whatever
 // it could not do leaves the collection unpinned, with a note in the draft and
@@ -302,7 +380,7 @@ func galaxyPins(opts Options, in Inputs, core string, stderr io.Writer) map[stri
 	if opts.Offline {
 		return nil
 	}
-	targets := PinTargets(in, opts.Latest)
+	targets := PinTargets(in, opts.newest())
 	if len(targets) == 0 {
 		return nil
 	}
@@ -394,4 +472,19 @@ func Summary(res WriteResult, rep Report, noBackup bool) string {
 		blocks = append(blocks, fmt.Sprintf("%d TODO(s) to resolve in this file.", rep.Todos))
 	}
 	return strings.Join(blocks, "\n\n") + "\n"
+}
+
+// neededNames are the collections of needed and of requirements.yml (the
+// draft may pin each of them).
+func neededNames(needed []Needed, req *Requirements) []string {
+	var out []string
+	for _, n := range needed {
+		out = append(out, n.Collection)
+	}
+	if req != nil {
+		for _, c := range req.Collections {
+			out = append(out, c.Name)
+		}
+	}
+	return out
 }

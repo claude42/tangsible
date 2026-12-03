@@ -19,7 +19,6 @@
 package origin
 
 import (
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -36,27 +35,22 @@ type Origin struct {
 }
 
 // Labels turns raw origins into display labels ("vars/main.yml:3",
-// "fact", "-e", ...). copyDir/playbookDir map the debug shadow copy back to
-// the real tree; base is what paths are shown relative to (the project, i.e.
-// the working directory).
-func Labels(origins map[string]Origin, copyDir, playbookDir, base string) map[string]string {
+// "fact", "-e", ...). base is what paths are shown relative to (the project,
+// i.e. the working directory).
+func Labels(origins map[string]Origin, base string) map[string]string {
 	labels := make(map[string]string, len(origins))
 	for name, o := range origins {
-		if l := Label(o, copyDir, playbookDir, base); l != "" {
+		if l := Label(o, base); l != "" {
 			labels[name] = l
 		}
 	}
 	return labels
 }
 
-func Label(o Origin, copyDir, playbookDir, base string) string {
+func Label(o Origin, base string) string {
 	switch {
 	case o.Path != "":
 		path, line := o.Path, o.Line
-		if copyDir != "" && playbookDir != "" && strings.HasPrefix(path, copyDir+string(filepath.Separator)) {
-			line = UnspliceLine(path, line)
-			path = playbookDir + strings.TrimPrefix(path, copyDir)
-		}
 		if rel, ok := relUnder(base, path); ok {
 			path = rel
 		}
@@ -95,29 +89,4 @@ func relUnder(base, path string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// UnspliceLine maps a line of a file in the debug shadow copy back to the
-// original file: debugcopy inserts one "debugger: always" line per task, so
-// the original line is the copy's minus the inserted lines above it. A file
-// that can't be read keeps the copy's own line.
-func UnspliceLine(copyPath string, line int) int {
-	if line <= 0 {
-		return line
-	}
-	data, err := os.ReadFile(copyPath)
-	if err != nil {
-		return line
-	}
-	lines := strings.Split(string(data), "\n")
-	if line > len(lines) {
-		line = len(lines)
-	}
-	shift := 0
-	for _, l := range lines[:line-1] {
-		if strings.TrimSpace(l) == "debugger: always" {
-			shift++
-		}
-	}
-	return line - shift
 }

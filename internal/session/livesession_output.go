@@ -39,11 +39,15 @@ import (
 func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, resolved, docs, file uikit.ResolvedRender) {
 	s.search.clear()
 	names, contents := uikit.BuildOutputTabs(task, host, s.sourceIndex, resolved, docs, file)
-	if text, ok := s.debugVariablesTab(task, host); ok && len(names) > 0 && names[len(names)-1] == "Details" {
-		// Before Details, which stays last.
-		at := len(names) - 1
-		names = append(names[:at], append([]string{"Variables"}, names[at:]...)...)
-		contents = append(contents[:at], append([]string{text}, contents[at:]...)...)
+	if text, ok := s.debugVariablesTab(task, host); ok && len(names) > 0 {
+		if names[len(names)-1] == "Details" {
+			// Before Details, which stays last.
+			at := len(names) - 1
+			names = append(names[:at], append([]string{"Variables"}, names[at:]...)...)
+			contents = append(contents[:at], append([]string{text}, contents[at:]...)...)
+		} else if _, ran := task.Hosts[host]; !ran { // paused before the task: no Details tab
+			names, contents = append(names, "Variables"), append(contents, text)
+		}
 	}
 	s.setOutputTabs(names, contents)
 }
@@ -127,15 +131,15 @@ func (s *liveSession) showOutputWithOrigin(task *playbook.TaskNode, host string,
 	// to kick off at all; the tab just stays absent for it, same as any
 	// other task with nothing to show.
 	varsKey := debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}
-	snapshot, haveSnapshot := s.debugTaskVarsCache[varsKey]
+	snapshot, haveSnapshot := s.debug.taskVarsCache[varsKey]
 	// Vaulted values never reach the render (design-docs/Data Tagging.md).
-	snapshot = maskSnapshot(snapshot, s.debugVaultMaskCache[varsKey])
-	shouldResolve := !cached && s.debugMode && haveSnapshot
+	snapshot = maskSnapshot(snapshot, s.debug.vaultMaskCache[varsKey])
+	shouldResolve := !cached && s.debug.mode && haveSnapshot
 	if shouldResolve {
 		resolved = uikit.ResolvedRender{Pending: true}
 		s.resolveCache[key] = resolved
 		go func() {
-			text, err := resolveTaskValuesFromSnapshot(task.Path, s.sourceIndex[task.Path], host, s.passthroughArgs, snapshot, s.debugPlaybookDir)
+			text, err := resolveTaskValuesFromSnapshot(task.Path, s.sourceIndex[task.Path], host, s.passthroughArgs, snapshot, s.debug.playbookDir)
 			result := uikit.ResolvedRender{}
 			if err != nil {
 				result.Err = err.Error()
@@ -309,7 +313,7 @@ func (s *liveSession) navigateOutputTask(delta int) {
 	if s.outputTask == nil {
 		return
 	}
-	if s.view != nil {
+	if s.view.data != nil {
 		s.viewNavigateTask(delta)
 		return
 	}
@@ -344,7 +348,7 @@ func (s *liveSession) navigateOutputHost(delta int) {
 	if s.outputTask == nil {
 		return
 	}
-	if s.view != nil { // a static task has no hosts: ←/→ step through tasks like n/N
+	if s.view.data != nil { // a static task has no hosts: ←/→ step through tasks like n/N
 		s.viewNavigateTask(delta)
 		return
 	}

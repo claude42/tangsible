@@ -366,14 +366,20 @@ check per key before falling through to the next config tier.
 
 `background` is one of the 42 keys this applies to like any other - it
 can be set flat, or split via `[colors.dark]`/`[colors.light]`, same as
-every other key. Worth being explicit about what this does and doesn't
-give you: setting `color_scheme = "light"` alone changes nothing about
-the background (or anything else) by itself - there's no built-in light
-palette shipped with this mechanism, only the *ability* to define one.
-An actual light-mode experience needs `[colors.light] background =
-"white"` (or similar) set explicitly, in `config.toml` or in a theme's
-own `[light]` table - the same as every other color choice this doc
-covers.
+every other key. The built-in palette is one table, `ColorDefaults`
+(`internal/config/colordefaults.go`): a row per key with its dark and,
+where it differs, light value. `uikit`'s and `diff`'s color vars are
+initialized from the dark column (`config.DefaultColor`); with
+`color_scheme = "light"` (or `"auto"` on a light terminal) the light column
+is the last layer before that, so a white background and darker text
+colors come with no theme installed. A key with no light value (already
+drawn with a background of its own wherever it is used) is the same in
+both. A theme or `[colors]` entry still wins per key.
+`examples/themes/example-theme.toml` is the same table as a copyable theme
+(no light value = flat key, else `[dark]`/`[light]`); a test fails if they
+differ, or if `ColorDefaults` and `ColorsConfig` have different keys. A new
+color needs a `ColorDefaults` row, its `ColorsConfig` field and the
+theme file.
 
 ### Named themes
 
@@ -491,7 +497,7 @@ sends no query) after a measurement showed the cost is negligible: hidden
 behind existing startup work for `run`/`rerun`/`role`/`debug`, a few ms
 elsewhere - only a terminal that answers neither OSC 11 nor DA1 costs the
 full 500 ms. It only picks between `[colors.dark]` and `[colors.light]`;
-as noted above, `"light"` doesn't change the base palette by itself.
+a light result selects the built-in light palette (see above).
 
 * **DA1 as the end marker.** A DA1 query (`ESC [ c`) is sent right behind
   the OSC 11 one. Terminals answer in order and every terminal answers DA1,

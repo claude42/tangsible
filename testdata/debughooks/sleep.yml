@@ -1,0 +1,7 @@
+- hosts: h1
+  gather_facts: false
+  tasks:
+    - name: slow
+      command: sleep 8
+    - name: never
+      debug: msg=done-too-far

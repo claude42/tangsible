@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible" "1" "2026-11-28" "Tangsible" "Tangsible Manual"
+.TH "tangsible" "1" "2026-12-03" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -92,7 +92,7 @@ Browse a playbook'\&s plays and tasks, with each task'\&s definition and docs, w
 .RE
 \fBtangsible-ee\fR(1)
 .RS 4
-Draft an execution-environment.\&yml for \fBansible-builder\fR(1) from a playbook (\fBee init\fR): the collections it uses, the base image'\&s facts, and a \fB# TODO\fR for everything that can'\&t be determined.\& \fBee verify\fR builds a definition into a throw-away image and checks it against the playbook; \fBee build\fR builds it into the image it names; \fBee push\fR uploads that image to its registry.\&
+Draft an execution-environment.\&yml for \fBansible-builder\fR(1) from a playbook (\fBee init\fR): the collections it uses, the base image'\&s facts, and a \fB# TODO\fR for everything that can'\&t be determined.\& \fBee verify\fR builds a definition into a throw-away image and checks it against the playbook; \fBee build\fR builds it into the image it names; \fBee push\fR uploads that image to its registry; \fBee inspect\fR shows what an existing image contains, in tabs.\&
 .PP
 .RE
 \fBtangsible version\fR
@@ -108,7 +108,11 @@ List every verb with a one-line description, or show one verb'\&s synopsis.\& \f
 .SH REQUIREMENTS
 .PP
 \fBtangsible\fR requires \fBansible-playbook\fR, \fBansible-inventory\fR, \fBansible-doc\fR, and
-\fBansible-config\fR to be installed and on \fBPATH\fR.\&
+\fBansible-config\fR to be installed and on \fBPATH\fR.\& ansible-core 2.\&19 or newer is
+what \fBtangsible\fR is developed and tested against; older releases are not
+blocked and mostly work, but the host views'\& Variables tab is not offered
+before 2.\&19, and \fBdebug\fR needs 2.\&16 at least and shows no variables before 2.\&19 (it could not
+hide vault-encrypted values there).\&
 .PP
 .SH CONFIGURATION
 .PP

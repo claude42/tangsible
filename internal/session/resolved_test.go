@@ -232,3 +232,63 @@ func TestResolveTaskValuesFromSnapshot_IgnoresBecome_Live(t *testing.T) {
 		t.Errorf("got %q, want 2", got)
 	}
 }
+
+func TestStripYAMLCommentLines(t *testing.T) {
+	src := "- name: a\n" +
+		"  ansible.builtin.copy:\n" +
+		"    src: \"{{ x }}\"\n" +
+		"  loop: \"{{ y }}\"  # kept: only whole-line comments go\n" +
+		"  shell: |\n" +
+		"    echo hi\n" +
+		"    # a comment for the shell, text for YAML\n" +
+		"\n" +
+		"    echo {{ z }}\n" +
+		"#- name: commented out\n" +
+		"#  debug: msg=\"{{ lookup('file', inventory_hostname) }}\"\n" +
+		"  # indented comment\n" +
+		"  when: ok\n"
+	want := "- name: a\n" +
+		"  ansible.builtin.copy:\n" +
+		"    src: \"{{ x }}\"\n" +
+		"  loop: \"{{ y }}\"  # kept: only whole-line comments go\n" +
+		"  shell: |\n" +
+		"    echo hi\n" +
+		"    # a comment for the shell, text for YAML\n" +
+		"\n" +
+		"    echo {{ z }}\n" +
+		"  when: ok\n"
+	if got := stripYAMLCommentLines(src); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestResolveTaskValues_FileLookupsSeeTheRealPlaybookDir_Live: a lookup that
+// reads the filesystem relative to playbook_dir (a glob over a cache
+// directory, say) must see the user's project, not the stub's own temp dir.
+func TestResolveTaskValues_FileLookupsSeeTheRealPlaybookDir_Live(t *testing.T) {
+	requireAnsiblePlaybook(t)
+
+	repoRoot, err := filepath.Abs("../../")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TANGSIBLE_CALLBACK_DIR", filepath.Join(repoRoot, "callback"))
+
+	proj := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(proj, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"alpha", "beta"} {
+		if err := os.WriteFile(filepath.Join(proj, "data", f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := "loop: \"{{ query('ansible.builtin.fileglob', playbook_dir ~ '/data/*') | map('basename') | list }}\"\n"
+	got, err := resolveTaskValues(filepath.Join(proj, "tasks.yml")+":1", src, "localhost", []string{"-i", "localhost,"}, emptySnapshot(t), proj)
+	if err != nil {
+		t.Fatalf("resolveTaskValues: %v", err)
+	}
+	if !strings.Contains(got, "alpha") || !strings.Contains(got, "beta") {
+		t.Errorf("the glob should find the project's files, got %q", got)
+	}
+}

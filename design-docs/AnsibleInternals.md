@@ -17,7 +17,11 @@ Everything here was developed and probed against **ansible-core 2.19.x**
 (mostly 2.19.11); the research notes name the probes (`VariableOrigins.md`,
 `Data Tagging.md`, `DebugMode.md`). Nothing has been verified against another
 series unless a line says so; "Tested releases" at the end has the results of
-`make test-ansible`.
+`make test-ansible`. **Supported target: ansible-core 2.19 and newer** (decided
+2026-12-03: the oldest maintained release is 2.20, Debian 13 ships 2.19); the
+test matrix is 2.19 - 2.22 (`make test-ansible-all`). Older releases are not
+blocked, only untested - except where a feature cannot work there and is left
+out (the Variables tab, #21; debug's variable views, #3/#23) or has its own minimum (`debug`, #23: 2.16).
 
 ## How to read the risk column
 
@@ -38,9 +42,9 @@ series unless a line says so; "Tested releases" at the end has the results of
 | 3 | Data tagging (`Origin`, `VaultedValue`, `EncryptedString`) | A | `tangsible_events.py` (`tangsible_snapshot`) | no origins, vault values not masked (see below: this one matters) |
 | 4 | Plugin module name in `sys.modules` | B | `internal/session/vaultmask.go` | debug snapshot falls back |
 | 5 | Playbook parser classes | A | `internal/staticplay/loader.py` | `tangsible view` exits with the error |
-| 6 | The task debugger's REPL: prompt, scope objects, commands | B/A | `internal/debugrun/session.go`, `internal/session/livesession_debug.go` | `debug` hangs or fails (prompt never matches) |
-| 7 | The debugger and strategies: forced linear, quiet stdout | D | `internal/debugrun/session.go`, `internal/debugcopy/strategy.go` | prompts garbled, or free plays reorder |
-| 8 | Which YAML mappings are tasks, and where to splice `debugger: always` | E | `internal/source`, `internal/debugcopy` | tasks without a breakpoint, or a spliced copy ansible rejects |
+| 6 | ~~The task debugger's REPL~~ (removed 2026-12-02; the hook backend is #23) | - | - | - |
+| 7 | ~~The debugger and strategies~~ (removed 2026-12-02: the launcher forces `linear` itself, #23) | - | - | - |
+| 8 | Which YAML mappings are tasks (Task definition tab, tag autocomplete, breakpoint locations) | E | `internal/source` | no Task definition, a breakpoint on the wrong line |
 | 9 | `--list-tasks --list-hosts` text | C | `internal/runner/progress.go` | no progress percentage; `debug` has no tree (fatal there) |
 | 10 | Warning and deprecation message text, the `Origin:` line | C | `tangsible_events.py`, `internal/playbook/notice.go` | warnings attributed to the wrong task, or dropped |
 | 11 | Become-failure message text | C | `internal/ee/hint.go` | the container hint is not shown |
@@ -53,7 +57,9 @@ series unless a line says so; "Tested releases" at the end has the results of
 | 18 | Variable names ansible provides itself | E | `tangsible_events.py` (`_BUILTIN_VARS`) | a variable labelled wrongly |
 | 19 | Exit codes and the `ansible-playbook` flag table | B/E | `internal/runner/process.go`, `internal/config/playbookargs.go` | wrong status line; a flag with a value misread as the playbook |
 | 20 | Execution-environment image conventions, Galaxy API | D | `internal/ee`, `internal/runner/ee.go`, `internal/eeinit/galaxy.go` | EE runs fail to start; collection versions unresolved |
+| 22 | Rendering a template whose variables are undefined: the wording of ansible's error, and `default()` on an undefined expression | C/D | `internal/template/template.go`, `internal/jinjawrap` | no tolerant render: the tab shows ansible's own error, as before |
 | 21 | The variable sources, one at a time: `PlaybookCLI._play_prereqs`, `get_vars_from_path`, `Group`/`Host`/`Role` variable methods, `VARIABLE_PRECEDENCE` | A | `internal/varscrawl/loader.py` | the host views' Variables tab shows the error; or the order is wrong (the check against ansible's own answer marks it) |
+| 23 | Debug hooks: `StrategyBase._queue_task`/`_process_pending_results`/`_execute_meta` (names, parameters), the result object shapes, `PlayIterator._host_states`/`set_state_for_host`, `_play._removed_hosts`, `_tqm._failed_hosts`/`_unreachable_hosts`/`_stats`, `_blocked_hosts`, `TemplateEngine`, `Task.load_data`/`post_validate`/`_validate_register`, `task._parent`/`statically_loaded`/`get_path()` | A | `internal/debughooks/launcher.py` | the launcher reports `unsupported` (exit 125) at start-up and tangsible falls back to the REPL backend; an instance attribute that moved fails the one command (an error reply), not the run |
 
 ## 1. The callback plugin: hooks and objects (class B, A)
 
@@ -147,7 +153,7 @@ the lines `debugger: always` inserted subtracted).
 The debug snapshot expression reaches the callback plugin's helper with
 `sys.modules["ansible.plugins.callback.tangsible_events"]`
 (`internal/session/vaultmask.go`: `debugSnapshotExpr`; the JSON default of
-`debugrun.Session.Query` looks the module up the same way). The name is what
+`HookSession.Snapshot` reaches it the same way). The name is what
 ansible's plugin loader registers a callback plugin's module under - an
 implementation detail of the loader. If the loader names modules differently
 the debug snapshot query fails (the views show unmasked, unlabelled
@@ -220,60 +226,21 @@ makes, one source at a time, in the order of `C.VARIABLE_PRECEDENCE`:
   (`internal/varscrawl`, `e2e/variables_test.go`), including that the crawl
   and ansible agree on every variable.
 
-## 6. The task debugger's REPL (class B/A) - `debug`
+## 6. and 7. The task debugger's REPL, and strategies under it - removed
 
-`debugger: always` and the debugger's commands are documented ("Playbook
-debugger"). What goes beyond the documentation (`internal/debugrun/
-session.go`, `DebugMode.md`):
-
-* **The prompt**: `[<host>] TASK: <name> (debug)> ` (or `HANDLER:`), from
-  ansible's `Debugger` class in `plugins/strategy/__init__.py`. `promptRe`
-  matches it, and everything is read until it appears. A reworded prompt
-  makes every read block forever.
-* **Scope objects**: `task_vars`, `task`, `host`, `result`, `play_context`.
-  `task_vars`, `task` and `host` are in the docs; we also read
-  `task.register` (the register name) and `result._return_data` (the value a
-  failed/ok task registered) - private (`livesession_debug.go`). Both are
-  asked for through one expression that handles the two shapes `result` has
-  had (`registeredValuesExpr`, "Tested releases" below).
-* **Evaluating expressions**: queries are sent as `p print(__import__
-  ('json').dumps(<expr>, default=<f>)) or 0` (`f` = the plugin's `_json_default`, else `str`; `str()` of an undecryptable vaulted value raises): `p` runs a Python expression,
-  and the `or 0` keeps the debugger from printing the `None`. Responses
-  hundreds of KB long (a host's gathered facts) are read with a bounded
-  prompt scan (`promptCheckTail`), after one version took ~20 s on a
-  100 KB reply.
-* **Repairing `register:` after `update_task`** (2.22; ansible issue
-  #87981): see "Tested releases"; `Session.Redo` sends one more line after
-  `update_task`. Stays until no supported release lacks the upstream fix.
-* **Assigning**: `expr = value` in the watch panel is sent as a bare
-  `task_vars[...] = value` line, which the debugger executes as Python
-  because no command matches - relies on `Debugger`'s fall-through to
-  `exec`. `update_task` (documented) then re-creates the task from
-  `task._ds` and templates it with the changed `task_vars`; the next `redo`
-  sees them. They never reach later tasks (those get variables fresh).
-* **`redo` is not a re-pause promise**: the redone task goes back in the
-  queue and the next pause may be another host or task; `Session.Redo`
-  documents the cases.
-* `--step` is rejected up front (a second, unhandled pause mechanism).
-
-## 7. Strategies and stdout under the debugger (class D)
-
-A debug run starts `ansible-playbook` with `ANSIBLE_NOCOLOR=1`,
-`ANSIBLE_STRATEGY=linear` and `ANSIBLE_STDOUT_CALLBACK=minimal`, plus our
-callback plugin (events on an extra fd). Assumed: the minimal callback's
-output cannot be confused with the prompt, colors would split the prompt's
-text, and a play-level `strategy:` is overridden by what
-`debugcopy.ForceLinearStrategy` rewrites in the copy (a `strategy:` line is
-found with a regexp and a small YAML walk). `strategy: free` therefore runs
-as linear in `debug` (`DebugMode.md`).
+Debug mode used to drive ansible-core's own task debugger (`debugger: always`
+spliced into a shadow copy, a prompt matched by regexp, Python expressions
+sent over the child's stdin, `update_task` and a repair of `register:` on
+2.22). That backend was removed on 2026-12-02 (`DebugHooks.md`, plan step 6);
+what debug mode assumes of ansible now is #23 below. The numbering is kept
+because other documents refer to the rows.
 
 ## 8. Re-implemented task discovery (class E)
 
 Two packages decide, from the YAML text, what a "task" is:
 
-* `internal/source` (the Task definition tab, tag autocomplete) and
-  `internal/debugcopy` (where to splice `debugger: always`) share
-  `ListTaskLocations`/`BuildTaskSourceIndex`: play task lists (`tasks`,
+* `internal/source` (the Task definition tab, tag autocomplete, and debug
+  mode's breakpoint locations) is `ListTaskLocations`/`BuildTaskSourceIndex`: play task lists (`tasks`,
   `pre_tasks`, `post_tasks`, `handlers`), a task's `block`/`rescue`/`always`
   lists, the role layout (`roles/*/tasks|handlers`), and the "top-level
   sequence items" of an included task file. The key lists are literals
@@ -429,16 +396,81 @@ Not ansible-core, but the same kind of risk:
   registry (ghcr.io) for image tags. Best effort; never fails the command
   (`EEInit.md`).
 
+## 23. Debug hooks (class A) - `internal/debughooks`
+
+`launcher.py` runs `ansible-playbook` in-process with hooks on `StrategyBase`
+(`DebugHooks.md`). It was written from ansible-core's own `Debugger` and
+`debug_closure`, and what it assumes is checked or tolerated like this:
+
+* **The three hooked methods and their leading parameters** (`HOOKED` in the
+  launcher) are checked at start-up by `unsupported_reason`: a missing method
+  or a renamed parameter ends the launcher with `{"ev":"unsupported"}` and exit
+  status 125 before anything runs, so tangsible refuses to start the debug session.
+* **The result object has three shapes** (`TaskResult` up to 2.18,
+  `_RawTaskResult` 2.19/2.20, `HostTaskResult` with `.utr` from 2.21); `_unpack`
+  tells them apart by attribute. A fourth shape raises on the first result.
+* **Redo** restores one host's entries of `_tqm._stats` (`STAT_KEYS`),
+  `_failed_hosts`, `_unreachable_hosts`, `_play._removed_hosts` and the
+  iterator's host state, taken before ansible processes the result; sets
+  `_blocked_hosts` (free) and re-queues. A moved attribute fails that one
+  command with an error reply. Not replicated from core: `run_once` failure
+  marks on other hosts.
+* **Redo after a `set` rebuilds the task** (`load_data` + `post_validate` with
+  `TemplateEngine` on 2.19+, `Templar` before), plus on 2.22 a repair of
+  `register:` (`_validate_register`). Core's debugger does the same
+  (`update_task`).
+* **Templating an expression** needs `trust_as_template` from 2.19, and the
+  native environment (`AnsibleNativeEnvironment`) before it, to get typed
+  values.
+* **A redo does not stop at `queue` again**: the launcher passes a flag to its
+  own patched `_queue_task` for the re-queue it does itself (nothing of core's
+  signature changes; core's own calls leave it at the default).
+* **Forcing `linear`** wraps `Play.post_validate` and assigns `play.strategy`
+  (a field attribute; ansible's own `post_validate` assigns the same way), after
+  which `TaskQueueManager.run` reads it for the strategy plugin and the
+  callbacks. A moved `Play.post_validate` is caught by the start-up check.
+* **`snapshot`** calls `tangsible_snapshot` of the callback plugin through
+  `sys.modules["ansible.plugins.callback.tangsible_events"]` (the plugin is
+  loaded in the same process; plain vars when it is not). **`registered`**
+  reads `utr.registered_values` (2.22+), else `task.register` (the name) with
+  the result's dict - the two shapes ansible has had. The pause label is `str(task)` (`TASK: ...`/`HANDLER: ...`).
+* **Meta tasks** never reach `_queue_task`; `_execute_meta` is observed only.
+* **Driver loss** is detected by polling the command pipe from the hooks
+  (no thread: a threaded process makes every worker fork a multi-threaded one).
+
+Checked by `internal/debughooks/tests` (`make test-ansible` suite `hooks`).
+
+## 22. Undefined variables in a template (class C/D) - `template`
+
+`tangsible template` renders a rewritten copy of the template when the plain
+render fails on an undefined variable (`Tangsible template.md`, "Undefined
+variables"). It assumes:
+
+* **The wording** (class C): the failure message contains `'name' is
+  undefined` (the name is what the retry keeps verbatim) or `has no
+  attribute`. A reworded message means the retry doesn't happen (or stops
+  early): the tab shows ansible's own error.
+* **`default()` rescues an undefined expression** (class D), also through a
+  filter chain: `{{ (x | upper) | default("...") }}` renders the fallback for
+  an undefined `x`. Probed on 2.19.11 and 2.22.0. An expression that raises
+  *inside itself* (`a ~ b`) is not rescued - the reason for the
+  keep-verbatim rounds.
+* **The template module's search path** includes the template's own directory,
+  so a copy beside the original resolves `include`/`extends` the same way.
+* Ansible's own switch for this, `error_on_undefined_vars`, is ignored from
+  2.19 (deprecated, scheduled for removal in 2.23); before 2.19 it renders an
+  undefined expression as written, which this feature doesn't rely on.
+
 ## Keeping this current
 
 * **When a new ansible-core series appears**, `make test-ansible VERSION=2.20`
-  (`scripts/test-ansible.sh`) runs all three suites below against it in a
+  (`scripts/test-ansible.sh`) runs the suites below against it in a
   virtualenv of its own, with an empty HOME and no `ANSIBLE_*` variables so
   the result is about the release and not your setup. By hand, the same, in
   this order:
   `python3 -m unittest discover -s callback-tests` (callback plugin and
   helpers), `go test ./...` (the flag-table test, parsers), then
-  `go test -tags e2e ./e2e` - especially `TestE2E_Debug_*` (REPL, prompt,
+  `go test -tags e2e ./e2e` - especially `TestE2E_Debug_*` (the hook launcher,
   snapshot, masking), `TestE2E_Vault_*`, `TestE2E_View_*` (loader),
   `TestE2E_EE_*` (needs podman) - and check by hand that a vaulted value
   never shows in clear in the debug Resolved and Variables tabs (#3).
@@ -459,19 +491,33 @@ Results of `make test-ansible VERSION=...` (all three suites, a venv with
 | ansible-core | callback (Python) | unit | e2e | Notes |
 |---|---|---|---|---|
 | 2.19.11 | ok | ok | ok | the series everything was developed on |
+| 2.20.12 | ok | ok | ok | 2026-12-03, hooks suite ok too |
+| 2.21.7 | ok | ok | ok | 2026-12-03, hooks suite ok too |
 | 2.22.0 (2026-11-26) | ok | ok | ok | needed a port of the debug mode, see below |
+
+2.16, 2.17 and 2.18 are outside the supported range. Run once on 2026-12-03:
+the debug hooks and the debug e2e tests are ok; the only failures were the
+Variables tab's tests (no data tags, see #21), which now skip there because the
+tab is not offered.
+
+Debug mode (#23) is tested per release by the `hooks` suite (the launcher's
+Python tests) and the `e2e` suite's debug tests: both **ok on 2.16, 2.17, 2.18,
+2.19, 2.20, 2.21 and 2.22** (2026-12-02, run while the removed REPL backend
+still existed; the e2e debug tests are the same ones, now on the one backend).
+Not covered yet: ansible `devel`.
 
 The Variables tab (#21) came after this table: its `internal/varscrawl`
 tests (the loader against `testdata/variables`, including that the crawl and
-ansible's own answer agree on every variable) pass on 2.19.11 and 2.22.0; the
-full `make test-ansible` has not been re-run since.
+ansible's own answer agree on every variable) pass on 2.19 - 2.22 (full matrix
+green 2026-12-03); before 2.19 the tab is not offered and its tests skip.
 
 **2.22.0** (first run: callback ok; 5 unit failures, 6 e2e failures; all
 fixed below, then all three suites green):
 
 * The callback plugin passes, including byte-for-byte parity with
   `ansible.posix.jsonl`: #1 and #2 hold.
-* **The debugger's `result` object changed (#6).** It is now a
+* **The debugger's `result` object changed (#6, removed backend; the hook
+  launcher handles the same three shapes, #23).** It is now a
   `HostTaskResult(host, task, utr)` (`ansible/_internal/_task.py`) holding a
   `UnifiedTaskResult`; `result.is_failed()` and `result._return_data` are
   gone, and `task.register` is a mapping `{name: expression}` instead of the

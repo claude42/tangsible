@@ -34,7 +34,7 @@ import (
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/runner"
-	"code.aw.net/claude/tangsible/internal/staticplay"
+	"code.aw.net/claude/tangsible/internal/shebang"
 )
 
 //go:embed loader.py
@@ -189,7 +189,7 @@ func Run(hostname, playbook string, rest []string) (Result, error) {
 	if pb == "" {
 		pb = "-"
 	}
-	python := staticplay.InterpreterOf("ansible-playbook", "python3")
+	python := shebang.InterpreterOf("ansible-playbook", "python3")
 	args := append([]string{"-c", loaderScript, filepath.Join(dir, "tangsible_events.py"), hostname, pb}, rest...)
 	cmd := exec.Command(python, args...)
 	var stdout, stderr bytes.Buffer

@@ -89,6 +89,11 @@ def main():
     # "-" means no playbook: only the inventory-side sources are listed.
     # ansible-playbook insists on a positional argument, so it gets a dummy.
     cli_args = ["ansible-playbook"] + sys.argv[4:] + [playbook_arg if playbook_arg != "-" else "-"]
+    # This init_plugin_loader() + PlaybookCLI(...).parse() + _play_prereqs()
+    # sequence is private ansible API and is repeated in
+    # ../staticplay/loader.py (the scripts are passed to `python -c` one by
+    # one, so they cannot share a module): if ansible changes it, fix both.
+    # See design-docs/AnsibleInternals.md.
     init_plugin_loader()
     cli = PlaybookCLI(cli_args)
     cli.parse()

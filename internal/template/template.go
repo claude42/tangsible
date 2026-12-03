@@ -31,6 +31,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,8 +39,10 @@ import (
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/jinjawrap"
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -309,6 +312,10 @@ type TemplateResult struct {
 	Content string
 	Failed  bool
 	ErrMsg  string
+	// Undefined is how many expressions in Content could not be resolved
+	// and were left as their own text, wrapped in jinjawrap's markers
+	// (RenderTemplateTolerant); 0 for a normal render.
+	Undefined int
 }
 
 // RenderTemplate runs stubPath synchronously, narrowed to hostname via
@@ -394,16 +401,122 @@ func RenderTemplate(ctx context.Context, stubPath, outputPath, hostname string, 
 	return TemplateResult{Content: string(content)}, nil
 }
 
-// PreferredEditor implements the standard Unix convention: $VISUAL, then
-// $EDITOR, then a bare "vi" as the last-resort default.
-func PreferredEditor() string {
-	if v := os.Getenv("VISUAL"); v != "" {
-		return v
+var (
+	// undefinedFailure recognizes a render that failed because a variable
+	// (or an attribute of one) is undefined - the only failure
+	// RenderTemplateTolerant tries to get past.
+	undefinedFailure = regexp.MustCompile(`is undefined|has no attribute`)
+	// undefinedName pulls the variable out of ansible's "'x' is undefined".
+	undefinedName = regexp.MustCompile(`'(\w+)' is undefined`)
+	// handlesUndefined spots an expression that deals with an undefined
+	// value itself (x | default(..), x is defined): it must never be shown
+	// as unresolved.
+	handlesUndefined = regexp.MustCompile(`\b(default|d)\s*\(|\bis\s+(not\s+)?(un)?defined\b`)
+)
+
+// maxUndefinedRenders bounds the renders RenderTemplateTolerant spends on
+// one template: the first rewrite plus up to three rounds that also keep an
+// expression that raises on an undefined name inside itself.
+const maxUndefinedRenders = 4
+
+// RenderTemplateTolerant is RenderTemplate, except that a template which
+// fails only because variables are undefined is rendered anyway, with each
+// expression that can't be resolved left as its own {{ ... }} text between
+// jinjawrap's markers (design-docs/Tangsible template.md, "Undefined
+// variables"). The template is rendered as it is first; only on such a
+// failure is a rewritten copy rendered, so a template without undefined
+// variables is never touched. The copy lives next to the template (a
+// hidden file, removed again before returning) so its include/extends
+// still resolve. When the rewritten copy fails too - a {% if x %} on an
+// undefined x is not an expression - or anything about the rewrite is
+// doubtful, the original failure is returned unchanged, so the error is
+// always the one a real run would give.
+func RenderTemplateTolerant(ctx context.Context, templatePath, stubPath, outputPath, hostname string, rest []string) (TemplateResult, error) {
+	res, err := RenderTemplate(ctx, stubPath, outputPath, hostname, rest)
+	if err != nil || !res.Failed || !undefinedFailure.MatchString(res.ErrMsg) {
+		return res, err
 	}
-	if v := os.Getenv("EDITOR"); v != "" {
-		return v
+	if tolerant, ok := renderMarkingUndefined(ctx, templatePath, outputPath, hostname, rest); ok {
+		return tolerant, nil
 	}
-	return "vi"
+	return res, nil
+}
+
+// renderMarkingUndefined is RenderTemplateTolerant's second step: render a
+// rewritten copy of the template (jinjawrap.WrapUndefined), repeating with
+// the names ansible still reports undefined added to the expressions that
+// are kept verbatim. ok is false when no render got through.
+func renderMarkingUndefined(ctx context.Context, templatePath, outputPath, hostname string, rest []string) (TemplateResult, bool) {
+	source, err := os.ReadFile(templatePath)
+	if err != nil {
+		return TemplateResult{}, false
+	}
+	copyFile, err := os.CreateTemp(filepath.Dir(templatePath), ".tangsible-undefined-*.j2")
+	if err != nil {
+		return TemplateResult{}, false // a read-only directory: no copy possible
+	}
+	copyPath := copyFile.Name()
+	copyFile.Close()
+	defer os.Remove(copyPath)
+	stubPath, err := WriteTemplateStub(copyPath, outputPath)
+	if err != nil {
+		return TemplateResult{}, false
+	}
+	defer os.Remove(stubPath)
+
+	names := map[string]bool{}
+	for attempt := 0; attempt < maxUndefinedRenders; attempt++ {
+		wrapped, ok := jinjawrap.WrapUndefined(string(source), keepFor(names))
+		if !ok || os.WriteFile(copyPath, []byte(wrapped), 0o600) != nil {
+			return TemplateResult{}, false
+		}
+		res, err := RenderTemplate(ctx, stubPath, outputPath, hostname, rest)
+		if err != nil || ctx.Err() != nil {
+			return TemplateResult{}, false
+		}
+		if !res.Failed {
+			res.Undefined = jinjawrap.Count(res.Content)
+			return res, true
+		}
+		m := undefinedName.FindStringSubmatch(res.ErrMsg)
+		if m == nil || names[m[1]] {
+			return TemplateResult{}, false
+		}
+		names[m[1]] = true
+	}
+	return TemplateResult{}, false
+}
+
+// keepFor is the keep function for jinjawrap.WrapUndefined: an expression
+// that mentions one of names and doesn't handle an undefined value itself.
+func keepFor(names map[string]bool) func(string) bool {
+	if len(names) == 0 {
+		return nil
+	}
+	quoted := make([]string, 0, len(names))
+	for n := range names {
+		quoted = append(quoted, regexp.QuoteMeta(n))
+	}
+	mentions := regexp.MustCompile(`\b(` + strings.Join(quoted, "|") + `)\b`)
+	return func(expr string) bool {
+		return mentions.MatchString(expr) && !handlesUndefined.MatchString(expr)
+	}
+}
+
+// renderedText is rendered output as tview text: plain text escaped, every
+// expression RenderTemplateTolerant could not resolve (jinjawrap's markers)
+// underlined in the warning color. The markers themselves never reach the
+// view, so search and copy see the plain {{ ... }} text.
+func renderedText(rendered string) string {
+	var b strings.Builder
+	for _, seg := range jinjawrap.Split(rendered) {
+		if seg.Marked {
+			b.WriteString("[" + uikit.WarningColor + "::u]" + tview.Escape(seg.Text) + "[-::-]")
+		} else {
+			b.WriteString(tview.Escape(seg.Text))
+		}
+	}
+	return b.String()
 }
 
 // removeScratchDir removes RunTemplateVerb's scratch directory, retrying
@@ -579,6 +692,10 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 	// uikit.ColorTag(playbook.OutcomeFailed) uses for a genuinely failed
 	// task everywhere else in the app.
 	renderFailed := make([]bool, len(hosts))
+	// renderPartial mirrors it: true when that host's render succeeded but
+	// left some expressions unresolved (TemplateResult.Undefined) - its tab
+	// label gets the warning color.
+	renderPartial := make([]bool, len(hosts))
 	sourceView := tview.NewTextView().SetDynamicColors(true)
 	// Plain text (rendered output, the source, the spinner placeholder, an error's
 	// message) is untagged and takes this view-wide color - one mechanism
@@ -673,8 +790,11 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 	updateTabColors := func() {
 		colors := make(map[string]string, len(hosts))
 		for i, h := range hosts {
-			if i < len(renderFailed) && renderFailed[i] {
+			switch {
+			case i < len(renderFailed) && renderFailed[i]:
 				colors[h] = uikit.ColorTag(playbook.OutcomeFailed)
+			case i < len(renderPartial) && renderPartial[i]:
+				colors[h] = uikit.WarningColor
 			}
 		}
 		tabs.SetTabColorOverrides(colors)
@@ -700,11 +820,12 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		case result.Failed:
 			view.SetText("[" + uikit.AsyncErrorColor + "::b]Error[-::-]\n\n" + tview.Escape(result.ErrMsg))
 		default:
-			view.SetText(tview.Escape(result.Content))
+			view.SetText(renderedText(result.Content))
 		}
 		view.ScrollToBeginning()
 		if i < len(renderFailed) {
 			renderFailed[i] = failed
+			renderPartial[i] = !failed && result.Undefined > 0
 			updateTabColors()
 		}
 	}
@@ -749,6 +870,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		for i, v := range renderedViews {
 			placeholders[v] = "Rendering..."
 			renderFailed[i] = false
+			renderPartial[i] = false
 		}
 		uikit.AnimatePlaceholders(app, placeholders)
 		updateTabColors()
@@ -757,7 +879,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 			defer renders.Done()
 			snapshot := append([]string(nil), hosts...)
 			for i, h := range snapshot {
-				result, err := RenderTemplate(renderCtx, stubPath, outputPath, h, rest)
+				result, err := RenderTemplateTolerant(renderCtx, templatePath, stubPath, outputPath, h, rest)
 				if renderCtx.Err() != nil {
 					return // the view has closed - nothing left to update
 				}
@@ -778,11 +900,12 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		host := hosts[i]
 		uikit.AnimatePlaceholders(app, map[*tview.TextView]string{renderedViews[i]: "Rendering..."})
 		renderFailed[i] = false
+		renderPartial[i] = false
 		updateTabColors()
 		renders.Add(1)
 		go func() {
 			defer renders.Done()
-			result, err := RenderTemplate(renderCtx, stubPath, outputPath, host, rest)
+			result, err := RenderTemplateTolerant(renderCtx, templatePath, stubPath, outputPath, host, rest)
 			if renderCtx.Err() != nil {
 				return // the view has closed - nothing left to update
 			}
@@ -1001,7 +1124,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 			// whether or not anything was actually saved - simplest, and
 			// matches how e.g. git commit/crontab -e behave.
 			app.Suspend(func() {
-				cmd := exec.Command(PreferredEditor(), templatePath)
+				cmd := exec.Command(editor.Preferred(), templatePath)
 				cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 				_ = cmd.Run()
 			})

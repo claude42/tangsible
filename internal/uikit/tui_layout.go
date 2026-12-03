@@ -57,6 +57,25 @@ func TopBarLabel(isRole, checkMode bool) string {
 	return "Playbook"
 }
 
+// TopBarInfo is what the top bar functions render: one struct instead of a
+// dozen positional arguments. Each function reads only the fields it needs:
+// Hosts is the tree-only bar's host list (TopBarText, ComposeTopBarLine),
+// HostAndTask and TreeWidth the split header's (ComposeSplitHeaderLine),
+// BgColorName only TopBarText's progress fill.
+type TopBarInfo struct {
+	PlaybookName, Label string
+	Hosts               []string
+	HostAndTask         string
+	Elapsed             time.Duration
+	Frozen              bool
+	Filter              FilterQuery
+	ProgressPos         int
+	ProgressTotal       int
+	Width, TreeWidth    int
+	BgColorName         string
+	ShowElapsed         bool
+}
+
 // TopBarText renders the top bar: label (TopBarLabel's "Playbook"/"Role"/
 // "Check"/"Check role"), the currently active filter (see Filters.md's "title bar shows
 // the currently selected filter" requirement; shown unconditionally,
@@ -85,10 +104,8 @@ func TopBarLabel(isRole, checkMode bool) string {
 // mode uses its own, separately-composed composeSplitHeaderLine instead
 // of this one (see its own doc comment for why a shared tree-only
 // composer isn't reused there).
-func TopBarText(playbookName, label string, hosts []string, elapsed time.Duration, frozen bool, filter FilterQuery, progressPos, progressTotal int, width int, bgColorName string, showElapsed bool) string {
-	return ProgressFillLine(
-		ComposeTopBarLine(playbookName, label, hosts, elapsed, frozen, filter, progressPos, progressTotal, width, showElapsed),
-		progressPos, progressTotal, frozen, bgColorName)
+func TopBarText(in TopBarInfo) string {
+	return ProgressFillLine(ComposeTopBarLine(in), in.ProgressPos, in.ProgressTotal, in.Frozen, in.BgColorName)
 }
 
 // progressPercentPrefix renders progressPos/progressTotal as a plain
@@ -130,7 +147,9 @@ func progressPercentPrefix(progressPos, progressTotal int, frozen bool) string {
 // progressPrefix to show (never the case for a revisit session in
 // practice, since replay never builds a progress skeleton either, but
 // this function doesn't assume that - the two are independent knobs).
-func ComposeTopBarLine(playbookName, label string, hosts []string, elapsed time.Duration, frozen bool, filter FilterQuery, progressPos, progressTotal int, width int, showElapsed bool) string {
+func ComposeTopBarLine(in TopBarInfo) string {
+	playbookName, label, hosts, elapsed, frozen, filter := in.PlaybookName, in.Label, in.Hosts, in.Elapsed, in.Frozen, in.Filter
+	progressPos, progressTotal, width, showElapsed := in.ProgressPos, in.ProgressTotal, in.Width, in.ShowElapsed
 	mm, ss := MinutesSeconds(elapsed)
 	progressPrefix := progressPercentPrefix(progressPos, progressTotal, frozen)
 	var right string
@@ -189,7 +208,9 @@ func ComposeTopBarLine(playbookName, label string, hosts []string, elapsed time.
 // right side - the progress percentage (temporarily reinstated, see
 // progressPercentPrefix's own doc comment) and the heartbeat (spinner +
 // elapsed, or just elapsed once frozen).
-func ComposeSplitHeaderLine(playbookName, label string, hostAndTask string, elapsed time.Duration, frozen bool, filter FilterQuery, progressPos, progressTotal int, width, treeWidth int, showElapsed bool) string {
+func ComposeSplitHeaderLine(in TopBarInfo) string {
+	playbookName, label, hostAndTask, elapsed, frozen, filter := in.PlaybookName, in.Label, in.HostAndTask, in.Elapsed, in.Frozen, in.Filter
+	progressPos, progressTotal, width, treeWidth, showElapsed := in.ProgressPos, in.ProgressTotal, in.Width, in.TreeWidth, in.ShowElapsed
 	mm, ss := MinutesSeconds(elapsed)
 	progressPrefix := progressPercentPrefix(progressPos, progressTotal, frozen)
 	var right string
@@ -806,7 +827,8 @@ func HostColorTag(task *playbook.TaskNode, host string, o playbook.Outcome, done
 // itself fixes both: same column, same total width, as a plain
 // run/rerun/role tree. avail needs no adjustment of its own for it on
 // either count, same as every other caller.
-func TaskLabel(task *playbook.TaskNode, allHosts []string, layout HostColumnLayout, avail int, active bool, frame rune, selected bool, useColor bool, marker string) string {
+func TaskLabel(task *playbook.TaskNode, ctx RowContext, active, selected bool, marker string) string {
+	allHosts, layout, avail, frame, useColor := ctx.AllHosts, ctx.Layout, ctx.Width, ctx.Frame, ctx.UseColor
 	// One prefix fills taskIndent's single slot (see its own doc comment) -
 	// the active spinner takes priority over marker (a window too narrow
 	// to matter in practice - see TaskLabel's own caller in debugverb for
@@ -1096,6 +1118,9 @@ func TaskHasWarnings(task *playbook.TaskNode) bool {
 // both the paused one and carry a warning at once, and there's only one
 // column to show either in.
 func HostLabel(task *playbook.TaskNode, host string, layout DurationLayout, selected bool, marker string) string {
+	if _, ran := task.Hosts[host]; !ran {
+		return pendingHostLabel(task, host, layout, selected, marker)
+	}
 	o := task.Hosts[host]
 	// The whole prefix (not just host) is escaped as one unit - safe even
 	// though most of it (parens, digits, the fixed padding) is never
@@ -1121,6 +1146,20 @@ func HostLabel(task *playbook.TaskNode, host string, layout DurationLayout, sele
 		return prefix + fmt.Sprintf("[%s:%s:b]%s[-:-:-]", SelectedRowTextColor, tag, line)
 	}
 	return prefix + fmt.Sprintf("[%s]%s[-]", tag, line)
+}
+
+// pendingHostLabel is the row of a host in task.HostOrder with no result yet:
+// a debug session paused before the task runs on it (hook backend).
+func pendingHostLabel(task *playbook.TaskNode, host string, layout DurationLayout, selected bool, marker string) string {
+	prefix := tview.Escape(HostIndent)
+	if marker != "" {
+		prefix = marker
+	}
+	line := tview.Escape(HostAndDurationPrefix(task, host, layout)) + "not run yet"
+	if selected {
+		return prefix + fmt.Sprintf("[%s:%s:b]%s[-:-:-]", SelectedRowTextColor, NothingReportedColor, line)
+	}
+	return prefix + fmt.Sprintf("[%s]%s[-]", NothingReportedColor, line)
 }
 
 // WrapText splits text into display lines no wider than width runes, at

@@ -14,7 +14,11 @@
 
 package config
 
-import "testing"
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
 
 func strPtr(s string) *string { return &s }
 
@@ -102,5 +106,96 @@ func TestResolveEffectiveColorsLightScheme(t *testing.T) {
 	got := resolveEffectiveColorsWithTheme(cfg, ThemeFile{})
 	if got.OutcomeOK == nil || *got.OutcomeOK != "from-light" {
 		t.Errorf("OutcomeOK = %v, want a pointer to %q (color_scheme=light must use [colors.light], not [colors.dark])", got.OutcomeOK, "from-light")
+	}
+}
+
+func TestResolveEffectiveColorsBuiltinLight(t *testing.T) {
+	var light SettingsConfig
+	light.General.ColorScheme = "light"
+	got := resolveEffectiveColorsWithTheme(light, ThemeFile{})
+	if got.Background == nil || *got.Background != "white" {
+		t.Fatalf("light background = %v, want white", got.Background)
+	}
+	if got.StandardText == nil || *got.StandardText != "#1a1a1a" {
+		t.Fatalf("light standard_text = %v", got.StandardText)
+	}
+	if got.OutcomeOK != nil {
+		t.Errorf("outcome_ok should keep the hardcoded default, got %q", *got.OutcomeOK)
+	}
+
+	// A user's own [colors] still wins over the built-in layer.
+	bg := "ivory"
+	light.Colors.Background = &bg
+	if got := resolveEffectiveColorsWithTheme(light, ThemeFile{}); *got.Background != "ivory" {
+		t.Errorf("config override lost: %q", *got.Background)
+	}
+
+	// Dark gets no built-in layer.
+	dark := resolveEffectiveColorsWithTheme(SettingsConfig{}, ThemeFile{})
+	if dark.Background != nil || dark.StandardText != nil {
+		t.Error("dark scheme should resolve to nil (hardcoded defaults)")
+	}
+}
+
+// The example theme is the template people copy: it must be ColorDefaults
+// as a theme file (a key with no light value is flat, the rest are in
+// [dark]/[light]), and ColorDefaults must cover exactly ColorsConfig's keys.
+func TestExampleThemeMatchesColorDefaults(t *testing.T) {
+	theme, err := ParseThemeFile("../../examples/themes/example-theme.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]bool{}
+	rt := reflect.TypeOf(ColorsConfig{})
+	for i := 0; i < rt.NumField(); i++ {
+		key, _, _ := strings.Cut(rt.Field(i).Tag.Get("toml"), ",")
+		if key != "" && key != "dark" && key != "light" {
+			want[key] = true
+		}
+	}
+
+	for _, d := range ColorDefaults {
+		if !want[d.Key] {
+			t.Errorf("ColorDefaults has %q, ColorsConfig does not", d.Key)
+		}
+		delete(want, d.Key)
+
+		if d.Light == "" {
+			if got := theme.Flat[d.Key]; got != d.Dark {
+				t.Errorf("example theme %s = %q (flat), ColorDefaults has %q", d.Key, got, d.Dark)
+			}
+			if _, ok := theme.Dark[d.Key]; ok {
+				t.Errorf("example theme has %s in [dark] but it is the same in both schemes", d.Key)
+			}
+			if _, ok := theme.Light[d.Key]; ok {
+				t.Errorf("example theme has %s in [light] but it is the same in both schemes", d.Key)
+			}
+			continue
+		}
+		if got := theme.Dark[d.Key]; got != d.Dark {
+			t.Errorf("example theme [dark] %s = %q, ColorDefaults has %q", d.Key, got, d.Dark)
+		}
+		if got := theme.Light[d.Key]; got != d.Light {
+			t.Errorf("example theme [light] %s = %q, ColorDefaults has %q", d.Key, got, d.Light)
+		}
+		if _, ok := theme.Flat[d.Key]; ok {
+			t.Errorf("example theme has %s flat but it differs by scheme", d.Key)
+		}
+	}
+	for key := range want {
+		t.Errorf("ColorsConfig key %q has no row in ColorDefaults", key)
+	}
+
+	known := map[string]bool{}
+	for _, d := range ColorDefaults {
+		known[d.Key] = true
+	}
+	for _, tbl := range []map[string]string{theme.Flat, theme.Dark, theme.Light} {
+		for key := range tbl {
+			if !known[key] {
+				t.Errorf("example theme has unknown key %q", key)
+			}
+		}
 	}
 }

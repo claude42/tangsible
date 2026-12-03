@@ -1,0 +1,10 @@
+# run_once: the task runs on the first host only and its result is applied to
+# every host. It fails until ok_now is set; the tests redo it after setting.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - name: once flaky
+      command: "test '{{ ok_now | default('no') }}' = yes"
+      run_once: true
+    - name: after
+      debug: msg="after on {{ inventory_hostname }}"

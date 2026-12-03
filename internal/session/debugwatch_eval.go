@@ -228,7 +228,7 @@ type watchResult struct {
 }
 
 // evaluateWatchExpr parses expr and, if valid, walks snapshot (a flat
-// top-level JSON object - debugTaskVarsCache's own shape) to resolve it.
+// top-level JSON object - debug.taskVarsCache's own shape) to resolve it.
 // snapshot == nil (no captured snapshot for the current host/task) is
 // "unavailable," the same as a snapshot that exists but doesn't contain
 // the expression's own root name - both collapse to the identical

@@ -1,5 +1,6 @@
-# Forgejo Actions — build / vet / test on every push to main, plus a
-# GoReleaser dry run so release config problems surface before a tag.
+# Forgejo Actions — gofmt / build / vet / test (-race) on every push to main, plus a
+# GoReleaser dry run so release config problems surface before a tag, and a
+# second job that builds and tests with the minimum Go version from go.mod.
 #
 # Doc-only pushes are skipped (see paths-ignore). Tag pushes are handled
 # by release.yml, not here.
@@ -37,6 +38,19 @@ jobs:
         with:
           go-version: "1.27.0"
           check-latest: true
+          # The cache is off: the container has no zstd, so saving its ~2 GB
+          # meant gzip-compressing it for three minutes, longer than the cold
+          # build it saves (same reasoning as e2e.yml).
+          cache: false
+
+      - name: Format
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt would change:"
+            echo "$unformatted"
+            exit 1
+          fi
 
       - name: Build
         run: go build ./...
@@ -45,10 +59,38 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test ./...   # unit suite only; ansible-vault interop tests self-skip when the binary is absent
+        run: go test -race ./...   # unit suite only; ansible-vault interop tests self-skip when the binary is absent
 
       - name: GoReleaser dry run
         run: |
           go install github.com/goreleaser/goreleaser/v2@latest
           goreleaser check
           goreleaser release --snapshot --clean
+
+  # go.mod says 1.24.4, the job above builds with the newest Go: this one
+  # builds and tests with the stated minimum, so a newer language feature or
+  # standard-library API creeping in fails here instead of for a user.
+  go-minimum:
+    runs-on: docker
+    container:
+      image: code.forgejo.org/oci/node:20-bookworm
+    env:
+      GOTOOLCHAIN: local   # never let go.mod's version trigger a newer toolchain
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go (the minimum from go.mod)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...

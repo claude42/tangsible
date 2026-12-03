@@ -1,0 +1,11 @@
+# strategy: free in the file: the launcher must run it as linear. h2's first
+# task is slow, so under free h1 would queue its second task long before h2's
+# first one is done; under linear it cannot.
+- hosts: h1,h2
+  strategy: free
+  gather_facts: false
+  tasks:
+    - name: first
+      command: "sleep {{ 2 if inventory_hostname == 'h2' else 0 }}"
+    - name: second
+      command: "true"

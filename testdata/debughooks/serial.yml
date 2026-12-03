@@ -1,0 +1,10 @@
+# serial: 1 - one host per batch. "flaky" fails until ok_now is set; the tests
+# redo it in each batch.
+- hosts: all
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: flaky
+      command: "test '{{ ok_now | default('no') }}' = yes"
+    - name: after
+      debug: msg="after on {{ inventory_hostname }}"

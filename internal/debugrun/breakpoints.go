@@ -14,21 +14,20 @@
 
 package debugrun
 
-import "sync"
+import (
+	"sort"
+	"sync"
+)
 
 // BreakpointSet is the client-side policy design-docs/DebugMode.md's
 // "Step / Run can be the same mechanism, decided client-side" refinement
-// relies on: Session's own uniform debugger:-always splice means every
-// task produces a Pause, and this type decides, for each one, whether it's
-// a real breakpoint to surface to the user or something to silently
-// Continue past.
+// relies on: every task produces a Pause, and this type decides, for each
+// one, whether it's a real breakpoint to surface to the user or something to
+// silently continue past.
 //
-// Breakpoints are keyed by the debugger's own task label (Pause.Task, e.g.
-// "TASK: some task name") - the only identity a Pause carries; Session
-// never sees the source location that identifies a specific tree node.
-// Two tasks sharing an exact name alias to the same breakpoint; whether
-// that matters, and how to disambiguate it, is left to whatever builds the
-// picker UI on top of this (M3).
+// A key is a task's location ("path:line", precise: two tasks sharing a name
+// are separate breakpoints) or its label (Pause.Task, e.g. "TASK: some task
+// name": two tasks sharing an exact name alias to the same breakpoint).
 //
 // Safe for concurrent use: breakpoints are meant to be toggled live, from
 // a different goroutine than whatever is blocked driving the session.
@@ -58,6 +57,39 @@ func (b *BreakpointSet) Clear(task string) {
 	delete(b.set, task)
 }
 
+// Keys returns every armed key (task labels and locations), sorted.
+func (b *BreakpointSet) Keys() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	keys := make([]string, 0, len(b.set))
+	for k := range b.set {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// Replace arms exactly keys.
+func (b *BreakpointSet) Replace(keys []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.set = make(map[string]bool, len(keys))
+	for _, k := range keys {
+		b.set[k] = true
+	}
+}
+
+// HasPause reports whether p is at an armed breakpoint: its location when the
+// backend reports one (the hook backend; a breakpoint on a location is
+// precise, two tasks sharing a name do not share it), else its task label.
+// A label breakpoint matches by either, so a task whose location could not be
+// worked out before the run still stops.
+func (b *BreakpointSet) HasPause(p Pause) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.set[p.Task] || (p.Loc != "" && b.set[p.Loc])
+}
+
 // Has reports whether the given task label is currently armed.
 func (b *BreakpointSet) Has(task string) bool {
 	b.mu.Lock()
@@ -81,8 +113,8 @@ const (
 	// StepOne surfaces the very next pause unconditionally, armed or not.
 	// This is "Step"/"Step Into" from design-docs/DebugMode.md's vision:
 	// both fall out for free here, since Ansible already flattens
-	// includes/roles/blocks into the same sequential pause stream Session
-	// exposes - there's no separate "step into" primitive to build.
+	// includes/roles/blocks into the same sequential pause stream the
+	// launcher exposes - there's no separate "step into" primitive to build.
 	StepOne
 	// StepNextTask auto-continues through every further pause that shares
 	// ContinueWithBreakpoints' own fromTask (i.e. every other host still
@@ -114,13 +146,13 @@ const (
 // about to return), computed and passed down rather than left for onPause
 // to recompute itself - design-docs/DebugMode.md's "Resolved Variables
 // tab, every task" - this is the only way a caller can ever query a
-// pause's own task_vars (Session.Query) for a task whose breakpoint isn't
+// pause's own task_vars (Driver.Query) for a task whose breakpoint isn't
 // armed: once applyPolicy's own loop calls Continue again, that pause's
 // data is gone for good, with nothing left to query it from. A caller
 // that only wants some work done for a pause that will actually be
 // surfaced reads willSurface to decide (debug itself no longer does: it
 // queries every pause).
-func RunWithBreakpoints(sess *Session, bps *BreakpointSet, mode StepMode, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
+func RunWithBreakpoints(sess Driver, bps *BreakpointSet, mode StepMode, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
 	pause, eof, err := sess.Start()
 	return applyPolicy(sess, bps, mode, "", pause, eof, err, stopRequested, onPause)
 }
@@ -132,7 +164,7 @@ func RunWithBreakpoints(sess *Session, bps *BreakpointSet, mode StepMode, stopRe
 // meaningful only under StepNextTask, where it's what every further pause
 // is compared against; every other mode ignores it. stopRequested/
 // onPause: see RunWithBreakpoints.
-func ContinueWithBreakpoints(sess *Session, bps *BreakpointSet, mode StepMode, fromTask string, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
+func ContinueWithBreakpoints(sess Driver, bps *BreakpointSet, mode StepMode, fromTask string, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
 	pause, eof, err := sess.Continue()
 	return applyPolicy(sess, bps, mode, fromTask, pause, eof, err, stopRequested, onPause)
 }
@@ -144,37 +176,27 @@ func ContinueWithBreakpoints(sess *Session, bps *BreakpointSet, mode StepMode, f
 // issuing the redo) via ordinary Continue calls, until the redone pause
 // itself resurfaces or a pause for a genuinely different task arrives.
 //
-// This exists because Session.Redo's own next pause is NOT reliably a
-// re-pause of the redone host at all: with another host's result for
-// the same task already pending in the same batch, that one surfaces
-// first (TestSession_Redo_MultiHostInterleaving, session_test.go) -
-// reported live, twice, as confusing, unacceptable behavior: pressing
-// redo on host A and being shown host B's own unrelated, never-redone
-// pause instead, with no way to tell the two apart from the UI alone.
-// Earlier rounds tried surfacing that interleaved pause plainly (an
-// ordinary pause, nothing hidden) and separately disabling a second F12
-// press until the redone one caught up - technically correct, but it
-// didn't fix the actual complaint: the tree still visibly, confusingly
-// jumped to a host the caller never asked to look at. This version
-// doesn't show the interleaved pause to the caller at all: it only
-// means the caller never gets a chance to interactively stop at that
-// other host's own breakpoint pause *this one time* (an ordinary,
-// future Continue/Step call would still stop there as usual, armed
-// breakpoint or not - this only ever affects the one pause being driven
-// past while chasing a specific redo). onPause still fires for every
-// pause encountered (so task_vars is still cached for it, same as for
-// any other not-shown-to-the-caller pause) -
-// willSurface is true only for the one ultimately returned (a genuine
-// re-pause of targetTask/targetHost, or a different task entirely if the
-// target was somehow never seen again - e.g. consumed some other way -
-// false for every interleaved one silently driven past.
-func RedoUntilTarget(sess *Session, targetTask, targetHost string, onPause func(Pause, bool)) (Pause, bool, error) {
+// This exists because a redo's next pause is not reliably a re-pause of the
+// redone host: another host's result for the same task already in flight can
+// surface first, and being shown host B's own unrelated, never-redone pause
+// after pressing redo on host A was reported live as confusing. So this
+// version doesn't show the interleaved pause to the caller at all: it only
+// means the caller never gets a chance to interactively stop at that other
+// host's own pause *this one time* (an ordinary, future Continue/Step call
+// would still stop there as usual, armed breakpoint or not). onPause still
+// fires for every pause encountered (so task_vars is still cached for it,
+// same as for any other not-shown-to-the-caller pause) - willSurface is true
+// only for the one ultimately returned (a genuine re-pause of
+// targetTask/targetHost, a before-the-task pause, or a different task
+// entirely if the target was somehow never seen again), false for every
+// interleaved one silently driven past.
+func RedoUntilTarget(sess Driver, targetTask, targetHost string, onPause func(Pause, bool)) (Pause, bool, error) {
 	pause, eof, err := sess.Redo()
 	for {
 		if err != nil || eof {
 			return pause, eof, err
 		}
-		if pause.Task == targetTask && pause.Host == targetHost || pause.Task != targetTask {
+		if pause.Task == targetTask && pause.Host == targetHost || pause.Task != targetTask || pause.Before() {
 			if onPause != nil {
 				onPause(pause, true)
 			}
@@ -185,6 +207,19 @@ func RedoUntilTarget(sess *Session, targetTask, targetHost string, onPause func(
 		}
 		pause, eof, err = sess.Continue()
 	}
+}
+
+// pauseSurfaces is the part of the surface decision that depends on the
+// pause itself (StepOne and a requested stop surface every pause and are
+// decided by the caller): the hook backend's after-the-result pauses only
+// surface for a failure - a breakpoint or a next-task step already stopped
+// before the task - everything else by breakpoint or, under StepNextTask,
+// by being a different task from the one stepped from.
+func pauseSurfaces(p Pause, bps *BreakpointSet, mode StepMode, fromTask string) bool {
+	if p.Phase == PhaseResult {
+		return p.Failed
+	}
+	return bps.HasPause(p) || (mode == StepNextTask && p.Task != fromTask)
 }
 
 // applyPolicy is the loop both entry points share: under StepOne the very
@@ -207,14 +242,14 @@ func RedoUntilTarget(sess *Session, targetTask, targetHost string, onPause func(
 // genuine pause (err == nil, !eof) reached along the way, surfaced or
 // not, before the surface/continue decision - called synchronously, on
 // this same goroutine, since the whole point is to let a caller query the
-// REPL (Session.Query) while this exact pause is still the one it's
+// launcher (Driver.Query) while this exact pause is still the one it's
 // sitting at. willSurface is computed once and reused for both onPause's
 // own parameter and the return decision below, so the two can never
 // disagree.
-func applyPolicy(sess *Session, bps *BreakpointSet, mode StepMode, fromTask string, pause Pause, eof bool, err error, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
+func applyPolicy(sess Driver, bps *BreakpointSet, mode StepMode, fromTask string, pause Pause, eof bool, err error, stopRequested func() bool, onPause func(Pause, bool)) (Pause, bool, error) {
 	for {
-		willSurface := (stopRequested != nil && stopRequested()) || mode == StepOne || bps.Has(pause.Task) ||
-			(mode == StepNextTask && pause.Task != fromTask)
+		stop := stopRequested != nil && stopRequested() // always polled: it is consumed when seen
+		willSurface := stop || mode == StepOne || pauseSurfaces(pause, bps, mode, fromTask)
 		if err == nil && !eof && onPause != nil {
 			onPause(pause, willSurface)
 		}

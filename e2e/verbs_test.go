@@ -23,6 +23,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 )
 
 // Smoke tests for the standalone verbs that never build the live tree:
@@ -69,12 +71,30 @@ func TestE2E_Template_RendersAndShowsTheSource(t *testing.T) {
 	s.quitWithStatus(0)
 }
 
+// An undefined variable in a {% if %} can't be shown as itself (it is not an
+// expression), so the render error stays the tab's content.
 func TestE2E_Template_RenderErrorIsShownInTheTab(t *testing.T) {
 	requireE2ETools(t)
-	s := startVerbSession(t, map[string]string{"t.j2": "{{ no_such_variable }}\n"}, "template t.j2 host1 -i inventory.ini")
+	s := startVerbSession(t, map[string]string{"t.j2": "{% if no_such_variable %}x{% endif %}\n"}, "template t.j2 host1 -i inventory.ini")
 	got := s.waitFor("undefined", 30*time.Second)
 	if !strings.Contains(got, "no_such_variable") {
 		t.Errorf("the error should name the variable:\n%s", got)
+	}
+	s.quitWithStatus(0)
+}
+
+// An undefined variable in a {{ }} expression is shown as its own text and
+// the rest of the template still renders (design-docs/Tangsible template.md,
+// "Undefined variables").
+func TestE2E_Template_UndefinedVariableIsShownAsItself(t *testing.T) {
+	requireE2ETools(t)
+	s := startVerbSession(t, map[string]string{"t.j2": "Hello {{ inventory_hostname }}, port {{ no_such_variable }}, {{ other | default('d') }}\n"}, "template t.j2 host1 -i inventory.ini")
+	got := s.waitFor("port {{ no_such_variable }}", 30*time.Second)
+	if !strings.Contains(got, "Hello host1") || !strings.Contains(got, ", d") {
+		t.Errorf("the rest of the template should render, a default() should apply:\n%s", got)
+	}
+	if strings.Contains(got, "Error") {
+		t.Errorf("an undefined variable in an expression is not an error:\n%s", got)
 	}
 	s.quitWithStatus(0)
 }
@@ -104,13 +124,20 @@ func TestE2E_Host_ShowsSummaryAndGroups(t *testing.T) {
 	// "Plays" rather than "Summary": the latter is in the temp dir's name,
 	// so it would match the command line before the TUI is up.
 	got := s.waitFor("Plays", 30*time.Second)
-	for _, tab := range []string{"Summary", "Facts", "Variables", "Groups"} {
+	// The Variables tab is not offered before ansible-core 2.19.
+	tabs := []string{"Summary", "Facts", "Groups"}
+	toGroups := []string{"Tab", "Tab"} // Facts, Groups
+	if ansiblever.AtLeast(ansibleBanner(t), ansiblever.MinOrigins) {
+		tabs = []string{"Summary", "Facts", "Variables", "Groups"}
+		toGroups = []string{"Tab", "Tab", "Tab"} // Facts, Variables, Groups
+	}
+	for _, tab := range tabs {
 		if !strings.Contains(got, tab) {
 			t.Errorf("tab %q missing:\n%s", tab, got)
 		}
 	}
 	s.waitFor("host1", 30*time.Second)
-	s.send("Tab", "Tab", "Tab") // Facts, Variables, Groups
+	s.send(toGroups...)
 	s.waitFor("(direct)", 30*time.Second)
 	s.quitWithStatus(0)
 }

@@ -123,21 +123,24 @@ complete -c tangsible -n '__fish_seen_subcommand_from vault' -l encrypt-vault-id
 complete -c tangsible -n '__fish_seen_subcommand_from vault; and __fish_is_nth_token 2' \
 	-a '(__fish_complete_suffix .yml .yaml)' -d 'Vars file'
 
-# ee: tangsible ee init [<playbook>] [--base <image>] [--resolve-packages] [--no-backup] [--offline] [--latest] [-t <tag> ...]
+# ee: tangsible ee init [<playbook>] [--base <image>] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core <version>] [-t <tag> ...]
 #     tangsible ee verify [<playbook>] [-f <file>] [--keep] [--no-cache] [--show-output] [ansible-playbook args...]
 #     tangsible ee build [-f <file>] [-t <tag> ...] [--no-cache] [--show-output]
 #     tangsible ee push [-f <file>] [-y | --yes]
+#     tangsible ee inspect [--base <image>] [--playbook <file>] [<image>]
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a init -d 'Draft an execution-environment.yml'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a verify -d 'Build an execution-environment.yml and check it'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a build -d 'Build an execution-environment.yml into its image'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a push -d 'Push the images an execution-environment.yml names'
-complete -c tangsible -n '__fish_seen_subcommand_from ee; and not __fish_seen_subcommand_from build push; and __fish_is_nth_token 3' \
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a inspect -d 'Look inside an execution-environment image'
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and not __fish_seen_subcommand_from build push inspect; and __fish_is_nth_token 3' \
 	-a '(__fish_complete_suffix .yml .yaml)' -d Playbook
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l base -x -d 'Base image for the draft'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l resolve-packages -d 'Look up the packages for binaries the base image lacks'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l no-backup -d 'Replace an existing file without keeping a backup'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l offline -d 'Use no network: built-in base image, no Galaxy lookups'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l latest -d 'Newest base image and newest compatible Galaxy version for every collection'
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l ansible-core -x -d 'Install this ansible-core (2.22 or 2.22.1) on top of the base image'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -s t -l tag -x -d 'Image name for options.tags (repeatable)'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from verify' -s f -l file -r -a '(__fish_complete_suffix .yml .yaml)' -d 'Definition to build'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from verify' -l keep -d 'Keep the built image'
@@ -237,3 +240,5 @@ complete -c tangsible -n '__fish_seen_subcommand_from run rerun role view; or __
 complete -c tangsible -n '__fish_seen_subcommand_from rerun' -l only-failed -d 'Limit to hosts that failed last run'
 complete -c tangsible -n '__fish_seen_subcommand_from rerun' -l only-unreachable -d 'Limit to hosts that were unreachable last run'
 complete -c tangsible -n '__fish_seen_subcommand_from rerun' -l resume-where-failed -d 'Start at the first play with a failure, limited to failed hosts'
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from inspect' -l base -x -d 'Image to compare with'
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from inspect' -l playbook -r -a '(__fish_complete_suffix .yml .yaml)' -d 'Check the image against this playbook'

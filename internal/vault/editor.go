@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"code.aw.net/claude/tangsible/internal/template"
+	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/vaultcrypto"
 	"code.aw.net/claude/tangsible/internal/vaultfile"
 )
@@ -32,7 +32,7 @@ const abortExitCode = 130
 // not a real $EDITOR invocation.
 type editorFunc func(ctx context.Context, path string) error
 
-// realEditor invokes template.PreferredEditor() - reused directly rather
+// realEditor invokes editor.Preferred() - reused directly rather
 // than duplicated, per design-docs/Vault.md's implementation plan - with
 // stdio wired straight through to tangsible's own. Unlike tui.go's own
 // editor call sites, there's no app.Suspend here: this verb never touches
@@ -50,7 +50,7 @@ type editorFunc func(ctx context.Context, path string) error
 // confirmed directly (a minimal repro outside this codebase never
 // observed the signal), not just inferred.
 func realEditor(ctx context.Context, path string) error {
-	cmd := exec.CommandContext(ctx, template.PreferredEditor(), path)
+	cmd := exec.CommandContext(ctx, editor.Preferred(), path)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }

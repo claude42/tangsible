@@ -122,9 +122,20 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stderr, "tangsible: checking the image ...")
 
-	// 2. Syntax check.
+	CheckImage(ctx, proj, playbook, opts.Args, &res)
+	return finish()
+}
+
+// CheckImage runs the checks that need the image - the syntax check, then
+// one run for the plugins and binaries the playbook uses - in the active
+// execution environment (the caller has pointed runner at the image) and
+// records them in res. Shared by `ee verify` (a freshly built image) and
+// `ee inspect --playbook` (an existing one). args are the ansible-playbook
+// options for the syntax check. ctx's cancellation sets res.Interrupted.
+func CheckImage(ctx context.Context, proj *eeinit.Project, playbook string, args []string, res *Result) {
+	// 1. Syntax check.
 	res.SyntaxRan = true
-	syntax, err := runner.NewToolCommand("ansible-playbook", append([]string{"--syntax-check"}, opts.Args...), runner.ToolOptions{Playbook: playbook})
+	syntax, err := runner.NewToolCommand("ansible-playbook", append([]string{"--syntax-check"}, args...), runner.ToolOptions{Playbook: playbook})
 	if err != nil {
 		res.SyntaxOutput = err.Error()
 	} else {
@@ -134,10 +145,10 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 	}
 	if ctx.Err() != nil {
 		res.Interrupted = true
-		return finish()
+		return
 	}
 
-	// 3. Plugins and binaries, in one more run.
+	// 2. Plugins and binaries, in one more run.
 	binaries, _ := eeinit.ScanBinaries(proj.Commands, filepath.Dir(proj.Abs))
 	names := Names{Modules: ModuleNames(proj.Uses), Lookups: LookupNames(proj.Lookups)}
 	for _, b := range binaries {
@@ -146,14 +157,14 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 	check, err := runner.NewToolCommand("sh", []string{"-c", CheckScript(names)}, runner.ToolOptions{})
 	if err != nil {
 		res.CheckErr = err.Error()
-		return finish()
+		return
 	}
 	var errBuf strings.Builder
 	check.Stderr = &errBuf
 	out, runErr := check.Output()
 	if ctx.Err() != nil {
 		res.Interrupted = true
-		return finish()
+		return
 	}
 	checked, perr := ParseCheck(string(out))
 	switch {
@@ -170,7 +181,6 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 		res.Lookups = LookupCheck(proj.Lookups, checked.Lookups)
 		res.Binaries = BinaryCheck(binaries, checked.MissingBinaries)
 	}
-	return finish()
 }
 
 func firstLine(s string) string {

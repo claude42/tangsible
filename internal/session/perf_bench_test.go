@@ -89,7 +89,7 @@ func BenchmarkFlattenRowsTree(b *testing.B) {
 		noop := func(*playbook.TaskNode, string) {}
 		b.Run(fmt.Sprintf("hosts=%d", n), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
-				_ = uikit.FlattenRows(state, expanded, 200, layout, durationLayout, state.AllHosts, nil, ' ', uikit.FilterQuery{}, nil, noop, true, nil, nil)
+				_ = uikit.FlattenRows(state, expanded, uikit.RowContext{Width: 200, Layout: layout, DurationLayout: durationLayout, AllHosts: state.AllHosts, Frame: ' ', ShowOutput: noop, UseColor: true})
 			}
 		})
 	}

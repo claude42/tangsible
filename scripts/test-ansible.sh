@@ -4,16 +4,18 @@
 #   scripts/test-ansible.sh 2.20          # newest 2.20.x
 #   scripts/test-ansible.sh 2.20.3        # exactly that release
 #   make test-ansible VERSION=2.20
+#   make test-ansible-all                 # 2.19 - 2.22, one after the other
 #
 # Installs ansible-core into a virtualenv of its own (cached, reused by the
 # next run) and puts it first on PATH, which is all it takes: every test and
 # every verb runs whichever ansible-playbook is first on PATH, and the Python
 # helpers run under that ansible-playbook's own interpreter. The suites are
 # those of design-docs/AnsibleInternals.md's checklist: the callback plugin's
-# Python tests, the Go unit tests, the e2e tests (tmux, real ansible).
+# Python tests, the debug hook launcher's Python tests (internal/debughooks/
+# tests), the Go unit tests, and the e2e tests (tmux, real ansible).
 #
 # Environment:
-#   SUITES="callback unit e2e"   which suites to run (default: all three)
+#   SUITES="callback hooks unit e2e"   which suites to run (default: all four)
 #   ISOLATE=0                    keep your own HOME, ~/.ansible and ANSIBLE_*
 #                                variables (default 1: an empty HOME, no
 #                                ANSIBLE_* variables, so the result says
@@ -51,7 +53,7 @@ fi
 repo=$(cd "$(dirname "$0")/.." && pwd)
 venvs=${TANGSIBLE_ANSIBLE_VENVS:-${XDG_CACHE_HOME:-$HOME/.cache}/tangsible/ansible-venvs}
 venv=$venvs/$version
-suites=${SUITES:-"callback unit e2e"}
+suites=${SUITES:-"callback hooks unit e2e"}
 
 command -v go >/dev/null || { echo "test-ansible: go not found" >&2; exit 2; }
 command -v python3 >/dev/null || { echo "test-ansible: python3 not found" >&2; exit 2; }
@@ -87,6 +89,20 @@ if [ ! -d "$site/ansible_collections/ansible/posix" ]; then
 	}
 fi
 
+# A newer cryptography than an older ansible-core expects makes every
+# ansible process print a "CryptographyDeprecationWarning: DSA is deprecated"
+# to stderr, which the tests that parse ansible's output (vault interop,
+# Variables, View's reload error) trip over. Filtered inside the venv with a
+# .pth file (run by every interpreter of the venv at startup): neither
+# PYTHONWARNINGS (the e2e tests run in tmux, which does not pass this script's
+# environment on to a server that is already running) nor sitecustomize
+# (Debian's own, in the stdlib directory, shadows one in site-packages) reaches
+# every process.
+quiet=$site/tangsible-quiet.pth
+if [ ! -f "$quiet" ]; then
+	echo 'import warnings; warnings.filterwarnings("ignore", message=".*DSA is deprecated.*")' >"$quiet"
+fi
+
 export PATH=$venv/bin:$PATH
 if [ "${ISOLATE:-1}" = 1 ]; then
 	home=$(mktemp -d)
@@ -116,6 +132,7 @@ run() { # name command...
 for suite in $suites; do
 	case $suite in
 	callback) run callback python3 -m unittest discover -s callback-tests ;;
+	hooks) run hooks python3 -m unittest discover -s internal/debughooks/tests ;;
 	unit) run unit go test ./... ;;
 	e2e)
 		if command -v tmux >/dev/null; then
@@ -124,7 +141,7 @@ for suite in $suites; do
 			echo "==> e2e: skipped, tmux not found"
 		fi
 		;;
-	*) echo "test-ansible: unknown suite '$suite' (callback, unit, e2e)" >&2; exit 2 ;;
+	*) echo "test-ansible: unknown suite '$suite' (callback, hooks, unit, e2e)" >&2; exit 2 ;;
 	esac
 done
 

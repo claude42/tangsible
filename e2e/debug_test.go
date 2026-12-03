@@ -15,8 +15,8 @@
 //go:build e2e
 
 // End-to-end tests for `tangsible debug` (design-docs/DebugMode.md), sharing
-// e2e/rerun_test.go's tmux harness. The headless pieces (debugcopy,
-// debugrun, debugverb) are unit-tested; what only a real pty can show is
+// e2e/rerun_test.go's tmux harness. The headless pieces (debugrun,
+// debugverb) are unit-tested; what only a real pty can show is
 // the wiring between them and the TUI: that F9 arms a breakpoint, that F5
 // really runs a real ansible-playbook up to it and surfaces the pause, and
 // that the session ends cleanly afterwards.
@@ -30,6 +30,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 )
 
 // startDebugSession writes playbookYAML (plus any extra files, name ->
@@ -55,6 +57,16 @@ func startDebugSession(t *testing.T, playbookYAML string, extra map[string]strin
 	s := startTmuxSession(t)
 	s.send(fmt.Sprintf("cd %s && %s %s debug site.yml %s", shellQuote(workDir), e2eCallbackEnv(t), shellQuote(bin), args), "Enter")
 	return s, workDir
+}
+
+// stepToResult is for a test that wants the result of an armed task: debug
+// stops before a task runs (the "not run yet" view), so this steps on (F11)
+// to the pause after it.
+func stepToResult(s *tmuxSession) {
+	s.waitFor("not run yet", 20*time.Second)
+	s.send("Escape")
+	s.waitFor("F11: step", 5*time.Second)
+	s.send("F11")
 }
 
 // TestE2E_Debug_BreakpointPausesThenRunsToCompletion arms a breakpoint on
@@ -115,9 +127,6 @@ func TestE2E_Debug_BreakpointPausesThenRunsToCompletion(t *testing.T) {
 
 	if strings.Contains(paused, "Playbook completed successfully") {
 		t.Errorf("the run finished instead of pausing at the breakpoint:\n%s", paused)
-	}
-	if !strings.Contains(paused, "F12: redo") {
-		t.Errorf("paused bar should offer F12: redo:\n%s", paused)
 	}
 	for _, task := range []string{"first task", "second task"} {
 		if !strings.Contains(lineContaining(paused, task), "localhost") {
@@ -221,6 +230,7 @@ func TestE2E_Debug_FailedTaskPausesAndRedoRecovers(t *testing.T) {
 	s.send("F9")
 	s.waitForFieldValue("flaky task", "●", 5*time.Second)
 	s.send("F5")
+	stepToResult(s)
 	got := s.waitFor("Status: Failed", 20*time.Second)
 	if !strings.Contains(got, "Task:   flaky task") {
 		t.Errorf("expected the pause on the armed, failing task:\n%s", got)
@@ -259,6 +269,7 @@ func TestE2E_Debug_FailedTaskPausesAndRedoRecovers(t *testing.T) {
 // verified by hand: a set_fact'd variable feeding a failed_when.
 func TestE2E_Debug_WatchSetVariableThenRedo(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t) // shows variables: not before ansible-core 2.19
 	s, _ := startDebugSession(t, `- name: watch play
   hosts: localhost
   gather_facts: false
@@ -278,6 +289,7 @@ func TestE2E_Debug_WatchSetVariableThenRedo(t *testing.T) {
 	s.send("F9")
 	s.waitForFieldValue("judged task", "●", 5*time.Second)
 	s.send("F5")
+	stepToResult(s)
 	s.waitFor("Status: Failed", 20*time.Second)
 	s.send("Escape")
 	s.waitFor("F12: redo", 5*time.Second)
@@ -323,6 +335,7 @@ func TestE2E_Debug_WatchSetVariableThenRedo(t *testing.T) {
 // later task pins down that a set only ever affects the paused task.
 func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t) // shows variables: not before ansible-core 2.19
 	s, _ := startDebugSession(t, `- name: args play
   hosts: localhost
   gather_facts: false
@@ -341,6 +354,7 @@ func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 	s.send("F9") // the initial selection is the first task
 	s.waitForFieldValue("echo task", "●", 5*time.Second)
 	s.send("F5")
+	stepToResult(s)
 	s.waitFor("Task:   echo task", 20*time.Second)
 	s.send("Escape")
 	s.waitFor("F12: redo", 5*time.Second)
@@ -364,17 +378,19 @@ func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 
 	// F11 steps on to the later task, which must see the original value.
 	s.send("F11")
-	got = s.waitFor("Task:   later task", 20*time.Second)
+	stepToResult(s) // the hook backend stops before the later task; its result is one step on
+	s.waitFor("Task:   later task", 20*time.Second)
+	got = s.waitFor("later-", 20*time.Second)
 	if !strings.Contains(got, "later-hello") {
 		t.Errorf("a set must not reach later tasks (want later-hello):\n%s", got)
 	}
 }
 
-// TestE2E_Debug_UnarmedFailureEndsTheRun is the counterpart of the failing-
-// task test above: with no breakpoint on it, a failing task does not pause
-// (DebugMode.md: a failed task only pauses if armed) - the run just fails
-// like a plain ansible-playbook run would, and the debug keys switch off.
-func TestE2E_Debug_UnarmedFailureEndsTheRun(t *testing.T) {
+// TestE2E_Debug_UnarmedFailureStopsAndContinuingEndsTheRun: with no breakpoint
+// on it, a failing task still stops the run (where a redo is possible);
+// continuing from there ends it like a plain ansible-playbook run would, and
+// the debug keys switch off.
+func TestE2E_Debug_UnarmedFailureStopsAndContinuingEndsTheRun(t *testing.T) {
 	requireE2ETools(t)
 	s, _ := startDebugSession(t, `- name: failing play
   hosts: localhost
@@ -390,10 +406,13 @@ func TestE2E_Debug_UnarmedFailureEndsTheRun(t *testing.T) {
 
 	s.waitFor("F5: run", 15*time.Second)
 	s.send("F5")
+	// debug stops at a failure whether armed or not (that is where a redo is
+	// possible); continuing from it ends the run.
+	s.waitFor("Status: Failed", 20*time.Second)
+	s.send("Escape")
+	s.waitFor("F12: redo", 5*time.Second)
+	s.send("F5")
 	got := s.waitFor("finished - r: restart", 20*time.Second)
-	if strings.Contains(got, "F12: redo") {
-		t.Errorf("an unarmed failure must not leave a pause to redo:\n%s", got)
-	}
 	if recap := lineContaining(got, "localhost :"); !strings.Contains(recap, "failed=1") {
 		t.Errorf("recap should count the failed task: %q\n%s", recap, got)
 	}
@@ -529,6 +548,11 @@ ghost ansible_host=203.0.113.1 ansible_connection=ssh ansible_ssh_common_args='-
 `}, "-i hosts.ini")
 
 	s.waitFor("F5: run", 15*time.Second)
+	s.send("F5")
+	// It stops at the unreachable host too, like at any failure.
+	s.waitFor("Status: Unreachable", 30*time.Second)
+	s.send("Escape")
+	s.waitFor("F5: continue", 5*time.Second)
 	s.send("F5")
 	got := s.waitFor("finished - r: restart", 30*time.Second) // the session is over
 	if strings.Contains(got, "Playbook failed") || !strings.Contains(got, "one or more hosts were unreachable") {
@@ -701,6 +725,7 @@ func TestE2E_Debug_F6StopsAfterTheRunningTask(t *testing.T) {
 // used, so the drill-down must still have both.
 func TestE2E_Debug_StaleVaultedValueKeepsTheSnapshot(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t) // shows variables: not before ansible-core 2.19
 	pw := filepath.Join(t.TempDir(), "other-password.txt")
 	if err := os.WriteFile(pw, []byte("some other password\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -749,5 +774,216 @@ func TestE2E_Debug_ConfiguredEEIsIgnoredAndTheTopBarSaysSo(t *testing.T) {
 	got := s.waitFor("F5: run", 15*time.Second)
 	if !strings.Contains(got, "(host, not EE: ") {
 		t.Errorf("the top bar should say debug runs on the host although an image is configured:\n%s", got)
+	}
+}
+
+// TestE2E_Debug_BreakpointIsOnTheLineNotTheName: a breakpoint belongs to one
+// task, so arming the second of two tasks sharing a name runs past the first
+// (design-docs/DebugHooks.md, "Decisions").
+func TestE2E_Debug_BreakpointIsOnTheLineNotTheName(t *testing.T) {
+	requireE2ETools(t)
+	s, _ := startDebugSession(t, `- name: debug play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: dup
+      command: echo one
+
+    - name: middle
+      command: echo two
+
+    - name: dup
+      command: echo three
+`, nil, "-i localhost,")
+
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("Down", "Down")
+	s.send("F9")
+	s.waitFor("●", 5*time.Second)
+	if n := strings.Count(s.capture(), "●"); n != 1 {
+		t.Fatalf("one task armed, %d markers:\n%s", n, s.capture())
+	}
+
+	s.send("F5")
+	s.waitFor("Task:   dup", 20*time.Second)
+	s.send("Escape")
+	paused := s.waitFor("F5: continue", 5*time.Second)
+	if !strings.Contains(lineContaining(paused, "middle"), "localhost") {
+		t.Errorf("the run stopped at the first dup (breakpoint by name), not at the armed one:\n%s", paused)
+	}
+	s.send("F5")
+	s.waitFor("Playbook completed successfully", 20*time.Second)
+}
+
+// TestE2E_Debug_StopsBeforeTheTaskAndASetAppliesToIt: the hook backend's
+// step stops before the task has run (a marker file proves it), and a variable
+// set there is what the task then runs with - no redo needed.
+func TestE2E_Debug_StopsBeforeTheTaskAndASetAppliesToIt(t *testing.T) {
+	requireE2ETools(t)
+	requireOrigins(t) // shows variables: not before ansible-core 2.19
+	marker := filepath.Join(t.TempDir(), "ran")
+	s, _ := startDebugSession(t, fmt.Sprintf(`- name: before play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  vars:
+    greeting: hello
+  tasks:
+    - name: touch task
+      command: touch %s
+
+    - name: greet task
+      command: echo {{ greeting }}
+`, shellQuote(marker)), nil, "-i localhost,")
+
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("F11")
+	got := s.waitFor("not run yet", 20*time.Second)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatalf("the task had already run at the pause before it:\n%s", got)
+	}
+	for _, want := range []string{"Task:   touch task", "Variables"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the drill-down at a before-pause should show %q:\n%s", want, got)
+		}
+	}
+	s.send("Escape")
+	if bar := s.waitFor("F11: step", 5*time.Second); strings.Contains(bar, "F12: redo") {
+		t.Errorf("there is nothing to redo before the task ran:\n%s", bar)
+	}
+
+	// Next task: stops before "greet task" (touch task ran meanwhile).
+	s.send("F10")
+	s.waitFor("Task:   greet task", 20*time.Second)
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("touch task should have run by now: %v", err)
+	}
+	s.send("Escape")
+	s.waitFor("F11: step", 5*time.Second)
+	s.send("v")
+	s.waitFor("Type variable name", 5*time.Second)
+	s.send("greeting = 'changed'")
+	s.send("Enter")
+	s.waitFor("greeting = \"changed\" (just set)", 10*time.Second)
+	s.send("Escape")
+	s.waitFor("F11: step", 5*time.Second)
+
+	// Step on: the task runs with the new value and its result is shown.
+	s.send("F11")
+	got = s.waitFor("Status: Changed", 20*time.Second)
+	if !strings.Contains(got, "changed;") && !strings.Contains(got, "changed\n") {
+		t.Errorf("the task should have echoed the value set before it ran:\n%s", got)
+	}
+	s.send("Escape")
+	s.send("F5")
+	s.waitFor("Playbook completed successfully", 20*time.Second)
+}
+
+// A drill-down open on a "not run yet" host (hook backend) must show the
+// result once the task has run: with the task the last one there is no next
+// pause to open a fresh view, so the open one has to refresh itself.
+func TestE2E_Debug_OpenDrilldownShowsTheResultOfTheLastTask(t *testing.T) {
+	requireE2ETools(t)
+	s, _ := startDebugSession(t, `- name: last play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: only task
+      command: echo hello
+`, nil, "-i localhost,")
+
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("F11")
+	s.waitFor("not run yet", 20*time.Second)
+	s.send("F10") // the drill-down stays open
+	got := s.waitFor("Status: Changed", 20*time.Second)
+	if strings.Contains(got, "not run yet") {
+		t.Errorf("the drill-down still shows the task as not run:\n%s", got)
+	}
+	if !strings.Contains(got, "Output") {
+		t.Errorf("the tabs of a task that ran should appear:\n%s", got)
+	}
+}
+
+// TestE2E_Debug_VariablesAreMaskedWhereTheyShow: a vaulted value never shows in
+// clear in the Variables tab (design-docs/Data Tagging.md), while a plain one
+// does. Needs ansible-core 2.19+, where values can be told apart.
+func TestE2E_Debug_VariablesAreMaskedWhereTheyShow(t *testing.T) {
+	requireE2ETools(t)
+	requireOrigins(t)
+	pw := filepath.Join(t.TempDir(), "password.txt")
+	if err := os.WriteFile(pw, []byte("pw123\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	token, err := exec.Command("ansible-vault", "encrypt_string", "--vault-password-file", pw,
+		"--name", "api_token", "sekrit-token-value").Output()
+	if err != nil {
+		t.Skipf("ansible-vault unavailable: %v", err)
+	}
+	s, _ := startDebugSession(t, `- name: mask play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: greet
+      debug:
+        msg: "{{ greeting }} world"
+`, map[string]string{"group_vars/all.yml": "greeting: hello\n" + string(token)}, "-i localhost, --vault-password-file "+shellQuote(pw))
+
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("F9")
+	s.waitForFieldValue("greet", "●", 5*time.Second)
+	s.send("F5")
+	s.waitFor("Task:   greet", 20*time.Second)
+	s.waitFor("Variables", 10*time.Second)
+	var got string
+	for i := 0; i < 8 && !strings.Contains(got, "Variables at this task"); i++ {
+		s.send("Tab")
+		time.Sleep(300 * time.Millisecond)
+		got = s.capture()
+	}
+	if !strings.Contains(got, "Variables at this task") {
+		t.Fatalf("could not reach the Variables tab:\n%s", got)
+	}
+	if !strings.Contains(got, "greeting") || !strings.Contains(got, "api_token") {
+		t.Errorf("the tab should list the plain and the vaulted variable:\n%s", got)
+	}
+	if strings.Contains(got, "sekrit-token-value") {
+		t.Errorf("a vaulted value is shown in clear:\n%s", got)
+	}
+}
+
+// TestE2E_Debug_NoVariablesBeforeOrigins: before ansible-core 2.19 debug cannot
+// tell a vaulted value from another, so it shows no variables at all - no
+// Variables tab, no Resolved tab - rather than show secrets in clear.
+func TestE2E_Debug_NoVariablesBeforeOrigins(t *testing.T) {
+	requireE2ETools(t)
+	if ansiblever.AtLeast(ansibleBanner(t), ansiblever.MinOrigins) {
+		t.Skip("this ansible-core shows variables in debug")
+	}
+	s, _ := startDebugSession(t, `- name: plain play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  vars:
+    greeting: hello
+  tasks:
+    - name: greet
+      debug:
+        msg: "{{ greeting }} world"
+`, nil, "-i localhost,")
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("F9")
+	s.waitForFieldValue("greet", "●", 5*time.Second)
+	s.send("F5")
+	got := s.waitFor("Task:   greet", 20*time.Second)
+	time.Sleep(2 * time.Second) // the Resolved tab would arrive asynchronously
+	got = s.capture()
+	for _, tab := range []string{"Variables", "Resolved"} {
+		if strings.Contains(got, tab) {
+			t.Errorf("no %s tab expected before ansible-core 2.19:\n%s", tab, got)
+		}
 	}
 }

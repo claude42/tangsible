@@ -17,7 +17,46 @@ Add a functionality that inspects the EEs contents. Among others
 
 Maybe more - let me know your suggestions?
 
+## UI Considerations
 
+Show information spread across a couple of Tabs
+
+### 1. General information
+
+Image
+
+* Pretty name
+* Doc URL
+* URL of the image
+* Size
+* Tags
+* Architecture
+* OS
+* Package Manager
+* Entrypoint
+* Working Directory
+* User
+
+Base image
+* Pretty name
+* URL of the image
+
+
+### 2. Ansible
+* Ansible Version
+* All installed collections with version numbers
+
+### 3. Python
+* Python version
+* All installed Python packages
+
+### 4. System packages
+* All packages including version number
+* All packages which are not of the identifed base distribution on the top of
+  the list in a different color
+
+### 5. Playbook xxx.yml
+* Print the results of the same tests tangsible ee verify does right now
 
 ## Discussion (2026-11-28)
 
@@ -111,6 +150,79 @@ support), a definition file as input (`ee init`/`verify` cover it).
 ### Open questions
 
 1. Image only as input, as proposed?
+- I don't understand the question anymore
 2. Suitability (`--playbook`) in v1, or description first?
+- Let's start with description first
 3. Comparison (two images, image against definition) as v2?
+- Yeah, comparison can be postponed to a later point
 4. Name: `ee inspect` or `ee info`?
+- inspect
+
+## Decisions (2026-11-30)
+
+Second round, after the UX paragraphs and the answers above. Where this
+differs from the first round's "Shape" and "Proposed v1", this wins.
+
+### Input
+
+`tangsible ee inspect [image]` works on an **image**, never on an
+`execution-environment.yml` (the image is the argument, else `--ee`, else
+`[execution_environment] image`). In addition `--playbook site.yml` runs the
+same checks as `ee verify` against that image and adds the Playbook tab.
+Without `--playbook` there is no such tab.
+
+### UI: a tview TUI
+
+Contrary to the first round, a TUI: there is a lot to show and the data falls
+into tabs. Like `host`/`hosts`/`inventory` it is a standalone verb that never
+builds the live tree; it uses the shared toolkit (`TabbedPane`, help tables and
+bottom bar, in-tab search, `[colors]`; a new colour such as "package not in the
+base" gets a row in `config.ColorDefaults`). Stage 1 (`podman image inspect`)
+fills the General tab at once; the container probe fills the others, one wait.
+
+| Tab | Content | Source |
+|---|---|---|
+| General | image and base image: pretty name, doc URL, image URL, size, tags, architecture, OS, package manager, entrypoint, working directory, user | `podman image inspect`/`history`, `os-release`; URLs only from `org.opencontainers.image.*` labels (often unset: shown as "not set") |
+| Ansible | ansible-core version, every installed collection with its version | `ansible-galaxy collection list --format json` |
+| Python | Python version, every installed package | `pip list --format json` |
+| System packages | every package with its version; those not from the base distribution first, in another colour | `rpm`/`dpkg-query` in the probe; the base from the layer match |
+| Playbook `<file>` | the `ee verify` checks against this image | only with `--playbook` |
+
+### Scope
+
+* **v1:** the General, Ansible, Python and System packages tabs. The
+  Playbook tab and `--playbook` follow once those exist (the description
+  comes first, as answered under open question 2); the checks are `ee verify`'s
+  own, run against an image that already exists, not a second implementation.
+* **System packages without a base:** when no base image is found locally, the
+  list is sorted by install time, latest first, and labelled a guess (as in
+  "Installed on top of the distribution" above).
+* **Base image:** v1 only uses a base that is already local (`--base`, the
+  config, a label, the layer match). Downloading it for the comparison is
+  wanted but later (`--pull-base`, never silent).
+* **`--json`:** welcome, not required for v1.
+* **Later, unchanged:** comparing two images or an image with its definition,
+  CVE data, Docker.
+
+### Answers to the open questions
+
+1. Input: an image; `--playbook` adds the verify checks.
+2. Description first, then suitability (the Playbook tab).
+3. Comparison later.
+4. `ee inspect`.
+
+## Status (2026-11-30)
+
+v1 is implemented as decided above (and the Playbook tab with `--playbook`, which shares `eeverify.CheckImage` with `ee verify`): `internal/eeinspect`, `tangsible ee
+inspect [--base image] [image]`, four tabs (General, Ansible, Python, System
+packages), the base found by its layers and probed a second time when it is
+local. Not done yet: ansible-playbook options for the Playbook tab's syntax check (inventory, `-e`), `--json`, `--pull-base`, a cache of probe results by image
+digest (every run starts one container per image, about 2 s each), and the
+dnf-history "installed on request" refinement.
+
+A base without python3 (`quay.io/fedora/fedora:41`) cannot run the probe, which
+used to switch the comparison off altogether. Now `runPackageProbe` lists its
+system packages with `sh` and `rpm`/`dpkg-query` (not apk), and its Python
+packages and collections are empty, so everything of that kind in the image is
+"added".
+

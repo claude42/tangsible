@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/playbook"
@@ -822,6 +823,9 @@ type ResolvedRender struct {
 // mattered more, front and center, than the module's general docs.
 func BuildOutputTabs(task *playbook.TaskNode, host string, sourceIndex map[string]string, resolved ResolvedRender, docs ResolvedRender, file ResolvedRender) (names []string, contents []string) {
 	raw := task.Raw[host]
+	if _, ran := task.Hosts[host]; !ran && slices.Contains(task.HostOrder, host) {
+		return buildPendingTabs(task, host, sourceIndex, resolved)
+	}
 	if len(raw) == 0 {
 		// Shouldn't happen in normal operation - every host recorded via
 		// recordHost always has some raw payload - but a live jsonl stream
@@ -905,6 +909,34 @@ func BuildOutputTabs(task *playbook.TaskNode, host string, sourceIndex map[strin
 	names = append(names, "Details")
 	contents = append(contents, BuildDetailsTab(decoded, raw))
 
+	return names, contents
+}
+
+// buildPendingTabs is BuildOutputTabs for a host a debug session is paused at
+// before the task ran on it (hook backend): nothing of a result exists, so the
+// tabs are the ones that describe the task itself.
+func buildPendingTabs(task *playbook.TaskNode, host string, sourceIndex map[string]string, resolved ResolvedRender) (names []string, contents []string) {
+	role, taskName := SplitRolePrefix(task.Name)
+	if role == "" {
+		role = RoleFromPath(task.Path)
+	}
+	var b strings.Builder
+	line := func(label, value, color string) {
+		fmt.Fprintf(&b, "[%s]%-8s[-][%s]%s[-]\n", KeyHighlightColor, label+":", color, tview.Escape(value))
+	}
+	if role != "" {
+		line("Role", role, ValueHighlightColor)
+	}
+	line("Task", taskName, ValueHighlightColor)
+	line("Host", host, ValueHighlightColor)
+	line("Status", "not run yet - paused before the task", NothingReportedColor)
+	names, contents = []string{"Task"}, []string{b.String()}
+	if def := BuildSourceTab(task.Path, sourceIndex); def != "" {
+		names, contents = append(names, "Task definition"), append(contents, def)
+	}
+	if !ResolvedTabHidden(resolved, sourceIndex[task.Path]) {
+		names, contents = append(names, "Resolved"), append(contents, BuildResolvedTab(resolved))
+	}
 	return names, contents
 }
 

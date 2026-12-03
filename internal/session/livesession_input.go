@@ -20,7 +20,7 @@ import (
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/diff"
-	"code.aw.net/claude/tangsible/internal/template"
+	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 )
@@ -116,7 +116,7 @@ func (s *liveSession) handleCtrlC(event *tcell.EventKey) (*tcell.EventKey, bool)
 	}
 	s.closeDialogs()          // harmless no-op if neither dialog is open
 	s.search.closeComposing() // ditto if the tab-search prompt isn't open
-	s.stdoutSearch.closeComposing()
+	s.stdout.search.closeComposing()
 	if s.processDone.Load() {
 		s.quitting.Store(true) // before Stop() - see main.go's race note
 		s.app.Stop()
@@ -211,7 +211,7 @@ func (s *liveSession) handleRerunDialogKey(event *tcell.EventKey) (*tcell.EventK
 	case tcell.KeyF1:
 		// F1 only - '?' must stay typeable in the fields. Closing help
 		// hands focus back to whichever field had it.
-		if s.debugMode {
+		if s.debug.mode {
 			s.help.Open(restartHelp, nil)
 		} else {
 			s.help.Open(rerunHelp, nil)
@@ -291,7 +291,7 @@ func (s *liveSession) handleGlobalQuit(event *tcell.EventKey) (*tcell.EventKey, 
 	if event.Key() != tcell.KeyRune || event.Rune() != 'q' {
 		return nil, false
 	}
-	if s.debugMode && s.debugLoopDriving {
+	if s.debug.mode && s.debug.loopDriving {
 		// q while F5/F10/F11 drive the run is a soft stop, same as F6 (kept
 		// on q because q is what gets hammered out of reflex): see
 		// debugSoftStop, and design-docs/DebugMode.md's "q's own soft stop
@@ -446,14 +446,14 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		}
 		s.navigateOutputTask(1)
 		return nil
-	case s.debugMode && event.Key() == tcell.KeyRune && event.Rune() == 'r':
+	case s.debug.mode && event.Key() == tcell.KeyRune && event.Rune() == 'r':
 		s.debugResetKey() // same as in the tree
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == '/':
 		s.search.open()
 		return nil
 	case uikit.IsHelpKey(event):
-		if s.view != nil {
+		if s.view.data != nil {
 			s.help.Open(viewOutputHelp, nil)
 			return nil
 		}
@@ -476,7 +476,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		if s.outputTask != nil {
 			if file := uikit.TaskSourceFile(s.outputTask.Path); file != "" {
 				s.app.Suspend(func() {
-					cmd := exec.Command(template.PreferredEditor(), file)
+					cmd := exec.Command(editor.Preferred(), file)
 					cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 					_ = cmd.Run()
 				})
@@ -484,7 +484,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 			}
 		}
 		return nil
-	case s.view != nil && event.Key() == tcell.KeyRune && event.Rune() == 'R':
+	case s.view.data != nil && event.Key() == tcell.KeyRune && event.Rune() == 'R':
 		s.viewReload()
 		return nil
 	}
@@ -509,13 +509,13 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 		}
 		s.jumpingToEnd = false
 		return nil
-	case s.view != nil && event.Key() == tcell.KeyRune && event.Rune() == 'R':
+	case s.view.data != nil && event.Key() == tcell.KeyRune && event.Rune() == 'R':
 		s.viewReload()
 		return nil
-	case s.view != nil && event.Key() == tcell.KeyRune && strings.ContainsRune("fosdEC", event.Rune()):
+	case s.view.data != nil && event.Key() == tcell.KeyRune && strings.ContainsRune("fosdEC", event.Rune()):
 		return nil // belong to a run; nothing to show in a static view
 	case uikit.IsHelpKey(event):
-		if s.view != nil {
+		if s.view.data != nil {
 			s.help.Open(viewTreeHelp, nil)
 			return nil
 		}
@@ -537,7 +537,7 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 	case event.Key() == tcell.KeyRune && event.Rune() == 'C':
 		s.collapseAll()
 		return nil
-	case s.debugMode && event.Key() == tcell.KeyRune && event.Rune() == 'r':
+	case s.debug.mode && event.Key() == tcell.KeyRune && event.Rune() == 'r':
 		// DebugMode.md, "Restart": back to the idle state, nothing run.
 		s.debugResetKey()
 		return nil

@@ -60,7 +60,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// reading the bare parameter directly - unaffected by this.
 	s.state = state
 	s.playbookName = playbookName
-	s.statsCSVName = statsCSVName
+	s.stats.csvName = statsCSVName
 	s.isRole = isRole
 	s.procH = procH
 	s.processDone = processDone
@@ -81,20 +81,19 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.revisitReturn = revisitReturn
 	s.targetPlaybook = targetPlaybook
 	s.targetRole = targetRole
-	// debugMode is derived from debugCfg.BPS rather than taking its own
+	// debug.mode is derived from debugCfg.BPS rather than taking its own
 	// explicit bool parameter - "a debug session is exactly the one with
 	// a breakpoint set" is the simplest thing that's always true, and
 	// keeps every other debug field's own zero value (nil) meaningful on
 	// its own for every other Verb, with nothing to keep in sync.
-	s.debugMode = debugCfg.BPS != nil
-	s.debugCopyPlaybookPath = debugCfg.CopyPlaybookPath
-	s.debugBPS = debugCfg.BPS
-	s.debugCursor = debugCfg.Cursor
-	s.debugPlaybookDir = debugCfg.PlaybookDir
-	s.debugCopyDir = debugCfg.CopyDir
-	s.debugRefresher = debugCfg.Refresher
-	s.view = c.View
-	if s.debugMode {
+	s.debug.mode = debugCfg.BPS != nil
+	s.debug.playbook = debugCfg.Playbook
+	s.debug.bps = debugCfg.BPS
+	s.debug.cursor = debugCfg.Cursor
+	s.debug.playbookDir = debugCfg.PlaybookDir
+	s.debug.locations = debugCfg.Locations
+	s.view.data = c.View
+	if s.debug.mode {
 		// debug keeps -t/--skip-tags/-l inside its passthrough arguments;
 		// the restart dialog shows them as its fields' starting values.
 		parsed := config.ParsePassthroughArgs(passthroughArgs)
@@ -136,7 +135,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// back to the cursor on every call - including the heartbeat ticker's,
 	// every 200ms, while a run is still live, fighting any mouse-wheel
 	// panning the user just did. See RestoreCurrentItem's own doc comment.
-	s.following = s.view == nil // auto-follow the newest row until the user navigates away (a static view has no newest row)
+	s.following = s.view.data == nil // auto-follow the newest row until the user navigates away (a static view has no newest row)
 	// s.everStarted is false whenever nothing has actually been spawned yet
 	// (pendingSpawned false - main.go's own ground truth, pending != nil
 	// there) - see s.rebuild()'s own use of it below: processDone starts
@@ -256,7 +255,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// Moved up here (was previously declared after rebuild/hooks) - s.rebuild()
 	// now updates it on every call, so it must exist first.
 	s.topBar = tview.NewTextView().SetDynamicColors(true).
-		SetText(uikit.TopBarText(s.playbookName, s.topBarLabel(), s.state.AllHosts, 0, false, s.currentFilter, 0, 0, 20, s.chromeColorName(), s.showElapsed()))
+		SetText(uikit.TopBarText(uikit.TopBarInfo{PlaybookName: s.playbookName, Label: s.topBarLabel(), Hosts: s.state.AllHosts, Filter: s.currentFilter, Width: 20, BgColorName: s.chromeColorName(), ShowElapsed: s.showElapsed()}))
 	s.topBar.SetTextStyle(s.chromeStyle)
 
 	// The cursor row's actual look (black-on-light-gray title, black bold
@@ -308,58 +307,58 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 
 	// s.watch (design-docs/DebugMode.md's "Stage 4", livesession_watch.go)
 	// - built unconditionally the same way s.search is, inert until
-	// s.debugMode gates handleWatchKey's own 'v' binding.
+	// s.debug.mode gates handleWatchKey's own 'v' binding.
 	s.watch = newWatchPanel(s.app, s.watchCurrentSnapshot)
 	s.watch.input.SetAutocompleteFunc(s.watchMatchCandidatesFunc).
 		SetAutocompletedFunc(s.watchAutocompleted)
 
 	// The raw-output view ('o', livesession_stdout.go) - its own page,
 	// own bars, and its own search panel over its one TextView.
-	s.stdoutView = tview.NewTextView().SetDynamicColors(true) // wraps, like a terminal
+	s.stdout.view = tview.NewTextView().SetDynamicColors(true) // wraps, like a terminal
 	// ansible's own uncolored lines (banners, and everything with color
 	// off) would otherwise be tview's default white.
-	s.stdoutView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.stdoutTopBar = tview.NewTextView().SetDynamicColors(true)
-	s.stdoutTopBar.SetTextStyle(s.chromeStyle)
-	s.stdoutBottomBar = tview.NewTextView().SetText(stdoutBar)
-	s.stdoutBottomBar.SetTextStyle(s.chromeStyle)
-	s.stdoutSearch = newTextSearchPanel(s.app, func() (*tview.TextView, bool) { return s.stdoutView, true },
-		stdoutBar, "esc/o/q: back", s.stdoutBottomBar, s.stdoutView, s.outputBottomBarNormalStyle)
+	s.stdout.view.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stdout.topBar = tview.NewTextView().SetDynamicColors(true)
+	s.stdout.topBar.SetTextStyle(s.chromeStyle)
+	s.stdout.bottomBar = tview.NewTextView().SetText(stdoutBar)
+	s.stdout.bottomBar.SetTextStyle(s.chromeStyle)
+	s.stdout.search = newTextSearchPanel(s.app, func() (*tview.TextView, bool) { return s.stdout.view, true },
+		stdoutBar, "esc/o/q: back", s.stdout.bottomBar, s.stdout.view, s.outputBottomBarNormalStyle)
 	stdoutFlex := tview.NewFlex().
 		SetDirection(tview.FlexRow).
-		AddItem(s.stdoutTopBar, 1, 0, false).
-		AddItem(s.stdoutView, 0, 1, true).
-		AddItem(s.stdoutSearch.footer, 1, 0, false)
+		AddItem(s.stdout.topBar, 1, 0, false).
+		AddItem(s.stdout.view, 0, 1, true).
+		AddItem(s.stdout.search.footer, 1, 0, false)
 
 	// The statistics screen ('s', livesession_stats.go): own page and bars,
 	// a tab pane over one TextView per statistic.
-	s.statsOverviewView = tview.NewTextView().SetDynamicColors(true)
-	s.statsOverviewView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsHostsView = tview.NewTextView().SetDynamicColors(true)
-	s.statsHostsView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsPlaysView = tview.NewTextView().SetDynamicColors(true)
-	s.statsPlaysView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsTimelineView = tview.NewTextView().SetDynamicColors(true)
-	s.statsTimelineView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsTasksView = tview.NewTextView().SetDynamicColors(true)
-	s.statsTasksView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	s.statsAllTasksView = tview.NewTextView().SetDynamicColors(true)
-	s.statsAllTasksView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.overviewView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.overviewView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.hostsView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.hostsView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.playsView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.playsView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.timelineView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.timelineView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.tasksView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.tasksView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	s.stats.allTasksView = tview.NewTextView().SetDynamicColors(true)
+	s.stats.allTasksView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 	// The label's P carries a combining low line: the hint for the p key.
-	s.statsPlayPicker = uikit.StyleDropDown(tview.NewDropDown().SetLabel("P\u0332lay: "))
-	s.statsTabs = uikit.NewTabbedPane()
-	s.statsTabs.SetHeaderStyle(s.chromeStyle, s.chromeColorName())
-	s.statsTabs.SetTabs(statsTabNames, []tview.Primitive{s.statsOverviewView, s.statsHostsView, s.statsPlaysView, s.statsTimelineView,
-		s.statsAllTasksView, uikit.NewHeaderedText(s.statsPlayPicker, s.statsTasksView)})
-	s.statsTopBar = tview.NewTextView().SetDynamicColors(true)
-	s.statsTopBar.SetTextStyle(s.chromeStyle)
-	s.statsBottomBar = tview.NewTextView().SetText(statsBar)
-	s.statsBottomBar.SetTextStyle(s.chromeStyle)
+	s.stats.playPicker = uikit.StyleDropDown(tview.NewDropDown().SetLabel("P\u0332lay: "))
+	s.stats.tabs = uikit.NewTabbedPane()
+	s.stats.tabs.SetHeaderStyle(s.chromeStyle, s.chromeColorName())
+	s.stats.tabs.SetTabs(statsTabNames, []tview.Primitive{s.stats.overviewView, s.stats.hostsView, s.stats.playsView, s.stats.timelineView,
+		s.stats.allTasksView, uikit.NewHeaderedText(s.stats.playPicker, s.stats.tasksView)})
+	s.stats.topBar = tview.NewTextView().SetDynamicColors(true)
+	s.stats.topBar.SetTextStyle(s.chromeStyle)
+	s.stats.bottomBar = tview.NewTextView().SetText(statsBar)
+	s.stats.bottomBar.SetTextStyle(s.chromeStyle)
 	statsFlex := tview.NewFlex().
 		SetDirection(tview.FlexRow).
-		AddItem(s.statsTopBar, 1, 0, false).
-		AddItem(s.statsTabs.Primitive(), 0, 1, true).
-		AddItem(s.statsBottomBar, 1, 0, false)
+		AddItem(s.stats.topBar, 1, 0, false).
+		AddItem(s.stats.tabs.Primitive(), 0, 1, true).
+		AddItem(s.stats.bottomBar, 1, 0, false)
 
 	s.outputFlex = tview.NewFlex().
 		SetDirection(tview.FlexRow).
@@ -456,7 +455,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// own type doc comment for exactly what it does and doesn't own (in
 	// particular: not s.rerunForm above, which openRerunDialog/submitRerun
 	// below and SetMouseCapture/SetInputCapture still reach directly).
-	s.rerunFields = newRerunFieldSync(s.rerunForm, state, knownTags, knownPlayNames, knownGroups, initialRerunDefaults, !s.debugMode, s.debugMode)
+	s.rerunFields = newRerunFieldSync(s.rerunForm, state, knownTags, knownPlayNames, knownGroups, initialRerunDefaults, !s.debug.mode, s.debug.mode)
 
 	// s.outputTask/s.outputHost track which (task, host) pair the output page
 	// is currently showing, so navigateOutputTask (below) knows where
@@ -480,11 +479,11 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// touches it from inside s.app.QueueUpdateDraw), so - like everything
 	// else in this file - it needs no locking of its own.
 	s.resolveCache = map[resolveKey]uikit.ResolvedRender{}
-	s.debugTaskVarsCache = map[debugVarsKey]json.RawMessage{}
-	s.debugVaultMaskCache = map[debugVarsKey]vaultMask{}
+	s.debug.taskVarsCache = map[debugVarsKey]json.RawMessage{}
+	s.debug.vaultMaskCache = map[debugVarsKey]vaultMask{}
 	s.moduleDocs = map[string]*moduleDocEntry{}
-	s.debugOriginCache = map[debugVarsKey]map[string]string{}
-	s.debugSetNames = map[debugVarsKey]map[string]bool{}
+	s.debug.originCache = map[debugVarsKey]map[string]string{}
+	s.debug.setNames = map[debugVarsKey]map[string]bool{}
 
 	// s.docsCache holds every module's own ResolvedRender for the "Docs" tab
 	// (ansibledoc.go's ansibledoc.FetchAnsibleDoc), keyed by the task's own "action"
@@ -766,7 +765,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// time (what the pre-refactor code did here, safely, by accident) -
 	// this fixes it up now that a real one exists.
 	s.search.app = s.app
-	s.stdoutSearch.app = s.app
+	s.stdout.search.app = s.app
 	s.help = uikit.NewHelpOverlay(s.app, s.pages)
 
 	// Terminal color-capability probe, design-docs/Morehosts.md:
@@ -869,7 +868,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// they were added), so this one call controls both at once.
 	s.rerunForm.SetButtonsAlign(tview.AlignRight)
 	buttonLabel := "Re-run"
-	if s.debugMode {
+	if s.debug.mode {
 		buttonLabel = "Restart"
 	}
 	s.rerunForm.AddButton("Cancel", s.closeDialogs).AddButton(buttonLabel, s.submitRerun)

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 )
 
 func raw(s string) json.RawMessage { return json.RawMessage(s) }
@@ -92,6 +94,7 @@ func TestParseRejectsGarbage(t *testing.T) {
 
 // The real loader against the fixture project (needs ansible).
 func TestRunFixtureProject(t *testing.T) {
+	skipBeforeOrigins(t)
 	if _, err := exec.LookPath("ansible-playbook"); err != nil {
 		t.Skip("ansible-playbook not installed")
 	}
@@ -171,6 +174,7 @@ func TestRunUnknownHostAndNoPlaybook(t *testing.T) {
 // An inventory beside the playbook shares its group_vars/host_vars directories:
 // the files are listed once, as the playbook's (the higher level).
 func TestRunInventoryBesidePlaybookListsSharedFilesOnce(t *testing.T) {
+	skipBeforeOrigins(t)
 	if _, err := exec.LookPath("ansible-playbook"); err != nil {
 		t.Skip("ansible-playbook not installed")
 	}
@@ -210,5 +214,16 @@ func TestRunInventoryBesidePlaybookListsSharedFilesOnce(t *testing.T) {
 		if len(v.Defs) != 1 || !strings.HasPrefix(v.Defs[0].Level, "inventory ") {
 			t.Errorf("%s without a playbook should be an inventory definition: %+v", v.Name, v.Defs)
 		}
+	}
+}
+
+// skipBeforeOrigins skips a test that runs the real crawl on an ansible-core
+// older than 2.19: without data tags no value has a file and line, and the
+// Variables tab is not offered there either.
+func skipBeforeOrigins(t *testing.T) {
+	t.Helper()
+	out, err := exec.Command("ansible-playbook", "--version").Output()
+	if err == nil && !ansiblever.AtLeast(string(out), ansiblever.MinOrigins) {
+		t.Skip("the crawl needs ansible-core 2.19+ (data tags)")
 	}
 }

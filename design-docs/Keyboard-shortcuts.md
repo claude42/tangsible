@@ -122,6 +122,15 @@ the playbook when the editor returns), `R` reloads it, Esc goes back. `r` opens 
 session becomes a normal run. `f` (filter), `o`, `s`, `d`, `E`, `C` do
 nothing. `q`/Ctrl-C quit.
 
+## `ee inspect`
+
+Four tabs (General, Ansible, Python, System packages; a fifth, Playbook, with `--playbook`) of a text view each:
+Tab/Shift-Tab switch tabs, `/` searches the tab (`n`/`N` step through
+matches, Esc clears), `y` copies it, the usual scroll aliases (`j`/`k`,
+`b`/Space, `G`, ...) work, `?`/F1 shows the help, `q`/Ctrl-C quit. In the
+lists, `+` marks what was added on top of the base image and `~` what has
+another version there (`inspectHelp` in `internal/eeinspect/helptables.go`).
+
 ## Variables tab (`host`, `hosts`, `inventory`)
 
 The third tab of the host views (`Variables.md`): one line per variable of the

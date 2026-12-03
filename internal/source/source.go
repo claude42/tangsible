@@ -53,6 +53,10 @@ type TaskLocation struct {
 	// last non-blank line.
 	EndLine int
 
+	// Name is the task's literal name: value ("" when it has none; an
+	// unrendered "{{ ... }}" is kept as written).
+	Name string
+
 	// IndentCols is the 0-indexed column (number of leading spaces) this
 	// task's own sibling keys are written at - e.g. 2 for "- name: foo"
 	// followed by "  command: bar". A new sibling key spliced in at this
@@ -70,16 +74,10 @@ type TaskLocation struct {
 // would ever need to pause there) and any flow-style task ("- {name: foo,
 // command: bar}"), which a line-based splice can't safely extend.
 //
-// Skips ".tangsible" the same way debugcopy.BuildShadowCopy's own walk
-// does: a debug session killed before its cleanup ran (crash, kill -9,
-// tmux session torn down instead of quitting via "q") can leave a stale
-// ".tangsible/debug/<runID>/" shadow copy behind under the playbook's own
-// directory. Without this, a later debug invocation's locations would
-// include paths under that *old* copy, which the new shadow copy never
-// receives (BuildShadowCopy excludes ".tangsible" when building it) -
-// SpliceDebuggerAlways would then fail with a plain "no such file or
-// directory" trying to splice a location that doesn't exist in the new
-// copy, with nothing in the error pointing at the real, stale cause.
+// Skips ".tangsible": earlier versions made debug sessions a shadow copy of
+// the project under ".tangsible/debug/<runID>/" (and left a stale one behind
+// when killed before cleanup); its already-edited files must never count as
+// the project's own tasks.
 func ListTaskLocations(playbookPath string) []TaskLocation {
 	var locations []TaskLocation
 
@@ -962,8 +960,13 @@ func recordLocation(path string, item *yaml.Node, endLine int, locations *[]Task
 	if endLine < start {
 		endLine = start
 	}
+	name := ""
+	if n := mappingValue(item, "name"); n != nil && n.Kind == yaml.ScalarNode {
+		name = n.Value
+	}
 	*locations = append(*locations, TaskLocation{
 		Path:       path,
+		Name:       name,
 		StartLine:  start,
 		EndLine:    endLine,
 		IndentCols: item.Content[0].Column - 1,

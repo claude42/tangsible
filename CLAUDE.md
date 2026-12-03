@@ -20,9 +20,9 @@ opens its dialog first - `design-docs/ImplicitRun.md`):
 `run`, `rerun`, `role`, `revisit`, `debug`, `view` share the live tree/TUI
 machinery (`internal/session`) - `debug` (`design-docs/DebugMode.md`)
 adds breakpoint/pause state on top, not a second TUI of its own;
-`template`, `host`/`hosts`/`inventory`, `vault`, `ee init`/`ee verify`/`ee build`/`ee push`, `version` are standalone
+`template`, `host`/`hosts`/`inventory`, `vault`, `ee init`/`ee verify`/`ee build`/`ee push`/`ee inspect`, `version` are standalone
 programs that never build the live tree. Requires `ansible-playbook` and
-a real TTY. Root `main.go` just calls `session.Main`.
+a real TTY. Targets ansible-core 2.19+ (the oldest maintained release is 2.20; Debian 13 ships 2.19): that is what the tests run against; older ones are not blocked, but the Variables tab is not offered before 2.19 and `debug` needs 2.16+ and shows no variables (no Variables/Resolved tab, no watch values: vaulted values cannot be told apart) before 2.19 (`debugShowsVariables`). Root `main.go` just calls `session.Main`.
 
 ## Commands
 
@@ -33,10 +33,14 @@ go test ./...                     # unit tests; -run <Name> for one
 "$(head -1 "$(command -v ansible-playbook)" | sed 's/^#! *//')" -m unittest discover -s callback-tests
                                   # callback plugin: ansible's own interpreter (some tests
                                   #   import ansible; python3 on PATH may lack it, e.g. macOS)
+"$(head -1 "$(command -v ansible-playbook)" | sed 's/^#! *//')" -m unittest discover -s internal/debughooks/tests
+                                  # debug hook launcher (design-docs/DebugHooks.md): same interpreter rule;
+                                  #   real ansible-playbook runs, slow-ish (~1 min)
 go test -tags e2e ./...           # + tmux-driven e2e (e2e/rerun_test.go; needs tmux, ansible-playbook;
                                   #   e2e/ee_test.go also needs podman + TANGSIBLE_EE_IMAGE=<pulled image>, e.g.
                                   #   podman pull ghcr.io/ansible-community/community-ee-base:latest)
 make test-ansible VERSION=2.20      # all of the above against another ansible-core
+                                  #   (make test-ansible-all: the supported 2.19 - 2.22, ~6 min each)
                                   #   (scripts/test-ansible.sh: own venv, isolated HOME)
 go run . run testdata/outcomes.yml -i localhost,
 go run . run testdata/multihost.yml -i testdata/multihost-inventory.ini
@@ -72,12 +76,12 @@ orchestration + the live TUI) · one package per standalone verb (`role`,
 `template`, `host`, `revisit`, `diff`, `vault*`) · `internal/varscrawl` + `internal/variables` (the host verbs' Variables tab: the crawl - ansible's own code, one variable source at a time in precedence order, plus ansible's own merged answer to check it against - and the tab's body, `variables.Pane`; `design-docs/Variables.md`) · `internal/staticplay` (`view`'s static
 playbook loader: ansible's own parser in an embedded Python script, so `view`
 shows a playbook's plays and tasks - with host pattern, source and docs - and
-runs nothing; `design-docs/View.md`) · `internal/debugcopy`/
-`internal/debugrun`/`internal/debugverb` (debug mode's own headless
-primitives: shadow-copy/splice, the live process driver + breakpoint
-policy, and skeleton-seeded state/event resolution, respectively -
-`internal/session` is their only caller, same as any other verb-specific
-package above) · `internal/inventory`, `internal/ansibledoc`, `internal/rolepath` (small
+runs nothing; `design-docs/View.md`) · `internal/debughooks`/
+`internal/debugrun`/`internal/debugverb` (debug mode's own pieces: the
+embedded launcher that hooks ansible, the live process driver + breakpoint
+policy, and skeleton-seeded state/event resolution, respectively - the last
+two headless, `internal/session` is their only caller, same as any other
+verb-specific package above) · `internal/inventory`, `internal/ansibledoc`, `internal/rolepath` (small
 shared clients) · `internal/ee` (execution-environment podman command
 builder, pure; `design-docs/ExecutionEnvironments.md`) · `internal/eeinit` (`ee init`'s draft generator, pure core; `design-docs/EEInit.md`). Only `internal/session` (its `tui.go` and `livesession*.go`) and
 `internal/uikit` touch `tview`/`tcell`; `session/main.go` doesn't, and
@@ -330,23 +334,32 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   can't reproduce ansible-vault's indentation); never touches tview. Several
   vault ids (`--vault-id`, `vault_identity_list`): a value keeps its label, one
   no given password opens shows as `<vaulted: label>` and is saved unchanged.
-- **Debug** (`DebugMode.md`): a `liveSession` with breakpoint/pause state
+- **Debug** (`DebugHooks.md`; `DebugMode.md` is the design log, its REPL/shadow-copy
+  parts are history): a `liveSession` with breakpoint/pause state
   layered on, not a second TUI - the real tree, two-pane layout, and
-  drill-down are the exact same ones `run`/`rerun`/`role` use. Breakpoints
-  + step on ansible-core's own `debugger:` keyword, spliced onto every
-  task in a disposable hardlink shadow copy (`internal/debugcopy`);
-  `internal/debugrun` drives it over a second pipe pair alongside the
-  normal jsonl event stream, deciding which pauses to surface
-  (`BreakpointSet`); `internal/debugverb.SeedState` pre-builds the whole
+  drill-down are the exact same ones `run`/`rerun`/`role` use. It runs
+  `ansible-playbook` on the **real files** in one process under an embedded
+  launcher (`internal/debughooks`) that hooks `StrategyBase` (ansible-core
+  2.16+; `debugrun.ProbeHooks` refuses an unhookable one before the TUI opens;
+  the launcher forces `linear`, `debugverb.HasNonLinearStrategy` only feeds the
+  top bar's note); `internal/debugrun`'s `HookSession` drives it over a
+  second pipe pair next to the normal jsonl event stream, and its policy
+  (`BreakpointSet`, `pauseSurfaces`) decides which pauses to surface;
+  `internal/debugverb.SeedState` pre-builds the whole
   predicted tree from a `--list-tasks` skeleton up front (so breakpoints
   can be armed before anything runs), and `debugverb.Cursor` resolves
   each live event against it - deliberately never through
   `PlaybookState.Apply`, which can't reuse those pre-built nodes at all
-  once a real run starts. F5/F9/F10/F11/F12 run/toggle-breakpoint/
-  next-task/step/redo (`livesession_debug.go`), F6 (or q) soft stop while running; `r` (paused or finished; the
-  re-run dialog's tags/skip-tags/hosts fields) returns to the idle state and rebuilds the shadow copy and tree from
-  the files on disk (`debugverb.Refresher`, `debugRestart`; DebugMode.md
-  "Restart"); two extra chrome colors
+  once a real run starts. Breakpoints are keyed by `path:line`
+  (`debugverb.LocationKey`), so two tasks sharing a name are separate ones.
+  It stops *before* a task (breakpoint, F10, F11: `debugrun.PhaseBefore`, a
+  "not run yet" host row, `set` applies to the run) and shows the result only
+  for F11 or a failure, armed or not (`PhaseResult`). F5/F9/F10/F11/F12
+  run/toggle-breakpoint/next-task/step/redo (`livesession_debug.go`; redo only
+  after the task ran), F6 (or q) soft stop while running; `r` (paused or finished; the
+  re-run dialog's tags/skip-tags/hosts fields) returns to the idle state and re-probes the skeleton
+  from the files on disk (`debugverb.Reprepare`, `debugRestart`; armed
+  locations follow their task); two extra chrome colors
   (`chrome_debug_running`/`chrome_debug_paused`) mark a session actually
   running vs. paused, on top of the four other chrome states. `v` opens
   a persistent variable watch explorer (`livesession_watch.go`,
@@ -357,13 +370,14 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   grammar, not full Jinja), re-evaluated live as the tree selection
   moves, rendered unavailable (not an error) for an expression that
   doesn't currently resolve. The same field also *sets* one: `expr =
-  value` writes `value` (forwarded verbatim, as raw Python) straight into
-  the paused task's own live `task_vars`; the next F12 redo sees it (the
-  task's arguments are re-templated first, `update_task`, `debugrun.
-  Session.Redo`), but never a later task - only valid while the current
-  selection is exactly the live pause (`debugIsPaused`), since that's the
-  only task/host `task_vars` exists for right now.
-- **Variables** (`Variables.md`): the Variables tab of `host`/`hosts`/`inventory` - where each variable of a host is defined, all definitions in ansible's order of precedence; Enter on a definition shows its file in the tab. `internal/varscrawl/loader.py` makes `VariableManager.get_vars`'s own calls one source at a time (so each layer keeps file and line) and also asks ansible for its merged answer; `varscrawl.merge` puts ansible's winner on top and flags a disagreement (`?`). Host side only; play-level variables are v2. Private ansible API: `AnsibleInternals.md` #21.
+  value` writes the Jinja expression `value` into the paused task's own live
+  `task_vars` (before the task: it applies to the run; after: the next F12 redo
+  sees it, the task's arguments re-templated first), never a later task - only
+  valid while the current selection is exactly the live pause
+  (`debugIsPaused`), since that's the only task/host `task_vars` exists for
+  right now. The debug e2e tests (`go test -tags e2e -run Debug ./e2e`) and
+  the launcher's Python tests (`make test-ansible`'s `hooks` suite) cover it.
+- **Variables** (`Variables.md`): the Variables tab of `host`/`hosts`/`inventory` (not offered before ansible-core 2.19, which has no data tags: `ansiblever.HostOrigins`) - where each variable of a host is defined, all definitions in ansible's order of precedence; Enter on a definition shows its file in the tab. `internal/varscrawl/loader.py` makes `VariableManager.get_vars`'s own calls one source at a time (so each layer keeps file and line) and also asks ansible for its merged answer; `varscrawl.merge` puts ansible's winner on top and flags a disagreement (`?`). Host side only; play-level variables are v2. Private ansible API: `AnsibleInternals.md` #21.
 - **Execution environments** (`ExecutionEnvironments.md`): `run`/`rerun`/
   `role` (and a rerun from `revisit`) run in a podman container when
   `[execution_environment]` or `--ee` names an image (`--no-ee` forces the
@@ -439,6 +453,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   tangsible never reads, stores or passes one, and nothing goes into
   `config.toml`; the login hint matches only wording seen from a real registry
   (`eepush.AuthFailure`).
+- **EE inspect** (`EEinspect.md`): `tangsible ee inspect [--base image] [image]` is the one `ee` verb with a screen (four tabs: General, Ansible, Python, System packages; `session.Main` calls `applyColors()` for it). Stage 1 is `podman image inspect`, before the screen opens; one throw-away container then runs the embedded `internal/eeinspect/probe.py` through `runner.NewToolCommand("python3", ...)` (the identity and options of a real run, `pull_policy = never`; a missing image is an error, never a pull). Without `python3` in the image only stage 1 shows. The base is found by `IsBaseOf` (its `RootFS.Layers` are a prefix of the image's), candidates `--base`, `base_image`, the definition's, the label - never pulled; a second probe of the base feeds `Compare`. `--playbook file` adds a Playbook tab: `eeverify.CheckImage` (shared with `ee verify`: syntax check, then one run for modules/lookups/binaries) against the image, run last because it re-points `runner` at the image. `res` is only changed on the event loop (`collect`'s `apply`).
 - **Notifications** (`Notifications.md`): OSC 9/777/99 or BEL; never for
   something the user just did; ignored failures don't notify.
 - **In-tab search** (`Search.md`) and **copy** (`CopyToClipboard.md`):

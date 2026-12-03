@@ -130,7 +130,7 @@ For system-wide installation, `install.sh --prefix /usr/local` installs Tangsibl
 
 ## Requirements
 
-- Ansible Core
+- Ansible Core 2.19 or newer. That is what Tangsible is developed and tested against (2.19 to 2.22). Older releases are not blocked and most of Tangsible works on them, but they are not tested, the host views' Variables tab is not offered before 2.19 (it needs the data tags that ansible-core 2.19 introduced), and `debug` needs 2.16 at least and shows no variables (no Variables or Resolved tab, no watch values) before 2.19, since it could not hide vault-encrypted values there.
 - Podman - only required for running playbooks inside execution environments.
 - Ansible Builder - only required for creating new execution environments.
 - A real terminal (TTY). Tangsible opens a full-screen interface and cannot run in a piped or headless shell.
@@ -182,6 +182,7 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible ee verify` | Build and check an EE definition against a playbook |
 | `tangsible ee build` | Build an execution-environment image |
 | `tangsible ee push` | Push configured image tags to their registries |
+| `tangsible ee inspect` | Look inside an execution-environment image |
 
 ## Run and debug playbooks
 
@@ -304,6 +305,8 @@ Tangsible renders the template through Ansible's own templating system, using th
 
 For templates in a conventional role template directory, the role's variables are made available automatically. Press `e` to edit the template in `$VISUAL` or `$EDITOR`; Tangsible renders it again after you save.
 
+A variable that is undefined doesn't stop the render: the rest of the template is shown, and each unresolved `{{ expression }}` appears as its own text, underlined (the host's tab name is colored too). Only expressions can be shown this way - an undefined variable in a `{% if %}` or `{% for %}`, or in an included file, still shows ansible's error.
+
 ### Edit individual Vault-encrypted variables
 
 ```sh
@@ -336,10 +339,10 @@ The same EE support is available for `tangsible role`. It is not currently avail
 Stock EE images generally contain few collections. `tangsible ee init` creates a starting `execution-environment.yml` based on the modules and dependencies used by a playbook and its roles:
 
 ```sh
-tangsible ee init [--base <image>] [--resolve-packages] [--offline] [--latest] [-t <tag> ...] [playbook.yml]
+tangsible ee init [--base <image>] [--resolve-packages] [--offline] [--latest] [--ansible-core <version>] [-t <tag> ...] [playbook.yml]
 ```
 
-Without `--base` (or `base_image` in the config), `ee init` looks up the community base image whose ansible-core matches your host's (the newest release of the same series if there is no exact match) and pins collections to the versions installed on your host, asking Galaxy only for those you lack. `--latest` takes the newest base image and the newest compatible collection versions instead. If the registry or Galaxy cannot be reached, the built-in default image and unpinned collections are used; `--offline` skips the lookups.
+Without `--base` (or `base_image` in the config), `ee init` looks up the community base image whose ansible-core matches your host's (the newest release of the same series if there is no exact match) and pins collections to the versions installed on your host, asking Galaxy only for those you lack. `--latest` takes the newest base image and the newest compatible collection versions instead. If the registry or Galaxy cannot be reached, the built-in default image and unpinned collections are used; `--offline` skips the lookups. `--ansible-core 2.22` (or `2.22.1`) installs that ansible-core on top of the base image and takes each collection's newest version that admits it (not the host's), for when no base image has it yet. It contradicts `--latest` and `--offline`.
 
 The generated file is a draft, not a guarantee that every dependency can be inferred. Anything that cannot be determined statically is left as a `# TODO` for you to review.
 
@@ -360,6 +363,14 @@ Once the definition is ready, build the image with:
 ```sh
 tangsible ee build
 ```
+
+### Inspect an image
+
+```sh
+tangsible ee inspect [--base <image>] [--playbook <file>] [image]
+```
+
+Opens a tabbed view of an existing image (default: `image` under `[execution_environment]`): what it is, its ansible-core and collections, Python packages and system packages, and whether it suits tangsible's own runs. When the image's base image is present locally, the lists mark what was added on top of it. With `--playbook` an extra tab runs the checks of `ee verify` (syntax check, modules, lookups, binaries) against the image and shows what it lacks. Nothing is pulled and the image is not changed.
 
 ### Push the image
 

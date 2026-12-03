@@ -516,6 +516,38 @@ becomes redundant.
   the controller whatever the task's host is not `ControllerOnly`:
   `synchronize` needs `rsync` on the controller for every task ("`rsync` must
   be installed on both the local and remote host").
+- A `filter` rule (`json_query` -> `jmespath`, `password_hash` -> `passlib`)
+  fires on `| name` (short or qualified) in any string scalar or template
+  (`filters.go`); a filter always runs on the controller. Only the rules'
+  own names are looked for. The filter's collection (from the rule's
+  qualified name, no host lookup; `ansible.builtin` is dropped) is added to
+  `dependencies.galaxy` like a module's (`FilterNeeded`). A hit in a string that is not Jinja (a shell command
+  with `| json_query`) is possible; the draft shows where it was found.
+- A `variable` rule (`ansible_password`, `ansible_ssh_pass`,
+  `ansible_ssh_password` -> `sshpass`) fires on that name as a *key* in a
+  YAML file: the project's own YAML (play vars, a YAML inventory beside the
+  playbook) and `group_vars/`/`host_vars/` next to the playbook
+  (`connvars.go`). The value is never read or shown. It is a guess that the
+  connection is ssh (`winrm` also uses `ansible_password`; the comment says
+  so), and it cannot see a password given on the command line (`-k`), in an
+  INI inventory, outside the playbook's directory, or in a vault-encrypted
+  file. The probe skips the package when the image has `sshpass`.
+- A `Plugin` ending in `*` matches every plugin of that kind with that prefix
+  (`community.mysql.*`); the draft shows one entry per rule, with the
+  evidence of all its plugins. A rule's `Todo` (no package manager has it:
+  `op`, `bw`, `lpass`) becomes a `# TODO:` in the draft, unless the base
+  image already has its `Binaries`.
+- A `variable` rule may be `name=value` for a value that is no secret:
+  `ansible_connection: winrm` / `psrp` (also `connection:` and the
+  `ansible.builtin.` names) -> `pywinrm` / `pypsrp`. The only values read.
+- A rule may name `Binaries` (what its `System` packages provide) and
+  `Modules` (what its `Pip` packages provide, as the name to import:
+  `dnspython` -> `dns`). They are added to the base-image probe (`py:<module>`
+  arguments are tried with the image's `python3`; no python3 counts as
+  missing), and when the image has them all the packages are left out.
+  `synchronize` -> `rsync` is why: ansible.posix's bindep.txt lists rsync for
+  `platform:redhat` only, so a Debian-based image needs the entry and an RPM
+  one doesn't.
 - Names are matched after resolution, so `dig` and `community.general.dig`
   both hit the same rule.
 - Not user-extensible in v1 (see "Later").
@@ -1349,11 +1381,11 @@ check says so), `config.toml` entries for a registry or credentials, docker.
 
 - `ee push -t <name>` for one name of several, and `ee build --push`.
 - **Implied-dependency rules table**: specified above for lookups and
-  controller-side modules. Later: filters (`json_query` -> `jmespath`,
-  `password_hash` -> `passlib`), `sshpass` for password SSH, and whether the
-  table is user-extensible (config or `.tangsible/`).
-- Filters and tests (regex out of templates/vars, map via
-  `ansible-doc -t filter --list`); lookups are specified above.
+  controller-side modules. Later: more filter and variable rules, and whether the table is user-extensible (config or `.tangsible/`).
+- Filters and tests beyond the rule table's own: filters are found only by
+  the names of the `filter` rules (a regex over string scalars and templates,
+  `filters.go`), not mapped to collections via `ansible-doc -t filter
+  --list`; lookups are specified above.
 - `requires_ansible` check against the pinned ansible-core.
 - Binaries used by `command`/`shell` (now specified above, as "Controller-side
   binaries").
@@ -1815,3 +1847,173 @@ the tag is pinned in the file, so later builds don't move. Collections keep the
 order of "Which version": installed versions are pinned, Galaxy fills the rest,
 filtered by the *chosen image's* ansible-core. Not done: warning when an installed
 collection's `requires_ansible` rules out a fallback image's core.
+
+### `--ansible-core <version>` (2026-12-01)
+
+For an ansible-core no community base image has yet (2.22 while the newest
+image is 2.21.6). `2.22` means the newest 2.22 release (`ansible-core>=2.22,<2.23`),
+`2.22.1` or `2.22.0rc1` is pinned exactly. The draft gets a real
+`dependencies.ansible_core: package_pip:` entry (instead of the commented one
+that repeats the base's own version), so the build installs it on top of the
+base, and the "base has no ansible-core" TODO is not written.
+
+It is mutually exclusive with `--latest` and `--offline`. The three modes:
+
+| | base image | collections (`requirements.yml` always wins) |
+|---|---|---|
+| `--ansible-core V` | the series V if a release has it, else the newest release | Galaxy's newest release admitting V, replacing the host's version |
+| `--latest` | the newest release | Galaxy's newest release admitting the base's ansible-core |
+| neither | the host's ansible-core (exact, else its series) | the host's version; Galaxy only for what the host lacks |
+
+A failed Galaxy request keeps the host's version; under `--ansible-core` the
+draft then says it was not checked against V. (`Options.newest` is the switch
+"ask Galaxy for everything" that `--latest` and `--ansible-core` share.)
+
+With a base that has no ansible-core (a plain distribution image such as
+`quay.io/fedora/fedora:41`), `--ansible-core` also writes `ansible_runner` as a
+real entry: ansible-builder fails the build ("Missing Ansible Runner
+installation") without one, and the community images, which carry it, never
+showed that. Found by a user building on Fedora.
+
+### Rules found by reading the collections (2026-12-01)
+
+Checked against the requirements files, `meta/execution-environment.yml` and
+the plugins' documented `requirements:` of the collections on the host
+(ansible 2.19 package; `community.general` 11.2.1). **Covered by the
+collections, no rule:** `community.postgresql` (`requirements.txt`:
+`psycopg2-binary`), `community.docker` (`meta/ee-requirements.txt`),
+`kubernetes.core`, `ansible.netcommon`'s `network_cli`, and `community.hashi_vault`
+(`meta/ee-requirements.txt` lists `hvac`: the `hashi_vault` lookup rule above is
+redundant, harmless). **Gaps, now rules:** `community.mysql.*` -> `PyMySQL`,
+`community.mongodb.*` -> `pymongo` (both controller-side only),
+`community.general.ldap_*` -> the distribution's `python3-ldap`, the lookups
+`consul_kv` (`python-consul`), `etcd3`, `redis`, `dnstxt` (`dnspython`),
+`keyring`, `passwordstore` (`pass`, `gnupg2`/`gnupg`), the `jc` filter, the
+connections `winrm` (`pywinrm`) and `psrp` (`pypsrp`); and as TODOs only the
+`onepassword*`, `bitwarden` and `lastpass` lookups (`op`, `bw`, `lpass`).
+Package names checked with `dnf repoquery`/`apt-cache policy` in Fedora 41,
+Debian 13 and UBI 9 (podman needs `--network=host` for that): `python3-ldap`
+and `gnupg2`/`gnupg` exist in all three; `pass` in Fedora and Debian only (EPEL
+on UBI, so the entry is limited to `platform:fedora platform:dpkg`);
+`lastpass-cli` in Fedora only, hence a TODO and no entry. Not verified: that
+ansible-builder merges `meta/execution-environment.yml` files as read.
+
+Connections (`ansible_connection`/`connection:` values, also the short names
+`docker`, `podman`, `kubectl`): `winrm` -> `pywinrm`, `psrp` -> `pypsrp`; the
+docker connection runs the Docker CLI (`docker-cli` for Fedora and Debian; no such
+package for RHEL-family), the podman connection `podman` (in all three), the
+kubectl connection `kubectl` (`kubernetes.core`'s bindep.txt covers Fedora and
+RHEL, so only Debian is added). `network_cli` needs nothing: `ansible.netcommon`
+declares `paramiko` and `ansible-pylibssh`. A connection plugin from a
+collection (any fully qualified `ansible_connection`/`connection:` value that
+is not `ansible.builtin`, and the short names above) also adds its collection
+to `dependencies.galaxy` (`ConnectionNeeded`), like a filter's; found in the
+same YAML files as the variable rules, so not in an INI inventory.
+
+### Plugins named by configuration, and the `requires_ansible` check (2026-12-01)
+
+Besides modules, lookups, filters and connections, a collection can supply
+plugins that a task never names. Found without a host lookup, by their fully
+qualified names (`ansible.builtin` ones are ignored), and added to
+`dependencies.galaxy` with the reason (`inventory amazon.aws.aws_ec2`,
+`callback ansible.posix.profile_tasks`, ...), `ConfigNeeded`:
+
+* **inventory plugins**: `plugin: ns.coll.name` at the top of a YAML file in the
+  playbook's directory, `inventory/`, `inventories/` or an `inventory =` path
+  of `ansible.cfg` (not `group_vars`/`host_vars`; at most 300 files). The
+  inventory given with `-i` is never seen, `ee init` is not told it.
+* **`ansible.cfg`** next to the playbook (else the working directory's):
+  `callbacks_enabled`, `callback_whitelist`, `stdout_callback`, `strategy`,
+  `fact_caching`, `become_method`.
+* **YAML keys** `become_method`/`ansible_become_method` and `strategy`
+  (`pluginKeys`, with the connection ones).
+* **Jinja filters and tests** written fully qualified (`| ns.coll.name`, `is
+  [not] ns.coll.name`), not only the rules' filters. A short name of an unknown
+  filter can't be placed without the host.
+
+Not done: `ansible.cfg` settings of other plugin types, an `-i` inventory, an
+`ansible.cfg` named by `ANSIBLE_CONFIG`, `module_defaults` action groups.
+
+**`requires_ansible`.** A version the draft takes from the host (not from
+`requirements.yml` or Galaxy, which filters by it) is checked against the
+ansible-core the image will have (`--ansible-core`, else the base image's):
+`meta/runtime.yml` of the installed collection (`InstalledRequires`, no
+network). A collection that doesn't admit it gets a `# TODO:` under its entry
+naming both versions. Unknown (no `runtime.yml`, no known core) says nothing,
+except under `--ansible-core`, where the note says it was not checked.
+
+### API-style modules (2026-12-01)
+
+Found by scanning the `DOCUMENTATION` `requirements:` of every plugin of the
+collections in the ansible 2.19 package (59 collections have some) and keeping
+those whose collection ships no `requirements.txt`/ee file for them: what is
+left is mostly `community.general` (no requirements file at all), plus
+`community.rabbitmq`, `community.libvirt`, `community.zabbix`,
+`community.digitalocean`, `community.sap_libs`, `containers.podman`
+and `kubernetes.core` (helm). `apirules.go` is the table: one line per module
+(or prefix such as `gitlab_*`) with the PyPI name (each checked to exist), the
+name it is imported as (so a base that has it is left alone) and the service
+for the comment. Modules are `ControllerOnly`; lookups and a filter are
+included. A prefix may match a module that does not need the library
+(`jenkins_plugin`); the entry then says which module asked for it.
+
+Left out on purpose: libraries that need compiling or vendor SDKs (`pyodbc` for
+`odbc`/`vertica_*`, `libvirt-python`, `pyrfc` for SAP, `hpOneView`, `1and1`,
+`ovirtsdk`), modules whose requirement is a program on the *target* (`zypper`,
+`nmcli`, `facter`, ...), and the modules that only need `requests` or
+`PyYAML` (nearly every base has them). `containers.podman.*` adds `podman`
+and `kubernetes.core.helm*` adds `helm` for Fedora with a TODO for the
+rest (the package is in Fedora's repositories only, of the three checked).
+The scan script was a throw-away (parse `DOCUMENTATION` with PyYAML, count by
+collection); redo it after a new ansible release to find new gaps.
+
+### The ssh client and the Docker CLI modules (2026-12-01)
+
+A bare distribution base has no `ssh` (checked: `fedora:41`; the community
+images have it), so a draft on `--base fedora` could not reach any remote host.
+`sshclient.go`'s `ScanRemotePlays` reports every play of a playbook file whose
+`hosts:` is not the controller written literally, that has no `connection:
+local` and no `connection:` naming another plugin; each is a pseudo `variable`
+plugin `ssh-target` the rule table answers with `openssh-clients [platform:rpm]`
+and `openssh-client [platform:dpkg]`, skipped when the base probe finds `ssh`.
+The inventory is not read: a group whose hosts all use another connection still
+counts (a surplus client costs little, a missing one fails the first run); a
+play that only runs `delegate_to` elsewhere is not recognized either way.
+
+`community.docker`'s `meta/ee-requirements.txt` and `ee-bindep.txt` cover the
+Python client libraries but not the `docker` command, which `docker_compose_v2*`
+(compose plugin), `docker_image_build` (buildx) and `docker_stack*` run (the
+last also imports `jsondiff`, which no file lists). Rules in `apirules.go` add
+`docker-cli` for Fedora and Debian (no such package in RHEL-family repositories;
+same as the docker connection); the compose and buildx plugins are packages of
+Docker's own repository, hence a TODO.
+
+
+### Open topics (2026-12-01)
+
+Not done, in rough order of value:
+
+1. **Private Galaxy servers.** With `GALAXY_SERVER_LIST` set, the draft skips
+   Galaxy lookups but generates nothing `ansible-builder` needs for a private
+   server (the `ansible.cfg` as a build file, tokens as build arguments); the
+   collection install then fails in the build. At least a TODO in the draft.
+2. **Inventory and configuration the scan cannot see.** The `-i` inventory, an
+   `ansible.cfg` named by `ANSIBLE_CONFIG`, INI inventories. Affects the
+   `sshpass`, connection, inventory-plugin and ssh-client rules; reading the
+   playbook's inventory options would give the real host variables.
+3. **`module_defaults` and action groups** (`group/aws`, `group/docker`): not
+   checked whether a module reached only that way is found.
+4. **Controller-side programs without a package**: `terraform`
+   (`community.general.terraform`), `sops` (`community.sops`) as TODO-only
+   rules like `op`/`bw`/`lpass`. The modules' documentation is not yet checked.
+5. **Packages that need compiling** (`pymssql`, `python-ldap`, `psycopg2`)
+   need `gcc` and headers on a bare base. The pure-Python or wheel-shipping
+   packages the rules add (`PyMySQL`, `pymongo`) are not tested on every base.
+6. **Unpinned pip packages**: two builds can differ; pinning from the host's
+   versions risks conflicts with what the base has.
+7. **The `hashi_vault` lookup rule** duplicates the collection's own `hvac`
+   requirement (harmless).
+
+Also unverified: a real `ee verify`/build with the entries added in this round,
+and that `ansible-builder` merges each collection's
+`meta/execution-environment.yml` as read.

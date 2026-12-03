@@ -111,6 +111,16 @@ hostname [playbook.yml]`; since moved, see the end): v1, no play-level
 variables. Packages `internal/varscrawl` (data) and `internal/variables`
 (screen); fixture `testdata/variables`.
 
+* **ansible-core 2.19+ only.** The file and line of every value come from
+  data tags, which older releases do not have: there the crawl finds no
+  origin and keeps almost nothing (checked on 2.16 - 2.18, 2026-12-03). The tab
+  is therefore not offered before 2.19 (`ansiblever.HostOrigins`, asked once
+  per process from `ansible-playbook --version`; an unreadable version counts
+  as new enough), and no crawl is started. The rest of the host views are
+  unchanged. Tangsible as a whole targets 2.19+ (oldest maintained release is
+  2.20 as of 2026-12, Debian 13 still ships 2.19) but is not blocked on older
+  ones. The tab's tests skip before 2.19; `TestE2E_Variables_NotOfferedBeforeOrigins`
+  covers the other side.
 * **One mechanism, not two.** The discussion above planned the winner from the
   host verb's stub play and the other definitions from a static crawl. Both
   now come from one embedded Python script (`varscrawl/loader.py`) that uses

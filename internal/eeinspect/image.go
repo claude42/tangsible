@@ -1,0 +1,135 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package eeinspect
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+
+	"code.aw.net/claude/tangsible/internal/execerr"
+)
+
+// ImageInfo is what `podman image inspect` says about an image: stage 1 of
+// the inspection, no container is started for it.
+type ImageInfo struct {
+	ID, Digest   string
+	Tags         []string
+	Created      time.Time // zero when unknown
+	Size         int64
+	Architecture string
+	OS           string
+	Entrypoint   []string
+	Cmd          []string
+	User         string
+	WorkingDir   string
+	Env          []string
+	Labels       map[string]string
+	// Annotations are the manifest's: buildah records org.opencontainers.image.base.*
+	// there, not in the labels.
+	Annotations map[string]string
+	// Layers are the digests of the root filesystem's layers, base first.
+	Layers []string
+}
+
+// Well-known labels (the OCI image spec's annotations).
+const (
+	LabelTitle   = "org.opencontainers.image.title"
+	LabelDocs    = "org.opencontainers.image.documentation"
+	LabelURL     = "org.opencontainers.image.url"
+	LabelSource  = "org.opencontainers.image.source"
+	LabelBase    = "org.opencontainers.image.base.name"
+	LabelVersion = "org.opencontainers.image.version"
+)
+
+type rawImage struct {
+	ID           string            `json:"Id"`
+	Digest       string            `json:"Digest"`
+	RepoTags     []string          `json:"RepoTags"`
+	Created      string            `json:"Created"`
+	Size         int64             `json:"Size"`
+	Architecture string            `json:"Architecture"`
+	OS           string            `json:"Os"`
+	Labels       map[string]string `json:"Labels"`
+	Annotations  map[string]string `json:"Annotations"`
+	Config       struct {
+		User       string            `json:"User"`
+		Env        []string          `json:"Env"`
+		Entrypoint []string          `json:"Entrypoint"`
+		Cmd        []string          `json:"Cmd"`
+		WorkingDir string            `json:"WorkingDir"`
+		Labels     map[string]string `json:"Labels"`
+	} `json:"Config"`
+	RootFS struct {
+		Layers []string `json:"Layers"`
+	} `json:"RootFS"`
+}
+
+// Meta is the OCI metadata field key: the image's label, else its annotation.
+func (i *ImageInfo) Meta(key string) string {
+	if v := i.Labels[key]; v != "" {
+		return v
+	}
+	return i.Annotations[key]
+}
+
+// ParseImageInspect reads `podman image inspect` output (a JSON array with
+// one object for one image).
+func ParseImageInspect(out []byte) (*ImageInfo, error) {
+	var raw []rawImage
+	if err := json.Unmarshal(out, &raw); err != nil {
+		return nil, fmt.Errorf("unreadable image inspect output: %w", err)
+	}
+	if len(raw) == 0 {
+		return nil, errors.New("image inspect returned nothing")
+	}
+	r := raw[0]
+	info := &ImageInfo{
+		ID: r.ID, Digest: r.Digest, Tags: r.RepoTags, Size: r.Size,
+		Architecture: r.Architecture, OS: r.OS,
+		Entrypoint: r.Config.Entrypoint, Cmd: r.Config.Cmd, User: r.Config.User,
+		WorkingDir: r.Config.WorkingDir, Env: r.Config.Env, Layers: r.RootFS.Layers,
+		Labels: r.Labels, Annotations: r.Annotations,
+	}
+	if info.Labels == nil {
+		info.Labels = r.Config.Labels
+	}
+	if t, err := time.Parse(time.RFC3339Nano, r.Created); err == nil && t.Year() > 1 {
+		info.Created = t
+	}
+	return info, nil
+}
+
+// InspectImage runs `engine image inspect` on image. An image that is not
+// there is reported as such, never pulled (a pull can be large).
+func InspectImage(engine, image string) (*ImageInfo, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.Command(engine, "image", "inspect", image)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		if msg := execerr.NotFoundMessage(engine, err); msg != "" {
+			return nil, errors.New(msg)
+		}
+		if _, ok := err.(*exec.ExitError); ok {
+			return nil, fmt.Errorf("image %s is not present locally (pull it first: %s pull %s)", image, engine, image)
+		}
+		return nil, fmt.Errorf("%s image inspect %s: %v: %s", engine, image, err, strings.TrimSpace(stderr.String()))
+	}
+	return ParseImageInspect(stdout.Bytes())
+}

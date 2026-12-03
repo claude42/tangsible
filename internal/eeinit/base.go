@@ -44,6 +44,10 @@ type BaseFacts struct {
 	// Missing are those of the binaries asked about (ProbeScript's
 	// arguments) that the image doesn't have.
 	Missing []string
+	// MissingModules are those of the Python modules asked about ("py:name"
+	// arguments) that the image's python3 can't import (all of them when
+	// it has no python3).
+	MissingModules []string
 }
 
 // Family is the kind of packages the image's package manager installs:
@@ -60,7 +64,9 @@ func (f BaseFacts) Family() string {
 
 // ProbeScript runs inside the base image (sh) and prints key=value lines
 // for ParseProbe. Its arguments are binaries (names, or absolute paths) to
-// look for; each one the image lacks is reported as missing=<name>.
+// look for; each one the image lacks is reported as missing=<name>. An
+// argument "py:<module>" asks for a Python module instead (importable by
+// the image's python3), reported as missing_py=<module>.
 const ProbeScript = `
 . /etc/os-release 2>/dev/null
 echo "os=$PRETTY_NAME"
@@ -87,6 +93,9 @@ if [ -n "$py" ]; then
 fi
 for n in "$@"; do
   case "$n" in
+    py:*)
+      m=${n#py:}
+      if [ -z "$py" ] || ! "$py" -c "import $m" >/dev/null 2>&1; then echo "missing_py=$m"; fi ;;
     /*) [ -x "$n" ] || echo "missing=$n" ;;
     *) command -v "$n" >/dev/null 2>&1 || echo "missing=$n" ;;
   esac
@@ -96,6 +105,10 @@ done
 // packageName is what a package name can look like; the probe's output ends
 // up in the draft, so anything else is ignored.
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+_-]*$`)
+
+// pythonModule is what a module name for the probe can look like (it ends up
+// in a shell command and in the draft).
+var pythonModule = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
 
 // packageManagerOrder is the preference when an image has several: the
 // community images are built with microdnf.
@@ -119,6 +132,10 @@ func ParseProbe(out string) BaseFacts {
 			f.Python = v
 		case "missing":
 			f.Missing = append(f.Missing, v)
+		case "missing_py":
+			if pythonModule.MatchString(v) {
+				f.MissingModules = append(f.MissingModules, v)
+			}
 		case "python_real":
 			f.PythonReal = v
 		case "python_pkg":

@@ -54,7 +54,7 @@ func TestSplitTreeWidth(t *testing.T) {
 // than lining up with it.
 func TestComposeSplitHeaderLine_HostsAlignsWithOutputPane(t *testing.T) {
 	width := 207
-	line := ComposeSplitHeaderLine("site.yml", "Playbook", "zen   bootstrap : Check if host key is already known", 2*time.Second, false, FilterQuery{}, 0, 10, width, SplitTreeWidth(width), true)
+	line := ComposeSplitHeaderLine(TopBarInfo{PlaybookName: "site.yml", Label: "Playbook", HostAndTask: "zen   bootstrap : Check if host key is already known", Elapsed: 2 * time.Second, ProgressTotal: 10, Width: width, TreeWidth: SplitTreeWidth(width), ShowElapsed: true})
 
 	wantCol := SplitTreeWidth(width) + SplitDividerWidth + 1
 	gotCol := strings.Index(line, "Hosts:")
@@ -92,7 +92,7 @@ func TestTaskLabelNilAllHosts(t *testing.T) {
 	layout := HostColumnLayout{TitleColWidth: 3, HostDisplay: []string{"web1", "web2"}} // deliberately
 	// mismatched, to prove it's ignored when allHosts is nil.
 
-	got := TaskLabel(task, nil, layout, 200, false, ' ', false, true, "")
+	got := TaskLabel(task, RowContext{AllHosts: nil, Layout: layout, Width: 200, Frame: ' ', UseColor: true}, false, false, "")
 	if !strings.Contains(got, "a-fairly-long-task-name") {
 		t.Errorf("taskLabel() = %q, want the full task name present (plenty of avail width, layout ignored)", got)
 	}

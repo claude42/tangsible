@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -268,5 +270,55 @@ func TestDraftPinOrder(t *testing.T) {
 	}
 	if rep.Pinned != 1 || rep.FromGalaxy != 3 {
 		t.Errorf("--latest report = %+v", rep)
+	}
+}
+
+func TestPinKeepsTheHostVersionUnderAnsibleCoreWithANote(t *testing.T) {
+	var rep Report
+	_, notes := pin("a.b", Inputs{AnsibleCore: "2.22", Latest: true, Installed: map[string]string{"a.b": "1.0.0"}}, &rep)
+	if len(notes) != 1 || !strings.Contains(notes[0], "not checked against it") {
+		t.Errorf("notes = %v", notes)
+	}
+	_, notes = pin("a.b", Inputs{Installed: map[string]string{"a.b": "1.0.0"}}, &rep)
+	if len(notes) != 0 {
+		t.Errorf("no --ansible-core, no note: %v", notes)
+	}
+}
+
+func TestPinChecksTheHostVersionAgainstTheImagesAnsibleCore(t *testing.T) {
+	in := Inputs{Facts: BaseFacts{AnsibleCore: "2.21.6"}, Installed: map[string]string{"a.b": "3.0.0"}, Requires: map[string]string{"a.b": ">=2.22.0"}}
+	var rep Report
+	_, notes := pin("a.b", in, &rep)
+	if len(notes) != 1 || !strings.HasPrefix(notes[0], "TODO: ") || !strings.Contains(notes[0], ">=2.22.0") || !strings.Contains(notes[0], "2.21.6") || rep.Todos != 1 {
+		t.Errorf("notes = %v, todos = %d", notes, rep.Todos)
+	}
+	// --ansible-core wins over the base's own, and admits
+	in.AnsibleCore = "2.22"
+	rep = Report{}
+	if _, notes = pin("a.b", in, &rep); len(notes) != 0 || rep.Todos != 0 {
+		t.Errorf("2.22 admits >=2.22.0? notes = %v", notes)
+	}
+	// nothing known about the collection: only the --ansible-core caveat
+	in.Requires = nil
+	if _, notes = pin("a.b", in, &rep); len(notes) != 1 || !strings.Contains(notes[0], "requires_ansible is unknown") {
+		t.Errorf("notes = %v", notes)
+	}
+	// no ansible-core known at all: nothing to compare
+	if _, notes = pin("a.b", Inputs{Installed: in.Installed, Requires: map[string]string{"a.b": ">=2.22.0"}}, &rep); len(notes) != 0 {
+		t.Errorf("notes = %v", notes)
+	}
+}
+
+func TestRequiresAnsibleIsReadFromTheCollection(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "meta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "meta", "runtime.yml"), []byte("---\nrequires_ansible: '>=2.17.0'\nplugin_routing: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := InstalledRequires([]string{"a.b", "c.d"}, map[string]string{"a.b": dir})
+	if len(got) != 1 || got["a.b"] != ">=2.17.0" {
+		t.Errorf("got %v", got)
 	}
 }

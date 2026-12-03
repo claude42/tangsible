@@ -25,7 +25,7 @@ var templateHelp = uikit.HelpScreen{
 	Title: "template",
 	Sections: []uikit.HelpSection{
 		{Title: "Tabs", Entries: []uikit.HelpEntry{
-			{Keys: "<host>", Desc: "The template rendered for that host. A red tab name means rendering failed - the tab shows the error"},
+			{Keys: "<host>", Desc: "The template rendered for that host. A red tab name means rendering failed - the tab shows the error. A tab name in the warning color means some variables are undefined: each shows as its own underlined {{ ... }} text"},
 			{Keys: "Source", Desc: "The template file itself"},
 			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab"},
 		}},

@@ -775,11 +775,26 @@ def _normalise(value, key=None):
     return value
 
 
-@unittest.skipUnless(
-    shutil.which("ansible-doc")
-    and subprocess.run(["ansible-doc", "-t", "callback", REFERENCE],
-                       capture_output=True).returncode == 0,
-    "%s not available" % REFERENCE)
+def _reference_available():
+    """Whether the reference plugin is installed.
+
+    ansible-doc exits 0 for a plugin it cannot find (a warning on stderr,
+    nothing on stdout), so its documentation text is what tells.
+    """
+    if not shutil.which("ansible-doc"):
+        return False
+    # Under the environment the tests themselves run in (run_play): no
+    # ANSIBLE_* variables and a private ANSIBLE_HOME, so a collection that is
+    # only under ~/.ansible does not count - the tests could not load it.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANSIBLE_")}
+    with tempfile.TemporaryDirectory(prefix="events-ref-") as home:
+        env["ANSIBLE_HOME"] = home
+        result = subprocess.run(["ansible-doc", "-t", "callback", REFERENCE],
+                                capture_output=True, env=env)
+    return result.returncode == 0 and bool(result.stdout.strip())
+
+
+@unittest.skipUnless(_reference_available(), "%s not available" % REFERENCE)
 class ParityTests(Base):
     """Compare event streams with the reference plugin run as a black box."""
 

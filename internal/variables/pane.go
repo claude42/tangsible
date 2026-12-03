@@ -30,7 +30,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
-	"code.aw.net/claude/tangsible/internal/template"
+	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"code.aw.net/claude/tangsible/internal/varscrawl"
 )
@@ -428,7 +428,7 @@ func (p *Pane) edit() string {
 		return "this definition is not in a file (" + locationLabel(d, p.base) + ")"
 	}
 	p.app.Suspend(func() {
-		cmd := exec.Command(template.PreferredEditor(), d.Path)
+		cmd := exec.Command(editor.Preferred(), d.Path)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		_ = cmd.Run()
 	})

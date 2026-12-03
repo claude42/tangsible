@@ -1,0 +1,10 @@
+# A set into a nested play variable must not leak into the next task.
+- hosts: h1
+  gather_facts: false
+  vars:
+    d: {k: orig, l: [a, b]}
+  tasks:
+    - name: first
+      debug: msg="first {{ d.k }} {{ d.l[1] }}"
+    - name: second
+      debug: msg="second {{ d.k }} {{ d.l[1] }}"

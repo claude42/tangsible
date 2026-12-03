@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"strings"
 
+	"code.aw.net/claude/tangsible/internal/config"
 	"github.com/rivo/tview"
 )
 
@@ -51,11 +52,11 @@ import (
 // keys, resolved by colors.go's own ApplyColorConfig, need to be able to
 // overwrite these.
 var (
-	searchMatchForegroundColor = "black"
-	searchMatchBackgroundColor = "yellow"
+	searchMatchForegroundColor = config.DefaultColor("search_match_foreground")
+	searchMatchBackgroundColor = config.DefaultColor("search_match_background")
 
-	searchCurrentMatchForegroundColor = "black"
-	searchCurrentMatchBackgroundColor = "orange"
+	searchCurrentMatchForegroundColor = config.DefaultColor("search_current_match_foreground")
+	searchCurrentMatchBackgroundColor = config.DefaultColor("search_current_match_background")
 )
 
 // matchSpan is one match's byte offsets into TextSearch's own cached

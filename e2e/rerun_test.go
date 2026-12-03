@@ -83,7 +83,8 @@ func repoRoot(t *testing.T) string {
 // used throughout that doc's own manual testing.
 func e2eCallbackEnv(t *testing.T) string {
 	t.Helper()
-	return fmt.Sprintf("TANGSIBLE_CALLBACK_DIR=%s", shellQuote(filepath.Join(repoRoot(t), "callback")))
+	env := fmt.Sprintf("TANGSIBLE_CALLBACK_DIR=%s", shellQuote(filepath.Join(repoRoot(t), "callback")))
+	return env
 }
 
 // shellQuote wraps s in single quotes, escaping any embedded ones - safe

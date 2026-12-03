@@ -1,0 +1,9 @@
+# throttle: 1 - the task runs on one host at a time (a worker slot of its own).
+- hosts: all
+  gather_facts: false
+  tasks:
+    - name: flaky
+      command: "test '{{ ok_now | default('no') }}' = yes"
+      throttle: 1
+    - name: after
+      debug: msg="after on {{ inventory_hostname }}"

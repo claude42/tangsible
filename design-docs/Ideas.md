@@ -35,16 +35,12 @@ immediately implemented.
 
 * How to handle no_log
 
-* Details tab shows less info than before (really?)
-
-* Different tangsible vault approach
   * show vars in tui, edit with enter
 
 * tangsible host inventory
   * add host to group
 
 * Debugger
-  * restart from beginning
   * configurable keyboard shortcuts
   * a few more in DebugMode.md
 
@@ -64,8 +60,6 @@ immediately implemented.
   https://claude.ai/share/a7d53130-a437-403f-9e31-c18cba4ec47e
 
 * Double coding (instead of just colors)
-
-* Sign checksums, let install.sh verify
 
 * Desktop notifications with OSC 9 / OSC 777, notify send, terminal-notifier
 
@@ -98,12 +92,17 @@ immediately implemented.
 
 Wild stuff
 
-* Get all origins of a variable
 * tangsible ee inspect
 * Debugging on EEs
 * Presets
-* no verb
 * Loops
+* In the Variables tab, use V to show the contents of a vaulted variable then
+  offer y to copy to clipboard
+  * or more general: offer dialog to copy definition or value
+* Idempotence check
+* Lint integration (tangsible view --lint) -> sets markers in tree view
+
+https://chatgpt.com/share/6b0b16af-97a8-83eb-b1f2-f3ebc36cd1a5
 
 not so wild
 * variable explorer vs. facts

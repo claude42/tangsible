@@ -14,6 +14,8 @@ import (
 	"code.aw.net/claude/tangsible/internal/ansibledoc"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/rolepath"
+
+	"gopkg.in/yaml.v3"
 )
 
 // lookupChunk bounds how many names one ansible-doc call is asked about.
@@ -118,27 +120,41 @@ func docRequirements(raw json.RawMessage) []string {
 // host (ansible-galaxy collection list); where a collection sits on several
 // paths, the one ansible would use first wins.
 func InstalledCollections() (map[string]string, error) {
+	versions, _, err := installedCollections()
+	return versions, err
+}
+
+// installedCollections is InstalledCollections plus the directory each
+// collection was found in.
+func installedCollections() (versions, dirs map[string]string, err error) {
 	cmd := exec.Command("ansible-galaxy", "collection", "list", "--format", "json")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		if msg := execerr.NotFoundMessage("ansible-galaxy", err); msg != "" {
-			return nil, errors.New(msg)
+			return nil, nil, errors.New(msg)
 		}
-		return nil, fmt.Errorf("ansible-galaxy collection list: %v: %s", err, strings.TrimSpace(stderr.String()))
+		return nil, nil, fmt.Errorf("ansible-galaxy collection list: %v: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	return parseInstalled(stdout.Bytes(), rolepath.CollectionDirs())
+	return parseInstalledDirs(stdout.Bytes(), rolepath.CollectionDirs())
 }
 
 // parseInstalled reads `ansible-galaxy collection list --format json`: a
 // map of collection path -> collection -> {version}. order is the
 // collections path in ansible's own order, deciding which path wins.
 func parseInstalled(raw []byte, order []string) (map[string]string, error) {
+	v, _, err := parseInstalledDirs(raw, order)
+	return v, err
+}
+
+// parseInstalledDirs is parseInstalled that also returns each collection's
+// directory (the one that won).
+func parseInstalledDirs(raw []byte, order []string) (versions, dirs map[string]string, err error) {
 	var byPath map[string]map[string]struct {
 		Version string `json:"version"`
 	}
 	if err := json.Unmarshal(raw, &byPath); err != nil {
-		return nil, fmt.Errorf("unreadable ansible-galaxy output: %w", err)
+		return nil, nil, fmt.Errorf("unreadable ansible-galaxy output: %w", err)
 	}
 	rank := func(p string) int {
 		for i, d := range order {
@@ -158,15 +174,48 @@ func parseInstalled(raw []byte, order []string) (map[string]string, error) {
 		}
 		return paths[i] < paths[j]
 	})
-	out := map[string]string{}
+	out, where := map[string]string{}, map[string]string{}
 	for _, p := range paths {
 		for coll, c := range byPath[p] {
 			if _, seen := out[coll]; !seen && c.Version != "" && c.Version != "*" {
 				out[coll] = c.Version
+				root := p
+				if filepath.Base(p) != "ansible_collections" {
+					root = filepath.Join(p, "ansible_collections")
+				}
+				where[coll] = filepath.Join(root, filepath.FromSlash(strings.ReplaceAll(coll, ".", "/")))
 			}
 		}
 	}
-	return out, nil
+	return out, where, nil
+}
+
+// requiresAnsible reads requires_ansible from a collection's meta/runtime.yml
+// ("" when it has none or the file can't be read).
+func requiresAnsible(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, "meta", "runtime.yml"))
+	if err != nil {
+		return ""
+	}
+	var rt struct {
+		Requires string `yaml:"requires_ansible"`
+	}
+	if yaml.Unmarshal(data, &rt) != nil {
+		return ""
+	}
+	return rt.Requires
+}
+
+// InstalledRequires is requires_ansible of each installed collection of
+// names, from the host's own copy (no network).
+func InstalledRequires(names []string, dirs map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, n := range names {
+		if r := requiresAnsible(dirs[n]); r != "" && dirs[n] != "" {
+			out[n] = r
+		}
+	}
+	return out
 }
 
 // FindRequirements reads the project's requirements.yml (or collections/

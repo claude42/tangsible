@@ -36,10 +36,12 @@ func TestDebugVariablesTab(t *testing.T) {
 	task := &playbook.TaskNode{Name: "t"}
 	key := debugVarsKey{debugverb.TaskLabel("t", false), "h"}
 	s := &liveSession{
-		debugMode:           true,
-		debugTaskVarsCache:  map[debugVarsKey]json.RawMessage{key: json.RawMessage(`{"zeta":"z","alpha":"a","secret":"hunter22","ansible_facts":{"k":1}}`)},
-		debugVaultMaskCache: map[debugVarsKey]vaultMask{key: {Vaulted: [][]any{{"secret"}}}},
-		debugOriginCache:    map[debugVarsKey]map[string]string{key: {"alpha": "vars/main.yml:3", "ansible_facts": "fact"}},
+		debug: debugState{
+			mode:           true,
+			taskVarsCache:  map[debugVarsKey]json.RawMessage{key: json.RawMessage(`{"zeta":"z","alpha":"a","secret":"hunter22","ansible_facts":{"k":1}}`)},
+			vaultMaskCache: map[debugVarsKey]vaultMask{key: {Vaulted: [][]any{{"secret"}}}},
+			originCache:    map[debugVarsKey]map[string]string{key: {"alpha": "vars/main.yml:3", "ansible_facts": "fact"}},
+		},
 	}
 	text, ok := s.debugVariablesTab(task, "h")
 	if !ok {
@@ -54,7 +56,7 @@ func TestDebugVariablesTab(t *testing.T) {
 	if _, ok := s.debugVariablesTab(&playbook.TaskNode{Name: "other"}, "h"); ok {
 		t.Error("a task that never paused must have no tab")
 	}
-	s.debugMode = false
+	s.debug.mode = false
 	if _, ok := s.debugVariablesTab(task, "h"); ok {
 		t.Error("only debug mode has the tab")
 	}

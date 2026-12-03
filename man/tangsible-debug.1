@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-debug" "1" "2026-11-21" "Tangsible" "Tangsible Manual"
+.TH "tangsible-debug" "1" "2026-12-03" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -17,15 +17,20 @@ tangsible-debug - step through a playbook, set breakpoints, watch variables.\&
 .PP
 .SH DESCRIPTION
 .PP
-\fBdebug\fR lets you pause a playbook run at specific tasks, step through it
-task by task, and inspect each paused task'\&s own variables.\&
+\fBdebug\fR lets you pause a playbook run before specific tasks, step through it
+task by task, and inspect and change each paused task'\&s own variables.\&
 .PP
-\fBtangsible debug\fR creates a copy of the playbook'\&s directory tree 
-nd addes \fBdebugger: always\fR to every task in that copy to achieve its
-interactive debugging functionality.\& \fB--ask-become-pass\fR, \fB--ask-vault-pass\fR and
-\fB--ask-pass\fR are answered once at startup (kept in private temporary password
-files until exit).\& Plays with \fBstrategy: free\fR (or
-\fBhost_pinned\fR) run as \fBlinear\fR in that copy, as stepping needs lockstep.\&
+\fBtangsible debug\fR runs \fBansible-playbook\fR in one process under a small launcher
+that hooks ansible'\&s strategy layer (ansible-core 2.\&16 or newer; it refuses to
+start on a release it cannot hook).\& The real playbook files are used: nothing is
+copied or edited.\& \fB--ask-become-pass\fR, \fB--ask-vault-pass\fR and \fB--ask-pass\fR are
+answered once at startup (kept in private temporary password files until exit).\&
+Plays with another strategy than \fBlinear\fR (\fBfree\fR, \fBhost_pinned\fR) run as
+\fBlinear\fR, as stepping needs lockstep; the top bar says so.\&
+.PP
+Before ansible-core 2.\&19 \fBdebug\fR cannot tell vault-encrypted values from others,
+so it shows no variables there (no Variables or Resolved tab; the watch box says
+unavailable) rather than show them in clear.\& Everything else works.\&
 .PP
 On startup, \fBdebug\fR shows every play and task the run will touch, so breakpoints
 can be armed before the first \fBF5\fR/\fBF10\fR/\fBF11\fR/\fBF12\fR.\&
@@ -41,8 +46,10 @@ already offers:
 .PP
 \fBF5\fR
 .RS 4
-Run / continue: start / resume execution until the  next breakpoint or
-the end of the playbook is reached.\&
+Run / continue: start / resume execution until the next breakpoint (it
+stops \fIbefore\fR the armed task runs on a host), the first failure
+(armed or not, shown after the task so it can be redone) or the end of
+the playbook is reached.\&
 .PP
 .RE
 \fBF9\fR
@@ -55,23 +62,23 @@ the row'\&s usual expand/collapse.\&
 .RE
 \fBF10\fR
 .RS 4
-Next task: before a run starts, or while paused, executes the rest of
-the current task'\&s remaining hosts and stops unconditionally at the
-next task'\&s first host.\&
+Next task: before a run starts, or while paused, runs the current
+task'\&s remaining hosts and stops before the next task'\&s first host.\&
 .PP
 .RE
 \fBF11\fR
 .RS 4
-Step: before a run starts, or while paused, stops at the very next
-host (of the current or next task).\&
+Step: before a run starts, or while paused, runs the task on the
+current host and stops at its result; pressed again it goes on to the
+next host or task, again before it runs.\&
 .PP
 .RE
 \fBF12\fR
 .RS 4
-Redo: only meaningful while genuinely paused (a no-op otherwise).\&
-Re-runs the exact task/host currently paused at from scratch.\& A variable
-set in the variable watch explorer applies to the redone task (its
-arguments are templated again), but not to later tasks.\&
+Redo: only possible at a stop after the task ran (not before it).\& Re-runs
+the exact task/host currently paused at from scratch.\& A variable set in
+the variable watch explorer applies to the redone task (its arguments
+are templated again), but not to later tasks.\&
 .PP
 .RE
 \fBv\fR
@@ -84,20 +91,24 @@ e.\&g.\& with \fBfoo.\&bar\fR or \fBfoo[0]\fR.\&
 Use cursor up/down to select a variable and press \fBDelete\fR or
 \fBBackspace\fR to stop watching it.\&
 .PP
-If no watched variables are available for a specific task (because
-execution has not stopped at this task and \fB-a\fR has not been specified,
-the header will read "Watched variables (unavailable)".\& If a variable is
-not defined for a specific task it will be listed as \fB<undefined>\fR.\&
+If no watched variables are available for a specific task (execution has
+not stopped at it), the header will read "Watched variables
+(unavailable)".\& If a variable is not defined for a specific task it will
+be listed as \fB<undefined>\fR.\&
 .PP
-Change a variables value by enterint \fBvar_name = new_value\fR.\& Changed
-values will only be used when the current task is repeated with \fBF12\fR
+Change a variable'\&s value by entering \fBvar_name = new_value\fR, where
+\fInew_value\fR is a Jinja expression.\& At a stop before the task it applies
+to the task about to run; after it, to the task when it is repeated
+with \fBF12\fR.\& Never to later tasks.\&
 .PP
 .RE
 Whenever execution stops, the drill-down view opens automatically for that exact
 paused task and host, in whichever of full-screen or two-pane mode the
-terminal'\&s current width calls for.\& Its \fBResolved\fR tab works for the task
-currently paused at (or all tasks with \fB-a\fR) - showing the task'\&s source with every
-variable reference filled in from its own captured state.\&
+terminal'\&s current width calls for.\& Before the task has run it shows the host
+as "not run yet" with the Task, Task definition, Resolved and Variables tabs.\&
+The \fBResolved\fR tab works for every task that has been stopped at or passed -
+showing the task'\&s source with every variable reference filled in from its own
+captured state.\&
 .PP
 .SH EXIT STATUS
 .PP

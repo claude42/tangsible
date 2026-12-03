@@ -111,7 +111,7 @@ func TestCursor_ApplyResolvesEventsAgainstSkeleton(t *testing.T) {
 		{Play: "p", Task: "task b"},
 	}
 	_, nodes, nodePlay := SeedState(skeleton)
-	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton), nil)
+	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton))
 
 	if host, changed := c.Apply(playbook.RawEvent{Event: "v2_playbook_on_play_start", Play: &playbook.PlayRef{Name: "p"}}); host != "" || changed {
 		t.Errorf("play-start: host=%q changed=%v, want \"\", false", host, changed)
@@ -159,7 +159,7 @@ func TestCursor_ApplyResolvesEventsAgainstSkeleton(t *testing.T) {
 func TestCursor_ApplyPopulatesHostOrder(t *testing.T) {
 	skeleton := []runner.ProgressEntry{{Play: "p", Task: "t"}}
 	_, nodes, nodePlay := SeedState(skeleton)
-	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton), nil)
+	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton))
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_play_start", Play: &playbook.PlayRef{Name: "p"}})
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_task_start", Task: &playbook.TaskRef{Name: "t"}})
 
@@ -196,7 +196,7 @@ func TestCursor_ApplyPopulatesHostOrder(t *testing.T) {
 func TestCursor_ApplyTracksInFlight(t *testing.T) {
 	skeleton := []runner.ProgressEntry{{Play: "p", Task: "t"}}
 	_, nodes, nodePlay := SeedState(skeleton)
-	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton), nil)
+	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton))
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_play_start", Play: &playbook.PlayRef{Name: "p"}})
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_task_start", Task: &playbook.TaskRef{Name: "t"}})
 
@@ -230,7 +230,7 @@ func TestCursor_ApplyInsertsUnmatchedTasksLiveInPlace(t *testing.T) {
 		{Play: "p", Task: "after include"},
 	}
 	state, nodes, nodePlay := SeedState(skeleton)
-	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton), nil)
+	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton))
 
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_play_start", Play: &playbook.PlayRef{Name: "p"}})
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_task_start", Task: &playbook.TaskRef{Name: "before include"}})
@@ -303,7 +303,7 @@ func TestCursor_ApplyInsertsUnmatchedTasksLiveInPlace(t *testing.T) {
 func TestCursor_ApplyInsertsHandlerTasksLive(t *testing.T) {
 	skeleton := []runner.ProgressEntry{{Play: "p", Task: "notify something"}}
 	_, nodes, nodePlay := SeedState(skeleton)
-	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton), nil)
+	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton))
 
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_play_start", Play: &playbook.PlayRef{Name: "p"}})
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_task_start", Task: &playbook.TaskRef{Name: "notify something"}})
@@ -331,7 +331,7 @@ func TestCursor_ApplyInsertsHandlerTasksLive(t *testing.T) {
 func TestCursor_ApplyInsertsLeadingGatheringFactsAtFront(t *testing.T) {
 	skeleton := []runner.ProgressEntry{{Play: "p", Task: "real task one"}, {Play: "p", Task: "real task two"}}
 	state, nodes, nodePlay := SeedState(skeleton)
-	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton), nil)
+	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton))
 
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_play_start", Play: &playbook.PlayRef{Name: "p"}})
 	host, changed := c.Apply(playbook.RawEvent{Event: "v2_playbook_on_task_start", Task: &playbook.TaskRef{Name: "Gathering Facts"}})
@@ -375,7 +375,7 @@ func TestCursor_ApplyInsertsLeadingTaskOfSecondPlayAtFront(t *testing.T) {
 		{Play: "p2", Task: "p2 real task"},
 	}
 	state, nodes, nodePlay := SeedState(skeleton)
-	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton), nil)
+	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton))
 
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_play_start", Play: &playbook.PlayRef{Name: "p1"}})
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_task_start", Task: &playbook.TaskRef{Name: "p1 task"}})
@@ -408,7 +408,7 @@ func TestCursor_ApplyInsertsLeadingTaskOfSecondPlayAtFront(t *testing.T) {
 func TestCursor_ApplyRecordsIgnoredFailures(t *testing.T) {
 	skeleton := []runner.ProgressEntry{{Play: "p", Task: "t"}}
 	_, nodes, nodePlay := SeedState(skeleton)
-	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton), nil)
+	c := NewCursor(nodes, nodePlay, runner.NewProgressTracker(skeleton))
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_play_start", Play: &playbook.PlayRef{Name: "p"}})
 	c.Apply(playbook.RawEvent{Event: "v2_playbook_on_task_start", Task: &playbook.TaskRef{Name: "t"}})
 

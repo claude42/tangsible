@@ -1,0 +1,9 @@
+# Both hosts fail "flaky" until ok_now is set; the tests redo h1 (after setting
+# ok_now) and let h2 stay failed. "after" must run for h1 only.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - name: flaky
+      command: "test '{{ ok_now | default('no') }}' = yes"
+    - name: after
+      debug: msg="after on {{ inventory_hostname }}"

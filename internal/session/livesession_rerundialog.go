@@ -476,8 +476,8 @@ func (r *rerunFieldSync) rebuild() {
 // after that leaves the field alone, whatever it now contains.
 func (s *liveSession) openRerunDialog() {
 	s.rerunDialogOpen = true
-	if s.debugMode {
-		if s.debugSess != nil && !s.processDone.Load() {
+	if s.debug.mode {
+		if s.debug.sess != nil && !s.processDone.Load() {
 			s.rerunForm.SetTitle(" Restart - ends the paused run (enter/esc) ")
 		} else {
 			s.rerunForm.SetTitle(" Restart (enter: restart, esc: cancel) ")
@@ -553,7 +553,7 @@ func (s *liveSession) openRerunDialog() {
 // generation - resetting this session's own view state and restarting
 // the heartbeat ticker.
 func (s *liveSession) submitRerun() {
-	if s.debugMode {
+	if s.debug.mode {
 		s.debugSubmitRestart()
 		return
 	}
@@ -575,7 +575,7 @@ func (s *liveSession) submitRerun() {
 	}
 	s.closeDialogs()
 
-	if s.view != nil {
+	if s.view.data != nil {
 		s.endView() // the view session becomes a run
 	}
 	s.requestRerun(startAtPlay, tags, skipTags, hosts) // resets
@@ -623,8 +623,8 @@ func (s *liveSession) submitRerun() {
 		s.outputBottomBar.SetTextStyle(s.liveChromeStyle)
 		s.splitHeader.SetTextStyle(s.liveChromeStyle)
 		s.bottomBar.SetTextStyle(s.liveChromeStyle)
-		s.stdoutTopBar.SetTextStyle(s.liveChromeStyle)
-		s.stdoutBottomBar.SetTextStyle(s.liveChromeStyle)
+		s.stdout.topBar.SetTextStyle(s.liveChromeStyle)
+		s.stdout.bottomBar.SetTextStyle(s.liveChromeStyle)
 		s.splitDivider.SetBackgroundColor(s.liveChromeBg)
 		s.outputTabs.SetHeaderStyle(s.liveChromeStyle, s.liveChromeColorName)
 		// Style alone isn't enough for s.bottomBar: unlike s.topBar/
@@ -640,7 +640,7 @@ func (s *liveSession) submitRerun() {
 		// that.
 		s.bottomBar.SetText(s.currentMainBottomBarText())
 	}
-	s.statsCSVName = "" // a new run: its CSV is named after it
+	s.stats.csvName = "" // a new run: its CSV is named after it
 	s.startedAt = time.Now()
 	s.rebuild() // clear the previous run's rows immediately, rather than
 	// leaving them on screen until the new generation's first event

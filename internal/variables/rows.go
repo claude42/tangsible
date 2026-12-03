@@ -102,7 +102,7 @@ func levelLabel(d varscrawl.Definition) string {
 // locationLabel is the project-relative file:line of a definition, or what
 // stands in for one (-e).
 func locationLabel(d varscrawl.Definition, base string) string {
-	return origin.Label(origin.Origin{Path: d.Path, Line: d.Line, Desc: d.Desc}, "", "", base)
+	return origin.Label(origin.Origin{Path: d.Path, Line: d.Line, Desc: d.Desc}, base)
 }
 
 // plainListing is the variables as plain text, for copying: one line per

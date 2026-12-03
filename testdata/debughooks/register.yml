@@ -1,0 +1,10 @@
+# A task with register: redone after a set must see the new value in its
+# arguments and still register (2.22's update_task breaks register).
+- hosts: h1
+  gather_facts: false
+  tasks:
+    - name: reg
+      command: "echo {{ greeting | default('old') }}"
+      register: out
+    - name: show
+      debug: msg="got {{ out.stdout }}"

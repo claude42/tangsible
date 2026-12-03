@@ -2,23 +2,25 @@ tangsible-ee(1) "Tangsible" "Tangsible Manual"
 
 # NAME
 
-tangsible-ee - draft an execution-environment.yml from a playbook, check it, build it, or push it
+tangsible-ee - draft an execution-environment.yml from a playbook, check it, build it, push it, or inspect an image
 
 # SYNOPSIS
 
-*tangsible ee* <init | verify | build | push> [_options_ ...] [_playbook.yml_]
+*tangsible ee* <init | verify | build | push | inspect> [_options_ ...] [_playbook.yml_ | _image_]
 
-*tangsible ee init* [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [-t _tag_ ...] [_playbook.yml_]++
+*tangsible ee init* [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core _version_] [-t _tag_ ...] [_playbook.yml_]++
 *tangsible ee verify* [-f _file_] [--keep] [--no-cache] [--show-output] [_ansible-playbook options_ ...] [_playbook.yml_]++
 *tangsible ee build* [-f _file_] [-t _tag_ ...] [--no-cache] [--show-output]++
-*tangsible ee push* [-f _file_] [-y | --yes]
+*tangsible ee push* [-f _file_] [-y | --yes]++
+*tangsible ee inspect* [--base _image_] [--playbook _file_] [_image_]
 
 # DESCRIPTION
 
 *ee init* drafts an execution-environment.yml; *ee verify* builds one into a
 throw-away image and checks it (see *VERIFY* below); *ee build* builds it into
 the image it names and keeps it (see *BUILD* below); *ee push* uploads the
-image names a definition lists to their registry (see *PUSH* below).
+image names a definition lists to their registry (see *PUSH* below); *ee inspect*
+shows what an existing image contains (see *INSPECT* below).
 
 ## INIT
 
@@ -129,7 +131,17 @@ symlink or a directory at that name is an error.
 	Use the newest community base image, and ask Galaxy for every collection
 	and use its newest compatible version instead of the host's installed one.
 	A *requirements.yml* version still wins, and so does an explicit base image.
-	Contradicts *--offline*.
+	Contradicts *--offline* and *--ansible-core*.
+
+*--ansible-core* _version_
+	Give the image this ansible-core: _2.22_ (the newest 2.22 release) or an
+	exact version such as _2.22.1_. The draft gets a real *ansible_core* entry
+	(*package_pip*) that installs it on top of the base image's, and Galaxy is
+	asked for every collection's newest version that admits it (replacing the
+	host's version; a *requirements.yml* version still wins). Without *--base*,
+	the base is the community image of that series if there is one, else the
+	newest release. Use it when no base image has the ansible-core you want yet.
+	Contradicts *--latest* and *--offline*.
 
 *-t*, *--tag* _tag_
 	Write _tag_ into the definition's *options.tags* (repeatable) instead of the
@@ -263,14 +275,73 @@ for lack of a login, *tangsible* adds the line
 *-y*, *--yes*
 	Do not ask for confirmation.
 
+# INSPECT
+
+*ee inspect* describes an existing execution-environment _image_ (default:
+*image* under *[execution_environment]*) in a screen of four tabs:
+
+*General*
+	The image's own details (name, version, documentation and URL from its OCI
+	labels, size, age, tags, architecture, entrypoint, user, working directory),
+	its operating system and package manager, its base image, whether it suits
+	tangsible's own runs (*python3*, *ansible-core*, *mkfifo*, a writable
+	home), which of a few common binaries it has (*ssh*, *sshpass*, *git*,
+	*rsync*, *kubectl*, ...), and any ANSIBLE_ variables or *ansible.cfg*
+	baked into it.
+
+*Ansible*
+	*ansible-core* and *ansible-runner* versions and every installed collection.
+
+*Python*
+	The Python version and every installed package.
+
+*System packages*
+	Every package of the image's package database (*rpm*, *dpkg* or *apk*).
+
+The image's own details come from *podman image inspect*; everything else
+from one throw-away container that runs a small Python script in the image
+(with the same user and container options a real run uses, and no change to
+the image). An image without *python3* therefore shows only the General tab's
+first part and says so. An image that is not present locally is reported, never
+pulled.
+
+When the image's base image is present locally, the three lists mark what
+was added on top of it (*+*) and what has another version (*~*), and list
+what the base has and the image lacks. The base is found by its layers: an
+image starts with its base's layers unchanged, so a candidate is the base
+exactly when its layers are a prefix of the image's (a moved tag such as
+*:latest* is not mistaken for it). The candidates, in order, are *--base*,
+*base_image* under *[execution_environment]*, *images.base_image* of an
+*execution-environment.yml* in the current directory, and the image's
+*org.opencontainers.image.base.name* label or annotation (buildah records it as an annotation). A base is never pulled. Without
+one, System packages are listed latest installed first, which is a guess at
+what was added.
+
+*--base* _image_
+	The image to compare with, instead of looking for one.
+
+*--playbook* _file_
+	Add a fifth tab, *Playbook*, with the checks *ee verify* makes, run in the
+	existing image: the *ansible-playbook --syntax-check*, whether the image's
+	*ansible-doc* knows every module and lookup the playbook uses, and whether
+	the binaries its controller-side *command* and *shell* tasks run are there.
+	It shows what the image lacks and how to add it to the definition. These
+	checks cannot find what only fails when a task runs. The tab fills in last,
+	after the base comparison. Without this option there is no such tab (and no
+	default playbook is looked up).
+
+The keys are those of the other tabbed screens: *Tab* and *Shift-Tab* switch
+tabs, */* searches, *n* and *N* step through matches, *y* copies the tab,
+*?* shows the help, *q* quits.
+
 # EXIT STATUS
 
 *0*
-	*ee init*: the draft was written. *ee verify*: the build and every check
+	*ee inspect*: the screen was shown (whatever the Playbook tab says). *ee init*: the draft was written. *ee verify*: the build and every check
 	passed. *ee build*: the image was built. *ee push*: every name was pushed.
 
 *1*
-	*ee init*: no draft was written (the file is a symlink or a directory, *podman* is
+	*ee inspect*: the image is not present locally, *podman* is missing, or the *--playbook* file can't be read. *ee init*: no draft was written (the file is a symlink or a directory, *podman* is
 	missing, the base image couldn't be pulled or inspected, or the playbook
 	couldn't be read). *ee verify*: the build or a check failed, or it
 	couldn't start (a missing tool or file).

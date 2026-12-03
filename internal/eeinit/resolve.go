@@ -254,6 +254,55 @@ func ResolveLookups(uses []LookupUse, found map[string]PluginDoc) (needed []Need
 	return needed, plugins, todos
 }
 
+// FilterNeeded maps the filter uses (ScanFilters) to the collections they
+// need. A filter rule names its plugin fully qualified, so no host lookup is
+// involved; ansible.builtin ones are dropped.
+func FilterNeeded(filters []Plugin) []Needed { return pluginNeeded(filters) }
+
+// ConfigNeeded maps the plugins the project's configuration names (the
+// plugins of ScanVariableKeys, ScanInventoryPlugin and ScanAnsibleCfg that are
+// no variable rule's: connection, become, strategy, inventory, callback,
+// cache) to their collections.
+func ConfigNeeded(vars []Plugin) []Needed {
+	var conns []Plugin
+	for _, p := range vars {
+		if p.Kind != "variable" {
+			conns = append(conns, p)
+		}
+	}
+	return pluginNeeded(conns)
+}
+
+// pluginNeeded groups plugins named fully qualified by their collection,
+// the item label prefixed with its kind ("filter x", "connection y").
+func pluginNeeded(filters []Plugin) []Needed {
+	byColl := map[string]map[string][]string{}
+	for _, f := range filters {
+		coll, ok := fqcnCollection(f.FQCN)
+		if !ok || builtinCollections[coll] {
+			continue
+		}
+		if byColl[coll] == nil {
+			byColl[coll] = map[string][]string{}
+		}
+		label := f.Kind + " " + f.Label
+		if !contains(byColl[coll][label], f.Loc) {
+			byColl[coll][label] = append(byColl[coll][label], f.Loc)
+		}
+	}
+	var needed []Needed
+	for coll, items := range byColl {
+		n := Needed{Collection: coll}
+		for label, locs := range items {
+			n.Items = append(n.Items, Item{label, locs})
+		}
+		sort.Slice(n.Items, func(i, j int) bool { return n.Items[i].Label < n.Items[j].Label })
+		needed = append(needed, n)
+	}
+	sort.Slice(needed, func(i, j int) bool { return needed[i].Collection < needed[j].Collection })
+	return needed
+}
+
 // MergeNeeded combines two lists of needed collections: items and hints of
 // the same collection are joined.
 func MergeNeeded(a, b []Needed) []Needed {

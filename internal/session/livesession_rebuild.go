@@ -76,7 +76,7 @@ func (s *liveSession) updateTerminalProgress(progressPos, progressTotal int, fro
 		return
 	}
 	failed := frozen && uikit.GenuineFailure(int(s.exitCode.Load()), s.state.HadUnreachable, runner.AnsibleUserInterruptedExitCode)
-	paused := s.debugMode && s.debugPausedHost != ""
+	paused := s.debug.mode && s.debug.pausedHost != ""
 	p := uikit.ComputeTerminalProgress(s.everStarted, s.progH.Load() == nil, frozen, failed, paused, progressPos, progressTotal)
 	seq := p.Sequence()
 	if seq == s.lastTerminalProgress {
@@ -103,14 +103,14 @@ func (s *liveSession) updateTerminalProgress(progressPos, progressTotal int, fro
 // task the old CurrentTask()-based version tracked.
 //
 // Debug mode additionally keeps the task the debugger is currently
-// driving into spinning for as long as s.debugDriving stays true, even
+// driving into spinning for as long as s.debug.driving stays true, even
 // after ansible's own result event already cleared it from InFlight
 // (debugverb.Cursor.Apply's own terminal-event branch) - reported live:
 // the spinner froze the instant the real task finished, even though
-// debugOnPause then spends real time on two more debugger-REPL
+// debugOnPause then spends real time on two more launcher
 // round-trips (task_vars, then task.register/result._return_data,
 // livesession_debug.go) before the pause actually surfaces.
-// s.debugDriving only goes false once that work is done and the pause
+// s.debug.driving only goes false once that work is done and the pause
 // is about to render (debugApplyPauseResult), so it's already exactly
 // the right signal - nothing new to track, just one more task folded
 // into the same set.
@@ -119,8 +119,8 @@ func (s *liveSession) activeTasks() map[*playbook.TaskNode]bool {
 		return nil
 	}
 	active := uikit.TaskSet(s.state.IncompleteTasks()) // always non-nil
-	if s.debugMode && s.debugDriving && s.debugCursor != nil && s.debugCursor.CurrentTask != nil {
-		active[s.debugCursor.CurrentTask] = true
+	if s.debug.mode && s.debug.driving && s.debug.cursor != nil && s.debug.cursor.CurrentTask != nil {
+		active[s.debug.cursor.CurrentTask] = true
 	}
 	return active
 }
@@ -173,8 +173,8 @@ func (s *liveSession) revealExpandedTask(t *playbook.TaskNode) {
 // rebuild's own split-mode toggle), and each of those call sites should
 // see s.revisitActive's current value, not a snapshot from construction.
 func (s *liveSession) currentMainBottomBarText() string {
-	if s.view != nil {
-		return viewTreeBar + s.viewNotice
+	if s.view.data != nil {
+		return viewTreeBar + s.view.notice
 	}
 	text := treeBar
 	if s.requestRerun == nil {
@@ -185,7 +185,7 @@ func (s *liveSession) currentMainBottomBarText() string {
 	if s.revisitActive {
 		text += " Esc: back to the list "
 	}
-	if s.debugMode {
+	if s.debug.mode {
 		// design-docs/DebugMode.md's "Stage 1" keys - no existing tree
 		// binding to collide with/replace, so just appended.
 		text += s.debugBottomBarHint()
@@ -196,7 +196,7 @@ func (s *liveSession) currentMainBottomBarText() string {
 // topBarLabel is the top/split bars' first field name - see
 // uikit.TopBarLabel.
 func (s *liveSession) topBarLabel() string {
-	if s.view != nil {
+	if s.view.data != nil {
 		return "View"
 	}
 	return uikit.TopBarLabel(s.isRole, s.checkMode)
@@ -209,7 +209,7 @@ func (s *liveSession) topBarLabel() string {
 // revisit replay shows the plain name - the setting says nothing about the
 // run on screen.
 func (s *liveSession) topBarName() string {
-	if ee := runner.ExecutionEnvironment(); ee != nil && !s.revisitActive && !s.debugMode {
+	if ee := runner.ExecutionEnvironment(); ee != nil && !s.revisitActive && !s.debug.mode {
 		return s.playbookName + " (EE: " + eepkg.ShortImageName(ee.Image) + ")"
 	}
 	return s.playbookName
@@ -234,11 +234,11 @@ func (s *liveSession) chromeColorName() string {
 	if s.revisitActive {
 		return uikit.ChromeRevisitColor
 	}
-	if s.debugMode {
+	if s.debug.mode {
 		switch {
-		case s.debugDriving:
+		case s.debug.driving:
 			return uikit.ChromeDebugRunningColor
-		case s.debugPausedHost != "":
+		case s.debug.pausedHost != "":
 			return uikit.ChromeDebugPausedColor
 		}
 		// Idle (before the first Start/Continue/Step) and finished both
@@ -258,7 +258,7 @@ func (s *liveSession) chromeColorName() string {
 // about the run. Read fresh on every call, same reasoning as
 // chromeColorName/currentMainBottomBarText just above.
 func (s *liveSession) showElapsed() bool {
-	return !s.revisitActive && !s.debugMode && s.view == nil
+	return !s.revisitActive && !s.debug.mode && s.view.data == nil
 }
 
 // outputBottomBarNormalStyle resolves s.outputBottomBar's own non-search
@@ -274,7 +274,7 @@ func (s *liveSession) outputBottomBarNormalStyle() tcell.Style {
 	if s.revisitActive {
 		return s.chromeStyle
 	}
-	if s.debugMode {
+	if s.debug.mode {
 		return s.debugChromeStyle()
 	}
 	return s.liveChromeStyle
@@ -399,15 +399,15 @@ func (s *liveSession) rebuild() {
 			hostAndTask := s.outputHost
 			if s.outputTask != nil {
 				hostAndTask = s.outputHost + "   " + s.outputTask.Name
-				if s.view != nil {
+				if s.view.data != nil {
 					hostAndTask = s.outputTask.Name // a static task has no host
 				}
 			}
-			if s.view != nil {
+			if s.view.data != nil {
 				s.splitHeader.SetText(uikit.ProgressFillLine(s.viewSplitHeaderLine(totalWidth, s.splitTreeWidth(totalWidth)), 0, 0, false, s.chromeColorName()))
 			} else {
 				s.splitHeader.SetText(uikit.ProgressFillLine(
-					uikit.ComposeSplitHeaderLine(s.topBarName(), s.topBarLabel(), hostAndTask, elapsed, frozen, s.currentFilter, progressPos, progressTotal, totalWidth, s.splitTreeWidth(totalWidth), s.showElapsed()),
+					uikit.ComposeSplitHeaderLine(uikit.TopBarInfo{PlaybookName: s.topBarName(), Label: s.topBarLabel(), HostAndTask: hostAndTask, Elapsed: elapsed, Frozen: frozen, Filter: s.currentFilter, ProgressPos: progressPos, ProgressTotal: progressTotal, Width: totalWidth, TreeWidth: s.splitTreeWidth(totalWidth), ShowElapsed: s.showElapsed()}),
 					progressPos, progressTotal, frozen, s.chromeColorName()))
 			}
 		} else {
@@ -432,7 +432,7 @@ func (s *liveSession) rebuild() {
 	// watched value only ever changes because the surrounding selection
 	// changed, and every navigation already calls rebuild(). A no-op for
 	// every non-debug Verb (s.watch.entries/open can only ever become
-	// non-zero/true via handleWatchKey, itself gated on s.debugMode).
+	// non-zero/true via handleWatchKey, itself gated on s.debug.mode).
 	//
 	// watchWidth is the panel's own current column count - totalWidth
 	// itself for the tree-only/output-single-pane cases (the panel is a
@@ -473,7 +473,7 @@ func (s *liveSession) rebuild() {
 		if gap := totalWidth - len([]rune(full)); gap > 0 {
 			full += strings.Repeat(" ", gap)
 		}
-		s.stdoutTopBar.SetText(uikit.ProgressFillLine(full, progressPos, progressTotal, frozen, s.chromeColorName()))
+		s.stdout.topBar.SetText(uikit.ProgressFillLine(full, progressPos, progressTotal, frozen, s.chromeColorName()))
 	}
 
 	// width is derived from totalWidth/s.splitMode (both already decided
@@ -514,10 +514,10 @@ func (s *liveSession) rebuild() {
 		// mode, where s.splitHeader (above) shows this same information
 		// instead - s.topBar itself sits unused, off-page, for the
 		// duration of a split session.
-		if s.view != nil {
+		if s.view.data != nil {
 			s.topBar.SetText(uikit.ProgressFillLine(s.viewTopBarLine(width), 0, 0, false, s.chromeColorName()))
 		} else {
-			s.topBar.SetText(uikit.TopBarText(s.topBarName(), s.topBarLabel(), s.state.AllHosts, elapsed, frozen, s.currentFilter, progressPos, progressTotal, width, s.chromeColorName(), s.showElapsed()))
+			s.topBar.SetText(uikit.TopBarText(uikit.TopBarInfo{PlaybookName: s.topBarName(), Label: s.topBarLabel(), Hosts: s.state.AllHosts, Elapsed: elapsed, Frozen: frozen, Filter: s.currentFilter, ProgressPos: progressPos, ProgressTotal: progressTotal, Width: width, BgColorName: s.chromeColorName(), ShowElapsed: s.showElapsed()}))
 		}
 	}
 
@@ -601,8 +601,14 @@ func (s *liveSession) rebuild() {
 	// "computed once per rebuild" reasoning (ComputeDurationLayout).
 	durationLayout := uikit.ComputeDurationLayout(s.state, treeAllHosts)
 
-	s.currentRows = uikit.FlattenRows(s.state, s.expanded, width, layout, durationLayout, treeAllHosts, activeTasks, uikit.SpinnerAt(elapsed), s.currentFilter, s.sourceIndex, s.showOutput, s.useColor, s.debugArmed, s.debugIsPaused)
-	if s.view != nil {
+	rowCtx := uikit.RowContext{
+		Width: width, Layout: layout, DurationLayout: durationLayout, AllHosts: treeAllHosts,
+		ActiveTasks: activeTasks, Frame: uikit.SpinnerAt(elapsed), UseColor: s.useColor,
+		Filter: s.currentFilter, SourceIndex: s.sourceIndex, ShowOutput: s.showOutput,
+		Armed: s.debugArmed, IsPaused: s.debugIsPaused,
+	}
+	s.currentRows = uikit.FlattenRows(s.state, s.expanded, rowCtx)
+	if s.view.data != nil {
 		s.viewSelectRows(s.currentRows)
 	}
 	if s.everStarted && !frozen && len(s.state.Plays) == 0 {
@@ -673,7 +679,7 @@ func (s *liveSession) rebuild() {
 	// (shouldn't happen - nothing is ever removed - but not indexing
 	// out of range if it somehow did).
 	selectedIndex := 0
-	if s.following && s.debugMode {
+	if s.following && s.debug.mode {
 		// "The newest row" means something different here: a plain run's
 		// own state.Plays grows incrementally, so "the last row" and "the
 		// currently active task" are the same thing for that row's whole
@@ -681,16 +687,16 @@ func (s *liveSession) rebuild() {
 		// tree is fully pre-built up front (debugverb.SeedState), so the
 		// literal last row is just whatever the playbook's own last task
 		// happens to be, almost never the right one to follow. Pin to
-		// debugCursor's own CurrentTask instead; before the very first
+		// debug.cursor's own CurrentTask instead; before the very first
 		// task has started (CurrentTask nil - this session's idle
 		// startup), land on the first interactive row instead of the
 		// last - confirmed live as a real bug otherwise: the cursor (and
 		// so the whole viewport) opened on the last task, not the first,
 		// before anything had even run.
 		selectedIndex = -1
-		if s.debugCursor != nil && s.debugCursor.CurrentTask != nil {
+		if s.debug.cursor != nil && s.debug.cursor.CurrentTask != nil {
 			for i, r := range s.currentRows {
-				if r.ID == s.debugCursor.CurrentTask {
+				if r.ID == s.debug.cursor.CurrentTask {
 					selectedIndex = i
 					break
 				}
@@ -757,7 +763,7 @@ func (s *liveSession) rebuild() {
 		if s.debugArmed(id) {
 			marker = uikit.BreakpointMarkerText()
 		}
-		s.currentRows[selectedIndex].Text = uikit.TaskLabel(id, treeAllHosts, layout, width, activeTasks[id], uikit.SpinnerAt(elapsed), true, s.useColor, marker)
+		s.currentRows[selectedIndex].Text = uikit.TaskLabel(id, rowCtx, activeTasks[id], true, marker)
 	case uikit.HostRowID:
 		var hostMarker string
 		if s.debugIsPaused(id.Task, id.Host) {
