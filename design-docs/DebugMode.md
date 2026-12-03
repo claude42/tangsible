@@ -4108,6 +4108,25 @@ To make "ansible's own" reliable, `_origin_of` now classifies a name in
 used to be labeled "Config default"); `environment`, which users do set, is
 the exception.
 
+## Variables before ansible-core 2.19 (2026-12-03)
+
+**Decided and implemented.** Which values are vaulted is told by data tags and
+`EncryptedString` (`tangsible_snapshot`), both 2.19+. On 2.16 - 2.18 the snapshot
+has no vaulted paths and no secrets, so the Go side has nothing to mask:
+checked with a real vaulted variable on 2.16 and 2.18 (2.19 - 2.22 list them),
+and the Variables tab, the Resolved tab (`password: "{{ db_password }}"`) and the
+watch box would all have shown decrypted values. Values from a wholly encrypted
+file cannot be told apart there at all (they arrive decrypted and untagged), so
+partial detection of inline `!vault` values was rejected. Instead `debug` takes
+no snapshot on those releases (`debugShowsVariables`, in
+`debugCaptureSnapshot`, from `ansiblever.HostOrigins`): the Variables and
+Resolved tabs stay absent, as for a task that never paused, and the watch box
+says unavailable (`expr = value` is still sent to the run; its effect just is
+not shown). Breakpoints, stepping, redo and everything else are unaffected.
+Tangsible targets 2.19+; these releases are still not blocked. Tests:
+`TestE2E_Debug_NoVariablesBeforeOrigins`, `TestE2E_Debug_VariablesAreMaskedWhereTheyShow`
+(2.19+), and the tests that show variables skip before 2.19.
+
 ## F6: stop (2026-11-25)
 
 **Implemented.** F6 is the soft stop of "q's own soft stop" above under a key

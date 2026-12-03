@@ -21,6 +21,10 @@ answered once at startup (kept in private temporary password files until exit).
 Plays with another strategy than *linear* (*free*, *host_pinned*) run as
 *linear*, as stepping needs lockstep; the top bar says so.
 
+Before ansible-core 2.19 *debug* cannot tell vault-encrypted values from others,
+so it shows no variables there (no Variables or Resolved tab; the watch box says
+unavailable) rather than show them in clear. Everything else works.
+
 On startup, *debug* shows every play and task the run will touch, so breakpoints
 can be armed before the first *F5*/*F10*/*F11*/*F12*.
 

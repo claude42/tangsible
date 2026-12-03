@@ -130,7 +130,7 @@ For system-wide installation, `install.sh --prefix /usr/local` installs Tangsibl
 
 ## Requirements
 
-- Ansible Core 2.19 or newer. That is what Tangsible is developed and tested against (2.19 to 2.22). Older releases are not blocked and most of Tangsible works on them, but they are not tested, the host views' Variables tab is not offered before 2.19 (it needs the data tags that ansible-core 2.19 introduced), and `debug` needs 2.16 at least.
+- Ansible Core 2.19 or newer. That is what Tangsible is developed and tested against (2.19 to 2.22). Older releases are not blocked and most of Tangsible works on them, but they are not tested, the host views' Variables tab is not offered before 2.19 (it needs the data tags that ansible-core 2.19 introduced), and `debug` needs 2.16 at least and shows no variables (no Variables or Resolved tab, no watch values) before 2.19, since it could not hide vault-encrypted values there.
 - Podman - only required for running playbooks inside execution environments.
 - Ansible Builder - only required for creating new execution environments.
 - A real terminal (TTY). Tangsible opens a full-screen interface and cannot run in a piped or headless shell.

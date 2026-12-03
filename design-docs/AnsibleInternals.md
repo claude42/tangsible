@@ -21,7 +21,7 @@ series unless a line says so; "Tested releases" at the end has the results of
 2026-12-03: the oldest maintained release is 2.20, Debian 13 ships 2.19); the
 test matrix is 2.19 - 2.22 (`make test-ansible-all`). Older releases are not
 blocked, only untested - except where a feature cannot work there and is left
-out (the Variables tab, #21) or has its own minimum (`debug`, #23: 2.16).
+out (the Variables tab, #21; debug's variable views, #3/#23) or has its own minimum (`debug`, #23: 2.16).
 
 ## How to read the risk column
 

@@ -23,6 +23,7 @@
 
 ### Fixed
 
+- `debug` on ansible-core older than 2.19 no longer shows variables (Variables and Resolved tabs, watch values): it could not tell vault-encrypted values from others there and would have shown them decrypted. Everything else in `debug` is unchanged
 - `debug`: redoing a failed `run_once` task (`F12`) now brings the other hosts back into the play too; before, they stayed failed and the rest of the play skipped them
 - `ee inspect`: a base image without python3 (a plain distribution image such as `fedora`) no longer disables the comparison: its packages are listed with `rpm`/`dpkg-query`, and everything Python or Ansible in the image shows as added
 - `ee init`: a package an implied-dependency rule asks for (`rsync` for `synchronize`, `dnspython` for `dig`, `hvac` for `hashi_vault`) is no longer added when the base image already provides it (the binary exists, the Python module imports)

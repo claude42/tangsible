@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-debug" "1" "2026-12-02" "Tangsible" "Tangsible Manual"
+.TH "tangsible-debug" "1" "2026-12-03" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -27,6 +27,10 @@ copied or edited.\& \fB--ask-become-pass\fR, \fB--ask-vault-pass\fR and \fB--ask
 answered once at startup (kept in private temporary password files until exit).\&
 Plays with another strategy than \fBlinear\fR (\fBfree\fR, \fBhost_pinned\fR) run as
 \fBlinear\fR, as stepping needs lockstep; the top bar says so.\&
+.PP
+Before ansible-core 2.\&19 \fBdebug\fR cannot tell vault-encrypted values from others,
+so it shows no variables there (no Variables or Resolved tab; the watch box says
+unavailable) rather than show them in clear.\& Everything else works.\&
 .PP
 On startup, \fBdebug\fR shows every play and task the run will touch, so breakpoints
 can be armed before the first \fBF5\fR/\fBF10\fR/\fBF11\fR/\fBF12\fR.\&
