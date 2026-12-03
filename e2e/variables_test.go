@@ -242,13 +242,56 @@ func TestE2E_Variables_EnterOnADefinitionShowsItsFile(t *testing.T) {
 		}
 	}
 
+	// y asks what to copy (it no longer copies the whole file): the dialog
+	// names the variable and the definition, d copies the definition
 	s.send("y")
-	s.waitFor("copied", 5*time.Second)
+	dlg := s.waitFor("Copy listen_port", 5*time.Second)
+	for _, want := range []string{"group_vars/web.yml:1", "v  value", "d  definition", "Esc: cancel"} {
+		if !strings.Contains(dlg, want) {
+			t.Errorf("copy dialog lacks %q:\n%s", want, dlg)
+		}
+	}
+	s.send("d")
+	s.waitFor("copied the definition of listen_port", 5*time.Second)
 
 	s.send("Escape")
 	s.waitForAbsence("playbook_only: yes", 5*time.Second)
 	if back := s.capture(); !strings.Contains(back, "7 variables") {
 		t.Errorf("Esc should be back at the list:\n%s", back)
+	}
+}
+
+// TestE2E_Variables_CopyDialog checks y in the list: the dialog opens next to
+// the row, the arrow keys move its choice (they once overflowed the stack),
+// Enter copies what is chosen, Esc closes it without copying.
+func TestE2E_Variables_CopyDialog(t *testing.T) {
+	requireE2ETools(t)
+	requireOrigins(t)
+	dir := copyVariablesFixture(t)
+	s := startTmuxSession(t)
+	s.startVariables(t, dir, "", "-i inventory/hosts.ini web1 site.yml")
+	s.waitFor("playbook_only", 30*time.Second)
+
+	s.send("y")
+	s.waitFor("Esc: cancel", 5*time.Second)
+	s.send("Down", "Down", "Up", "Down") // the definition is chosen
+	s.send("Enter")
+	got := s.waitFor("copied the definition of", 5*time.Second)
+	if strings.Contains(got, "Esc: cancel") {
+		t.Errorf("the dialog should be closed after copying:\n%s", got)
+	}
+
+	s.send("y")
+	s.waitFor("Esc: cancel", 5*time.Second)
+	s.send("v")
+	s.waitFor("copied the value of", 5*time.Second)
+
+	s.send("y")
+	s.waitFor("Esc: cancel", 5*time.Second)
+	s.send("Escape")
+	s.waitForAbsence("Esc: cancel", 5*time.Second)
+	if back := s.capture(); !strings.Contains(back, "playbook_only") {
+		t.Errorf("back at the list:\n%s", back)
 	}
 }
 
