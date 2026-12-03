@@ -136,11 +136,16 @@ another version there (`inspectHelp` in `internal/eeinspect/helptables.go`).
 The third tab of the host views (`Variables.md`): one line per variable of the
 host, `Enter` or a click on a variable shows/hides its definitions, on a
 definition opens its file in the tab (`Esc` back, arrows/paging scroll, `/` `n`
-`N` search, `y` copies it, `e` edits). Up/Down/PgUp/PgDn/Home/End and the usual
+`N` search, `e` edits). Up/Down/PgUp/PgDn/Home/End and the usual
 aliases move the cursor, `E`/`C` open/close every variable, `e` opens the file
 of the definition under the cursor in `$VISUAL`/`$EDITOR` and reads everything
-again when it returns, `R` reads again, `y` copies a plain listing of the
-variables. The host keys (`←`/`→`, `n`/`N`, `Tab`, `q`, `Esc`) are the host
+again when it returns, `R` reads again. `y` (in the list and in a file) opens a
+dialog for the variable under the cursor (or the shown definition): `v` copies
+its value (a vaulted one decrypted, with the configured vault passwords),
+`d` its definition as YAML source (the file's own lines, a vaulted value stays
+encrypted; for an inventory INI line, `-e` and the like `name: value`), `Esc`
+closes it; arrows with `Enter` and a click work too, a click outside closes.
+The host keys (`←`/`→`, `n`/`N`, `Tab`, `q`, `Esc`) are the host
 view's own, except in a file where `Esc` goes back to the list first and
 `←`/`→`/`n`/`N` do nothing; `/` in the list says there is no search there.
 

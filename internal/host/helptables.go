@@ -151,7 +151,8 @@ var hostDetailHelp = uikit.HelpScreen{
 			{Keys: "e", Desc: "Open the file of the row in your editor; everything is read again afterwards"},
 			{Keys: "E / C", Desc: "Open / close every variable"},
 			{Keys: "R", Desc: "Read the files again"},
-			{Keys: "/, y", Desc: "In a file: search it / copy it. In the list: y copies a plain listing of the variables"},
+			{Keys: "y", Desc: "Copy the value or the definition of the variable (or of the shown file's definition): a dialog asks, v = value (a vaulted one decrypted), d = definition (YAML source, a vaulted one stays encrypted), Esc closes it"},
+			{Keys: "/", Desc: "In a file: search it (the list has no search)"},
 		}},
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},

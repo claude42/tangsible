@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"code.aw.net/claude/tangsible/internal/uikit"
 	"code.aw.net/claude/tangsible/internal/varscrawl"
 )
 
@@ -176,7 +177,7 @@ func TestRenderFile(t *testing.T) {
 		return p
 	}
 	yml := write("g.yml", "a: 1\nport: 2\nb:\n  c: 3\nz: [x]\n")
-	text := renderFile(yml, 3)
+	text := renderFile(yml, "x", 3)
 	lines := strings.Split(text, "\n")
 	if len(lines) != 5 {
 		t.Fatalf("one text line per file line, got %d:\n%s", len(lines), text)
@@ -187,38 +188,31 @@ func TestRenderFile(t *testing.T) {
 	if got := plain(lines[3]); !strings.Contains(got, "  c: 3") {
 		t.Errorf("the marked text keeps its indentation: %q", got)
 	}
-	if !strings.Contains(write("x.ini", "[all]\nh [x]\n"), "x.ini") || !strings.Contains(renderFile(filepath.Join(dir, "x.ini"), 2), "h [x[]") {
+	if !strings.Contains(write("x.ini", "[all]\nh [x]\n"), "x.ini") || !strings.Contains(renderFile(filepath.Join(dir, "x.ini"), "x", 2), "h [x[]") {
 		t.Errorf("text with [ must be escaped")
 	}
-	if got := renderFile(write("v.yml", "$ANSIBLE_VAULT;1.1;AES256\n3633\n"), 1); !strings.Contains(got, "encrypted with ansible-vault") || strings.Contains(got, "3633") {
+	if got := renderFile(write("v.yml", "$ANSIBLE_VAULT;1.1;AES256\n3633\n"), "x", 1); !strings.Contains(got, "encrypted with ansible-vault") || strings.Contains(got, "3633") {
 		t.Errorf("a vaulted file is not shown: %q", got)
 	}
-	if got := renderFile(filepath.Join(dir, "nope.yml"), 1); !strings.Contains(got, "Could not read") {
+	if got := renderFile(filepath.Join(dir, "nope.yml"), "x", 1); !strings.Contains(got, "Could not read") {
 		t.Errorf("missing file: %q", got)
 	}
-	if got := renderFile(write("bin.dat", "a\x00b"), 1); !strings.Contains(got, "not text") {
+	if got := renderFile(write("bin.dat", "a\x00b"), "x", 1); !strings.Contains(got, "not text") {
 		t.Errorf("binary: %q", got)
 	}
-	if got := renderFile(yml, 0); strings.Contains(got, "[-:-:-]") {
+	if got := renderFile(yml, "x", 0); strings.Contains(got, "[-:-:-]") {
 		t.Errorf("no line: nothing marked: %q", got)
 	}
 }
 
-func TestPlainListing(t *testing.T) {
-	vars := []varscrawl.Variable{
-		{Name: "port", Defs: []varscrawl.Definition{
-			{Level: "inventory host_vars", Entity: "web1", Value: json.RawMessage(`4444`), Path: "/p/host_vars/web1.yml", Line: 2},
-			{Level: "role defaults", Entity: "app", Value: json.RawMessage(`80`), Path: "/p/roles/app/defaults/main.yml", Line: 1},
-		}},
-		{Name: "solo", Defs: []varscrawl.Definition{{Level: "extra vars", Entity: "-e", Value: json.RawMessage(`"x"`), Desc: "<CLI option '-e'>"}}},
+func TestRenderFileMarksTheKeyOfABlockValue(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "g.yml")
+	if err := os.WriteFile(path, []byte("a: 1\nservers:\n  - x\nz: 2\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	got := plainListing(vars, "/p")
-	for _, want := range []string{"port: 4444  # host_vars/web1.yml:2", "inventory host_vars (web1): 4444", "role defaults (app): 80", "solo: x"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in:\n%s", want, got)
-		}
-	}
-	if strings.Count(got, "solo") != 1 {
-		t.Errorf("a variable with one definition has no sub-lines:\n%s", got)
+	lines := strings.Split(renderFile(path, "servers", 3), "\n") // line 3: where ansible tags the value
+	marked := func(i int) bool { return strings.Contains(lines[i], uikit.SelectedRowBackgroundColor) }
+	if marked(0) || !marked(1) || !marked(2) || marked(3) {
+		t.Errorf("the key line and its items are marked, nothing else: %q", lines)
 	}
 }

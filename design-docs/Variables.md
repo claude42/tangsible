@@ -226,10 +226,10 @@ host and is faster than a play.
   while a search is active). `Enter`, arrows and paging reach the list or the
   file through the normal focus. `q` stays the view's own (closes the detail
   view / quits the standalone `host`).
-* **Search and copy** work through `TabbedPane.ActiveTextView`'s
-  `BodyTextView()` hook: in a file it is the file's text (searchable, `y`
-  copies it), in the list a hidden text view with a plain listing (`y` copies
-  the variables with their definitions, `plainListing`).
+* **Search** works through `TabbedPane.ActiveTextView`'s `BodyTextView()`
+  hook: in a file it is the file's text. (`y` first copied the file or a plain
+  listing of the variables; since 2026-12-03 it opens the copy dialog, see
+  "Copy: what `y` does" at the end.)
 * **Layout.** No two-pane layout inside the tab (it is already the right pane
   of the host views): the file takes the tab's width. The columns of the list
   are laid out for the tab's width, re-laid when it changes (`paneRoot.Draw`).
@@ -290,6 +290,24 @@ comment.
 **Edge cases.** A row without a definition to copy (e.g. a "not shown"
 entry) says so in the bottom bar instead of opening the dialog.
 
-**To update when built:** the Variables tab's help table and bottom bar,
-`Keyboard-shortcuts.md`, the Variables line of `CLAUDE.md` if it mentions
-copy.
+**Built (2026-12-03):** `variables/copy.go` (pure: `definitionText`,
+`valueText`), `variables/copydialog.go` (the dialog), `vault.SecretsFor` (the
+vault passwords of ansible-playbook's options, environment and ansible.cfg;
+never prompts, so a password that would be asked for is an error message).
+* The dialog is an overlay page of the pane. While it is open `HandleKey`
+  takes every key; the mouse works too: a click on a choice copies, a click
+  outside the box closes, a click inside it elsewhere does nothing.
+* A value is decrypted from the *source* of its definition (the masked value
+  of the crawl is all Go has): every `!vault` scalar in the definition's lines,
+  also nested ones, with `vaultcrypto.DecryptWith`.
+* **The line ansible gives is the value's, not the key's.** For a list, a dict
+  or a block scalar it points below `key:`. `keyStart` walks up to the key's
+  line; the definition's verbatim source and the file view's marking (which
+  had marked only the first item of a list) use it. A line that is no
+  top-level `name:` of a YAML mapping (INI, nested YAML inventory, a file
+  changed since it was read) means "no source": the definition is rebuilt as
+  `name: value`, and said so in the bar when a file line was expected
+  (`rebuilt`).
+* Strings that YAML 1.1 reads as booleans (`yes`, `on`, ...) are quoted in a
+  rebuilt structure (ansible's parser is PyYAML).
+* The Variables line of `CLAUDE.md` does not mention copy; nothing to change.

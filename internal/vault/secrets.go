@@ -34,9 +34,21 @@ type Args struct {
 // --vault-id or --encrypt-vault-id with no value is an error (silently
 // ignoring a vault id would fall back to a prompt the user did not expect).
 func ParseVaultArgs(args []string) (Args, error) {
-	var out Args
-	var rest []string
+	out, rest, err := parseVaultFlags(args)
+	if err != nil {
+		return Args{}, err
+	}
+	filename, _, ok := config.SplitPlaybookArgsAmongOptions(rest)
+	if !ok {
+		return Args{}, errors.New("a target file is required")
+	}
+	out.Filename = filename
+	return out, nil
+}
 
+// parseVaultFlags takes the password options out of args; rest is what is
+// left.
+func parseVaultFlags(args []string) (out Args, rest []string, err error) {
 	// take reports the value of a flag written "--flag value" or
 	// "--flag=value"; consumed is how many arguments it used.
 	take := func(flag string, i int) (value string, consumed int, ok bool) {
@@ -78,7 +90,7 @@ func ParseVaultArgs(args []string) (Args, error) {
 		}
 		switch args[i] {
 		case "--vault-id", "--encrypt-vault-id":
-			return Args{}, fmt.Errorf("%s needs a value", args[i])
+			return Args{}, nil, fmt.Errorf("%s needs a value", args[i])
 		case "--ask-vault-pass", "--ask-vault-password":
 			out.AskPass = true
 			i++
@@ -88,16 +100,29 @@ func ParseVaultArgs(args []string) (Args, error) {
 		i++
 	}
 
-	filename, _, ok := config.SplitPlaybookArgsAmongOptions(rest)
-	if !ok {
-		return Args{}, errors.New("a target file is required")
-	}
-	out.Filename = filename
-
 	if out.PasswordFile != "" && out.AskPass {
-		return Args{}, errors.New("--vault-password-file and --ask-vault-pass can't be used together")
+		return Args{}, nil, errors.New("--vault-password-file and --ask-vault-pass can't be used together")
 	}
-	return out, nil
+	return out, rest, nil
+}
+
+// ErrNoPrompt is SecretsFor's error when a password would have to be asked
+// for: it never prompts (it is used while a TUI owns the terminal).
+var ErrNoPrompt = errors.New("no vault password is configured that can be read without a prompt (use --vault-password-file, --vault-id or vault_password_file)")
+
+// SecretsFor reads the vault passwords that ansible-playbook's own options
+// rest (--vault-id, --vault-password-file, ...), the environment and
+// ansible.cfg name, in ansible's order - the passwords secretSpecs lists for
+// the vault verb. It never prompts: a password that would be asked for is
+// ErrNoPrompt.
+func SecretsFor(rest []string) ([]vaultcrypto.Secret, error) {
+	args, _, err := parseVaultFlags(rest)
+	if err != nil {
+		return nil, err
+	}
+	return loadSecrets(secretSpecs(args, readPasswordSources()), func(string, bool) (string, error) {
+		return "", ErrNoPrompt
+	})
 }
 
 // secretSpec is one password to obtain: its vault id and where it comes

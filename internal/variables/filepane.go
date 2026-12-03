@@ -42,7 +42,7 @@ const vaultHeader = "$ANSIBLE_VAULT;"
 // one text line per file line (the view does not wrap, so a line number is a
 // row number). Anything that stops the file being shown is said instead of the
 // file: the view never fails.
-func renderFile(path string, line int) string {
+func renderFile(path, name string, line int) string {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return notice("Could not read the file", err.Error())
@@ -71,7 +71,7 @@ func renderFile(path string, line int) string {
 			shown[i] = tview.Escape(l)
 		}
 	}
-	if start, end := definitionSpan(lines, line); start >= 0 {
+	if start, end := definitionLines(lines, name, line); start >= 0 {
 		for i := start; i <= end; i++ {
 			text := lines[i]
 			if text == "" {
@@ -89,6 +89,39 @@ func notice(title, detail string) string {
 		out += "\n\n" + tview.Escape(detail)
 	}
 	return out
+}
+
+// keyStart is the line (0-based) of the top-level key name that the value
+// at line (1-based) belongs to: ansible tags a value with the line it starts
+// at, which for a list, a dict or a block scalar is below the key. -1 when
+// the lines above are not that key's.
+func keyStart(lines []string, name string, line int) int {
+	if line < 1 || line > len(lines) {
+		return -1
+	}
+	key := keyLine(name)
+	for i := line - 1; i >= 0; i-- {
+		l := lines[i]
+		switch {
+		case key.MatchString(l):
+			return i
+		case l == "" || l[0] == ' ' || l[0] == '\t' || l[0] == '#' || strings.HasPrefix(l, "- ") || l == "-":
+			// inside a value, a comment or a blank line: keep looking up
+		default:
+			return -1 // another top-level key (or a document marker) first
+		}
+	}
+	return -1
+}
+
+// definitionLines is definitionSpan of the key line of name's definition,
+// found from the line ansible gave (keyStart); when that does not find the
+// key, of line itself.
+func definitionLines(lines []string, name string, line int) (start, end int) {
+	if k := keyStart(lines, name, line); k >= 0 {
+		return definitionSpan(lines, k+1)
+	}
+	return definitionSpan(lines, line)
 }
 
 // definitionSpan is the first and last line (0-based) of the definition

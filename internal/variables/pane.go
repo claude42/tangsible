@@ -83,7 +83,7 @@ type Pane struct {
 	info     *tview.TextView
 	pages    *tview.Pages
 	list     *uikit.TreeList
-	plain    *tview.TextView // tree mode's text for BodyTextView (copy)
+	plain    *tview.TextView // tree mode's BodyTextView: empty, the list has no text of its own
 	fileText *tview.TextView
 
 	rows       []rowRef
@@ -92,7 +92,9 @@ type Pane struct {
 	lastHeight int
 	viewing    bool
 	shown      definitionKey
-	notice     string // what HandleKey last asked the caller to show
+	notice     string      // what HandleKey last asked the caller to show
+	copy       *copyDialog // the open "y" dialog
+	clipboard  func(string) error
 }
 
 // New builds the pane for hostname and starts reading its variables (unless
@@ -106,7 +108,7 @@ func New(app *tview.Application, hostname, playbook string, rest []string, cache
 		playbook = "" // the default playbook may not exist: only the inventory side is listed
 	}
 	base, _ := os.Getwd()
-	p := &Pane{app: app, hostname: hostname, playbook: playbook, rest: rest, base: base, cache: cache}
+	p := &Pane{app: app, hostname: hostname, playbook: playbook, rest: rest, base: base, cache: cache, clipboard: uikit.CopyToClipboard}
 	p.list = uikit.NewTreeList()
 	p.info = tview.NewTextView().SetDynamicColors(true)
 	p.info.SetTextStyle(uikit.BarStyle)
@@ -152,8 +154,9 @@ func (r *paneRoot) Draw(screen tcell.Screen) {
 	r.Flex.Draw(screen)
 }
 
-// BodyTextView is the text the tab's copy (y) and search work on: the whole
-// file while one is shown, else a plain listing of the variables.
+// BodyTextView is the text the tab's search works on: the whole file while
+// one is shown, else an empty one (the list is not searched; y has its own
+// dialog, see HandleKey).
 func (r *paneRoot) BodyTextView() *tview.TextView {
 	if r.p.viewing {
 		return r.p.fileText
@@ -274,7 +277,6 @@ func (p *Pane) rebuild() {
 	}
 	p.list.SetOffset(offset)
 	p.list.SetCurrentItem(selected)
-	p.plain.SetText(plainListing(vars, p.base))
 }
 
 // notes are the lines under the list about what the crawl could not look at.
@@ -353,7 +355,7 @@ func (p *Pane) openFile(k definitionKey) {
 
 // showFile (re)fills the file page for d and brings it up.
 func (p *Pane) showFile(d varscrawl.Definition) {
-	p.fileText.SetText(renderFile(d.Path, d.Line))
+	p.fileText.SetText(renderFile(d.Path, p.shown.name, d.Line))
 	height := p.lastHeight - 1
 	if height <= 0 {
 		height = 24
@@ -402,28 +404,11 @@ func (p *Pane) edit() string {
 	if p.loading || p.err != nil {
 		return ""
 	}
-	var d varscrawl.Definition
-	if p.viewing {
-		def, ok := p.definitionOf(p.shown)
-		if !ok {
-			return ""
-		}
-		d = def
-	} else {
-		cur := p.list.GetCurrentItem()
-		if cur < 0 || cur >= len(p.rows) {
-			return ""
-		}
-		r := p.rows[cur]
-		if r.kind == rowInfo || r.variable >= len(p.res.Variables) {
-			return ""
-		}
-		v := p.res.Variables[r.variable]
-		d = v.Defs[0]
-		if r.kind == rowDefinition {
-			d = v.Defs[r.def]
-		}
+	t, ok := p.currentTarget()
+	if !ok {
+		return ""
 	}
+	d := t.def
 	if d.Path == "" {
 		return "this definition is not in a file (" + locationLabel(d, p.base) + ")"
 	}
@@ -451,12 +436,21 @@ func (p *Pane) reload() {
 // when it has something to say, a line for the bar. searchActive says a
 // search is going on in the tab, whose n/N then keep stepping through matches.
 //
+// y opens the dialog that copies the value or the definition of the cursor
+// row's (or the shown file's) definition; while it is open it takes every key.
+//
 // In the list: e edits the file of the cursor row, R reads everything again,
 // E/C open/close every variable; there is no search (/ says so). In a file:
 // Esc goes back, e edits, and the host-hopping keys do nothing (the file is
 // not the host's). Enter, the arrows and paging reach the list or the file
 // through the normal focus.
 func (p *Pane) HandleKey(event *tcell.EventKey, searchActive bool) (handled bool, msg string) {
+	if p.copy != nil {
+		return p.copyKey(event)
+	}
+	if event.Key() == tcell.KeyRune && event.Rune() == 'y' {
+		return true, p.openCopy()
+	}
 	if p.viewing {
 		switch {
 		case event.Key() == tcell.KeyEscape:

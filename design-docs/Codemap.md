@@ -355,6 +355,10 @@ data (no tview), `variables` the tab's body.
 - **variables/filepane.go** - the file view of a definition (pure): file text
   with the definition's lines marked (`renderFile`, `definitionSpan`),
   `scrollOffset`.
+- **variables/copy.go, copydialog.go** - what `y` copies (pure: `definitionText`
+  = the definition's verbatim source lines or `name: value`, `valueText` = the
+  full value, a vaulted one decrypted with `vault.SecretsFor`) and the dialog
+  (keys, mouse).
 - **variables/pane.go** - `Pane`, the tab's body (tree and file page over the
   same space, `e`, `R`, `E`/`C`, async load, `HandleKey` for the keys the
   host views offer it first) and `Cache` (results and open variables, shared
