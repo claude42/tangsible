@@ -1,0 +1,9 @@
+# delegate_to: h1's task runs on h2 (the result belongs to h1).
+- hosts: h1
+  gather_facts: false
+  tasks:
+    - name: delegated flaky
+      command: "test '{{ ok_now | default('no') }}' = yes"
+      delegate_to: h2
+    - name: after
+      debug: msg="after on {{ inventory_hostname }}"

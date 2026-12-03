@@ -1,0 +1,8 @@
+# More hosts than forks: a pause must hold while the worker slots are busy.
+- hosts: all
+  gather_facts: false
+  tasks:
+    - name: slow
+      command: sleep 1
+    - name: after
+      debug: msg="after on {{ inventory_hostname }}"

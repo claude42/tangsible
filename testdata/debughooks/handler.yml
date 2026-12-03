@@ -1,0 +1,13 @@
+# A handler that fails until ok_now is set; the tests redo it.
+- hosts: h1
+  gather_facts: false
+  tasks:
+    - name: trigger
+      command: "true"
+      changed_when: true
+      notify: flaky handler
+    - name: after
+      debug: msg="after on {{ inventory_hostname }}"
+  handlers:
+    - name: flaky handler
+      command: "test '{{ ok_now | default('no') }}' = yes"

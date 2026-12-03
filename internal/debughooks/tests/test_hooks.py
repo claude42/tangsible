@@ -356,6 +356,91 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual([e["was"] for e in run.seen if e["ev"] == "strategy"], ["free"])
 
+    def _redo_failures(self, fixture, hosts, **kw):
+        """Drive a run in which every failed result of one of hosts is fixed
+        (ok_now set) and redone, once each; return (run, rc, stdout)."""
+        run = Run(fixture, stops="failed", **kw)
+        self.addCleanup(run.kill)
+        done = set()
+
+        def on_wait(r, e):
+            if e["failed"] and e["host"] in hosts and e["host"] not in done:
+                done.add(e["host"])
+                self.assertTrue(r.call("set", path=["ok_now"], expr="'yes'")["ok"])
+                self.assertTrue(r.call("redo")["ok"])
+            else:
+                r.go()
+
+        rc, out = run.drive(on_wait)
+        return run, rc, out
+
+    def test_redo_of_a_run_once_failure_restores_every_host(self):
+        # A run_once failure fails every host of the batch; core's debugger
+        # takes them all back on a redo (debug_closure). The counts are those
+        # of a run that never failed: h2 got the run_once result as well.
+        run, rc, out = self._redo_failures("runonce.yml", {"h1"})
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([e["host"] for e in run.all("result", task="once flaky")], ["h1", "h1"])
+        self.assertIn("after on h1", out)
+        self.assertIn("after on h2", out)
+        self.assertEqual(recap(out, "h1"), dict(ok=2, changed=1, unreachable=0, failed=0, skipped=0, rescued=0, ignored=0))
+        self.assertEqual(recap(out, "h2"), dict(ok=1, changed=0, unreachable=0, failed=0, skipped=0, rescued=0, ignored=0))
+
+    def test_redo_with_serial_recovers_each_batch(self):
+        run, rc, out = self._redo_failures("serial.yml", {"h1", "h2"})
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([(e["host"], e["failed"]) for e in run.all("result", task="flaky")],
+                         [("h1", True), ("h1", False), ("h2", True), ("h2", False)])
+        for host in ("h1", "h2"):
+            self.assertIn("after on " + host, out)
+            self.assertEqual(recap(out, host), dict(ok=2, changed=1, unreachable=0, failed=0, skipped=0, rescued=0, ignored=0))
+
+    def test_redo_with_throttle_recovers_one_host_only(self):
+        run, rc, out = self._redo_failures("throttle.yml", {"h1"})
+        self.assertEqual(rc, 2, out)  # h2 stays failed
+        self.assertIn("after on h1", out)
+        self.assertNotIn("after on h2", out)
+        self.assertEqual(recap(out, "h1")["failed"], 0)
+        self.assertEqual(recap(out, "h2")["failed"], 1)
+
+    def test_redo_of_a_delegated_task(self):
+        run, rc, out = self._redo_failures("delegate.yml", {"h1"})
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([(e["host"], e["failed"]) for e in run.all("result", task="delegated flaky")], [("h1", True), ("h1", False)])
+        self.assertIn("after on h1", out)
+        self.assertEqual(recap(out, "h1"), dict(ok=2, changed=1, unreachable=0, failed=0, skipped=0, rescued=0, ignored=0))
+
+    def test_redo_of_a_handler(self):
+        run, rc, out = self._redo_failures("handler.yml", {"h1"})
+        self.assertEqual(rc, 0, out)
+        results = run.all("result", task="flaky handler")
+        self.assertEqual([e["failed"] for e in results], [True, False])
+        self.assertEqual(results[0]["label"], "HANDLER: flaky handler")
+        self.assertEqual(recap(out, "h1"), dict(ok=3, changed=2, unreachable=0, failed=0, skipped=0, rescued=0, ignored=0))
+
+    def test_host_pinned_runs_linear(self):
+        run = Run("vars.yml", strategy="host_pinned")
+        self.addCleanup(run.kill)
+        rc, out = run.drive()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([e["was"] for e in run.seen if e["ev"] == "strategy"], ["host_pinned"])
+
+    def test_a_pause_holds_while_the_workers_are_busy(self):
+        # Two hosts, one fork: parked at h1's task, nothing else is queued or
+        # finished until the consumer says go, and the run then completes.
+        run = Run("forks.yml", "--forks", "1", stops="queue")
+        self.addCleanup(run.kill)
+        e = run.until("queue", task="slow", wait=True)
+        self.assertEqual(e["host"], "h1")
+        time.sleep(2)  # longer than the task itself
+        self.assertEqual([x["ev"] for x in run.seen if x["ev"] in ("result", "queue")], ["queue"])
+        run.go()
+        rc, out = run.drive()
+        self.assertEqual(rc, 0, out)
+        for host in ("h1", "h2"):
+            self.assertEqual(recap(out, host)["failed"], 0)
+            self.assertIn("after on " + host, out)
+
     def test_redo_does_not_park_at_the_queue_stop_again(self):
         run = Run("vars.yml", stops="queue,result")
         self.addCleanup(run.kill)

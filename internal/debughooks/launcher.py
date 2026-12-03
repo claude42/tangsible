@@ -488,8 +488,12 @@ def make_hooks(StrategyBase):
             if stop:
                 task_vars, play_context = queued
 
-                def on_redo(host=host):
-                    _restore(self, iterator, host.name, snap)
+                def on_redo(host=host, task=task):
+                    # A run_once result is applied to every host (a failure fails
+                    # them all), so undoing it takes every host back, as core's
+                    # debug_closure does; otherwise only the host it ran for.
+                    for name in snap["states"] if getattr(task, "run_once", False) else (host.name,):
+                        _restore(self, iterator, name, snap)
                     # free would otherwise queue the host's next task while the re-run is in flight
                     self._blocked_hosts[host.name] = True
 
