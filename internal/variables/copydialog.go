@@ -44,8 +44,9 @@ type copyTarget struct {
 type copyDialog struct {
 	target copyTarget
 	box    *copyBox
-	modal  tview.Primitive
+	modal  *copyModal
 	choice copyChoice
+	row    int // the list row it was opened on; -1 in a file
 }
 
 var copyChoices = []struct {
@@ -136,26 +137,51 @@ func (b *copyBox) MouseHandler() func(action tview.MouseAction, event *tcell.Eve
 	}
 }
 
-// copyModal is the dialog's overlay page. It takes every mouse event inside
-// the pane (nothing behind the dialog may react) and closes the dialog on a
-// click outside the box.
+// copyModal is the dialog's overlay page: it covers the pane, takes every
+// mouse event inside it (nothing behind the dialog may react), closes the
+// dialog on a click outside the box, and places the box - just below the
+// selected row, or above it when there is no room below; centered when no row
+// is selected (in a file). It places it on every draw, so the box follows a
+// scroll or a resize.
 type copyModal struct {
-	tview.Primitive
+	*tview.Box
 	box   *copyBox
+	width int
+	// row is the screen cell where the selected row starts; ok is false
+	// when there is none.
+	row   func() (x, y int, ok bool)
 	close func()
 }
 
+func (m *copyModal) Draw(screen tcell.Screen) {
+	x, y, w, h := m.GetRect()
+	bw, bh := min(m.width, w), min(copyBoxHeight, h)
+	bx, by := x+(w-bw)/2, y+(h-bh)/2
+	if rx, ry, ok := m.row(); ok {
+		bx = min(max(rx, x), x+w-bw)
+		by = ry + 1
+		if by+bh > y+h {
+			by = ry - bh
+		}
+		by = min(max(by, y), y+h-bh)
+	}
+	m.box.SetRect(bx, by, bw, bh)
+	m.box.Draw(screen)
+}
+
 func (m *copyModal) MouseHandler() func(action tview.MouseAction, event *tcell.EventMouse, setFocus func(p tview.Primitive)) (bool, tview.Primitive) {
-	inner := m.Primitive.MouseHandler()
 	return func(action tview.MouseAction, event *tcell.EventMouse, setFocus func(p tview.Primitive)) (bool, tview.Primitive) {
 		x, y := event.Position()
-		if action == tview.MouseLeftClick && !m.box.InRect(x, y) {
-			m.close()
-			return true, nil
+		if !m.InRect(x, y) {
+			return false, nil
 		}
-		consumed, capture := inner(action, event, setFocus)
-		rx, ry, rw, rh := m.GetRect()
-		return consumed || (x >= rx && x < rx+rw && y >= ry && y < ry+rh), capture
+		if m.box.InRect(x, y) {
+			return m.box.MouseHandler()(action, event, setFocus)
+		}
+		if action == tview.MouseLeftClick {
+			m.close()
+		}
+		return true, nil
 	}
 }
 
@@ -199,7 +225,10 @@ func (p *Pane) openCopy() string {
 		}
 		return "nothing to copy on this row - select a variable or one of its definitions"
 	}
-	dlg := &copyDialog{target: t}
+	dlg := &copyDialog{target: t, row: -1}
+	if !p.viewing {
+		dlg.row = p.list.GetCurrentItem()
+	}
 	title := "Copy " + t.name
 	if loc := locationLabel(t.def, p.base); loc != "" {
 		title += " · " + loc
@@ -222,7 +251,17 @@ func (p *Pane) openCopy() string {
 	}
 	width := min(max(want, copyMinWidth), max(avail-4, 20))
 
-	dlg.modal = &copyModal{Primitive: uikit.CenteredModal(box, width, copyBoxHeight), box: box, close: p.closeCopy}
+	dlg.modal = &copyModal{Box: tview.NewBox(), box: box, width: width, close: p.closeCopy, row: func() (int, int, bool) {
+		x, y, _, h := p.list.GetInnerRect()
+		if dlg.row < 0 || p.viewing {
+			return 0, 0, false
+		}
+		line := dlg.row - p.list.GetOffset()
+		if line < 0 || line >= h {
+			return 0, 0, false // scrolled out of view
+		}
+		return x + 2, y + line, true
+	}}
 	p.copy = dlg
 	p.pages.AddPage("copy", dlg.modal, true, true)
 	p.updateInfo()

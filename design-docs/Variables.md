@@ -299,7 +299,10 @@ never prompts, so a password that would be asked for is an error message).
   title, one row per choice with a dim one-line preview of what it copies
   (the value as the list shows it, the first line of the definition; a
   vaulted value says it is copied decrypted), a full-width selection bar and
-  an `Esc: cancel` hint.
+  an `Esc: cancel` hint. It opens just below the selected row (above it when
+  there is no room below), placed on every draw so it follows a scroll; in a
+  file, where no row is selected, it is centered. A click outside the box but
+  inside the tab closes it.
 * The dialog is an overlay page of the pane. While it is open `HandleKey`
   takes every key; the mouse works too: a click on a choice copies, a click
   outside the box closes, a click inside it elsewhere does nothing.
