@@ -30,6 +30,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 )
 
 // startDebugSession writes playbookYAML (plus any extra files, name ->
@@ -267,6 +269,7 @@ func TestE2E_Debug_FailedTaskPausesAndRedoRecovers(t *testing.T) {
 // verified by hand: a set_fact'd variable feeding a failed_when.
 func TestE2E_Debug_WatchSetVariableThenRedo(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t) // shows variables: not before ansible-core 2.19
 	s, _ := startDebugSession(t, `- name: watch play
   hosts: localhost
   gather_facts: false
@@ -332,6 +335,7 @@ func TestE2E_Debug_WatchSetVariableThenRedo(t *testing.T) {
 // later task pins down that a set only ever affects the paused task.
 func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t) // shows variables: not before ansible-core 2.19
 	s, _ := startDebugSession(t, `- name: args play
   hosts: localhost
   gather_facts: false
@@ -721,6 +725,7 @@ func TestE2E_Debug_F6StopsAfterTheRunningTask(t *testing.T) {
 // used, so the drill-down must still have both.
 func TestE2E_Debug_StaleVaultedValueKeepsTheSnapshot(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t) // shows variables: not before ansible-core 2.19
 	pw := filepath.Join(t.TempDir(), "other-password.txt")
 	if err := os.WriteFile(pw, []byte("some other password\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -816,6 +821,7 @@ func TestE2E_Debug_BreakpointIsOnTheLineNotTheName(t *testing.T) {
 // set there is what the task then runs with - no redo needed.
 func TestE2E_Debug_StopsBeforeTheTaskAndASetAppliesToIt(t *testing.T) {
 	requireE2ETools(t)
+	requireOrigins(t) // shows variables: not before ansible-core 2.19
 	marker := filepath.Join(t.TempDir(), "ran")
 	s, _ := startDebugSession(t, fmt.Sprintf(`- name: before play
   hosts: localhost
@@ -898,5 +904,86 @@ func TestE2E_Debug_OpenDrilldownShowsTheResultOfTheLastTask(t *testing.T) {
 	}
 	if !strings.Contains(got, "Output") {
 		t.Errorf("the tabs of a task that ran should appear:\n%s", got)
+	}
+}
+
+// TestE2E_Debug_VariablesAreMaskedWhereTheyShow: a vaulted value never shows in
+// clear in the Variables tab (design-docs/Data Tagging.md), while a plain one
+// does. Needs ansible-core 2.19+, where values can be told apart.
+func TestE2E_Debug_VariablesAreMaskedWhereTheyShow(t *testing.T) {
+	requireE2ETools(t)
+	requireOrigins(t)
+	pw := filepath.Join(t.TempDir(), "password.txt")
+	if err := os.WriteFile(pw, []byte("pw123\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	token, err := exec.Command("ansible-vault", "encrypt_string", "--vault-password-file", pw,
+		"--name", "api_token", "sekrit-token-value").Output()
+	if err != nil {
+		t.Skipf("ansible-vault unavailable: %v", err)
+	}
+	s, _ := startDebugSession(t, `- name: mask play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: greet
+      debug:
+        msg: "{{ greeting }} world"
+`, map[string]string{"group_vars/all.yml": "greeting: hello\n" + string(token)}, "-i localhost, --vault-password-file "+shellQuote(pw))
+
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("F9")
+	s.waitForFieldValue("greet", "●", 5*time.Second)
+	s.send("F5")
+	s.waitFor("Task:   greet", 20*time.Second)
+	s.waitFor("Variables", 10*time.Second)
+	var got string
+	for i := 0; i < 8 && !strings.Contains(got, "Variables at this task"); i++ {
+		s.send("Tab")
+		time.Sleep(300 * time.Millisecond)
+		got = s.capture()
+	}
+	if !strings.Contains(got, "Variables at this task") {
+		t.Fatalf("could not reach the Variables tab:\n%s", got)
+	}
+	if !strings.Contains(got, "greeting") || !strings.Contains(got, "api_token") {
+		t.Errorf("the tab should list the plain and the vaulted variable:\n%s", got)
+	}
+	if strings.Contains(got, "sekrit-token-value") {
+		t.Errorf("a vaulted value is shown in clear:\n%s", got)
+	}
+}
+
+// TestE2E_Debug_NoVariablesBeforeOrigins: before ansible-core 2.19 debug cannot
+// tell a vaulted value from another, so it shows no variables at all - no
+// Variables tab, no Resolved tab - rather than show secrets in clear.
+func TestE2E_Debug_NoVariablesBeforeOrigins(t *testing.T) {
+	requireE2ETools(t)
+	if ansiblever.AtLeast(ansibleBanner(t), ansiblever.MinOrigins) {
+		t.Skip("this ansible-core shows variables in debug")
+	}
+	s, _ := startDebugSession(t, `- name: plain play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  vars:
+    greeting: hello
+  tasks:
+    - name: greet
+      debug:
+        msg: "{{ greeting }} world"
+`, nil, "-i localhost,")
+	s.waitFor("F5: run", 15*time.Second)
+	s.send("F9")
+	s.waitForFieldValue("greet", "●", 5*time.Second)
+	s.send("F5")
+	got := s.waitFor("Task:   greet", 20*time.Second)
+	time.Sleep(2 * time.Second) // the Resolved tab would arrive asynchronously
+	got = s.capture()
+	for _, tab := range []string{"Variables", "Resolved"} {
+		if strings.Contains(got, tab) {
+			t.Errorf("no %s tab expected before ansible-core 2.19:\n%s", tab, got)
+		}
 	}
 }

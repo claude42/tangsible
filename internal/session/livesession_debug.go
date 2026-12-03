@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/debugrun"
 	"code.aw.net/claude/tangsible/internal/debugverb"
@@ -508,6 +509,14 @@ func (s *liveSession) debugOnPause(sess debugrun.Driver) func(debugrun.Pause, bo
 	}
 }
 
+// debugShowsVariables reports whether debug captures and shows variable values
+// (the Variables and Resolved tabs, the watch box). Before ansible-core 2.19 it
+// cannot tell which values are vaulted (no data tags, no EncryptedString), so
+// nothing could be masked: no snapshot is taken at all there, and every view
+// that needs one stays absent (design-docs/DebugMode.md, "Variables before
+// 2.19"). A variable so that a test can show either side.
+var debugShowsVariables = ansiblever.HostOrigins
+
 // debugCaptureSnapshot runs the task_vars capture sequence (Query of
 // the callback plugin's tangsible_snapshot + mergeRegisteredResult +
 // debugUnfakeShadowPaths) - factored out of debugOnPause so
@@ -519,6 +528,9 @@ func (s *liveSession) debugOnPause(sess debugrun.Driver) func(debugrun.Pause, bo
 // mask. ok=false on any query failure, the same silent-fallback contract
 // debugOnPause's own inline version already had.
 func (s *liveSession) debugCaptureSnapshot(sess debugrun.Driver) (json.RawMessage, snapshotMeta, bool) {
+	if !debugShowsVariables() {
+		return nil, snapshotMeta{}, false
+	}
 	var meta snapshotMeta
 	raw, err := sess.Snapshot()
 	if err == nil {

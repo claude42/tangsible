@@ -109,3 +109,14 @@ func TestMergeRegisteredResult_Live(t *testing.T) {
 		t.Errorf("result.rc = %d, want 0", result.RC)
 	}
 }
+
+// Before ansible-core 2.19 a vaulted value cannot be told from another, so no
+// task_vars snapshot is taken at all (the session is not even asked).
+func TestDebugCaptureSnapshotIsOffBeforeOrigins(t *testing.T) {
+	defer func(f func() bool) { debugShowsVariables = f }(debugShowsVariables)
+	debugShowsVariables = func() bool { return false }
+	s := &liveSession{}
+	if raw, _, ok := s.debugCaptureSnapshot(nil); ok || raw != nil {
+		t.Errorf("a snapshot was taken: ok=%v raw=%s", ok, raw)
+	}
+}

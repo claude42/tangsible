@@ -42,13 +42,14 @@ func ansibleBanner(t *testing.T) string {
 	return string(out)
 }
 
-// requireOrigins skips a test of the Variables tab on an ansible-core older
-// than 2.19, which has no data tags: the tab is not offered there
-// (TestE2E_Variables_NotOfferedBeforeOrigins).
+// requireOrigins skips a test of variables shown in a view on an ansible-core
+// older than 2.19, which has no data tags: the host views' Variables tab and
+// debug's variable views are not offered there
+// (TestE2E_Variables_NotOfferedBeforeOrigins, TestE2E_Debug_NoVariablesBeforeOrigins).
 func requireOrigins(t *testing.T) {
 	t.Helper()
 	if !ansiblever.AtLeast(ansibleBanner(t), ansiblever.MinOrigins) {
-		t.Skip("the Variables tab needs ansible-core 2.19+")
+		t.Skip("this needs ansible-core 2.19+ (data tags): variables are not shown before")
 	}
 }
 
