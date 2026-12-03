@@ -23,6 +23,7 @@
 
 ### Fixed
 
+- `debug`: redoing a failed `run_once` task (`F12`) now brings the other hosts back into the play too; before, they stayed failed and the rest of the play skipped them
 - `ee inspect`: a base image without python3 (a plain distribution image such as `fedora`) no longer disables the comparison: its packages are listed with `rpm`/`dpkg-query`, and everything Python or Ansible in the image shows as added
 - `ee init`: a package an implied-dependency rule asks for (`rsync` for `synchronize`, `dnspython` for `dig`, `hvac` for `hashi_vault`) is no longer added when the base image already provides it (the binary exists, the Python module imports)
 - `color_scheme = "light"` (and `"auto"` on a light terminal) now gives a built-in light palette instead of staying dark unless a theme was installed

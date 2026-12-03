@@ -207,12 +207,17 @@ ansible-core release.
   results are processed. For a debugger that is acceptable (the REPL does
   the same); the live tree is fed by the callback plugin, which was not
   measured during a pause.
-- **Not covered by tests yet:** `host_pinned`; `run_once`/`serial`/`throttle` with redo (core's
-  `debug_closure` has a `run_once` branch that resets *other* hosts' states -
-  not replicated); `delegate_to`; handlers (`Handler` tasks take the same
-  `_queue_task` path but the redo of one was not tried); a pause surviving
-  `--forks` worker saturation. (Covered since the launcher: a redo around
-  `rescue`, a redo of a successful task, the driver vanishing, 2.17.)
+- **Tested since** (2026-12-03, `hooks` suite, 2.16 - 2.22): `serial`,
+  `throttle`, `delegate_to` and a handler each with a redo, `host_pinned` (run
+  as linear like `free`: the launcher forces it), and a pause held while
+  `--forks` is smaller than the host count. Also a redo around `rescue`, of a
+  successful task, the driver vanishing, 2.17. **`run_once` with redo was
+  wrong and is fixed:** a `run_once` failure fails every host of the batch, but
+  a redo restored only the host it ran for, so the others stayed failed and the
+  rest of the play skipped them. Like core's `debug_closure` (its `run_once`
+  branch), the redo of a `run_once` task now takes every host's bookkeeping
+  back (`on_redo` in `make_hooks`); the counts end up as in a run that never
+  failed. Not covered: ansible `devel`.
 - **Redo header.** Core does not re-send `v2_playbook_on_task_start` on
   redo (`DebugMode.md` round 9); the re-run's result appears under the old
   header. Unchanged by this approach.
