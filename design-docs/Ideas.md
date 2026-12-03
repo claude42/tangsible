@@ -103,6 +103,13 @@ Wild stuff
 
 https://chatgpt.com/share/6b0b16af-97a8-83eb-b1f2-f3ebc36cd1a5
 
+not so wild
+* variable explorer vs. facts
+* in 2.22 re-evaluate redaction api
+* o output in debugger / drill down
+* TUI for other ee commands
+* --notui for run
+
 
 ------
 
