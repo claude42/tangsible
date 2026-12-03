@@ -107,6 +107,10 @@ Wild stuff
 
 not so wild
 * variable explorer vs. facts
+* in 2.22 re-evaluate redaction api
+* o output in debugger / drill down
+* TUI for other ee commands
+* --notui for run
 
 
 ------
