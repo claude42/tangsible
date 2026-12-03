@@ -17,13 +17,17 @@ import (
 	"code.aw.net/claude/tangsible/internal/runner"
 )
 
-// OutputFile is where the draft goes, in the working directory.
+// OutputFile is where the draft goes by default, in the working directory
+// (-f/--file names another).
 const OutputFile = "execution-environment.yml"
 
 // Options is the parsed command line of `tangsible ee init`.
 type Options struct {
 	Playbook string // "" means resolve it like run does
-	Base     string
+	// File is where the draft is written (-f/--file), relative to the working
+	// directory or absolute; "" means OutputFile.
+	File string
+	Base string
 	// ResolvePackages looks up the packages for controller-side binaries
 	// the base image lacks (it downloads repository metadata).
 	ResolvePackages bool
@@ -44,8 +48,8 @@ type Options struct {
 }
 
 // ParseArgs reads the arguments after "ee": the subcommand init, an
-// optional playbook, --base <image>, --resolve-packages, --no-backup,
-// --offline, --latest and -t/--tag (repeatable).
+// optional playbook, -f/--file <file>, --base <image>, --resolve-packages,
+// --no-backup, --offline, --latest, --ansible-core and -t/--tag (repeatable).
 func ParseArgs(args []string) (Options, error) {
 	var o Options
 	if len(args) == 0 || args[0] != "init" {
@@ -55,6 +59,16 @@ func ParseArgs(args []string) (Options, error) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
+		case a == "-f" || a == "--file":
+			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
+				return o, fmt.Errorf("%s needs a value", a)
+			}
+			i++
+			o.File = args[i]
+		case strings.HasPrefix(a, "--file="):
+			if o.File = strings.TrimPrefix(a, "--file="); o.File == "" {
+				return o, errors.New("--file needs a value")
+			}
 		case a == "--base":
 			if i+1 >= len(args) {
 				return o, errors.New("--base needs an image")
@@ -145,7 +159,7 @@ func containsBaseFlag(args []string) bool {
 }
 
 // Usage is the synopsis printed with a usage error.
-const Usage = "usage: tangsible ee init [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core version] [-t tag ...] [playbook.yml]"
+const Usage = "usage: tangsible ee init [-f file] [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core version] [-t tag ...] [playbook.yml]"
 
 // RunEEVerb is `tangsible ee init ...`; it returns the exit code. (ee verify
 // is internal/eeverify's.)
@@ -169,7 +183,17 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	}
 	// The cheap refusals come before any work. An existing file is replaced
 	// (WriteDraft), unless it is not a regular file.
-	out := filepath.Join(cwd, OutputFile)
+	name := opts.File
+	if name == "" {
+		name = OutputFile
+	}
+	out := name
+	if !filepath.IsAbs(out) {
+		out = filepath.Join(cwd, name)
+	}
+	if fi, err := os.Stat(filepath.Dir(out)); err != nil || !fi.IsDir() {
+		return fmt.Errorf("the directory of %s does not exist", name)
+	}
 	if err := CheckOutputPath(out); err != nil {
 		return err
 	}
@@ -224,7 +248,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	}
 
 	// What the playbook uses.
-	proj, err := ScanProject(playbook, cwd)
+	proj, err := ScanProject(playbook, cwd, out)
 	if err != nil {
 		return err
 	}
@@ -348,7 +372,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	// An empty line on stderr, so the summary is set off from the progress
 	// lines above it on a terminal (and stdout stays just the summary).
 	fmt.Fprintln(stderr)
-	fmt.Fprint(stdout, Summary(res, rep, opts.NoBackup))
+	fmt.Fprint(stdout, SummaryFor(name, res, rep, opts.NoBackup))
 	return nil
 }
 
@@ -420,12 +444,17 @@ func galaxyPins(opts Options, in Inputs, core string, stderr io.Writer) map[stri
 // implied packages, missing binaries); and how many TODOs are left in it. A
 // block with nothing to say is left out.
 func Summary(res WriteResult, rep Report, noBackup bool) string {
+	return SummaryFor(OutputFile, res, rep, noBackup)
+}
+
+// SummaryFor is Summary for a draft written to name (as the user gave it).
+func SummaryFor(name string, res WriteResult, rep Report, noBackup bool) string {
 	var file strings.Builder
 	switch {
 	case res.Unchanged:
-		fmt.Fprintf(&file, "%s is unchanged.", OutputFile)
+		fmt.Fprintf(&file, "%s is unchanged.", name)
 	default:
-		fmt.Fprintf(&file, "Created %s.", OutputFile)
+		fmt.Fprintf(&file, "Created %s.", name)
 		switch {
 		case res.Backup != "":
 			fmt.Fprintf(&file, " The previous file is saved as %s.", res.Backup)

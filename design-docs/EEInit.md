@@ -2044,3 +2044,29 @@ Not done, in rough order of value:
 Also unverified: a real `ee verify`/build with the entries added in this round,
 and that `ansible-builder` merges each collection's
 `meta/execution-environment.yml` as read.
+
+
+## `-f`/`--file` for `ee init` (2026-12-03)
+
+**Implemented** (`internal/eeinit`). `verify`, `build` and `push` take
+`-f`/`--file` for the definition; `init` hard-coded `./execution-environment.yml`.
+Now:
+
+```
+tangsible ee init [-f file] [playbook.yml] [--base image] ...
+```
+
+- The draft goes to `file`, relative to the working directory or absolute;
+  default `OutputFile`. Nothing else changes: the backups (`<file>.N`, five
+  kept) sit next to it, a symlink or directory at that path is still an error,
+  and the summary names the file as given ("Created ee/prod.yml.").
+- Its directory must exist: a missing one is an error before any work ("the
+  directory of ee/prod.yml does not exist"), not created silently.
+- `-f` has no clash here (in `verify` it would be `--forks`; `init` has its own
+  parser and passes nothing on). The value may not start with `-`, as in
+  `build`. No `-f -` (stdout).
+- The draft has no relative path to any other file (`requirements.yml` is only
+  read for versions), so a file in another directory needs no adjustment.
+- `ScanProject(playbook, cwd, skip...)` leaves the file being written out of
+  the scan wherever it is (the constant name was skipped before; a different
+  name could be reachable from the playbook).

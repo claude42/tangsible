@@ -15,7 +15,7 @@ tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, b
 .PP
 \fBtangsible ee\fR <init | verify | build | push | inspect> [\fIoptions\fR .\&.\&.\&] [\fIplaybook.\&yml\fR | \fIimage\fR]
 .PP
-\fBtangsible ee init\fR [--base \fIimage\fR] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core \fIversion\fR] [-t \fItag\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible ee init\fR [-f \fIfile\fR] [--base \fIimage\fR] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core \fIversion\fR] [-t \fItag\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .br
 \fBtangsible ee verify\fR [-f \fIfile\fR] [--keep] [--no-cache] [--show-output] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .br
@@ -36,7 +36,7 @@ shows what an existing image contains (see \fBINSPECT\fR below).\&
 .SS INIT
 .PP
 \fBee init\fR writes a draft \fBexecution-environment.\&yml\fR (ansible-builder schema
-version 3) to the current directory.\& The stock execution environment images
+version 3) to the current directory (or to the file named with \fB-f\fR).\& The stock execution environment images
 carry almost no collections, so using one for real work means building a
 custom image, and most of that definition is boilerplate.\& The draft fills in
 what can be determined; everything else is marked with a \fB# TODO\fR comment.\&
@@ -131,7 +131,8 @@ done (no network, no \fBdnf\fR), the binaries are only listed.\& The
 (\fBhost\fR fixes DNS trouble).\& Nothing else is added without you uncommenting it.\&
 .PP
 .RE
-If \fBexecution-environment.\&yml\fR already exists it is replaced.\& When the new draft
+If the file (\fBexecution-environment.\&yml\fR, or the one named with \fB-f\fR) already
+exists it is replaced.\& When the new draft
 differs, the old file is first kept as \fBexecution-environment.\&yml.\&\fR\fIN\fR, where \fIN\fR
 is the highest existing number plus one (1 for the first); only the five
 highest-numbered backups are kept, the lowest are removed.\& When the content is
@@ -141,6 +142,14 @@ atomically (a temporary file is written, the backup is a hard link, then a
 rename), so an interrupted run never leaves a missing or half-written file.\& A
 symlink or a directory at that name is an error.\&
 .PP
+\fB-f\fR, \fB--file\fR \fIfile\fR
+.RS 4
+Write the draft to \fIfile\fR instead of \fBexecution-environment.\&yml\fR, relative to
+the current directory or absolute, so a project can have several definitions
+(\fBee/prod.\&yml\fR) and \fBee verify\fR, \fBee build\fR and \fBee push\fR can name the same
+file.\& Its directory must exist.\& Backups (\fBprod.\&yml.\&\fR\fIN\fR) are kept next to it.\&
+.PP
+.RE
 \fB--no-backup\fR
 .RS 4
 Replace an existing file without keeping its old content; existing

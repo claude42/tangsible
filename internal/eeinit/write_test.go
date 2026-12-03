@@ -343,3 +343,16 @@ func TestSummary(t *testing.T) {
 		t.Errorf("unchanged: %q", got)
 	}
 }
+
+func TestSummaryForNamesTheFile(t *testing.T) {
+	got := SummaryFor("ee/prod.yml", WriteResult{Created: true}, Report{}, false)
+	if !strings.HasPrefix(got, "Created ee/prod.yml.") {
+		t.Errorf("created: %q", got)
+	}
+	if got := SummaryFor("ee/prod.yml", WriteResult{Unchanged: true}, Report{}, false); !strings.HasPrefix(got, "ee/prod.yml is unchanged.") {
+		t.Errorf("unchanged: %q", got)
+	}
+	if got := SummaryFor("prod.yml", WriteResult{Replaced: true, Backup: "prod.yml.2"}, Report{}, false); !strings.Contains(got, "saved as prod.yml.2") {
+		t.Errorf("backup: %q", got)
+	}
+}

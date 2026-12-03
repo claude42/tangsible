@@ -3,6 +3,7 @@ package eeinit
 import (
 	"os"
 	"path/filepath"
+	"slices"
 
 	"code.aw.net/claude/tangsible/internal/source"
 )
@@ -32,9 +33,10 @@ type Project struct {
 
 // ScanProject scans playbook: every YAML file it can reach (ReachableYAML)
 // and the Jinja templates under its directory. Locations are shown relative
-// to cwd where they lie under it. The definition and requirements files are
-// not part of the project. Unreadable files are skipped.
-func ScanProject(playbook, cwd string) (*Project, error) {
+// to cwd where they lie under it. The definition (an execution-environment.yml,
+// and the files in skip: the one being written) and requirements files are not
+// part of the project. Unreadable files are skipped.
+func ScanProject(playbook, cwd string, skip ...string) (*Project, error) {
 	abs, err := filepath.Abs(playbook)
 	if err != nil {
 		return nil, err
@@ -43,7 +45,7 @@ func ScanProject(playbook, cwd string) (*Project, error) {
 	seenRole := map[RoleUse]bool{}
 	for _, f := range source.ReachableYAML(abs) {
 		name := filepath.Base(f.Path)
-		if name == "requirements.yml" || name == "requirements.yaml" || name == OutputFile {
+		if name == "requirements.yml" || name == "requirements.yaml" || name == OutputFile || slices.Contains(skip, f.Path) {
 			continue
 		}
 		data, err := os.ReadFile(f.Path)

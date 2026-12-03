@@ -138,3 +138,34 @@ func TestScanProject(t *testing.T) {
 		t.Errorf("Abs = %q", proj.Abs)
 	}
 }
+
+// The file being written (-f) is not part of the project, wherever it is.
+func TestScanProjectSkipsTheFileBeingWritten(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"site.yml": "- import_playbook: mine.yml\n- hosts: localhost\n  tasks:\n    - command: jq .\n",
+		"mine.yml": "- hosts: localhost\n  tasks:\n    - community.general.ufw: {rule: allow}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	modules := func(skip ...string) []string {
+		proj, err := ScanProject(filepath.Join(dir, "site.yml"), dir, skip...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mods []string
+		for _, u := range proj.Uses {
+			mods = append(mods, u.Module)
+		}
+		sort.Strings(mods)
+		return mods
+	}
+	if got := modules(); !reflect.DeepEqual(got, []string{"command", "community.general.ufw"}) {
+		t.Fatalf("both files are scanned: %v", got)
+	}
+	if got := modules(filepath.Join(dir, "mine.yml")); !reflect.DeepEqual(got, []string{"command"}) {
+		t.Errorf("mine.yml is skipped: %v", got)
+	}
+}

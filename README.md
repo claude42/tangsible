@@ -339,8 +339,10 @@ The same EE support is available for `tangsible role`. It is not currently avail
 Stock EE images generally contain few collections. `tangsible ee init` creates a starting `execution-environment.yml` based on the modules and dependencies used by a playbook and its roles:
 
 ```sh
-tangsible ee init [--base <image>] [--resolve-packages] [--offline] [--latest] [--ansible-core <version>] [-t <tag> ...] [playbook.yml]
+tangsible ee init [-f <file>] [--base <image>] [--resolve-packages] [--offline] [--latest] [--ansible-core <version>] [-t <tag> ...] [playbook.yml]
 ```
+
+The draft is written to `./execution-environment.yml`, or to the file named with `-f` (for a project with several definitions, e.g. `-f ee/prod.yml`; the directory must exist).
 
 Without `--base` (or `base_image` in the config), `ee init` looks up the community base image whose ansible-core matches your host's (the newest release of the same series if there is no exact match) and pins collections to the versions installed on your host, asking Galaxy only for those you lack. `--latest` takes the newest base image and the newest compatible collection versions instead. If the registry or Galaxy cannot be reached, the built-in default image and unpinned collections are used; `--offline` skips the lookups. `--ansible-core 2.22` (or `2.22.1`) installs that ansible-core on top of the base image and takes each collection's newest version that admits it (not the host's), for when no base image has it yet. It contradicts `--latest` and `--offline`.
 

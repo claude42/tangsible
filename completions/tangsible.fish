@@ -123,7 +123,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from vault' -l encrypt-vault-id
 complete -c tangsible -n '__fish_seen_subcommand_from vault; and __fish_is_nth_token 2' \
 	-a '(__fish_complete_suffix .yml .yaml)' -d 'Vars file'
 
-# ee: tangsible ee init [<playbook>] [--base <image>] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core <version>] [-t <tag> ...]
+# ee: tangsible ee init [<playbook>] [-f <file>] [--base <image>] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core <version>] [-t <tag> ...]
 #     tangsible ee verify [<playbook>] [-f <file>] [--keep] [--no-cache] [--show-output] [ansible-playbook args...]
 #     tangsible ee build [-f <file>] [-t <tag> ...] [--no-cache] [--show-output]
 #     tangsible ee push [-f <file>] [-y | --yes]
@@ -135,6 +135,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_toke
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a inspect -d 'Look inside an execution-environment image'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and not __fish_seen_subcommand_from build push inspect; and __fish_is_nth_token 3' \
 	-a '(__fish_complete_suffix .yml .yaml)' -d Playbook
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -s f -l file -r -a '(__fish_complete_suffix .yml .yaml)' -d 'Where to write the draft'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l base -x -d 'Base image for the draft'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l resolve-packages -d 'Look up the packages for binaries the base image lacks'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l no-backup -d 'Replace an existing file without keeping a backup'

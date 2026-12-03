@@ -8,7 +8,7 @@ tangsible-ee - draft an execution-environment.yml from a playbook, check it, bui
 
 *tangsible ee* <init | verify | build | push | inspect> [_options_ ...] [_playbook.yml_ | _image_]
 
-*tangsible ee init* [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core _version_] [-t _tag_ ...] [_playbook.yml_]++
+*tangsible ee init* [-f _file_] [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core _version_] [-t _tag_ ...] [_playbook.yml_]++
 *tangsible ee verify* [-f _file_] [--keep] [--no-cache] [--show-output] [_ansible-playbook options_ ...] [_playbook.yml_]++
 *tangsible ee build* [-f _file_] [-t _tag_ ...] [--no-cache] [--show-output]++
 *tangsible ee push* [-f _file_] [-y | --yes]++
@@ -25,7 +25,7 @@ shows what an existing image contains (see *INSPECT* below).
 ## INIT
 
 *ee init* writes a draft *execution-environment.yml* (ansible-builder schema
-version 3) to the current directory. The stock execution environment images
+version 3) to the current directory (or to the file named with *-f*). The stock execution environment images
 carry almost no collections, so using one for real work means building a
 custom image, and most of that definition is boilerplate. The draft fills in
 what can be determined; everything else is marked with a *# TODO* comment.
@@ -107,7 +107,8 @@ draft.
 	*network* key under *[execution_environment]* is used for the container
 	(*host* fixes DNS trouble). Nothing else is added without you uncommenting it.
 
-If *execution-environment.yml* already exists it is replaced. When the new draft
+If the file (*execution-environment.yml*, or the one named with *-f*) already
+exists it is replaced. When the new draft
 differs, the old file is first kept as *execution-environment.yml.*_N_, where _N_
 is the highest existing number plus one (1 for the first); only the five
 highest-numbered backups are kept, the lowest are removed. When the content is
@@ -116,6 +117,12 @@ from scratch: your edits are in the backup, not merged. The file is replaced
 atomically (a temporary file is written, the backup is a hard link, then a
 rename), so an interrupted run never leaves a missing or half-written file. A
 symlink or a directory at that name is an error.
+
+*-f*, *--file* _file_
+	Write the draft to _file_ instead of *execution-environment.yml*, relative to
+	the current directory or absolute, so a project can have several definitions
+	(*ee/prod.yml*) and *ee verify*, *ee build* and *ee push* can name the same
+	file. Its directory must exist. Backups (*prod.yml.*_N_) are kept next to it.
 
 *--no-backup*
 	Replace an existing file without keeping its old content; existing

@@ -1,7 +1,10 @@
 package eeinit
 
 import (
+	"io"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -35,6 +38,12 @@ func TestParseArgs(t *testing.T) {
 		{[]string{"init", "--base", "--other"}, Options{}, true},
 		{[]string{"init", "a.yml", "b.yml"}, Options{}, true},
 		{[]string{"init", "-i", "hosts"}, Options{}, true},
+		{[]string{"init", "-f", "ee/prod.yml"}, Options{File: "ee/prod.yml"}, false},
+		{[]string{"init", "site.yml", "--file", "prod.yml", "--no-backup"}, Options{Playbook: "site.yml", File: "prod.yml", NoBackup: true}, false},
+		{[]string{"init", "--file=/abs/ee.yml"}, Options{File: "/abs/ee.yml"}, false},
+		{[]string{"init", "-f"}, Options{}, true},
+		{[]string{"init", "-f", "--latest"}, Options{}, true},
+		{[]string{"init", "--file="}, Options{}, true},
 	} {
 		got, err := ParseArgs(c.args)
 		if (err != nil) != c.bad || (!c.bad && !reflect.DeepEqual(got, c.want)) {
@@ -68,5 +77,22 @@ func TestAnsibleCoreExcludesLatestAndOffline(t *testing.T) {
 	n, _ := ParseArgs([]string{"init"})
 	if !o.newest() || !l.newest() || n.newest() {
 		t.Errorf("newest: %v %v %v", o.newest(), l.newest(), n.newest())
+	}
+}
+
+func TestRunInitRefusesBeforeAnyWork(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.Mkdir("sub", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{
+		"nope/ee.yml": "the directory of nope/ee.yml does not exist",
+		"sub":         "is a directory",
+	} {
+		err := runInit(Options{File: file}, io.Discard, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("-f %s: %v, want %q", file, err, want)
+		}
 	}
 }
