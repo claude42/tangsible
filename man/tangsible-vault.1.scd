@@ -2,12 +2,11 @@ tangsible-vault(1) "Tangsible" "Tangsible Manual"
 
 # NAME
 
-tangsible-vault - edit individually vault-encrypted variables in place
+tangsible-vault - edit individually vault-encrypted variables in place, or rekey them
 
 # SYNOPSIS
 
-*tangsible vault* [--vault-password-file _path_ | --ask-vault-pass] [--vault-id _id@source_]... [--encrypt-vault-id _label_] _filename_
-
+*tangsible vault* [--vault-password-file _path_ | --ask-vault-pass] [--vault-id _id@source_]... [--encrypt-vault-id _label_] _filename_++
 *tangsible vault --rekey* [-a | _filename_] [--vault-id _id@source_ | --vault-password-file _path_ | --ask-vault-pass] [--new-password-file _path_ | --ask-new-password] [-n] [--yes]
 
 # DESCRIPTION

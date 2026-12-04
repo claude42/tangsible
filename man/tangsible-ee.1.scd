@@ -6,8 +6,7 @@ tangsible-ee - draft an execution-environment.yml from a playbook, check it, bui
 
 # SYNOPSIS
 
-*tangsible ee* <init | verify | build | push | inspect> [_options_ ...] [_playbook.yml_ | _image_]
-
+*tangsible ee* <init | verify | build | push | inspect> [_options_ ...] [_playbook.yml_ | _image_]++
 *tangsible ee init* [-f _file_] [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core _version_] [-t _tag_ ...] [_playbook.yml_]++
 *tangsible ee verify* [-f _file_] [--keep] [--no-cache] [--show-output] [_ansible-playbook options_ ...] [_playbook.yml_]++
 *tangsible ee build* [-f _file_] [-t _tag_ ...] [--no-cache] [--show-output]++

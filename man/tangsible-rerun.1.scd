@@ -6,7 +6,7 @@ tangsible-rerun - repeat the last playbook run
 
 # SYNOPSIS
 
-*tangsible rerun* [--start-at-play _name_] [--dialog | --no-dialog] [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] [_playbook.yml or role name_]
+*tangsible rerun* [--start-at-play _name_] [--dialog | --no-dialog] [--ee _image_ | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [_ansible-playbook options_ ...] [_playbook.yml or role name_]
 
 # DESCRIPTION
 
@@ -26,6 +26,14 @@ would have.
 - Any _other_ passthrough argument given on the command line (inventory,
   extra-vars, verbosity, ...) replaces the history entry's own remembered
   arguments outright, rather than merging with them.
+
+*--only-failed*, *--only-unreachable* and *--resume-where-failed* pre-fill the
+checkboxes of the dialog (*Only failed*, *Only unreachable*, *Resume where failed*) (the dialog is still shown and
+confirmed first). *--only-failed* and *--only-unreachable* limit the run to the
+hosts that failed or were unreachable in the last run, *--resume-where-failed*
+starts with the earliest play that had a failure, on the hosts that failed. Asking for something the last run has nothing
+for (no failed hosts, no saved run data), or *--resume-where-failed* together
+with *--start-at-play*, is an error.
 
 A target with no recorded history at all (never run before) still works —
 every dialog field simply starts empty.

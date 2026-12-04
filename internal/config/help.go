@@ -34,15 +34,15 @@ type VerbInfo struct {
 // VerbHelpTable lists every verb in the order help prints them.
 var VerbHelpTable = []VerbInfo{
 	{VerbRun, "tangsible run [--start-at-play name] [--dialog | --no-dialog] [--ee image | --no-ee] [ansible-playbook options ...] [playbook.yml]", "run a playbook with a live, navigable tree UI"},
-	{VerbRerun, "tangsible rerun [--start-at-play name] [--dialog | --no-dialog] [--ee image | --no-ee] [ansible-playbook options ...] [playbook.yml or role name]", "repeat the last playbook run"},
+	{VerbRerun, "tangsible rerun [--start-at-play name] [--dialog | --no-dialog] [--ee image | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [ansible-playbook options ...] [playbook.yml or role name]", "repeat the last playbook run"},
 	{VerbRole, "tangsible role [--dialog | --no-dialog] [--ee image | --no-ee] [ansible-playbook options ...] role_name", "run a single role in isolation"},
 	{VerbTemplate, "tangsible template [ansible-playbook options ...] path [hostSpec]", "debug a Jinja2 template against real inventory hosts"},
 	{VerbHost, "tangsible host [ansible-playbook options ...] hostname [playbook.yml]", "everything Tangsible can determine about one host"},
 	{VerbHosts, "tangsible hosts [ansible-playbook options ...] [playbook.yml]", "browse every inventory host"},
 	{VerbInventory, "tangsible inventory [ansible-playbook options ...] [playbook.yml]", "browse the whole inventory as a tree"},
 	{VerbRevisit, "tangsible revisit [--tags | -t tags] [--limit | -l hosts] [playbook.yml or role name]", "browse and reopen previous runs"},
-	{VerbVault, "tangsible vault [--vault-password-file path | --ask-vault-pass] [--vault-id id@source]... [--encrypt-vault-id label] filename", "edit individually vault-encrypted variables in place"},
-	{VerbEE, "tangsible ee <init | verify | build | push | inspect> [options ...] [playbook.yml | image]", "draft an execution-environment.yml from a playbook, check it, build it, push it, or inspect an image"},
+	{VerbVault, "tangsible vault [--vault-password-file path | --ask-vault-pass] [--vault-id id@source]... [--encrypt-vault-id label] filename\ntangsible vault --rekey [-a | filename] [--vault-id id@source | --vault-password-file path | --ask-vault-pass] [--new-password-file path | --ask-new-password] [-n] [--yes]", "edit individually vault-encrypted variables in place, or rekey them"},
+	{VerbEE, "tangsible ee <init | verify | build | push | inspect> [options ...] [playbook.yml | image]\ntangsible ee init [-f file] [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core version] [-t tag ...] [playbook.yml]\ntangsible ee verify [-f file] [--keep] [--no-cache] [--show-output] [ansible-playbook options ...] [playbook.yml]\ntangsible ee build [-f file] [-t tag ...] [--no-cache] [--show-output]\ntangsible ee push [-f file] [-y | --yes]\ntangsible ee inspect [--base image] [--playbook file] [image]", "draft an execution-environment.yml from a playbook, check it, build it, push it, or inspect an image"},
 	{VerbDebug, "tangsible debug [ansible-playbook options ...] [playbook.yml]", "step through a playbook, set breakpoints, watch variables"},
 	{VerbView, "tangsible view [--ee image | --no-ee] [ansible-playbook options ...] [playbook.yml]", "browse a playbook's plays and tasks without running anything"},
 	{VerbVersion, "tangsible version", "print version information about tangsible and the components it uses"},

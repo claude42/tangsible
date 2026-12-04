@@ -32,17 +32,25 @@ func stripSCD(s string) string {
 	return scdUnderscore.ReplaceAllString(s, "$1$2")
 }
 
-// scdSection returns the first non-empty line under "# name".
+// scdSection returns the first paragraph under "# name": its lines (a
+// trailing scdoc line break "++" dropped) joined by newlines.
 func scdSection(t *testing.T, doc, name string) string {
 	t.Helper()
 	lines := strings.Split(doc, "\n")
 	for i, l := range lines {
 		if l == "# "+name {
+			var para []string
 			for _, n := range lines[i+1:] {
-				if strings.TrimSpace(n) != "" {
-					return strings.TrimSpace(n)
+				n = strings.TrimSpace(n)
+				if n == "" {
+					if len(para) > 0 {
+						break
+					}
+					continue
 				}
+				para = append(para, strings.TrimSuffix(n, "++"))
 			}
+			return strings.Join(para, "\n")
 		}
 	}
 	t.Fatalf("no %s section", name)
@@ -101,7 +109,7 @@ func TestWriteHelp(t *testing.T) {
 	if !WriteHelp(&one, "vault") {
 		t.Fatal("WriteHelp(vault) = false")
 	}
-	if !strings.Contains(one.String(), "--encrypt-vault-id label] filename") || strings.Contains(one.String(), "tangsible run") {
+	if !strings.Contains(one.String(), "--encrypt-vault-id label] filename") || !strings.Contains(one.String(), "tangsible vault --rekey") || strings.Contains(one.String(), "tangsible run") {
 		t.Errorf("per-verb help = %q", one.String())
 	}
 

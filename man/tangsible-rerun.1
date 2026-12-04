@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-rerun" "1" "2026-11-21" "Tangsible" "Tangsible Manual"
+.TH "tangsible-rerun" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-rerun - repeat the last playbook run
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible rerun\fR [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml or role name\fR]
+\fBtangsible rerun\fR [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--ee \fIimage\fR | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml or role name\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -39,6 +39,14 @@ Any \fIother\fR passthrough argument given on the command line (inventory,
 extra-vars, verbosity, .\&.\&.\&) replaces the history entry'\&s own remembered
 arguments outright, rather than merging with them.\&
 .PD
+.PP
+\fB--only-failed\fR, \fB--only-unreachable\fR and \fB--resume-where-failed\fR pre-fill the
+checkboxes of the dialog (\fBOnly failed\fR, \fBOnly unreachable\fR, \fBResume where failed\fR) (the dialog is still shown and
+confirmed first).\& \fB--only-failed\fR and \fB--only-unreachable\fR limit the run to the
+hosts that failed or were unreachable in the last run, \fB--resume-where-failed\fR
+starts with the earliest play that had a failure, on the hosts that failed.\& Asking for something the last run has nothing
+for (no failed hosts, no saved run data), or \fB--resume-where-failed\fR together
+with \fB--start-at-play\fR, is an error.\&
 .PP
 A target with no recorded history at all (never run before) still works —
 every dialog field simply starts empty.\&
