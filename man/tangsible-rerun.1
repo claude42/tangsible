@@ -17,61 +17,52 @@ tangsible-rerun - repeat the last playbook run
 .PP
 .SH DESCRIPTION
 .PP
-\fBrerun\fR will repeat the last playbook run.\& Before the rerun is started, the
-user can modify certain settings (e.\&g.\& hosts, tags, etc.\&) of the previous
-run.\& Confirming the dialog starts the run exactly as \fBtangsible-run\fR(1)
-would have.\&
+\fBrerun\fR repeats the last playbook run.\& Before it starts, a dialog lets you
+change settings of the previous run (hosts, tags, .\&.\&.\&).\& Confirming it starts
+the run as \fBtangsible-run\fR(1) would.\&
 .PP
 .PD 0
 .IP \(bu 4
-With no target (\fIplaybook.\&yml\fR or \fIrole\fR) given at all, \fBrerun\fR falls
-back to whichever playbook or role was invoked most recently, by any
-verb.\&
+With no target (\fIplaybook.\&yml\fR or \fIrole\fR), \fBrerun\fR uses the playbook or role
+invoked most recently by any verb.\&
 .IP \(bu 4
-Otherwise the last invocation of the specified \fIplaybook.\&yml\fR or \fIrole\fR
-will be rerun.\&
+Otherwise it repeats the last invocation of that target.\&
 .IP \(bu 4
-Explicit \fB--tags\fR/\fB-t\fR, \fB--skip-tags\fR, \fB--limit\fR/\fB-l\fR, or
-\fB--start-at-play\fR if given, win over that target'\&s own history — otherwise the
-history entry'\&s own tags/skip-tags/hosts pre-fill the dialog.\&
+Explicit \fB--tags\fR/\fB-t\fR, \fB--skip-tags\fR, \fB--limit\fR/\fB-l\fR or \fB--start-at-play\fR
+win over the history; otherwise the history pre-fills the dialog.\&
 .IP \(bu 4
-Any \fIother\fR passthrough argument given on the command line (inventory,
-extra-vars, verbosity, .\&.\&.\&) replaces the history entry'\&s own remembered
-arguments outright, rather than merging with them.\&
+Any other passthrough argument (inventory, extra-vars, verbosity, .\&.\&.\&)
+replaces the history'\&s remembered arguments instead of merging with them.\&
 .PD
 .PP
-\fB--only-failed\fR, \fB--only-unreachable\fR and \fB--resume-where-failed\fR pre-fill the
-checkboxes of the dialog (\fBOnly failed\fR, \fBOnly unreachable\fR, \fBResume where failed\fR) (the dialog is still shown and
-confirmed first).\& \fB--only-failed\fR and \fB--only-unreachable\fR limit the run to the
-hosts that failed or were unreachable in the last run, \fB--resume-where-failed\fR
-starts with the earliest play that had a failure, on the hosts that failed.\& Asking for something the last run has nothing
-for (no failed hosts, no saved run data), or \fB--resume-where-failed\fR together
-with \fB--start-at-play\fR, is an error.\&
+\fB--only-failed\fR, \fB--only-unreachable\fR and \fB--resume-where-failed\fR tick the
+matching checkboxes of the dialog (\fBOnly failed\fR, \fBOnly unreachable\fR, \fBResume
+where failed\fR); the dialog is still shown.\& The first two limit the run to the
+hosts that failed or were unreachable in the last run; \fB--resume-where-failed\fR
+starts with the earliest play that had a failure, on the hosts that failed.\& It
+is an error to ask for something the last run has none of, or to combine
+\fB--resume-where-failed\fR with \fB--start-at-play\fR.\&
 .PP
-A target with no recorded history at all (never run before) still works —
-every dialog field simply starts empty.\&
+A target never run before still works; the dialog fields start empty.\&
 .PP
-The rerun dialog itself offers options for \fBStart with play\fR, \fBStart with
-task\fR, \fBLimit tags\fR, \fBSkip tags\fR, and \fBLimit hosts\fR - each corresponding to
-the respective options - and \fBExecution environment\fR, the container image to
-run in (empty: the host), which starts as the environment the session
-currently uses.\&
+The dialog offers \fBStart with play\fR, \fBStart with task\fR, \fBLimit tags\fR, \fBSkip
+tags\fR, \fBLimit hosts\fR and \fBExecution environment\fR (the container image to run
+in, empty for the host).\&
 .PP
-The execution environment of an earlier run is recorded in its history entry:
-\fBrerun\fR without \fB--ee\fR/\fB--no-ee\fR reuses the environment that run used (a host
-run stays a host run) before falling back to \fBconfig.\&toml\fR, and so does a
-re-run started from \fBtangsible-revisit\fR(1).\&
+A run'\&s execution environment is recorded in its history entry: without
+\fB--ee\fR/\fB--no-ee\fR, \fBrerun\fR reuses it before falling back to \fBconfig.\&toml\fR, and
+so does a re-run started from \fBtangsible-revisit\fR(1).\&
 .PP
 .SH ADDITIONAL OPTIONS
 .PP
 \fB--dialog\fR
 .RS 4
-Show run dialog, potentially overrides the \fBrun_dialog\fR setting (\fBtangsible\fR(1)) for this invocation.\&
+Show the dialog; overrides \fBrun_dialog\fR (\fBtangsible\fR(1)) for this invocation.\&
 .PP
 .RE
 \fB--no-dialog\fR
 .RS 4
-Skip the dialog and start rerun immediately.\&
+Skip the dialog and start immediately.\&
 .PP
 .RE
 \fB--ee\fR \fIimage\fR

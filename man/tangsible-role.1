@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-role" "1" "2026-11-21" "Tangsible" "Tangsible Manual"
+.TH "tangsible-role" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -17,37 +17,27 @@ tangsible-role - run a single role in isolation
 .PP
 .SH DESCRIPTION
 .PP
-Testing a single role normally means hand-writing a temporary playbook
-around it first.\& \fBrole\fR does that for you: it generates a minimal stub
-playbook (\fBhosts: all\fR, \fBroles: [\fR\fIrole_name\fR\fB]\fR) in the current directory,
-runs it exactly as \fBtangsible-run\fR(1) would, and removes the stub again once
+\fBrole\fR generates a stub playbook (\fBhosts: all\fR, \fBroles: [\fR\fIrole_name\fR\fB]\fR) in the
+current directory, runs it as \fBtangsible-run\fR(1) would, and removes it when
 Tangsible exits.\&
 .PP
-The stub always targets \fBhosts: all\fR; narrow the actual target the normal
-way, with \fB-i\fR/\fB-l\fR passthrough arguments.\& The role is looked up as Ansible
-would: \fB.\&/roles/\fR\fIrole_name\fR, then each entry of the effective roles path
-(\fB$ANSIBLE_ROLES_PATH\fR, \fBroles_path\fR in \fBansible.\&cfg\fR, or the defaults
-\fB~/.\&ansible/roles\fR, \fB/usr/share/ansible/roles\fR, \fB/etc/ansible/roles\fR).\& A
-role inside a collection is named \fBnamespace.\&collection.\&role\fR and is looked
-up in \fB.\&/collections\fR, then the collections path (\fB$ANSIBLE_COLLECTIONS_PATH\fR,
-\fBcollections_path\fR in \fBansible.\&cfg\fR, or the defaults \fB~/.\&ansible/collections\fR,
-\fB/usr/share/ansible/collections\fR).\& If it isn'\&t found, a warning is printed up
-front — the run proceeds regardless (Ansible may still resolve the role some
-other way), but the drill-down view'\&s Task definition section won'\&t be available for it.\&
+Narrow the target with \fB-i\fR/\fB-l\fR passthrough arguments.\& The role is looked up
+as Ansible would; a role in a collection is named \fBnamespace.\&collection.\&role\fR.\&
+If it isn'\&t found, a warning is printed and the run proceeds, but the Task
+definition tab is not available for it.\&
 .PP
-Everything else — the live tree, filtering, the rerun dialog, the diff
-picker — works exactly as in \fBtangsible-run\fR(1).\&
+Everything else works as in \fBtangsible-run\fR(1).\&
 .PP
 .SH ADDITIONAL OPTIONS
 .PP
 \fB--dialog\fR
 .RS 4
-Show the run dialog before starting, instead of running immediately — see \fBtangsible-rerun\fR(1) for what it offers.\& 
+Show the run dialog before starting (see \fBtangsible-rerun\fR(1)).\&
 .PP
 .RE
 \fB--no-dialog\fR
 .RS 4
-Don'\&t show run dialog, potentially overrides the \fBrun_dialog\fR setting (\fBtangsible\fR(1)) for this invocation.\&
+Skip the run dialog; overrides \fBrun_dialog\fR (\fBtangsible\fR(1)) for this invocation.\&
 .PP
 .RE
 \fB--ee\fR \fIimage\fR

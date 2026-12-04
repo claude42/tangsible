@@ -10,14 +10,13 @@ tangsible-inventory - browse the whole inventory as a tree
 
 # DESCRIPTION
 
-*inventory* shows an interactive tree of the whole inventory, similar to
-*ansible-inventory --graph*. Opening a host shows the same five-tab detail view
-*tangsible-host*(1) shows. If _playbook.yml_ is omitted, it is resolved the same
-way as *tangsible-run*(1) (see *tangsible*(1)), though a playbook is only
-strictly required for the detail view's own Plays tab.
+*inventory* shows the whole inventory as a tree, like
+*ansible-inventory --graph*. Opening a host shows the detail view of
+*tangsible-host*(1). If _playbook.yml_ is omitted, it is resolved as for
+*tangsible-run*(1) (see *tangsible*(1)); only the Plays tab needs one.
 
-Standard *ansible-playbook*(1) arguments can be used, e.g. *--inventory* or
-*--tags* can be provided.
+Standard *ansible-playbook*(1) arguments, e.g. *--inventory* or *--tags*, can
+be used.
 
 # KEY BINDINGS
 
@@ -31,15 +30,13 @@ Standard *ansible-playbook*(1) arguments can be used, e.g. *--inventory* or
 	Expand a collapsed group.
 
 *Left*
-	Collapse an expanded group - or, if it's already collapsed, move
-	up to its parent group.
+	Collapse a group, or move to its parent if it is already collapsed.
 
 *E / C*
 	Expand / collapse every group.
 
 *Esc*
-	From the detail view, clears an active search if there is one;
-	otherwise goes back to the tree.
+	From the detail view, clear an active search, else go back to the tree.
 
 *Tab / Shift-Tab*
 	Switch tabs.
@@ -63,8 +60,8 @@ Standard *ansible-playbook*(1) arguments can be used, e.g. *--inventory* or
 	Normal exit, however the view was closed.
 
 *1*
-	The inventory couldn't be listed, it reported no hosts at all, or
-	unable to write the stub playbook to create the Plays tab.
+	The inventory couldn't be listed or has no hosts, or the stub playbook
+	for the Plays tab couldn't be written.
 
 # SEE ALSO
 

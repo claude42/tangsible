@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-inventory" "1" "2026-11-21" "Tangsible" "Tangsible Manual"
+.TH "tangsible-inventory" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -17,14 +17,13 @@ tangsible-inventory - browse the whole inventory as a tree
 .PP
 .SH DESCRIPTION
 .PP
-\fBinventory\fR shows an interactive tree of the whole inventory, similar to
-\fBansible-inventory --graph\fR.\& Opening a host shows the same five-tab detail view
-\fBtangsible-host\fR(1) shows.\& If \fIplaybook.\&yml\fR is omitted, it is resolved the same
-way as \fBtangsible-run\fR(1) (see \fBtangsible\fR(1)), though a playbook is only
-strictly required for the detail view'\&s own Plays tab.\&
+\fBinventory\fR shows the whole inventory as a tree, like
+\fBansible-inventory --graph\fR.\& Opening a host shows the detail view of
+\fBtangsible-host\fR(1).\& If \fIplaybook.\&yml\fR is omitted, it is resolved as for
+\fBtangsible-run\fR(1) (see \fBtangsible\fR(1)); only the Plays tab needs one.\&
 .PP
-Standard \fBansible-playbook\fR(1) arguments can be used, e.\&g.\& \fB--inventory\fR or
-\fB--tags\fR can be provided.\&
+Standard \fBansible-playbook\fR(1) arguments, e.\&g.\& \fB--inventory\fR or \fB--tags\fR, can
+be used.\&
 .PP
 .SH KEY BINDINGS
 .PP
@@ -45,8 +44,7 @@ Expand a collapsed group.\&
 .RE
 \fBLeft\fR
 .RS 4
-Collapse an expanded group - or, if it'\&s already collapsed, move
-up to its parent group.\&
+Collapse a group, or move to its parent if it is already collapsed.\&
 .PP
 .RE
 \fBE / C\fR
@@ -56,8 +54,7 @@ Expand / collapse every group.\&
 .RE
 \fBEsc\fR
 .RS 4
-From the detail view, clears an active search if there is one;
-otherwise goes back to the tree.\&
+From the detail view, clear an active search, else go back to the tree.\&
 .PP
 .RE
 \fBTab / Shift-Tab\fR
@@ -95,8 +92,8 @@ Normal exit, however the view was closed.\&
 .RE
 \fB1\fR
 .RS 4
-The inventory couldn'\&t be listed, it reported no hosts at all, or
-unable to write the stub playbook to create the Plays tab.\&
+The inventory couldn'\&t be listed or has no hosts, or the stub playbook
+for the Plays tab couldn'\&t be written.\&
 .PP
 .RE
 .SH SEE ALSO

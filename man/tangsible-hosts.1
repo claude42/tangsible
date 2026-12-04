@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-hosts" "1" "2026-11-21" "Tangsible" "Tangsible Manual"
+.TH "tangsible-hosts" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -17,13 +17,12 @@ tangsible-hosts - browse every inventory host
 .PP
 .SH DESCRIPTION
 .PP
-\fBhosts\fR lists every host reported by \fBansible-inventory --list\fR, and opens
-the same five-tab detail view \fBtangsible-host\fR(1) shows for whichever one
-you select.\& If \fIplaybook.\&yml\fR is omitted, it is resolved the same way as
-\fBtangsible-run\fR(1) (see \fBtangsible\fR(1)).\&
+\fBhosts\fR lists every host reported by \fBansible-inventory --list\fR and opens the
+detail view of \fBtangsible-host\fR(1) for the one you select.\& If \fIplaybook.\&yml\fR is
+omitted, it is resolved as for \fBtangsible-run\fR(1) (see \fBtangsible\fR(1)).\&
 .PP
-Standard \fBansible-playbook\fR(1) arguments can be used, e.\&g.\& \fB--inventory\fR or
-\fB--tags\fR can be provided.\&
+Standard \fBansible-playbook\fR(1) arguments, e.\&g.\& \fB--inventory\fR or \fB--tags\fR, can
+be used.\&
 .PP
 .SH KEY BINDINGS
 .PP
@@ -39,8 +38,7 @@ Open the selected host'\&s detail view.\&
 .RE
 \fBEsc\fR
 .RS 4
-From the detail view, clears an active search if there is one;
-otherwise goes back to the list.\&
+From the detail view, clear an active search, else go back to the list.\&
 .PP
 .RE
 \fBTab / Shift-Tab\fR
@@ -77,8 +75,8 @@ Normal exit, however the view was closed.\&
 .RE
 \fB1\fR
 .RS 4
-The inventory couldn'\&t be listed, it reported no hosts at all, or
-unable to write the stub playbook to create the Plays tab.\&
+The inventory couldn'\&t be listed or has no hosts, or the stub playbook
+for the Plays tab couldn'\&t be written.\&
 .PP
 .RE
 .SH SEE ALSO

@@ -28,160 +28,112 @@ tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, b
 .SH DESCRIPTION
 .PP
 \fBee init\fR drafts an execution-environment.\&yml; \fBee verify\fR builds one into a
-throw-away image and checks it (see \fBVERIFY\fR below); \fBee build\fR builds it into
-the image it names and keeps it (see \fBBUILD\fR below); \fBee push\fR uploads the
-image names a definition lists to their registry (see \fBPUSH\fR below); \fBee inspect\fR
-shows what an existing image contains (see \fBINSPECT\fR below).\&
+throw-away image and checks it; \fBee build\fR builds it into the image it names;
+\fBee push\fR uploads that image; \fBee inspect\fR shows what an existing image
+contains.\& Each has its own section below.\&
 .PP
 .SS INIT
 .PP
 \fBee init\fR writes a draft \fBexecution-environment.\&yml\fR (ansible-builder schema
-version 3) to the current directory (or to the file named with \fB-f\fR).\& The stock execution environment images
-carry almost no collections, so using one for real work means building a
-custom image, and most of that definition is boilerplate.\& The draft fills in
-what can be determined; everything else is marked with a \fB# TODO\fR comment.\&
-It is a starting point to review and extend, not a complete definition, and
-\fBtangsible\fR does not build the image (use \fBansible-builder\fR(1) for that).\&
+version 3) to the current directory, or to the file named with \fB-f\fR.\& The draft
+fills in what can be determined and marks the rest with a \fB# TODO\fR comment.\& It
+is a starting point to review and extend; build it with \fBee build\fR or
+\fBansible-builder\fR(1).\&
 .PP
-If \fIplaybook.\&yml\fR is omitted, it is resolved the same way as
-\fBtangsible-run\fR(1) (see \fBtangsible\fR(1)).\&
+If \fIplaybook.\&yml\fR is omitted, it is resolved as for \fBtangsible-run\fR(1) (see
+\fBtangsible\fR(1)).\&
 .PP
-It does the following:
+The draft contains:
 .PP
 .PD 0
 .IP \(bu 4
-Reads the playbook and the roles it uses (\fBroles:\fR, \fBinclude_role\fR,
-\fBimport_role\fR, role dependencies), and collects the module of every task,
-including handlers, \fBblock\fR/\fBrescue\fR/\fBalways\fR and the \fBaction:\fR and
-\fBlocal_action:\fR forms.\& Modules only: filters, lookups and tests are not
-analyzed.\&
+The collections of the modules and lookup plugins the playbook and its roles
+use (\fBansible.\&builtin\fR excluded), each with a comment on where it was found.\&
+Modules are found in tasks, handlers, blocks and \fBaction:\fR/\fBlocal_action:\fR;
+lookups also in variable files, \fBgroup_vars\fR and templates.\& Filters and
+tests are not analyzed.\& What can'\&t be determined (a templated name, a module
+the host has no collection for) becomes a \fB# TODO\fR.\&
 .IP \(bu 4
-Asks the host'\&s Ansible (\fBansible-doc\fR(1)) which collection owns each
-module, honoring \fBcollections:\fR keywords.\& \fBansible.\&builtin\fR modules are
-left out, as ansible-core ships with them.\& A module the host has no
-collection for, a templated module name and a templated \fBinclude_tasks\fR or
-\fBinclude_role\fR target become \fB# TODO\fR comments.\&
+Collections and roles from a \fBrequirements.\&yml\fR (or
+\fBcollections/requirements.\&yml\fR) next to the playbook or in the current
+directory.\& Its versions win; otherwise a collection is pinned to the version
+installed on the host, or, if the host lacks it, to the newest
+non-pre-release version on Galaxy that admits the image'\&s ansible-core
+(marked \fBfrom Galaxy\fR), or left unpinned with a comment saying why.\& Galaxy
+is not asked when \fBGALAXY_SERVER_LIST\fR is configured, and a failed lookup
+never fails the command.\&
 .IP \(bu 4
-Takes collections and roles from a \fBrequirements.\&yml\fR (or \fBcollections/requirements.\&yml\fR)
-next to the playbook or in the current directory, if there is one, and adds
-the collections the playbook uses that it doesn'\&t list.\& Its versions win;
-otherwise a collection is pinned to the version installed on the host
-(\fBansible-galaxy collection list\fR); one the host lacks gets the newest
-version on Galaxy that is not a pre-release and whose \fBrequires_ansible\fR
-admits the image'\&s ansible-core, marked \fBfrom Galaxy\fR in the draft, or is left
-unpinned with a comment saying why (Galaxy unreachable, not found, no version
-admitted).\& A collection Galaxy flags deprecated is marked.\& Galaxy is not asked
-when the host has \fBGALAXY_SERVER_LIST\fR configured, and never fails the
-command.\&
+The base image'\&s package manager, Python and ansible-core, taken with
+\fBpodman\fR.\& The image is pulled if missing (see \fBpull_policy\fR).\&
 .IP \(bu 4
-Pulls the base image if it is missing (using \fBpull_policy\fR) and inspects it
-with \fBpodman\fR for its package manager, Python and ansible-core.\&
+A commented \fBtags\fR stanza (the project directory'\&s name plus \fB-ee:latest\fR) to
+uncomment and adjust.\&
 .IP \(bu 4
-Annotates each collection with where it was found.\&
+Packages that used modules and lookups need and their collections don'\&t
+declare (for example \fBdnspython\fR for the \fBdig\fR lookup), added to
+\fBdependencies\fR from a small built-in table; delete any you don'\&t want.\&
 .IP \(bu 4
-Suggests the name of the built image as a commented \fBtags\fR stanza
-(the project directory'\&s name plus \fB-ee:latest\fR) to uncomment and adjust.\&
-.IP \(bu 4
-Finds the lookup plugins the playbook uses (\fBlookup()\fR, \fBquery()\fR, \fBq()\fR with a
-literal name, and \fBwith_*\fR-loops, in task files, variable files,
-\fBgroup_vars\fR and Jinja templates under the playbook'\&s directory); their
-collections are added, with the plugin'\&s documented requirements as a
-comment.\& A name that is not a literal cannot be determined and becomes a
-single \fB# TODO\fR.\& Filters are not analyzed.\&
-.IP \(bu 4
-Offers packages that used lookups and modules need and their collections
-don'\&t declare (for example \fBdnspython\fR for the \fBdig\fR lookup, \fBrsync\fR for
-\fBsynchronize\fR), from a small built-in table, and adds them to
-\fBdependencies.\&python\fR and \fBdependencies.\&system\fR; delete one you don'\&t want.\&
-.IP \(bu 4
-Lists the binaries that \fBcommand\fR and \fBshell\fR tasks running on the
-controller (and so inside the execution environment) use and the base image
-lacks, as a comment block.\& Only tasks detected as running on the controller
-count: a play with \fBhosts: localhost\fR (or \fB127.\&0.\&0.\&1\fR, \fB::1\fR) or
-\fBconnection: local\fR, or a task or block with \fBconnection: local\fR,
-\fBdelegate_to: localhost\fR, \fBansible_connection: local\fR in its \fBvars\fR, or
-\fBlocal_action\fR.\& Tasks on other hosts are the targets'\& business.\& A role'\&s
-task file is looked at without its play, so only the task-level conditions
-apply to it.\& The binary is the first word of each command of a shell line
-(builtins, shell keywords, assignments and wrappers like \fBsudo\fR are skipped);
-one that is templated cannot be determined and becomes a single \fB# TODO\fR.\&
+The binaries that \fBcommand\fR and \fBshell\fR tasks running on the controller use
+and the base image lacks, as a comment block.\& A task counts as running on the
+controller when its play has \fBhosts: localhost\fR or \fBconnection: local\fR, or it
+has \fBdelegate_to: localhost\fR, \fBconnection: local\fR or \fBlocal_action\fR.\&
 .PD
 .PP
 The base image is, in this order: \fB--base\fR \fIimage\fR, \fBbase_image\fR under
-\fB[execution_environment]\fR in \fBconfig.\&toml\fR, or the built-in default
-(a pinned \fBghcr.\&io/ansible-community/community-ee-base\fR tag, named in the
-draft'\&s header when used).\& \fBimage\fR under \fB[execution_environment]\fR is never
-used: it is the image tangsible runs, often the result of building this very
-draft.\&
+\fB[execution_environment]\fR in \fBconfig.\&toml\fR, or the community base image
+matching the host'\&s ansible-core (best effort; else a pinned built-in one).\&
+\fBimage\fR under \fB[execution_environment]\fR is never used, as it is usually the
+result of building this draft.\&
 .PP
 \fB--resolve-packages\fR
 .RS 4
-Also look up which package provides each missing binary.\& A binary with exactly
-one providing package is added to \fBdependencies.\&system\fR (bindep syntax, with \fB[platform:rpm]\fR or
-\fB[platform:dpkg]\fR).\& This starts a throw-away container of the base image
-(the image itself is never changed) with network access, as root, and
-downloads repository metadata, so it can take from half a minute to a
-couple of minutes: \fBdnf\fR is queried on Fedora/RHEL-family images (the image
-needs \fBdnf\fR; \fBmicrodnf\fR can'\&t answer this) and \fBapt-file\fR on
-Debian/Ubuntu-family images.\& A binary with several candidate packages is
-left as a \fB# TODO\fR naming them all, one with none as a \fB# TODO\fR too; delete
-an added entry you don'\&t want.\& If the lookup can'\&t be
-done (no network, no \fBdnf\fR), the binaries are only listed.\& The
-\fBnetwork\fR key under \fB[execution_environment]\fR is used for the container
-(\fBhost\fR fixes DNS trouble).\& Nothing else is added without you uncommenting it.\&
+Also look up which package provides each missing binary, and add one with
+a single candidate to \fBdependencies.\&system\fR (bindep syntax).\& Several
+candidates or none become a \fB# TODO\fR.\&
 .PP
 .RE
-If the file (\fBexecution-environment.\&yml\fR, or the one named with \fB-f\fR) already
-exists it is replaced.\& When the new draft
-differs, the old file is first kept as \fBexecution-environment.\&yml.\&\fR\fIN\fR, where \fIN\fR
-is the highest existing number plus one (1 for the first); only the five
-highest-numbered backups are kept, the lowest are removed.\& When the content is
-identical nothing is written and no backup is made.\& The new draft is generated
-from scratch: your edits are in the backup, not merged.\& The file is replaced
-atomically (a temporary file is written, the backup is a hard link, then a
-rename), so an interrupted run never leaves a missing or half-written file.\& A
-symlink or a directory at that name is an error.\&
+An existing file is replaced.\& If the new draft differs, the old file is first
+kept as \fBexecution-environment.\&yml.\&\fR\fIN\fR (the highest existing number plus one);
+the five newest backups are kept.\& If the content is identical nothing is
+written.\& The draft is generated from scratch, so your edits are in the backup,
+not merged.\& A symlink or a directory at that name is an error.\&
 .PP
 \fB-f\fR, \fB--file\fR \fIfile\fR
 .RS 4
-Write the draft to \fIfile\fR instead of \fBexecution-environment.\&yml\fR, relative to
-the current directory or absolute, so a project can have several definitions
-(\fBee/prod.\&yml\fR) and \fBee verify\fR, \fBee build\fR and \fBee push\fR can name the same
-file.\& Its directory must exist.\& Backups (\fBprod.\&yml.\&\fR\fIN\fR) are kept next to it.\&
+Write the draft to \fIfile\fR instead of \fBexecution-environment.\&yml\fR, so a
+project can have several definitions; \fBee verify\fR, \fBee build\fR and
+\fBee push\fR take the same \fB-f\fR.\& Its directory must exist.\& Backups are kept
+next to it.\&
 .PP
 .RE
 \fB--no-backup\fR
 .RS 4
-Replace an existing file without keeping its old content; existing
-backups are left alone and no backup is made or removed.\&
+Replace an existing file without keeping a backup; existing backups are
+left alone.\&
 .PP
 .RE
 \fB--offline\fR
 .RS 4
-Use no network for choosing versions: the built-in base image (see \fB--base\fR)
-instead of one matching the host'\&s ansible-core, and no Galaxy lookups, so a
-collection the host lacks is left unpinned.\& (The image pull and
-\fB--resolve-packages\fR still use the network.\&) Contradicts \fB--latest\fR.\&
+Use no network for choosing versions: no Galaxy lookups (a collection the
+host lacks is left unpinned) and the built-in base image.\& The image pull
+and \fB--resolve-packages\fR still use the network.\& Contradicts \fB--latest\fR.\&
 .PP
 .RE
 \fB--latest\fR
 .RS 4
-Use the newest community base image, and ask Galaxy for every collection
-and use its newest compatible version instead of the host'\&s installed one.\&
-A \fBrequirements.\&yml\fR version still wins, and so does an explicit base image.\&
-Contradicts \fB--offline\fR and \fB--ansible-core\fR.\&
+Use the newest community base image and the newest compatible version of
+every collection instead of the host'\&s.\& A \fBrequirements.\&yml\fR version or an
+explicit base image still wins.\& Contradicts \fB--offline\fR and
+\fB--ansible-core\fR.\&
 .PP
 .RE
 \fB--ansible-core\fR \fIversion\fR
 .RS 4
-Give the image this ansible-core: \fI2.\&22\fR (the newest 2.\&22 release) or an
-exact version such as \fI2.\&22.\&1\fR.\& The draft gets a real \fBansible_core\fR entry
-(\fBpackage_pip\fR) that installs it on top of the base image'\&s, and Galaxy is
-asked for every collection'\&s newest version that admits it (replacing the
-host'\&s version; a \fBrequirements.\&yml\fR version still wins).\& Without \fB--base\fR,
-the base is the community image of that series if there is one, else the
-newest release.\& Use it when no base image has the ansible-core you want yet.\&
-Contradicts \fB--latest\fR and \fB--offline\fR.\&
+Give the image this ansible-core: a series (\fIX.\&Y\fR, its newest release) or an
+exact version (\fIX.\&Y.\&Z\fR).\& The draft gets an \fBansible_core\fR entry that
+installs it on top of the base image'\&s, and collection versions are chosen
+to admit it.\& Without \fB--base\fR, the base is the community image of that
+series, else the newest.\& Contradicts \fB--latest\fR and \fB--offline\fR.\&
 .PP
 .RE
 \fB-t\fR, \fB--tag\fR \fItag\fR
@@ -193,46 +145,37 @@ commented suggestion, so \fBee build\fR needs no \fB-t\fR.\&
 .SH VERIFY
 .PP
 \fBee verify\fR builds an \fBexecution-environment.\&yml\fR (\fIfile\fR, default
-\fB.\&/execution-environment.\&yml\fR, normally the draft after you have edited it) into
-a throw-away image and checks that image against what the playbook uses.\& It
-needs \fBpodman\fR and \fBansible-builder\fR (\fBtangsible version\fR shows both).\& If
-\fIplaybook.\&yml\fR is omitted it is resolved like \fBtangsible-run\fR(1); other
-arguments, such as \fB-i\fR or \fB-e\fR, are passed to \fBansible-playbook\fR for the
-syntax check.\& \fB--ask-pass\fR, \fB--ask-become-pass\fR and \fB--ask-vault-pass\fR are not
-supported: a syntax check needs no secrets, use a vault password file.\&
+\fB.\&/execution-environment.\&yml\fR) into a throw-away image and checks it against
+what the playbook uses.\& It needs \fBpodman\fR and \fBansible-builder\fR.\& If
+\fIplaybook.\&yml\fR is omitted it is resolved as for \fBtangsible-run\fR(1); other
+arguments, such as \fB-i\fR or \fB-e\fR, go to \fBansible-playbook\fR for the syntax check.\&
+\fB--ask-pass\fR, \fB--ask-become-pass\fR and \fB--ask-vault-pass\fR are not supported; use
+a vault password file.\&
 .PP
 .PD 0
 .IP \(bu 4
-It builds the image with \fBansible-builder build\fR under a private tag
-(\fBlocalhost/tangsible-ee-verify:.\&.\&.\&\fR), which overrides the \fBtags\fR of the
-definition, so an image you named is never created or overwritten.\& The
-\fBnetwork\fR key under \fB[execution_environment]\fR is used for the build too
-(\fBhost\fR fixes DNS trouble).\& A build takes minutes; its output goes to
-\fB.\&tangsible/ee-verify.\&log\fR, and a failed build shows the end of it.\&
+The image is built with \fBansible-builder build\fR under a private tag, so an
+image you named is never created or overwritten.\& The \fBnetwork\fR key under
+\fB[execution_environment]\fR applies.\& The output goes to
+\fB.\&tangsible/ee-verify.\&log\fR, and a failed build shows its end.\&
 .IP \(bu 4
-In the built image it runs \fBansible-playbook --syntax-check\fR, the way a
-real \fBtangsible run\fR would run it (the same mounts and environment).\&
+In the image it runs \fBansible-playbook --syntax-check\fR.\&
 .IP \(bu 4
-It reports the image'\&s ansible-core version next to the host'\&s, as
-information only (a run that behaves differently in the container often
-differs in the version).\&
+It reports the image'\&s ansible-core version next to the host'\&s.\&
 .IP \(bu 4
-In one more run it asks the image'\&s \fBansible-doc\fR about \fBevery\fR module and
-lookup the playbook uses (so all missing ones are listed, not only the first
-one the syntax check stops at) and checks that the binaries used by
-\fBcommand\fR/\fBshell\fR tasks that run on the controller exist.\&
+It checks with the image'\&s \fBansible-doc\fR that every module and lookup the
+playbook uses exists (all missing ones are listed), and that the binaries
+used by controller-side \fBcommand\fR/\fBshell\fR tasks exist.\&
 .IP \(bu 4
-It removes the image and the build context, unless \fB--keep\fR is given, which
-leaves the image and prints its name.\& podman'\&s build cache stays (see
-\fB--no-cache\fR).\& A build that fails, or is interrupted
-with Ctrl-C, can leave working containers and a temporary image behind; those
-are removed too (only what the build created: nothing that was there before is
-touched, so do not run another podman build at the same time).\&
+It removes the image afterwards, unless \fB--keep\fR is given.\& podman'\&s build
+cache stays (see \fB--no-cache\fR).\& Containers and temporary images that a failed
+or interrupted build leaves behind are removed too; do not run another
+podman build at the same time.\&
 .PD
 .PP
-This catches missing collections, a broken build, missing ansible-core or
-ansible-runner and missing binaries.\& It does not catch Python libraries that a
-plugin imports only when it runs, or anything a syntax check does not execute.\&
+This catches missing collections, a broken build, a missing ansible-core or
+ansible-runner, and missing binaries, but not Python libraries a plugin imports
+only when it runs.\&
 .PP
 \fB-f\fR \fIfile\fR, \fB--file\fR \fIfile\fR
 .RS 4
@@ -246,24 +189,16 @@ Keep the built image and print its name.\&
 .RE
 \fB--show-output\fR
 .RS 4
-Stream the build'\&s complete output to the terminal (stderr) instead of
-the status line.\& The status line, shown while the build runs when stderr is
-a terminal, has the elapsed time and a progress bar with a percentage; it is
-erased when the build ends.\& The bar is an estimate:
-podman does not tell how many steps a stage has until it gets there, so
-every stage counts the same, and one long step (a \fBpip\fR or \fBdnf\fR install)
-makes it stand still.\& The full output always goes to the log.\&
-(\fB-v\fR and \fB--verbose\fR are not used for this: \fBee verify\fR passes them to
-\fBansible-playbook\fR.\&)
+Stream the build'\&s output to the terminal instead of the status line
+(elapsed time and an estimated progress bar, shown when stderr is a
+terminal).\& The full output always goes to the log.\&
 .PP
 .RE
 \fB--no-cache\fR
 .RS 4
 Build without podman'\&s build cache.\& By default the cache is used and kept
-(untagged stage images, which make a second build faster but take disk
-space; \fBpodman image prune\fR removes them), so a layer that installs
-unpinned packages is not re-run.\& Use this to confirm the definition builds
-from scratch; nothing is left behind.\&
+(untagged stage images take disk space; \fBpodman image prune\fR removes
+them).\& Use this to confirm the definition builds from scratch.\&
 .PP
 .RE
 .SH BUILD
@@ -272,18 +207,14 @@ from scratch; nothing is left behind.\&
 \fB.\&/execution-environment.\&yml\fR) with \fBansible-builder build\fR and keeps the image.\&
 It needs \fBpodman\fR and \fBansible-builder\fR, takes no playbook and runs no checks
 (\fBee verify\fR does).\& The image name is \fB-t\fR \fItag\fR, else the definition'\&s
-\fBoptions.\&tags\fR; with neither it stops before building (\fBansible-builder\fR
-would otherwise create \fBansible-execution-env:latest\fR; \fBee init\fR'\&s draft has a
-commented \fBtags\fR stanza).\& The build uses a private temporary context, so no
-\fBcontext/\fR directory appears in the project; the \fBnetwork\fR key under
-\fB[execution_environment]\fR is used for it (\fBhost\fR fixes DNS trouble); its output
-goes to \fB.\&tangsible/ee-build.\&log\fR, and a failed build shows the end of it.\&
+\fBoptions.\&tags\fR; with neither it stops.\& The \fBnetwork\fR key under
+\fB[execution_environment]\fR applies; the output goes to \fB.\&tangsible/ee-build.\&log\fR,
+and a failed build shows its end.\&
 .PP
-On success it prints each tag with the image id and size, notes a tag that
-moved off an older image (\fBpodman image prune\fR removes the untagged one) and
-prints the \fBimage = ".\&.\&.\&"\fR line to use it, which is never written to
-\fBconfig.\&toml\fR.\& A build that fails or is interrupted with Ctrl-C leaves
-nothing behind except podman'\&s build cache; an existing tag is untouched.\&
+On success it prints each tag with the image id and size, and the
+\fBimage = ".\&.\&.\&"\fR line to use it (never written to \fBconfig.\&toml\fR).\& A failed or
+interrupted build leaves nothing behind except podman'\&s build cache; an
+existing tag is untouched.\&
 .PP
 \fB-f\fR \fIfile\fR, \fB--file\fR \fIfile\fR
 .RS 4
@@ -298,7 +229,7 @@ definition'\&s \fBoptions.\&tags\fR.\&
 .RE
 \fB--show-output\fR
 .RS 4
-Stream the build'\&s complete output instead of the status line, as for
+Stream the build'\&s output instead of the status line, as for
 \fBee verify\fR.\&
 .PP
 .RE
@@ -310,30 +241,20 @@ Build without podman'\&s build cache, as for \fBee verify\fR.\&
 .SH PUSH
 .PP
 \fBee push\fR uploads the image names listed in the definition'\&s \fBoptions.\&tags\fR
-(\fIfile\fR, default \fB.\&/execution-environment.\&yml\fR) with \fBpodman push\fR: one push per
-name, in order.\& It needs \fBpodman\fR only.\& An image is pushed by name, and the
-registry is in the name (\fBregistry.\&example.\&com/team/my-ee:1.\&0\fR); one image can
-carry several names (\fB:1.\&0\fR, \fB:latest\fR), the layers go up once.\& A name with no
-registry (\fBstd-ee:latest\fR) is local-only: podman keeps it as \fBlocalhost/.\&.\&.\&\fR,
-which cannot be pushed, so \fBee push\fR leaves it out and lists it as not pushed.\&
-It is an error when no name has a registry.\&
+(\fIfile\fR, default \fB.\&/execution-environment.\&yml\fR) with \fBpodman push\fR, one push per
+name.\& It needs \fBpodman\fR only.\& The registry is part of the name
+(\fBregistry.\&example.\&com/team/my-ee:1.\&0\fR).\& A name with no registry
+(\fBstd-ee:latest\fR) is local-only: it is left out and listed as not pushed, and
+it is an error when no name has a registry.\&
 .PP
-Before pushing anything it checks the other names (not \fBlocalhost/\fR, the image
-present here) and lists all problems at once.\& It then prints what it will push,
-grouped by registry with each image'\&s id and size, and the local-only names it
-leaves out, and asks \fBProceed?\& [y/N]\fR;
-only \fBy\fR or \fByes\fR goes on.\& Without a terminal it stops unless \fB--yes\fR is given.\&
-It stops at the first failed push and says which names were already pushed.\&
+It checks all names first and lists every problem at once, then prints what it
+will push, grouped by registry, and asks \fBProceed?\& [y/N]\fR.\& Without a terminal
+it stops unless \fB--yes\fR is given.\& It stops at the first failed push and says
+which names were already pushed.\&
 .PP
-Credentials are podman'\&s: log in once with \fBpodman login\fR \fIregistry\fR and
-\fBpodman push\fR finds the login (\fBREGISTRY_AUTH_FILE\fR, \fBauth.\&json\fR, credential
-helpers); nothing is read or stored by \fBtangsible\fR, and nothing goes into
-\fBconfig.\&toml\fR.\& A CI job can set \fBREGISTRY_AUTH_FILE\fR or pipe the secret into
-\fBpodman login --password-stdin\fR.\& By default \fBpodman login\fR keeps its token
-under \fB$XDG_RUNTIME_DIR\fR, which is cleared at reboot; giving it \fB--authfile\fR
-and a file such as \fB~/.\&config/containers/auth.\&json\fR keeps it.\& When a push fails
-for lack of a login, \fBtangsible\fR adds the line
-\fBnot logged in?\& run: podman login\fR \fIregistry\fR.\&
+Credentials are podman'\&s: log in once with \fBpodman login\fR \fIregistry\fR.\&
+\fBtangsible\fR never reads or stores them.\& When a push fails for lack of a login,
+\fBtangsible\fR adds the line \fBnot logged in?\& run: podman login\fR \fIregistry\fR.\&
 .PP
 \fB-f\fR \fIfile\fR, \fB--file\fR \fIfile\fR
 .RS 4
@@ -349,21 +270,16 @@ Do not ask for confirmation.\&
 .SH INSPECT
 .PP
 \fBee inspect\fR describes an existing execution-environment \fIimage\fR (default:
-\fBimage\fR under \fB[execution_environment]\fR) in a screen of four tabs.\& An image
-that is not an execution environment is refused: it must carry the label
-\fBansible-execution-environment=true\fR (which ansible-builder sets) or have
-\fBansible-core\fR in it; an image without the label is probed first, which takes
-a few seconds.\& The tabs:
+\fBimage\fR under \fB[execution_environment]\fR) in a screen of four tabs.\& An image that
+is not an execution environment (no label \fBansible-execution-environment=true\fR
+and no \fBansible-core\fR in it) is refused.\& The tabs:
 .PP
 \fBGeneral\fR
 .RS 4
-The image'\&s own details (name, version, documentation and URL from its OCI
-labels, size, age, tags, architecture, entrypoint, user, working directory),
-its operating system and package manager, its base image, whether it suits
-tangsible'\&s own runs (\fBpython3\fR, \fBansible-core\fR, \fBmkfifo\fR, a writable
-home), which of a few common binaries it has (\fBssh\fR, \fBsshpass\fR, \fBgit\fR,
-\fBrsync\fR, \fBkubectl\fR, .\&.\&.\&), and any ANSIBLE_ variables or \fBansible.\&cfg\fR
-baked into it.\&
+The image'\&s details (name, version, size, age, tags, architecture,
+entrypoint, user, .\&.\&.\&), its operating system, package manager and base
+image, whether it suits tangsible'\&s own runs, which common binaries it
+has, and any ANSIBLE_ variables or \fBansible.\&cfg\fR baked into it.\&
 .PP
 .RE
 \fBAnsible\fR
@@ -381,40 +297,18 @@ The Python version and every installed package.\&
 Every package of the image'\&s package database (\fBrpm\fR, \fBdpkg\fR or \fBapk\fR).\&
 .PP
 .RE
-The image'\&s own details come from \fBpodman image inspect\fR; everything else
-from one throw-away container that runs a small Python script in the image
-(with the same user and container options a real run uses, and no change to
-the image).\& An image without \fBpython3\fR therefore shows only the General tab'\&s
-first part and says so.\& An image that is not present locally is reported, never
-pulled.\&
-.PP
-When the image'\&s base image is present locally, the three lists mark what
-was added on top of it (\fB+\fR) and what has another version (\fB~\fR), and list
-what the base has and the image lacks.\& The base is found by its layers: an
-image starts with its base'\&s layers unchanged, so a candidate is the base
-exactly when its layers are a prefix of the image'\&s (a moved tag such as
-\fB:latest\fR is not mistaken for it).\& The candidates, in order, are \fB--base\fR,
-\fBbase_image\fR under \fB[execution_environment]\fR, \fBimages.\&base_image\fR of an
-\fBexecution-environment.\&yml\fR in the current directory, and the image'\&s
-\fBorg.\&opencontainers.\&image.\&base.\&name\fR label or annotation (buildah records it as an annotation).\& A base is never pulled.\& Without
-one, System packages are listed latest installed first, which is a guess at
-what was added.\&
-.PP
 \fB--base\fR \fIimage\fR
 .RS 4
-The image to compare with, instead of looking for one.\&
+The base image to compare with.\&
 .PP
 .RE
 \fB--playbook\fR \fIfile\fR
 .RS 4
-Add a fifth tab, \fBPlaybook\fR, with the checks \fBee verify\fR makes, run in the
-existing image: the \fBansible-playbook --syntax-check\fR, whether the image'\&s
-\fBansible-doc\fR knows every module and lookup the playbook uses, and whether
-the binaries its controller-side \fBcommand\fR and \fBshell\fR tasks run are there.\&
-It shows what the image lacks and how to add it to the definition.\& These
-checks cannot find what only fails when a task runs.\& The tab fills in last,
-after the base comparison.\& Without this option there is no such tab (and no
-default playbook is looked up).\&
+Add a fifth tab, \fBPlaybook\fR, with the checks of \fBee verify\fR run in the
+existing image: the syntax check, whether the image'\&s \fBansible-doc\fR knows
+every module and lookup the playbook uses, and whether the binaries of its
+controller-side \fBcommand\fR/\fBshell\fR tasks are there.\& It shows what the image
+lacks and how to add it to the definition.\&
 .PP
 .RE
 The keys are those of the other tabbed screens: \fBTab\fR and \fBShift-Tab\fR switch

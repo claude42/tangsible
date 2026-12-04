@@ -21,17 +21,17 @@ tangsible - a live terminal UI for ansible-playbook
 .PP
 .SH DESCRIPTION
 .PP
-\fBtangsible\fR wraps \fBansible-playbook\fR(1) in a live, navigable tree of plays → tasks → hosts.\& It comes up immediately and updates live while the playbook is still running, and lets you drill into any host'\&s result — task source, output, stderr, \fB--diff\fR output, full JSON — without losing your place in the run.\&
+\fBtangsible\fR wraps \fBansible-playbook\fR(1) in a live, navigable tree of plays → tasks → hosts.\& It updates while the playbook runs and lets you drill into any host'\&s result — task source, output, stderr, \fB--diff\fR output, full JSON — without losing your place.\&
 .PP
-It is a development and troubleshooting interface for \fBansible-playbook\fR, not a replacement for it or an orchestration platform.\& It is aimed at someone running playbooks by hand, repeatedly, against a live-ish environment — not at CI pipelines, scheduled automation, or fleet-scale inventories.\&
+It is a development and troubleshooting interface for \fBansible-playbook\fR, aimed at running playbooks by hand, repeatedly, against a live-ish environment — not at CI, scheduled automation or fleet-scale inventories.\&
 .PP
-In addition, tangsible provides useful utilities to rerun / analyze previous playbook runs, debug Jinja2 template, get host information and easily edit individually encrypted variables.\&
+It also reruns and analyzes previous runs, debugs Jinja2 templates, shows host information and edits individually encrypted variables.\&
 .PP
-Every \fIverb\fR below is documented in its own manual page.\& This page covers what all of them have in common: configuration, environment variables, and files.\&
+Every \fIverb\fR is documented in its own manual page.\& This page covers configuration, environment variables and files.\&
 .PP
-Options may come before or after a verb'\&s positional arguments (the playbook, role, hostname or file); the manual pages list them first.\& \fB--\fR ends the options.\&
+Options may come before or after a verb'\&s positional arguments; \fB--\fR ends the options.\&
 .PP
-The verb \fBrun\fR is optional.\& An invocation whose first argument is not a verb is a \fBrun\fR if that argument starts with \fB-\fR or ends in \fI.\&yml\fR or \fI.\&yaml\fR: \fBtangsible site.\&yml -i hosts\fR is \fBtangsible run site.\&yml -i hosts\fR.\& \fBtangsible\fR alone is \fBrun\fR with the re-run dialog opened first, so nothing starts until it is confirmed (\fBrun_dialog = "never"\fR turns the dialog off; see \fBtangsible-run\fR(1)).\& Any other first word is a usage error, so a mistyped verb is never taken for a playbook; a playbook without a \fI.\&yml\fR extension, or one named like a verb, needs \fBtangsible run\fR.\& \fB--version\fR and \fB-V\fR as the first argument print the \fBtangsible version\fR output.\&
+The verb \fBrun\fR is optional: an invocation whose first argument is not a verb is a \fBrun\fR if that argument starts with \fB-\fR or ends in \fI.\&yml\fR or \fI.\&yaml\fR, so \fBtangsible site.\&yml -i hosts\fR is \fBtangsible run site.\&yml -i hosts\fR.\& \fBtangsible\fR alone is \fBrun\fR with the re-run dialog opened first (\fBrun_dialog = "never"\fR turns this off; see \fBtangsible-run\fR(1)).\& Any other first word is a usage error; a playbook without a \fI.\&yml\fR extension, or named like a verb, needs \fBtangsible run\fR.\& \fB--version\fR and \fB-V\fR as the first argument print the \fBtangsible version\fR output.\&
 .PP
 .SH VERBS
 .PP
@@ -42,42 +42,42 @@ Run a playbook and show its live progress in the tree UI.\&
 .RE
 \fBtangsible-rerun\fR(1)
 .RS 4
-Run a previous playbook again.\& Hosts, tags, starting play and other parameters can be modified compared to the previous run.\&
+Run a previous playbook again, with hosts, tags, starting play and other parameters modified.\&
 .PP
 .RE
 \fBtangsible-role\fR(1)
 .RS 4
-Run a single role in isolation, without hand-writing a wrapper playbook.\&
+Run a single role in isolation.\&
 .PP
 .RE
 \fBtangsible-template\fR(1)
 .RS 4
-Render a Jinja2 template through Ansible'\&s own templating engine, against one or more existing inventory hosts or groups.\&
+Render a Jinja2 template through Ansible'\&s templating engine against inventory hosts or groups.\&
 .PP
 .RE
 \fBtangsible-host\fR(1)
 .RS 4
-Show everything Tangsible can determine about one host: live facts, inventory group membership, which plays would run, host_vars, and the raw \fBansible-inventory --host\fR dump.\&
+Show everything Tangsible can determine about one host.\&
 .PP
 .RE
 \fBtangsible-hosts\fR(1)
 .RS 4
-Browse all inventory host, then drill into any one of them with the same view \fBtangsible host\fR shows.\&
+Browse all inventory hosts and drill into any one of them.\&
 .PP
 .RE
 \fBtangsible-inventory\fR(1)
 .RS 4
-Browse the whole inventory as an interactive tree of groups and hosts, similar to \fBansible-inventory --graph\fR, then drill into any host with the same view \fBtangsible host\fR shows.\&
+Browse the inventory as a tree of groups and hosts and drill into any host.\&
 .PP
 .RE
 \fBtangsible-revisit\fR(1)
 .RS 4
-Browse previous runs and reopen one, then analyze all information exactly as it looked when it finished.\&
+Browse previous runs and reopen one.\&
 .PP
 .RE
 \fBtangsible-vault\fR(1)
 .RS 4
-Edit individually vault-encrypted variables in a file in place, without hand-running \fBansible-vault encrypt_string\fR and pasting ciphertext back yourself.\&
+Edit individually vault-encrypted variables in place, or rekey them.\&
 .PP
 .RE
 \fBtangsible-debug\fR(1)
@@ -87,36 +87,37 @@ Step through a playbook, set breakpoints, watch variables.\&
 .RE
 \fBtangsible-view\fR(1)
 .RS 4
-Browse a playbook'\&s plays and tasks, with each task'\&s definition and docs, without running anything.\&
+Browse a playbook'\&s plays and tasks without running anything.\&
 .PP
 .RE
 \fBtangsible-ee\fR(1)
 .RS 4
-Draft an execution-environment.\&yml for \fBansible-builder\fR(1) from a playbook (\fBee init\fR): the collections it uses, the base image'\&s facts, and a \fB# TODO\fR for everything that can'\&t be determined.\& \fBee verify\fR builds a definition into a throw-away image and checks it against the playbook; \fBee build\fR builds it into the image it names; \fBee push\fR uploads that image to its registry; \fBee inspect\fR shows what an existing image contains, in tabs.\&
+Draft an execution-environment.\&yml (\fBee init\fR), build it into a throw-away image and check it (\fBee verify\fR), build it (\fBee build\fR), push the image (\fBee push\fR), or show what an image contains (\fBee inspect\fR).\&
 .PP
 .RE
 \fBtangsible version\fR
 .RS 4
-Print version information about tangsible and all components it'\&s using.\&
+Print version information about tangsible and its components.\&
 .PP
 .RE
 \fBtangsible help\fR [\fIverb\fR]
 .RS 4
-List every verb with a one-line description, or show one verb'\&s synopsis.\& \fBtangsible --help\fR does the same as \fBtangsible help\fR.\&
+List every verb, or show one verb'\&s synopsis.\& \fBtangsible --help\fR does the same.\&
 .PP
 .RE
 .SH REQUIREMENTS
 .PP
-\fBtangsible\fR requires \fBansible-playbook\fR, \fBansible-inventory\fR, \fBansible-doc\fR, and
-\fBansible-config\fR to be installed and on \fBPATH\fR.\& ansible-core 2.\&19 or newer is
-what \fBtangsible\fR is developed and tested against; older releases are not
-blocked and mostly work, but the host views'\& Variables tab is not offered
-before 2.\&19, and \fBdebug\fR needs 2.\&16 at least and shows no variables before 2.\&19 (it could not
-hide vault-encrypted values there).\&
+\fBtangsible\fR requires \fBansible-playbook\fR, \fBansible-inventory\fR, \fBansible-doc\fR and
+\fBansible-config\fR on \fBPATH\fR.\& It is developed and tested against ansible-core
+2.\&19 or newer; older releases mostly work, but the Variables tab is not offered
+before 2.\&19, and \fBdebug\fR needs 2.\&16 and shows no variables before 2.\&19.\&
+.PP
+\fBpodman\fR is needed for execution environments (\fB[execution_environment]\fR, \fB--ee\fR,
+\fBtangsible-ee\fR(1)), and \fBansible-builder\fR for \fBee verify\fR and \fBee build\fR.\&
 .PP
 .SH CONFIGURATION
 .PP
-When a \fIverb\fR that needs a playbook is not given one explicitly, Tangsible resolves one in order from:
+A verb that needs a playbook and is not given one resolves it from, in order:
 .PP
 .PD 0
 .IP 1. 4
@@ -148,39 +149,103 @@ template_hosts_max = 10            # default: 10, see tangsible-template(1)
 .fi
 .RE
 .PP
-\fBrun_dialog\fR governs whether the re-run dialog (\fBtangsible-rerun\fR(1)) opens
-at a session'\&s startup, regardless of which verb started it: \fB"default"\fR
-keeps the built-in per-verb behavior (shown for \fBrerun\fR, not for \fBrun\fR or
-\fBrole\fR); \fB"never"\fR/\fB"always"\fR force it off/on across all three.\& An explicit
-\fB--dialog\fR/\fB--no-dialog\fR on the command line to \fBtangsible-run\fR(1),
-\fBtangsible-rerun\fR(1), or \fBtangsible-role\fR(1) overrides this for that one
-invocation.\&
+\fBrun_dialog\fR governs whether the re-run dialog opens at startup: \fB"default"\fR
+keeps the per-verb behavior (shown for \fBrerun\fR, not for \fBrun\fR or \fBrole\fR);
+\fB"never"\fR/\fB"always"\fR force it off/on.\& \fB--dialog\fR/\fB--no-dialog\fR on the command
+line override it for that invocation.\&
 .PP
 \fBnotify_playbook_finished\fR/\fBnotify_task_failed\fR send a terminal notification
-(a desktop notification via OSC 9, OSC 777, or kitty'\&s OSC 99, or a plain
-terminal bell) when the playbook finishes, or when a task fails,
-respectively.\& \fBnotify_task_failed_max\fR caps how many individual task-failed
-notifications fire per run.\&
+(OSC 9, 777 or 99, or a bell) when the playbook finishes or a task fails.\&
+\fBnotify_task_failed_max\fR caps the task-failed notifications per run.\&
 .PP
-\fBtemplate_hosts_max\fR caps how many hosts \fBtangsible-template\fR(1) will
-render against without an explicit confirmation prompt, once its own
-comma-separated hostname/group argument (or the \fBall\fR keyword) expands
-past this count.\&
+\fBtemplate_hosts_max\fR is how many hosts \fBtangsible-template\fR(1) renders against
+without asking first.\&
 .PP
 \fB[execution_environment]\fR runs \fBrun\fR, \fBrerun\fR and \fBrole\fR inside a container
-image built for Ansible (an execution environment) instead of with the
-host'\&s own ansible-core, so a playbook can be checked against what CI or AWX
-will use.\& It needs \fBpodman\fR (Linux only for now).\& Keys: \fBimage\fR (without
-one, nothing changes), \fBbase_image\fR (the image \fBtangsible ee init\fR builds its draft on; see \fBtangsible-ee\fR(1)), \fBengine\fR (only \fB"podman"\fR), \fBnetwork\fR (\fB"host"\fR to
-use the host'\&s own network stack, for DNS or routing problems), \fBselinux\fR (\fB"auto"\fR, \fB"disable"\fR, \fB"z"\fR, \fB"Z"\fR,
-\fB"none"\fR; auto disables label separation only when SELinux is enforcing; \fB"z"\fR and \fB"Z"\fR relabel the project and cannot forward the SSH agent),
-\fBread_only\fR (mount the project read-only), \fBrun_as_root\fR (run the container as root instead of as your user, so \fBbecome\fR on the controller needs no sudo password; the default ssh user is then root), \fBssh_agent\fR, \fBssh_known_hosts\fR and \fBssh_dir\fR
-(forward \fB$SSH_AUTH_SOCK\fR, default true; mount the public host key files
-\fB~/.\&ssh/known_hosts\fR and \fB/etc/ssh/ssh_known_hosts\fR read-only, default true;
-and mount all of \fB~/.\&ssh\fR read-only, default false
-because it exposes private keys to the image) and \fBpass_env\fR (host environment variables to pass into the container: names, or name prefixes ending in an asterisk such as AWS_ plus the asterisk; a variable holding a path also needs an \fBextra_mounts\fR entry), \fBset_env\fR (a table of \fBNAME = "value"\fR), \fBpull_policy\fR (\fB"missing"\fR, the default, pulls only an image that isn'\&t there; \fB"always"\fR refreshes it once per session; \fB"never"\fR; \fB"tag"\fR refreshes a \fBlatest\fR tag; an image under \fBlocalhost/\fR is never pulled), \fBpull_arguments\fR (extra arguments for the engine'\&s pull), \fBcontainer_options\fR (extra flags for \fBpodman run\fR, passed on unchanged; the ones tangsible sets itself, such as the volume, user, environment, network and SELinux label flags, are refused at startup with the setting to use instead) and \fBextra_mounts\fR (a list of \fBSOURCE:DESTINATION[:OPTIONS]\fR, OPTIONS a comma-separated list of \fBro\fR, \fBrw\fR, \fBz\fR, \fBZ\fR, \fBO\fR; \fB~\fR and \fB$VAR\fR are expanded, the source must exist, and mistakes are reported at startup).\& \fB--ee\fR and
-\fB--no-ee\fR override the image per invocation.\& See \fBtangsible-run\fR(1).\&
+image built for Ansible (an execution environment) instead of with the host'\&s
+ansible-core.\& It needs \fBpodman\fR (Linux only).\& \fB--ee\fR and \fB--no-ee\fR override the
+image per invocation; see \fBtangsible-run\fR(1).\& Keys:
 .PP
+\fBimage\fR
+.RS 4
+The image; without one nothing changes.\&
+.PP
+.RE
+\fBbase_image\fR
+.RS 4
+The base \fBtangsible ee init\fR builds its draft on (see \fBtangsible-ee\fR(1)).\&
+.PP
+.RE
+\fBengine\fR
+.RS 4
+Only \fB"podman"\fR.\&
+.PP
+.RE
+\fBnetwork\fR
+.RS 4
+\fB"host"\fR uses the host'\&s network stack (for DNS or routing problems).\&
+.PP
+.RE
+\fBselinux\fR
+.RS 4
+\fB"auto"\fR, \fB"disable"\fR, \fB"z"\fR, \fB"Z"\fR or \fB"none"\fR.\& \fB"auto"\fR disables label separation only when SELinux is enforcing.\& \fB"z"\fR and \fB"Z"\fR relabel the project and cannot forward the SSH agent.\&
+.PP
+.RE
+\fBread_only\fR
+.RS 4
+Mount the project read-only.\&
+.PP
+.RE
+\fBrun_as_root\fR
+.RS 4
+Run the container as root, so \fBbecome\fR on the controller needs no sudo password; the default ssh user is then root.\&
+.PP
+.RE
+\fBssh_agent\fR
+.RS 4
+Forward \fB$SSH_AUTH_SOCK\fR (default true).\&
+.PP
+.RE
+\fBssh_known_hosts\fR
+.RS 4
+Mount \fB~/.\&ssh/known_hosts\fR and \fB/etc/ssh/ssh_known_hosts\fR read-only (default true).\&
+.PP
+.RE
+\fBssh_dir\fR
+.RS 4
+Mount all of \fB~/.\&ssh\fR read-only (default false: it exposes private keys to the image).\&
+.PP
+.RE
+\fBpass_env\fR
+.RS 4
+Host environment variables to pass in: names, or prefixes ending in an asterisk.\& A variable holding a path also needs an \fBextra_mounts\fR entry.\&
+.PP
+.RE
+\fBset_env\fR
+.RS 4
+A table of \fBNAME = "value"\fR.\&
+.PP
+.RE
+\fBpull_policy\fR
+.RS 4
+\fB"missing"\fR (default) pulls only a missing image; \fB"always"\fR refreshes it once per session; \fB"never"\fR; \fB"tag"\fR refreshes a \fBlatest\fR tag.\& An image under \fBlocalhost/\fR is never pulled.\&
+.PP
+.RE
+\fBpull_arguments\fR
+.RS 4
+Extra arguments for the pull.\&
+.PP
+.RE
+\fBcontainer_options\fR
+.RS 4
+Extra flags for \fBpodman run\fR.\& Flags tangsible sets itself are refused at startup.\&
+.PP
+.RE
+\fBextra_mounts\fR
+.RS 4
+A list of \fBSOURCE:DESTINATION[:OPTIONS]\fR (OPTIONS from \fBro\fR, \fBrw\fR, \fBz\fR, \fBZ\fR, \fBO\fR, comma-separated).\& \fB~\fR and \fB$VAR\fR are expanded and the source must exist.\&
+.PP
+.RE
 .SH FILES
 .PP
 \fB$XDG_CONFIG_HOME/tangsible/config.\&toml\fR (default \fB~/.\&config/tangsible/config.\&toml\fR)
@@ -197,29 +262,27 @@ Project-local, user settings.\&
 .PP
 \fB0\fR
 .RS 4
-The playbook completed successfully; completed with only unreachable hosts and no other failure; or the run was interrupted by the user (\fBq\fR or \fBCtrl-C\fR).\& None of these are treated as a Tangsible failure.\&
+The playbook completed successfully, with only unreachable hosts, or was interrupted by the user (\fBq\fR or \fBCtrl-C\fR).\&
 .PP
 .RE
 \fB1\fR
 .RS 4
-The playbook genuinely failed (any exit code other than the two benign cases above), or the terminal UI itself errored.\&
+The playbook failed, or the terminal UI errored.\&
 .PP
 .RE
 \fB2\fR
 .RS 4
-Usage error: a required argument was missing, or no playbook could be resolved.\&
+Usage error, or no playbook could be resolved.\&
 .PP
 .RE
 \fB129\fR, \fB143\fR
 .RS 4
-Tangsible was ended by \fBSIGHUP\fR (its terminal went away) or \fBSIGTERM\fR while running a playbook with \fBrun\fR, \fBrerun\fR, \fBrole\fR or \fBdebug\fR.\& The running playbook (or its container) is stopped and scratch files are removed first.\&
+Tangsible was ended by \fBSIGHUP\fR or \fBSIGTERM\fR while running \fBrun\fR, \fBrerun\fR, \fBrole\fR or \fBdebug\fR.\& The playbook (or its container) is stopped and scratch files are removed first.\&
 .PP
 .RE
 .SH LIMITATIONS
 .PP
 .PD 0
-.IP \(bu 4
-\fBstrategy: free\fR is not supported
 .IP \(bu 4
 Interactive playbook elements (e.\&g.\& a bare \fBpause\fR task or \fB--step\fR) are not supported
 .IP \(bu 4

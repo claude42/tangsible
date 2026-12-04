@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-host" "1" "2026-11-28" "Tangsible" "Tangsible Manual"
+.TH "tangsible-host" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -17,13 +17,12 @@ tangsible-host - everything Tangsible can determine about one host
 .PP
 .SH DESCRIPTION
 .PP
-\fBhost\fR shows all available information about a host from the inventory.\& If
-\fIplaybook.\&yml\fR is omitted, it is resolved the same way \fBtangsible-run\fR(1)
-resolves one (see \fBtangsible\fR(1)), though a playbook is only strictly
-required for the Plays tab; the others work without one.\&
+\fBhost\fR shows what Tangsible can determine about a host from the inventory.\& If
+\fIplaybook.\&yml\fR is omitted, it is resolved as for \fBtangsible-run\fR(1) (see
+\fBtangsible\fR(1)); only the Plays tab needs one.\&
 .PP
-Standard \fBansible-playbook\fR(1) arguments can be used, e.\&g.\& \fB--inventory\fR or
-\fB--tags\fR can be provided.\&
+Standard \fBansible-playbook\fR(1) arguments, e.\&g.\& \fB--inventory\fR or \fB--tags\fR, can
+be used.\&
 .PP
 .SH TABS
 .PP
@@ -40,27 +39,22 @@ Every gathered fact, as YAML, named as in \fBansible_facts['\&name'\&]\fR (witho
 .RE
 \fBVariables\fR
 .RS 4
-Where each variable of the host is defined: one line per variable with the winning value and the
-file and line it is written in.\& \fBEnter\fR shows every definition in order of precedence (inventory
-\fBgroup_vars\fR and \fBhost_vars\fR, the playbook'\&s, role \fBdefaults\fR and \fBvars\fR, \fB-e\fR), \fBEnter\fR on a
-definition shows its file with the line marked (\fBEsc\fR goes back, \fBy\fR copies it, \fBe\fR edits it,
-\fBE\fR / \fBC\fR open / close every variable, \fBR\fR reads everything again).\& Ansible'\&s own code finds the
-definitions and its own answer decides the winner; a variable where our reading of the order
-disagrees is marked \fB?\&\fR.\& Nothing runs and the host is not contacted.\& Vaulted values show as
-\fB<vaulted>\fR; variables of the play itself (\fBvars:\fR, \fBvars_files:\fR) are not covered.\&
+Where each variable of the host is defined: one line per variable with the
+winning value and the file and line it is written in.\& \fBEnter\fR shows every
+definition in order of precedence; \fBEnter\fR on a definition shows its file
+with the line marked.\& A variable where our reading of the order disagrees
+with Ansible'\&s is marked \fB?\&\fR.\& Vaulted values show as \fB<vaulted>\fR; variables
+of the play itself (\fBvars:\fR, \fBvars_files:\fR) are not covered.\&
 .PP
 .RE
 \fBGroups\fR
 .RS 4
-Every inventory group this host belongs to, direct or transitive —
-a host-centric view of the group membership in contrast to the
-group-centric format of the inventory file.\&
+Every inventory group this host belongs to, direct or transitive.\&
 .PP
 .RE
 \fBPlays\fR
 .RS 4
-Every play in \fIplaybook.\&yml\fR that would actually run against this
-host.\&
+Every play in \fIplaybook.\&yml\fR that would run against this host.\&
 .PP
 .RE
 \fBhost_vars\fR

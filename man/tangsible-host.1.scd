@@ -10,13 +10,12 @@ tangsible-host - everything Tangsible can determine about one host
 
 # DESCRIPTION
 
-*host* shows all available information about a host from the inventory. If
-_playbook.yml_ is omitted, it is resolved the same way *tangsible-run*(1)
-resolves one (see *tangsible*(1)), though a playbook is only strictly
-required for the Plays tab; the others work without one.
+*host* shows what Tangsible can determine about a host from the inventory. If
+_playbook.yml_ is omitted, it is resolved as for *tangsible-run*(1) (see
+*tangsible*(1)); only the Plays tab needs one.
 
-Standard *ansible-playbook*(1) arguments can be used, e.g. *--inventory* or
-*--tags* can be provided.
+Standard *ansible-playbook*(1) arguments, e.g. *--inventory* or *--tags*, can
+be used.
 
 # TABS
 
@@ -28,23 +27,18 @@ Standard *ansible-playbook*(1) arguments can be used, e.g. *--inventory* or
 	Every gathered fact, as YAML, named as in *ansible_facts['name']* (without the *ansible_* prefix).
 
 *Variables*
-	Where each variable of the host is defined: one line per variable with the winning value and the
-	file and line it is written in. *Enter* shows every definition in order of precedence (inventory
-	*group_vars* and *host_vars*, the playbook's, role *defaults* and *vars*, *-e*), *Enter* on a
-	definition shows its file with the line marked (*Esc* goes back, *y* copies it, *e* edits it,
-	*E* / *C* open / close every variable, *R* reads everything again). Ansible's own code finds the
-	definitions and its own answer decides the winner; a variable where our reading of the order
-	disagrees is marked *?*. Nothing runs and the host is not contacted. Vaulted values show as
-	*<vaulted>*; variables of the play itself (*vars:*, *vars_files:*) are not covered.
+	Where each variable of the host is defined: one line per variable with the
+	winning value and the file and line it is written in. *Enter* shows every
+	definition in order of precedence; *Enter* on a definition shows its file
+	with the line marked. A variable where our reading of the order disagrees
+	with Ansible's is marked *?*. Vaulted values show as *<vaulted>*; variables
+	of the play itself (*vars:*, *vars_files:*) are not covered.
 
 *Groups*
-	Every inventory group this host belongs to, direct or transitive —
-	a host-centric view of the group membership in contrast to the
-	group-centric format of the inventory file.
+	Every inventory group this host belongs to, direct or transitive.
 
 *Plays*
-	Every play in _playbook.yml_ that would actually run against this
-	host.
+	Every play in _playbook.yml_ that would run against this host.
 
 *host_vars*
 	The host's own variables from the inventory, then its *host_vars* files, if any are found alongside the

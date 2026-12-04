@@ -10,13 +10,12 @@ tangsible-hosts - browse every inventory host
 
 # DESCRIPTION
 
-*hosts* lists every host reported by *ansible-inventory --list*, and opens
-the same five-tab detail view *tangsible-host*(1) shows for whichever one
-you select. If _playbook.yml_ is omitted, it is resolved the same way as
-*tangsible-run*(1) (see *tangsible*(1)).
+*hosts* lists every host reported by *ansible-inventory --list* and opens the
+detail view of *tangsible-host*(1) for the one you select. If _playbook.yml_ is
+omitted, it is resolved as for *tangsible-run*(1) (see *tangsible*(1)).
 
-Standard *ansible-playbook*(1) arguments can be used, e.g. *--inventory* or
-*--tags* can be provided.
+Standard *ansible-playbook*(1) arguments, e.g. *--inventory* or *--tags*, can
+be used.
 
 # KEY BINDINGS
 
@@ -27,8 +26,7 @@ Standard *ansible-playbook*(1) arguments can be used, e.g. *--inventory* or
 	Open the selected host's detail view.
 
 *Esc*
-	From the detail view, clears an active search if there is one;
-	otherwise goes back to the list.
+	From the detail view, clear an active search, else go back to the list.
 
 *Tab / Shift-Tab*
 	Switch tabs.
@@ -51,8 +49,8 @@ Standard *ansible-playbook*(1) arguments can be used, e.g. *--inventory* or
 	Normal exit, however the view was closed.
 
 *1*
-	The inventory couldn't be listed, it reported no hosts at all, or
-	unable to write the stub playbook to create the Plays tab.
+	The inventory couldn't be listed or has no hosts, or the stub playbook
+	for the Plays tab couldn't be written.
 
 # SEE ALSO
 

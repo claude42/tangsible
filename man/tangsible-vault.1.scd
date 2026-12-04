@@ -50,33 +50,24 @@ values defaults to *$ANSIBLE_VAULT_ENCRYPT_IDENTITY* or
 
 # VAULT IDS
 
-Values may be encrypted under different vault ids (*$ANSIBLE_VAULT;1.2;AES256;label*),
-each with its own password. Every value is decrypted with the password whose
-id matches the label in its header first, then with any other password you
-gave, as Ansible does: a label is a hint, any password that decrypts the
-value works.
+Values may be encrypted under different vault ids (header
+*$ANSIBLE_VAULT;1.2;AES256;label*), each with its own password. As in Ansible,
+a value is tried with the password of its id first, then with the others.
 
-A changed value is encrypted again with the id and password it had. A new
-value uses *--encrypt-vault-id*; without one, the vault id all of the file's
-values share if you gave its password, otherwise the first password.
-
-A value that none of the given passwords decrypts (another team's, say) is
-shown as *<vaulted: label>* and saved unchanged as long as the placeholder is
-left alone. Changing it is refused; deleting the line removes the value. This
-also holds when no value at all can be decrypted (say a file whose values all
-use another vault id): the file opens with placeholders only, and a value
-added is encrypted with the id given by *--encrypt-vault-id*, else the first
+A changed value keeps its id and password. A new value uses
+*--encrypt-vault-id*, else the id the file's values share, else the first
 password.
+
+A value no given password opens is shown as *<vaulted: label>* and saved
+unchanged. Changing it is refused; deleting the line removes it.
 
 # REKEY
 
 *--rekey* encrypts vaulted values again with a new password: the *!vault*
-values of a YAML file, at any depth, and files that are encrypted as a whole
-(*ansible-vault rekey* only does the latter). One vault id is rekeyed at a
-time: the one of *--vault-id*, else the unlabeled values; each value keeps its
-vault id. Values of another vault id are left alone and reported. A value
-already encrypted with the new password is skipped, so a run that stopped
-halfway can be repeated.
+values of a YAML file, at any depth, and files encrypted as a whole. One vault
+id is rekeyed at a time: that of *--vault-id*, else the unlabeled values.
+Values of another id are left alone and reported. Values already on the new
+password are skipped, so an interrupted run can be repeated.
 
 _filename_
 	One file (any YAML file or whole-file vault).
@@ -98,14 +89,13 @@ _filename_
 *-y*, *--yes*
 	Do not ask before writing (without a terminal it is required).
 
-The result is a list of the files touched with the number of values, and what
-was left and why. Only the encrypted text of a file changes, and every new
-value is decrypted again before anything is written. The new password is not
-stored anywhere: change whatever supplies the vault password. Rotating the
-password does not protect old commits, which the old password still opens.
-Exit status: *0* when everything of the vault id was rekeyed (or was already),
-*1* when something was not (a value the old password does not open, a file
-that is not understood), *2* for a usage error or no *--yes* without a terminal.
+The result lists the files touched and what was left, and why. The new
+password is not stored: update whatever supplies the vault password. Old
+commits stay readable with the old password.
+
+Exit status: *0* when everything of the vault id is rekeyed, *1* when
+something could not be (the old password does not open a value, or it is not
+understood), *2* for a usage error.
 
 # EXIT STATUS
 

@@ -494,9 +494,39 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   docker, no macOS, not in `debug` or the standalone verbs. No
   ansible-runner. Only a subset of `ansible-playbook`'s CLI is surfaced.
 
+## Writing user-facing text
+
+Man pages, README, Changelog and help texts say what a user needs to *use*
+the feature. Mechanism, rationale and edge cases go in `design-docs/`.
+Before adding a sentence, ask: would a user miss it? If not, drop it.
+
+- **Say it once, plainly.** No restating in other words, no obvious
+  statements ("<filename> is one file"), no "because ..." clauses unless
+  the reason changes what the user does.
+- **Refer instead of re-explaining.** "Works like `tangsible run`" beats
+  repeating what `run` does. Link to the design doc for the rest.
+- **No comparisons with other tools** (e.g. ansible-vault) unless the
+  user must know the difference to avoid a mistake.
+- **No internals:** temp files, which function does what, estimation
+  methods, "every stage counts the same".
+- **Changelog:** one line per user-visible change, saying what is new
+  from the user's point of view, in plain words. Typically a single short
+  sentence; no parenthetical details, flag lists or caveats unless a
+  user would otherwise be surprised. If the draft needs a second clause,
+  ask whether it belongs in the man page instead.
+  Good: "`tangsible ee build` and `ee verify` now show a progress bar."
+- **Man pages:** per option or key: what it does, the default, one
+  sentence at most for a catch. A keyboard shortcut is a few words
+  ("R: read the playbook again"). A section longer than about 10 lines
+  needs a reason.
+- **README:** a short example and one or two sentences per feature.
+  Details are the man page's job.
+- **Check after drafting:** reread the text and cut every sentence that
+  only repeats, justifies or explains how.
+
 ## Housekeeping
 
-- Changelog: one terse bullet per user-visible change.
+- Changelog: one terse bullet per user-visible change (see above).
 - New/renamed files: update `design-docs/Codemap.md`.
 - A CLI change: update `completions/`, `README.md`, `man/`.
 - Code that relies on an undocumented Ansible behavior (private API, scraped

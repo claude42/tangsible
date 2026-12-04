@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-template" "1" "2026-11-30" "Tangsible" "Tangsible Manual"
+.TH "tangsible-template" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -17,11 +17,22 @@ tangsible-template - debug a Jinja2 template against real inventory hosts
 .PP
 .SH DESCRIPTION
 .PP
-\fBtemplate\fR renders \fIpath\fR through Ansible'\&s templating engine by generating a playbook that templates it via a \fBansible.\&builtin.\&template\fR task, showing one tab per rendered host plus a shared \fBSource\fR tab.\&
+\fBtemplate\fR renders \fIpath\fR through Ansible'\&s templating engine and shows one tab
+per rendered host plus a shared \fBSource\fR tab.\&
 .PP
-\fIhostSpec\fR is a comma-separated list of tokens, each either a literal hostname, an inventory group name, or the special keyword \fBall\fR (every host in the inventory) - mixing them freely is fine, the result is just their deduplicated union.\& If \fIhostSpec\fR is omitted entirely, the first host reported by \fBansible-inventory --list\fR is used.\& If resolution produces more hosts than the \fBtemplate_hosts_max\fR config setting (default 10, see \fBtangsible\fR(1)), you'\&re asked to confirm before rendering against all of them.\& Extra variables can be supplied with \fB-e\fR, same as any \fBansible-playbook\fR invocation.\& If \fIpath\fR lives in a role'\&s conventional \fBtemplates/\fR directory, that role'\&s own \fBdefaults/main.\&yml\fR and \fBvars/main.\&yml\fR are made available automatically.\&
+\fIhostSpec\fR is a comma-separated list of hostnames, inventory groups and \fBall\fR;
+the result is their deduplicated union.\& If omitted, the first host of
+\fBansible-inventory --list\fR is used.\& If more hosts result than the
+\fBtemplate_hosts_max\fR setting (default 10, see \fBtangsible\fR(1)), you are asked to
+confirm.\& Extra variables can be given with \fB-e\fR.\& If \fIpath\fR is in a role'\&s
+\fBtemplates/\fR directory, the role'\&s \fBdefaults/main.\&yml\fR and \fBvars/main.\&yml\fR are
+made available automatically.\&
 .PP
-A variable that is undefined doesn'\&t stop the render.\& The rest of the template is shown, and each \fB{{ expression }}\fR that can'\&t be resolved appears as its own text, underlined, with the host'\&s tab name in the warning color.\& This works for expressions only: an undefined variable in a \fB{% if %}\fR or \fB{% for %}\fR, or in an included file, still shows Ansible'\&s error.\& To make this possible, tangsible briefly writes a hidden copy of the template next to it (\fB.\&tangsible-undefined-*.\&j2\fR) and removes it again; nothing is written when the template has no undefined variables.\&
+An undefined variable doesn'\&t stop the render: each \fB{{ expression }}\fR that
+can'\&t be resolved appears as its own text, underlined, with the host'\&s tab name
+in the warning color.\& This works for expressions only; an undefined variable in
+a \fB{% if %}\fR or \fB{% for %}\fR, or in an included file, still shows Ansible'\&s
+error.\&
 .PP
 .SH KEY BINDINGS
 .PP
@@ -42,7 +53,7 @@ Edit the Jinja2 template file, then re-render every open host tab.\&
 .RE
 \fBh\fR
 .RS 4
-Open the "change host" dialog: type a new hostname, Enter to re-render just that tab against it - or switch to it if already open - Esc to cancel.\&
+Change host: type a hostname and press Enter to re-render that tab against it (or switch to it if open), Esc cancels.\&
 .PP
 .RE
 \fB/\fR
@@ -74,12 +85,12 @@ Quit.\&
 .PP
 \fB0\fR
 .RS 4
-Normal exit, however the view was closed - also returned if you decline the "render against N hosts?\&" confirmation prompt.\&
+Normal exit, also if you decline the "render against N hosts?\&" prompt.\&
 .PP
 .RE
 \fB1\fR
 .RS 4
-\fIpath\fR couldn'\&t be read, a token in \fIhostSpec\fR wasn'\&t a known host or group, no host could be resolved from the inventory, or a scratch file this view depends on internally couldn'\&t be created.\&
+\fIpath\fR couldn'\&t be read, a \fIhostSpec\fR token isn'\&t a known host or group, no host could be resolved, or a scratch file couldn'\&t be created.\&
 .PP
 .RE
 \fB2\fR

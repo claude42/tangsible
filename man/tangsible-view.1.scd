@@ -10,24 +10,18 @@ tangsible-view - browse a playbook's plays and tasks without running anything
 
 # DESCRIPTION
 
-*view* shows what a playbook would do, as the tree *tangsible-run*(1) and
-*tangsible-debug*(1) show while it runs - plays and their tasks, without any
-host lines - but runs nothing. If _playbook.yml_ is omitted, it is resolved
-the same way as *tangsible-run*(1) (see *tangsible*(1)).
+*view* shows a playbook's plays and tasks as a tree, like *tangsible-run*(1)
+but without host lines, and runs nothing. If _playbook.yml_ is omitted, it is
+resolved as for *tangsible-run*(1) (see *tangsible*(1)).
 
-The playbook is read the way *ansible-playbook*(1) reads it: roles, blocks,
-imports and the order of *pre_tasks*, roles, *tasks* and *post_tasks* are as
-Ansible resolves them. Only what is known without running can be shown: a
-task pulled in by *include_tasks* is not expanded (the include itself is a
-row), and a templated host pattern or task name is shown as written.
-Handlers are not listed.
+The playbook is read as *ansible-playbook*(1) reads it, but only what is
+known without running can be shown: a task from *include_tasks* is not
+expanded, a templated host pattern or task name is shown as written, and
+handlers are not listed.
 
 *--tags*/*-t*, *--skip-tags* and *--limit*/*-l* filter the tree as they would
-a run, by Ansible's own rules (*always*, *never*, tags a play or block gives
-its tasks): only the tasks they select are shown, and plays left with no host
-by *--limit* are not (the top bar says how many are hidden). The *Hosts:* line
-of a task then also names the hosts the limit leaves. An inventory (*-i*) is
-only read when one of the three is given.
+a run; the top bar says how many plays are hidden. An inventory (*-i*) is
+only read when one of them is given.
 
 *Enter* (or a click) on a task opens a view with three tabs:
 
@@ -43,8 +37,7 @@ only read when one of the three is given.
 	*ansible-doc*(1) for the task's action.
 
 Standard *ansible-playbook*(1) arguments can be given; they are kept for
-*r*. *--ee* and *--no-ee* are understood as for *tangsible-run*(1): the
-playbook is then read inside the execution environment.
+*r*. *--ee* and *--no-ee* work as for *tangsible-run*(1).
 
 # KEY BINDINGS
 
@@ -61,19 +54,15 @@ playbook is then read inside the execution environment.
 	Search the tree.
 
 *r*
-	Open the re-run dialog; confirming it runs the playbook (*tangsible-run*(1))
-	in this same session, with the tags and limit entered there.
+	Open the re-run dialog; confirming it runs the playbook in this session.
 
 *e*
-	In the task view, open the task's source file in *$VISUAL* / *$EDITOR*.
-	When the editor returns the playbook is read again (see *R*).
+	In the task view, open the task's source file in *$VISUAL* / *$EDITOR*,
+	then read the playbook again.
 
 *R*
-	Read the playbook again, in the tree and in the task view, and show the
-	new version: the cursor and the open task stay on the same task (found by
-	play, name and position among tasks of that name), and say so if it is
-	gone. A playbook that no longer loads leaves the old version in place and
-	shows the reason in the bottom bar.
+	Read the playbook again. A playbook that no longer loads leaves the old
+	version in place and shows the reason in the bottom bar.
 
 *Tab / Shift-Tab*
 	In the task view, switch tabs.
