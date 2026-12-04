@@ -8,6 +8,8 @@ tangsible-vault - edit individually vault-encrypted variables in place
 
 *tangsible vault* [--vault-password-file _path_ | --ask-vault-pass] [--vault-id _id@source_]... [--encrypt-vault-id _label_] _filename_
 
+*tangsible vault --rekey* [-a | _filename_] [--vault-id _id@source_ | --vault-password-file _path_ | --ask-vault-pass] [--new-password-file _path_ | --ask-new-password] [-n] [--yes]
+
 # DESCRIPTION
 
 *vault* provides an *ansible-vault edit*-like experience, but scoped to
@@ -67,6 +69,45 @@ use another vault id): the file opens with placeholders only, and a value
 added is encrypted with the id given by *--encrypt-vault-id*, else the first
 password.
 
+# REKEY
+
+*--rekey* encrypts vaulted values again with a new password: the *!vault*
+values of a YAML file, at any depth, and files that are encrypted as a whole
+(*ansible-vault rekey* only does the latter). One vault id is rekeyed at a
+time: the one of *--vault-id*, else the unlabeled values; each value keeps its
+vault id. Values of another vault id are left alone and reported. A value
+already encrypted with the new password is skipped, so a run that stopped
+halfway can be repeated.
+
+_filename_
+	One file (any YAML file or whole-file vault).
+
+*-a*, *--all*
+	Every file the Variables tab of *tangsible-host*(1) knows, for any host of
+	the inventory (*-i* and the other inventory options are passed on). Exactly
+	one of _filename_ and *-a* is required.
+
+*--vault-id* _id@source_, *--vault-password-file* _path_, *--ask-vault-pass*
+	The old password and its vault id (only one *--vault-id*).
+
+*--new-password-file* _path_, *--ask-new-password*
+	The new password: a file or script, or asked for twice (the default).
+
+*-n*, *--dry-run*
+	Only print what would be rekeyed.
+
+*-y*, *--yes*
+	Do not ask before writing (without a terminal it is required).
+
+The result is a list of the files touched with the number of values, and what
+was left and why. Only the encrypted text of a file changes, and every new
+value is decrypted again before anything is written. The new password is not
+stored anywhere: change whatever supplies the vault password. Rotating the
+password does not protect old commits, which the old password still opens.
+Exit status: *0* when everything of the vault id was rekeyed (or was already),
+*1* when something was not (a value the old password does not open, a file
+that is not understood), *2* for a usage error or no *--yes* without a terminal.
+
 # EXIT STATUS
 
 *0*
@@ -90,8 +131,8 @@ password.
 
 # LIMITATIONS
 
-Only top-level values of a flat YAML mapping are handled, and not a file
-that is encrypted as a whole.
+Editing handles only top-level values of a flat YAML mapping, and not a file
+that is encrypted as a whole (*--rekey* does both).
 
 # SEE ALSO
 

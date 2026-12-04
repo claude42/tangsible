@@ -4,6 +4,7 @@
 
 ### Added
 
+- `tangsible vault --rekey [-a | file]`: encrypts the vaulted values and whole-file vaults again with a new password (one vault id, `-n` dry run, a summary of the files touched)
 - `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to after the fact as before.
 - `tangsible ee inspect [--base image] [image]`: inspects an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, what was added on top of the image. Can also run `ee verify`'s checks
 - The Variables tab's `y` copies the value or the definition (YAML source) of the selected variable, after a small dialog (`v`/`d`); a vaulted value is copied decrypted. It no longer copies the whole listing or file.

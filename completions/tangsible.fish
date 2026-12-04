@@ -120,6 +120,12 @@ complete -c tangsible -n '__fish_seen_subcommand_from vault' -l vault-password-f
 complete -c tangsible -n '__fish_seen_subcommand_from vault' -l ask-vault-pass -d 'Ask for the vault password'
 complete -c tangsible -n '__fish_seen_subcommand_from vault' -l vault-id -x -d 'Vault id and password source (id@source)'
 complete -c tangsible -n '__fish_seen_subcommand_from vault' -l encrypt-vault-id -x -d 'Vault id new values are encrypted with'
+complete -c tangsible -n '__fish_seen_subcommand_from vault' -l rekey -d 'Encrypt the vaulted values again with a new password'
+complete -c tangsible -n '__fish_seen_subcommand_from vault' -s a -l all -d 'With --rekey: every file the Variables tab knows'
+complete -c tangsible -n '__fish_seen_subcommand_from vault' -l new-password-file -r -d 'With --rekey: file with the new password'
+complete -c tangsible -n '__fish_seen_subcommand_from vault' -l ask-new-password -d 'With --rekey: ask for the new password (default)'
+complete -c tangsible -n '__fish_seen_subcommand_from vault' -s n -l dry-run -d 'With --rekey: write nothing'
+complete -c tangsible -n '__fish_seen_subcommand_from vault' -s y -l yes -d 'With --rekey: do not ask before writing'
 complete -c tangsible -n '__fish_seen_subcommand_from vault; and __fish_is_nth_token 2' \
 	-a '(__fish_complete_suffix .yml .yaml)' -d 'Vars file'
 

@@ -63,8 +63,10 @@ Plain output, no TUI (like the `ee` verbs). The summary lists
 
 * every file touched, with the number of values rekeyed (or "whole file")
 * what was left unchanged and why (other vault id, the password does not
-  open it), and the exit code is non-zero when anything was left, because the
-  old password cannot be retired until nothing is
+  open it). The exit code is non-zero when a value of the asked-for vault id
+  was left (or a file could not be read), because the old password cannot be
+  retired until nothing is; values of *another* vault id are only reported
+  (a project with several ids would otherwise never exit 0)
 * a reminder that the new password is not stored anywhere: update the
   `vault_password_file`, `--vault-id` or whatever supplies it
 
@@ -76,3 +78,22 @@ Plain output, no TUI (like the `ee` verbs). The summary lists
   id are rekeyed.
 * `<filename>` may be any YAML file or whole-file vault, crawled or not; the
   crawl only limits what `-a` covers.
+
+## Built
+
+`tangsible vault --rekey` (`internal/vault/rekey.go`; the pure core is
+`vaultfile.Rekey`). What the code does beyond the text above:
+
+* A vault id of `default` (no `--vault-id`) matches the unlabeled values, as
+  everywhere in the vault code (`vaultcrypto.HeaderFor`).
+* Inline values are spliced line-wise: only the encrypted text of a
+  `key: !vault |` block changes (same indentation, same final newline or the
+  lack of it); a value in any other layout (a quoted one-liner) is reported
+  and left. Nested values (`db.password`, `list[2]`) work, unlike the editor.
+* `-a`: `varscrawl.Run` for every inventory host (`-i` etc. are passed on,
+  four at a time), the files of all definitions except inventory files. The
+  old *and* the new password are handed to ansible, since a file encrypted as
+  a whole cannot be read otherwise - and a repeated run must still read the
+  files it rekeyed before.
+* The files are written one by one (temp file next to it, same mode, rename);
+  an error stops the run and says so, and a rerun finishes the job.

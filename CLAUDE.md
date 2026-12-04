@@ -331,7 +331,9 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   swaps those flags for password files at startup, so normally it doesn't).
 - **Vault** (`Vault.md`): native AES-CTR (`internal/vaultcrypto`); re-encrypts
   only changed keys and splices original bytes for unchanged ones (yaml.v3
-  can't reproduce ansible-vault's indentation); never touches tview. Several
+  can't reproduce ansible-vault's indentation); never touches tview. `vault --rekey`
+  (`Rekey.md`, `vaultfile.Rekey`) re-encrypts one vault id's values and whole-file vaults with a new password
+  (`-a` = the files `varscrawl` knows). Several
   vault ids (`--vault-id`, `vault_identity_list`): a value keeps its label, one
   no given password opens shows as `<vaulted: label>` and is saved unchanged.
 - **Debug** (`DebugHooks.md`; `DebugMode.md` is the design log, its REPL/shadow-copy

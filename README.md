@@ -317,6 +317,14 @@ This provides an editor-based workflow for adding, editing and removing individu
 
 The password comes from `--vault-password-file`, `--ask-vault-pass`, `$ANSIBLE_VAULT_PASSWORD_FILE`, your `ansible.cfg`, or a prompt. Several vault ids work as in Ansible: pass `--vault-id dev@dev.pw --vault-id prod@prompt` (or set `vault_identity_list` in `ansible.cfg`), and `--encrypt-vault-id` for the id new values get. Each value keeps its vault id when saved. A value none of your passwords opens shows as a `<vaulted: prod>` placeholder and is saved unchanged.
 
+#### Rotate the vault password
+
+```sh
+tangsible vault --rekey [-a | <filename>] [--vault-id id@source | --vault-password-file <file>] [--new-password-file <file>] [-n] [--yes]
+```
+
+Encrypts the vaulted values (at any depth) and the files that are encrypted as a whole again with a new password; `ansible-vault rekey` can only do the latter. The old password comes as for the editor, the new one is asked for twice (or read with `--new-password-file`). It rekeys one vault id at a time: the one of `--vault-id` (no `--vault-id`: the unlabeled values), and each value keeps its id. Values of another id are left alone and reported, and so is a value of this id the old password does not open: the exit status is then 1, because the old password cannot be retired yet. `<filename>` is one file; `-a` is every file the Variables tab knows for any host of the inventory (`-i` and the other inventory options are passed on), and a list of what it did is printed. `-n` only prints that list, otherwise it asks before writing (`--yes` skips that); a run that stopped halfway can simply be repeated. Nothing but the encrypted text changes in a file, and the new password is not stored anywhere: change whatever supplies it. Rotating the password does not protect old commits, which the old password still opens.
+
 ## Execution environments
 (not yet released)
 

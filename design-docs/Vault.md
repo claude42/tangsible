@@ -350,7 +350,7 @@ the editor opens on it and every variable added is new, so it is encrypted.
 `vaultfile.parseTopLevelMapping` treats a document with no content as an empty
 mapping; an unedited empty file stays empty.
 
-Not done: a wholly encrypted file, nested `!vault` values (point 4), vault
+Not done by the editor (`--rekey` handles both, `Rekey.md`): a wholly encrypted file, nested `!vault` values (point 4), vault
 passwords that are themselves vault-encrypted.
 
 ## Implementation

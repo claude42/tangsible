@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-vault" "1" "2026-11-25" "Tangsible" "Tangsible Manual"
+.TH "tangsible-vault" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -14,6 +14,8 @@ tangsible-vault - edit individually vault-encrypted variables in place
 .SH SYNOPSIS
 .PP
 \fBtangsible vault\fR [--vault-password-file \fIpath\fR | --ask-vault-pass] [--vault-id \fIid@source\fR].\&.\&.\& [--encrypt-vault-id \fIlabel\fR] \fIfilename\fR
+.PP
+\fBtangsible vault --rekey\fR [-a | \fIfilename\fR] [--vault-id \fIid@source\fR | --vault-password-file \fIpath\fR | --ask-vault-pass] [--new-password-file \fIpath\fR | --ask-new-password] [-n] [--yes]
 .PP
 .SH DESCRIPTION
 .PP
@@ -82,6 +84,57 @@ use another vault id): the file opens with placeholders only, and a value
 added is encrypted with the id given by \fB--encrypt-vault-id\fR, else the first
 password.\&
 .PP
+.SH REKEY
+.PP
+\fB--rekey\fR encrypts vaulted values again with a new password: the \fB!\&vault\fR
+values of a YAML file, at any depth, and files that are encrypted as a whole
+(\fBansible-vault rekey\fR only does the latter).\& One vault id is rekeyed at a
+time: the one of \fB--vault-id\fR, else the unlabeled values; each value keeps its
+vault id.\& Values of another vault id are left alone and reported.\& A value
+already encrypted with the new password is skipped, so a run that stopped
+halfway can be repeated.\&
+.PP
+\fIfilename\fR
+.RS 4
+One file (any YAML file or whole-file vault).\&
+.PP
+.RE
+\fB-a\fR, \fB--all\fR
+.RS 4
+Every file the Variables tab of \fBtangsible-host\fR(1) knows, for any host of
+the inventory (\fB-i\fR and the other inventory options are passed on).\& Exactly
+one of \fIfilename\fR and \fB-a\fR is required.\&
+.PP
+.RE
+\fB--vault-id\fR \fIid@source\fR, \fB--vault-password-file\fR \fIpath\fR, \fB--ask-vault-pass\fR
+.RS 4
+The old password and its vault id (only one \fB--vault-id\fR).\&
+.PP
+.RE
+\fB--new-password-file\fR \fIpath\fR, \fB--ask-new-password\fR
+.RS 4
+The new password: a file or script, or asked for twice (the default).\&
+.PP
+.RE
+\fB-n\fR, \fB--dry-run\fR
+.RS 4
+Only print what would be rekeyed.\&
+.PP
+.RE
+\fB-y\fR, \fB--yes\fR
+.RS 4
+Do not ask before writing (without a terminal it is required).\&
+.PP
+.RE
+The result is a list of the files touched with the number of values, and what
+was left and why.\& Only the encrypted text of a file changes, and every new
+value is decrypted again before anything is written.\& The new password is not
+stored anywhere: change whatever supplies the vault password.\& Rotating the
+password does not protect old commits, which the old password still opens.\&
+Exit status: \fB0\fR when everything of the vault id was rekeyed (or was already),
+\fB1\fR when something was not (a value the old password does not open, a file
+that is not understood), \fB2\fR for a usage error or no \fB--yes\fR without a terminal.\&
+.PP
 .SH EXIT STATUS
 .PP
 \fB0\fR
@@ -113,8 +166,8 @@ reopen rounds).\& The target file is left exactly as it was.\&
 .RE
 .SH LIMITATIONS
 .PP
-Only top-level values of a flat YAML mapping are handled, and not a file
-that is encrypted as a whole.\&
+Editing handles only top-level values of a flat YAML mapping, and not a file
+that is encrypted as a whole (\fB--rekey\fR does both).\&
 .PP
 .SH SEE ALSO
 .PP

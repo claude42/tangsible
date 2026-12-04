@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"syscall"
 
@@ -25,6 +26,9 @@ import (
 // signal.NotifyContext's own stop func) reliably runs on every path -
 // same convention as RunTemplateVerb/RunHostVerb.
 func RunVaultVerb(args []string) int {
+	if slices.Contains(args, "--rekey") {
+		return RunRekey(args)
+	}
 	parsed, err := ParseVaultArgs(args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbVault))

@@ -749,6 +749,11 @@ thin constructor/wiring shell.
   `ansiblecfg.go`'s `vault_identity_list`/`vault_encrypt_identity` readers;
   `vaultcrypto.DecryptWith` tries the passwords, `vaultfile`'s
   `LockedBefore` holds the values none opens.
+- **internal/vault/rekey.go**, **internal/vaultfile/rekey.go** - `tangsible vault
+  --rekey` (`Rekey.md`): the verb (`ParseRekeyArgs`, `runRekey`, `crawlFiles` for
+  `-a`: the files `varscrawl` reports) and the pure core (`vaultfile.Rekey`: whole
+  files and `!vault` block values at any depth, spliced in place, checked by
+  decrypting again).
 - **vaultmask.go** - masks vault-protected values (`<vaulted>`) in a
   captured snapshot for the Resolved tab and the watch autocomplete;
   parses `callback/tangsible_events.py`'s `tangsible_snapshot` reply

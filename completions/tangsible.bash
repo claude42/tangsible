@@ -69,7 +69,7 @@ _tangsible_rerun_only_flags="--only-failed --only-unreachable --resume-where-fai
 # ansible-playbook flags but resolved entirely by tangsible's own password
 # lookup, never forwarded to ansible-playbook at all, since vault never
 # spawns it in the first place.
-_tangsible_vault_flags="--vault-password-file --vault-pass-file --ask-vault-pass --vault-id --encrypt-vault-id"
+_tangsible_vault_flags="--vault-password-file --vault-pass-file --ask-vault-pass --vault-id --encrypt-vault-id --rekey -a --all --new-password-file --ask-new-password -n --dry-run -y --yes"
 
 # ee's own flags (design-docs/EEInit.md): init's, and verify's (which also
 # passes ansible-playbook's own flags on to its syntax check).
@@ -363,6 +363,7 @@ _tangsible()
 		;;
 	vault)
 		# tangsible vault <filename> [--vault-password-file <path> | --ask-vault-pass]
+		# tangsible vault --rekey [-a | <filename>] [--vault-id id@source] [--new-password-file <path>] [-n] [--yes]
 		if [ "$pos" -eq 0 ]; then
 			_tangsible_ymlfiles "$cur"
 		fi
