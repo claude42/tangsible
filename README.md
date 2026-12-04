@@ -62,7 +62,6 @@ Working with Ansible often means juggling commands, scrolling through output, ad
 - **Manage encrypted variables.** Add, edit, remove or rekey individual Ansible Vault-encrypted variables without manually handling encrypted strings.
 
 ### Work with execution environments
-(not yet released)
 
 - **Run playbooks and roles in an EE** to use the same Ansible Core and collection versions as another environment, such as CI or AWX.
 - **Generate an EE definition from a playbook.** `tangsible ee init` analyzes modules, collections, lookups and controller-side dependencies to create a starting `execution-environment.yml`.
@@ -154,7 +153,7 @@ Pass Ansible arguments as you normally would:
 tangsible run -i inventory.ini --limit webservers --tags deploy  site.yml
 ```
 
-Run it in an execution environment instead (not released yet):
+Run it in an execution environment instead:
 
 ```sh
 tangsible run -i inventory.ini --ee ghcr.io/ansible-community/community-ee-base:latest site.yml
@@ -324,7 +323,6 @@ tangsible vault --rekey [-a | <filename>] [--vault-id id@source | --vault-passwo
 Encrypts the vaulted values (at any depth) and whole-file vaults again with a new password. The old password comes as for the editor; the new one is asked for twice (or read with `--new-password-file`). One vault id is rekeyed at a time: that of `--vault-id`, else the unlabeled values. Values of another id are left alone and reported; the exit status is 1 if a value of this id could not be opened. `-a` rekeys every file the Variables tab knows for any host of the inventory (`-i` and the other inventory options are passed on). `-n` only prints what would change, otherwise it asks before writing (`--yes` skips that). The new password is not stored: update whatever supplies it. Old commits stay readable with the old password.
 
 ## Execution environments
-(not yet released)
 
 Execution environments let you run Ansible with a defined Ansible Core version and set of collections, rather than relying on whatever happens to be installed on the host. This is useful when checking that a playbook or role works with the environment used by CI or AWX.
 
