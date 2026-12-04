@@ -37,6 +37,10 @@ man: $(MANOUT)
 $(MANDIR)/%.1: $(MANDIR)/%.1.scd
 	scdoc < $< > $@
 
+.PHONY: clean-venvs
+clean-venvs:
+	rm -rf .venvs
+
 .PHONY: clean-man
 clean-man:
 	rm -f $(MANOUT)

@@ -22,7 +22,7 @@
 #                                something about the version, not your setup)
 #   REFRESH=1                    recreate the virtualenv
 #   TANGSIBLE_ANSIBLE_VENVS=dir  where the virtualenvs live
-#                                (default ~/.cache/tangsible/ansible-venvs)
+#                                (default .venvs/ in the repository, gitignored)
 #   PIP_ARGS="..."               extra arguments for pip install (a mirror, ...)
 #
 # The venv also gets the ansible.posix collection (the callback plugin's parity
@@ -51,7 +51,7 @@ else
 fi
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-venvs=${TANGSIBLE_ANSIBLE_VENVS:-${XDG_CACHE_HOME:-$HOME/.cache}/tangsible/ansible-venvs}
+venvs=${TANGSIBLE_ANSIBLE_VENVS:-$repo/.venvs}
 venv=$venvs/$version
 suites=${SUITES:-"callback hooks unit e2e"}
 

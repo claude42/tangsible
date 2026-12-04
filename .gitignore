@@ -95,3 +95,7 @@ __pycache__/
 
 # Rendered tape output (gifs/pngs)
 screenrecordings/output/
+
+# Virtualenvs of scripts/test-ansible.sh, one per ansible-core version
+# (`make clean-venvs` removes them).
+/.venvs/
