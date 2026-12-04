@@ -203,13 +203,7 @@ tangsible view [playbook.yml]
 tangsible view -i inventory.ini --tags install --limit web1 site.yml
 ```
 
-Shows the playbook's plays and tasks as the run tree does, without host lines and without running anything. The playbook is read the way Ansible reads it (roles, blocks, imports, order), so only what is known statically appears: an `include_tasks` is one row, a templated host pattern is shown as written, handlers are not listed. `Enter` (or a click) on a task opens its **Task** tab (name, role, action, the play's **Hosts**, `when:` and tags), its **Task definition** and the module's **Docs**. `--tags`, `--skip-tags` and `--limit` filter the tree the way they would a run (Ansible's own rules: `always`, `never`, a play's tags, hosts left per play), so you can check what a command line would execute before running it. `r` opens the usual re-run dialog; confirming it runs the playbook in the same session.
-
-### Where is this variable defined?
-
-The **Variables** tab of `tangsible host`, `hosts` and `inventory` (the third tab; give the playbook as an argument to include its `group_vars`/`host_vars` and roles).
-
-One line per variable of the host: the value that wins and the file and line it is written in. `Enter` shows every definition, highest precedence first, with its level (`inventory group_vars (web)`, `role defaults (app)`, ...), so "which of my places for this variable actually won?" has an answer. It reads the inventory with its `group_vars`/`host_vars`, the `group_vars`/`host_vars` next to the playbook and the `defaults`/`vars` of the roles that apply to the host, using Ansible's own code in Ansible's own order of precedence; Ansible's own answer decides the winner, and a variable where our reading of the order disagrees is marked `?`. Nothing runs and the host is never contacted, so an unreachable host works. `Enter` on a definition shows the file it is written in, scrolled to that line; `Esc` goes back, `e` opens it in your editor and reads everything again afterwards. `y` opens a small dialog to copy the value (`v`) or the definition (`d`, as YAML source) of the variable under the cursor, in the list as well as in a file. Vaulted values show as `<vaulted>`; copying such a value decrypts it with your vault passwords (`--vault-password-file`, `--vault-id`, `vault_identity_list`, ...), copying its definition keeps it encrypted. Variables of the play itself (`vars:`, `vars_files:`), blocks and tasks are not covered yet.
+Shows the playbook's plays and tasks as the run tree does, without host lines and without running anything. Only what is known statically appears: an `include_tasks` is one row, a templated host pattern is shown as written, handlers are not listed. `Enter` on a task opens its definition, its docs and details such as the play's hosts, `when:` and tags. `--tags`, `--skip-tags` and `--limit` filter the tree as they would a run, so you can check what a command line would execute. `r` opens the re-run dialog and runs the playbook in the same session.
 
 ### Debug execution
 
@@ -283,6 +277,10 @@ tangsible inventory [playbook.yml]
 
 Groups are shown as collapsible nodes and hosts as leaves. Opening a host displays the same detailed view as `tangsible host`.
 
+### Where is this variable defined?
+
+The **Variables** tab of `tangsible host`, `hosts` and `inventory` (give the playbook as an argument to include its `group_vars`/`host_vars` and roles) lists each variable of the host with the winning value and the file and line it is written in. `Enter` shows every definition, highest precedence first, with its level (`inventory group_vars (web)`, `role defaults (app)`, ...), so "which of my places for this variable actually won?" has an answer. `Enter` on a definition shows its file, scrolled to that line, and `e` opens it in your editor. `y` copies the value (`v`) or the definition (`d`, as YAML source); copying a vaulted value decrypts it with your vault passwords. A `?` marks a variable where our reading of the order disagrees with Ansible's. Variables of the play itself (`vars:`, `vars_files:`), blocks and tasks are not covered yet.
+
 ## Develop and troubleshoot
 
 ### Run a role in isolation
@@ -323,7 +321,7 @@ The password comes from `--vault-password-file`, `--ask-vault-pass`, `$ANSIBLE_V
 tangsible vault --rekey [-a | <filename>] [--vault-id id@source | --vault-password-file <file>] [--new-password-file <file>] [-n] [--yes]
 ```
 
-Encrypts the vaulted values (at any depth) and the files that are encrypted as a whole again with a new password; `ansible-vault rekey` can only do the latter. The old password comes as for the editor, the new one is asked for twice (or read with `--new-password-file`). It rekeys one vault id at a time: the one of `--vault-id` (no `--vault-id`: the unlabeled values), and each value keeps its id. Values of another id are left alone and reported, and so is a value of this id the old password does not open: the exit status is then 1, because the old password cannot be retired yet. `<filename>` is one file; `-a` is every file the Variables tab knows for any host of the inventory (`-i` and the other inventory options are passed on), and a list of what it did is printed. `-n` only prints that list, otherwise it asks before writing (`--yes` skips that); a run that stopped halfway can simply be repeated. Nothing but the encrypted text changes in a file, and the new password is not stored anywhere: change whatever supplies it. Rotating the password does not protect old commits, which the old password still opens.
+Encrypts the vaulted values (at any depth) and whole-file vaults again with a new password. The old password comes as for the editor; the new one is asked for twice (or read with `--new-password-file`). One vault id is rekeyed at a time: that of `--vault-id`, else the unlabeled values. Values of another id are left alone and reported; the exit status is 1 if a value of this id could not be opened. `-a` rekeys every file the Variables tab knows for any host of the inventory (`-i` and the other inventory options are passed on). `-n` only prints what would change, otherwise it asks before writing (`--yes` skips that). The new password is not stored: update whatever supplies it. Old commits stay readable with the old password.
 
 ## Execution environments
 (not yet released)
