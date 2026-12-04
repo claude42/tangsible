@@ -18,12 +18,12 @@
 - `notify_playbook_finished` and `notify_task_failed` default to `"osc9"` (were `"off"`); set `"off"` to turn them off
 - `tangsible ee inspect` refuses an image that is not an execution environment
 - `tangsible ee init` now takes into account additional potential binary or Python dependencies of specific modules, lookups, filters or inventory plugins
-- `tangsible ee init --ansible-core <version>`: installs that ansible-core vwersion on top of the base image and pins every collection to its newest version that admits it
+- `tangsible ee init --ansible-core <version>`: installs that ansible-core version on top of the base image and pins every collection to its newest version that admits it
 - `tangsible debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched
 
 ### Fixed
 
-- `tangsible ee inspect`: improved error mesage, when no tag has been specified and image has no `latest`tag 
+- `tangsible ee inspect`: improved error message, when no tag has been specified and image has no `latest` tag
 - `tangsible ee inspect`: a base image without python3 (a plain distribution image such as `fedora`) no longer disables the comparison: its packages are listed with `rpm`/`dpkg-query`, and everything Python or Ansible in the image shows as added
 - `tangsible ee init`: a package an implied-dependency rule asks for (`rsync` for `synchronize`, `dnspython` for `dig`, `hvac` for `hashi_vault`) is no longer added when the base image already provides it (the binary exists, the Python module imports)
 - `tangsible template`: an undefined variable no longer replaces the whole render with an error

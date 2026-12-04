@@ -130,7 +130,7 @@ For system-wide installation, `install.sh --prefix /usr/local` installs Tangsibl
 
 ## Requirements
 
-- Ansible Core 2.19 or newer. Older version might not support all functionality.
+- Ansible Core 2.19 or newer. Older versions may not support all functionality.
 - Podman - only required for running playbooks inside execution environments.
 - Ansible Builder - only required for creating new execution environments.
 - A real terminal (TTY). Tangsible opens a full-screen interface and cannot run in a piped or headless shell.
