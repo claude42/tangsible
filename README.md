@@ -59,7 +59,7 @@ Working with Ansible often means juggling commands, scrolling through output, ad
 
 - **Test roles in isolation** without having to create a temporary playbook.
 - **Render and debug Jinja2 templates** using Ansible's own templating system and the variables of an actual inventory host. Edit the template and render it again interactively.
-- **Manage encrypted variables.** Add, edit and remove individual Ansible Vault-encrypted variables without manually handling encrypted strings.
+- **Manage encrypted variables.** Add, edit, remove or rekey individual Ansible Vault-encrypted variables without manually handling encrypted strings.
 
 ### Work with execution environments
 (not yet released)
@@ -130,7 +130,7 @@ For system-wide installation, `install.sh --prefix /usr/local` installs Tangsibl
 
 ## Requirements
 
-- Ansible Core 2.19 or newer. That is what Tangsible is developed and tested against (2.19 to 2.22). Older releases are not blocked and most of Tangsible works on them, but they are not tested, the host views' Variables tab is not offered before 2.19 (it needs the data tags that ansible-core 2.19 introduced), and `debug` needs 2.16 at least and shows no variables (no Variables or Resolved tab, no watch values) before 2.19, since it could not hide vault-encrypted values there.
+- Ansible Core 2.19 or newer. Older version might not support all functionality.
 - Podman - only required for running playbooks inside execution environments.
 - Ansible Builder - only required for creating new execution environments.
 - A real terminal (TTY). Tangsible opens a full-screen interface and cannot run in a piped or headless shell.
