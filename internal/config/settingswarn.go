@@ -43,8 +43,8 @@ type generalChoice struct {
 var generalChoices = []generalChoice{
 	{"default_tree_state", func(c SettingsConfig) string { return c.General.DefaultTreeState }, []string{"expanded", "collapsed"}, "collapsed"},
 	{"run_dialog", func(c SettingsConfig) string { return c.General.RunDialog }, []string{"default", "never", "always"}, "default"},
-	{"notify_playbook_finished", func(c SettingsConfig) string { return c.General.NotifyPlaybookFinished }, []string{"off", "osc9", "osc777", "osc99", "bell"}, "off"},
-	{"notify_task_failed", func(c SettingsConfig) string { return c.General.NotifyTaskFailed }, []string{"off", "osc9", "osc777", "osc99", "bell"}, "off"},
+	{"notify_playbook_finished", func(c SettingsConfig) string { return c.General.NotifyPlaybookFinished }, []string{"off", "osc9", "osc777", "osc99", "bell"}, "osc9"},
+	{"notify_task_failed", func(c SettingsConfig) string { return c.General.NotifyTaskFailed }, []string{"off", "osc9", "osc777", "osc99", "bell"}, "osc9"},
 	{"terminal_progress", func(c SettingsConfig) string { return c.General.TerminalProgress }, []string{"auto", "on", "off"}, "auto"},
 	{"color_scheme", func(c SettingsConfig) string { return c.General.ColorScheme }, []string{"dark", "light", "auto"}, "auto"},
 }

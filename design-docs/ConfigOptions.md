@@ -34,8 +34,8 @@ own row below.
 | `two_pane_layout` | bool | `true` | |
 | `color` | bool | `true` | |
 | `run_dialog` | string: `"default"` \| `"never"` \| `"always"` | `"default"` | |
-| `notify_playbook_finished` | string: `"off"` \| `"osc9"` \| `"osc777"` \| `"osc99"` \| `"bell"` | `"off"` | |
-| `notify_task_failed` | string: `"off"` \| `"osc9"` \| `"osc777"` \| `"osc99"` \| `"bell"` | `"off"` | |
+| `notify_playbook_finished` | string: `"off"` \| `"osc9"` \| `"osc777"` \| `"osc99"` \| `"bell"` | `"osc9"` | |
+| `notify_task_failed` | string: `"off"` \| `"osc9"` \| `"osc777"` \| `"osc99"` \| `"bell"` | `"osc9"` | |
 | `notify_task_failed_max` | int | `5` | |
 | `terminal_progress` | string: `"auto"` \| `"on"` \| `"off"` | `"auto"` | |
 | `template_hosts_max` | int | `10` | |
@@ -91,7 +91,7 @@ either flag outright.
 **`notify_playbook_finished`/`notify_task_failed`** — which terminal
 notification (if any) fires when a playbook finishes, or when a task
 fails, respectively (`Notifications.md`). Case-insensitive; any
-unrecognized value (including absence everywhere) means `"off"`.
+unrecognized value (including absence everywhere) means `"osc9"`.
 
 **`notify_task_failed_max`** — caps how many `notify_task_failed`
 notifications fire per generation before further failures are counted but
@@ -180,8 +180,8 @@ default_tree_state = "expanded"
 two_pane_layout = true
 color = true
 run_dialog = "default"
-notify_playbook_finished = "off"
-notify_task_failed = "off"
+notify_playbook_finished = "osc9"
+notify_task_failed = "osc9"
 notify_task_failed_max = 5
 template_hosts_max = 10
 color_scheme = "dark"

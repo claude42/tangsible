@@ -529,14 +529,14 @@ func TestParseNotificationKind(t *testing.T) {
 		value string
 		want  NotificationKind
 	}{
-		{"unset - defaults to off", "", NotificationOff},
+		{"unset - defaults to osc9", "", NotificationOSC9},
 		{"off", "off", NotificationOff},
 		{"osc9", "osc9", NotificationOSC9},
 		{"osc777", "osc777", NotificationOSC777},
 		{"osc99", "osc99", NotificationOSC99},
 		{"bell", "bell", NotificationBell},
 		{"mixed case still matches", "OsC99", NotificationOSC99},
-		{"unrecognized value falls back to off", "desktop", NotificationOff},
+		{"unrecognized value falls back to osc9", "desktop", NotificationOSC9},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

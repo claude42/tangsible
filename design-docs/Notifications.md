@@ -33,7 +33,8 @@ The possible values for notify_playbook_finished and notify_task_failed are
 * osc99
 * bell - tangsible will send BEL to the terminal
 
-Defaults should be off for both.
+Defaults should be osc9 for both (most terminals that react to a notification
+understand it); set "off" to turn one off.
 
 ### notify_task_failed_max
 

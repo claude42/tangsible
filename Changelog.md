@@ -12,6 +12,7 @@
 
 ### Changed
 
+- `notify_playbook_finished` and `notify_task_failed` default to `"osc9"` (were `"off"`); set `"off"` to turn them off
 - `tangsible ee inspect` refuses an image that is not an execution environment (no `ansible-execution-environment` label and no ansible-core in it), instead of showing a mostly empty screen; an image without the label is probed first
 - Tangsible now targets ansible-core 2.19 and newer
 - `tangsible ee init --ansible-core 2.22`: installs that ansible-core on top of the base image and pins every collection to its newest version that admits it

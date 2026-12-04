@@ -45,7 +45,7 @@ bogus_color = "red"
 		path + `: unknown setting general.terminal_progres, ignored`,
 		path + `: unknown setting colors.bogus_color, ignored`,
 		`invalid value "ok" for [general] terminal_progress (allowed: auto, on, off), using default "auto"`,
-		`invalid value "desktop" for [general] notify_task_failed (allowed: off, osc9, osc777, osc99, bell), using default "off"`,
+		`invalid value "desktop" for [general] notify_task_failed (allowed: off, osc9, osc777, osc99, bell), using default "osc9"`,
 	} {
 		if !slices.ContainsFunc(pendingWarnings, func(w string) bool { return strings.Contains(w, want) }) {
 			t.Errorf("missing warning containing %q in %q", want, pendingWarnings)

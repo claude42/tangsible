@@ -194,12 +194,14 @@ const (
 
 // ParseNotificationKind reads a General.NotifyPlaybookFinished/
 // NotifyTaskFailed value as a NotificationKind, case-insensitively -
-// "osc9"/"osc777"/"osc99"/"bell" match explicitly; everything else,
-// including an unset or unrecognized value, falls back to NotificationOff,
-// the same "swallow and fall back" convention as DefaultTreeExpanded/
-// RunDialogPreference.
+// "off"/"osc9"/"osc777"/"osc99"/"bell" match explicitly; everything else,
+// including an unset or unrecognized value, falls back to the default,
+// NotificationOSC9, the same "swallow and fall back" convention as
+// DefaultTreeExpanded/RunDialogPreference.
 func ParseNotificationKind(s string) NotificationKind {
 	switch {
+	case strings.EqualFold(s, "off"):
+		return NotificationOff
 	case strings.EqualFold(s, "osc9"):
 		return NotificationOSC9
 	case strings.EqualFold(s, "osc777"):
@@ -209,7 +211,7 @@ func ParseNotificationKind(s string) NotificationKind {
 	case strings.EqualFold(s, "bell"):
 		return NotificationBell
 	default:
-		return NotificationOff
+		return NotificationOSC9
 	}
 }
 
