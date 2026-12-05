@@ -96,6 +96,10 @@ func isFileFlag(a string) bool {
 // Prompter reads one secret, showing label.
 type Prompter func(label string) (string, error)
 
+// OnPrompt, when set, is called with true while TerminalPrompter waits for an
+// answer and with false once it has one.
+var OnPrompt func(asking bool)
+
 // TerminalPrompter reads from the controlling terminal without echo.
 func TerminalPrompter(label string) (string, error) {
 	fd := int(os.Stdin.Fd())
@@ -103,6 +107,10 @@ func TerminalPrompter(label string) (string, error) {
 		return "", errors.New("stdin is not a terminal, so " + label + " can't be asked for - use a password file instead")
 	}
 	fmt.Fprintf(os.Stderr, "%s: ", label)
+	if OnPrompt != nil {
+		OnPrompt(true)
+		defer OnPrompt(false)
+	}
 	b, err := term.ReadPassword(fd)
 	fmt.Fprintln(os.Stderr)
 	if err != nil {

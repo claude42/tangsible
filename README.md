@@ -193,7 +193,7 @@ tangsible run playbook.yml
 
 Tangsible presents plays, tasks and hosts in a navigable tree. Outcomes such as OK, Changed, Skipped, Failed and Unreachable are visible at a glance. Drill into a result to inspect the task source, output, stderr, diff and full result. Show ansible-playbook's original output and show statistics.
 
-Filter by outcome or search task names, source and output. Keyboard and mouse navigation are supported, as are desktop notifications, terminal-title progress and clipboard integration.
+Filter by outcome or search task names, source and output. Keyboard and mouse navigation are supported, as are desktop notifications, terminal-title progress, clipboard integration and state reporting to the [herdr](https://herdr.dev) multiplexer.
 
 ### Browse without running
 

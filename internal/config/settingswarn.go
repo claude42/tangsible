@@ -46,6 +46,7 @@ var generalChoices = []generalChoice{
 	{"notify_playbook_finished", func(c SettingsConfig) string { return c.General.NotifyPlaybookFinished }, []string{"off", "osc9", "osc777", "osc99", "bell"}, "osc9"},
 	{"notify_task_failed", func(c SettingsConfig) string { return c.General.NotifyTaskFailed }, []string{"off", "osc9", "osc777", "osc99", "bell"}, "osc9"},
 	{"terminal_progress", func(c SettingsConfig) string { return c.General.TerminalProgress }, []string{"auto", "on", "off"}, "auto"},
+	{"herdr", func(c SettingsConfig) string { return c.General.Herdr }, []string{"auto", "off"}, "auto"},
 	{"color_scheme", func(c SettingsConfig) string { return c.General.ColorScheme }, []string{"dark", "light", "auto"}, "auto"},
 }
 

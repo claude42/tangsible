@@ -23,6 +23,7 @@ notify_playbook_finished = "osc9"   # "off" | "osc9" | "osc777" | "osc99" | "bel
 notify_task_failed = "osc9"         # "off" | "osc9" | "osc777" | "osc99" | "bell"
 notify_task_failed_max = 5
 terminal_progress = "auto"          # "auto" | "on" | "off" - OSC 9;4 taskbar/tab progress, see design-docs/ProgressIndicator.md
+herdr = "auto"                      # "auto" | "off" - report working/blocked/idle to herdr when run inside it, see design-docs/Herdr.md
 template_hosts_max = 10
 color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "light" - see design-docs/ColorConfig.md
 
@@ -74,6 +75,7 @@ notify_playbook_finished = "osc9"   # "off" | "osc9" | "osc777" | "osc99" | "bel
 notify_task_failed = "osc9"         # "off" | "osc9" | "osc777" | "osc99" | "bell"
 notify_task_failed_max = 5
 terminal_progress = "auto"          # "auto" | "on" | "off" - OSC 9;4 taskbar/tab progress, see design-docs/ProgressIndicator.md
+herdr = "auto"                      # "auto" | "off" - report working/blocked/idle to herdr when run inside it, see design-docs/Herdr.md
 template_hosts_max = 10
 color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "light" - see design-docs/ColorConfig.md
 

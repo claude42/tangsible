@@ -350,6 +350,7 @@ func (s *liveSession) rebuild() {
 	progressPos, progressTotal := s.progressPosition()
 	s.updateWindowTitle(progressPos, progressTotal, frozen)
 	s.updateTerminalProgress(progressPos, progressTotal, frozen)
+	s.updateHerdr(frozen)
 
 	// Two-pane layout (design-docs/TwoPanedLayout.md) is live, not
 	// decided once at open time: every rebuild - including ones driven

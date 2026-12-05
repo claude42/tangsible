@@ -100,6 +100,7 @@ run_dialog = "default"             # "default", "never", or "always"
 notify_playbook_finished = "osc9"  # "off", "osc9", "osc777", "osc99", or "bell"
 notify_task_failed = "osc9"        # same values as notify_playbook_finished
 notify_task_failed_max = 5         # default: 5
+herdr = "auto"                     # "auto" or "off"
 template_hosts_max = 10            # default: 10, see tangsible-template(1)
 ```
 
@@ -111,6 +112,10 @@ line override it for that invocation.
 *notify_playbook_finished*/*notify_task_failed* send a terminal notification
 (OSC 9, 777 or 99, or a bell) when the playbook finishes or a task fails.
 *notify_task_failed_max* caps the task-failed notifications per run.
+
+*herdr* reports working, blocked (debug paused at a task) and idle to the herdr
+terminal multiplexer when run inside it; *"off"* disables it. Also covers
+*ee build*, *ee verify* and *ee push*.
 
 *template_hosts_max* is how many hosts *tangsible-template*(1) renders against
 without asking first.

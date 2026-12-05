@@ -37,6 +37,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/eeinspect"
 	"code.aw.net/claude/tangsible/internal/eepush"
 	"code.aw.net/claude/tangsible/internal/eeverify"
+	"code.aw.net/claude/tangsible/internal/herdr"
 	"code.aw.net/claude/tangsible/internal/host"
 	"code.aw.net/claude/tangsible/internal/inventory"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
@@ -192,13 +193,15 @@ func Main(build BuildInfo) {
 	// (design-docs/EEinspect.md), which has tabs.
 	if v == config.VerbEE {
 		var code int
+		// build, verify and push take a while: herdr shows them working,
+		// then idle (with the outcome) and a notification - see batchVerb.
 		switch {
 		case len(args) > 0 && args[0] == "verify":
-			code = eeverify.Run(args[1:])
+			code = batchVerb(startupSettings, "ee verify", "verified", func() int { return eeverify.Run(args[1:]) })
 		case len(args) > 0 && args[0] == "build":
-			code = eebuild.Run(args[1:])
+			code = batchVerb(startupSettings, "ee build", "built", func() int { return eebuild.Run(args[1:]) })
 		case len(args) > 0 && args[0] == "push":
-			code = eepush.Run(args[1:])
+			code = batchVerb(startupSettings, "ee push", "pushed", func() int { return eepush.Run(args[1:]) })
 		case len(args) > 0 && args[0] == "inspect":
 			applyColors() // the one ee verb with a screen
 			code = eeinspect.Run(args[1:])
@@ -282,6 +285,27 @@ func Main(build BuildInfo) {
 		}
 		cleanups.add(c)
 		return out
+	}
+	// herdr (design-docs/Herdr.md): the live session's state, shown by the
+	// herdr multiplexer when we run inside it; released when the session ends.
+	if config.HerdrEnabled(startupSettings) {
+		if herdrReporter = herdr.Start(os.Getenv); herdrReporter != nil {
+			cleanups.add(func() { herdrReporter.Close(true) })
+			// What a verb is doing once it has its passwords: run and role
+			// start at once, rerun and debug wait for the user.
+			settled := herdr.Idle
+			if v == config.VerbRun || v == config.VerbRole {
+				settled = herdr.Working
+				herdrReporter.Report(settled, "")
+			}
+			credfile.OnPrompt = func(asking bool) {
+				if asking {
+					herdrReporter.Report(herdr.Blocked, "waiting for a password")
+				} else {
+					herdrReporter.Report(settled, "")
+				}
+			}
+		}
 	}
 	runDialogPref := config.RunDialogPreference(config.MergedSettingsConfig())
 	env := &planEnv{askPasswords: askPasswords, cleanup: cleanups, procH: &procH, runDialog: runDialogPref}

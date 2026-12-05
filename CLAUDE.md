@@ -457,6 +457,10 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   `config.toml`; the login hint matches only wording seen from a real registry
   (`eepush.AuthFailure`).
 - **EE inspect** (`EEinspect.md`): `tangsible ee inspect [--base image] [image]` is the one `ee` verb with a screen (four tabs: General, Ansible, Python, System packages; `session.Main` calls `applyColors()` for it). Stage 1 is `podman image inspect`, before the screen opens; one throw-away container then runs the embedded `internal/eeinspect/probe.py` through `runner.NewToolCommand("python3", ...)` (the identity and options of a real run, `pull_policy = never`; a missing image is an error, never a pull). Without `python3` in the image only stage 1 shows. The base is found by `IsBaseOf` (its `RootFS.Layers` are a prefix of the image's), candidates `--base`, `base_image`, the definition's, the label - never pulled; a second probe of the base feeds `Compare`. `--playbook file` adds a Playbook tab: `eeverify.CheckImage` (shared with `ee verify`: syntax check, then one run for modules/lookups/binaries) against the image, run last because it re-points `runner` at the image. `res` is only changed on the event loop (`collect`'s `apply`).
+- **Herdr** (`Herdr.md`): inside herdr (`HERDR_ENV=1`) the live session
+  reports working/blocked/idle from `rebuild()` (`updateHerdr`), `ee build`/
+  `verify`/`push` via `batchVerb` (also their finish notification); `[general] herdr = "off"`. Never print
+  on failure; `internal/herdr` has no tview.
 - **Notifications** (`Notifications.md`): OSC 9/777/99 or BEL; never for
   something the user just did; ignored failures don't notify.
 - **In-tab search** (`Search.md`) and **copy** (`CopyToClipboard.md`):

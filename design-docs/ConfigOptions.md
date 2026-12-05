@@ -38,11 +38,12 @@ own row below.
 | `notify_task_failed` | string: `"off"` \| `"osc9"` \| `"osc777"` \| `"osc99"` \| `"bell"` | `"osc9"` | |
 | `notify_task_failed_max` | int | `5` | |
 | `terminal_progress` | string: `"auto"` \| `"on"` \| `"off"` | `"auto"` | |
+| `herdr` | string: `"auto"` \| `"off"` | `"auto"` | |
 | `template_hosts_max` | int | `10` | |
 | `color_scheme` | string: `"dark"` \| `"light"` \| `"auto"` | `"auto"` | See `[colors]` below |
 | `theme` | string (a theme name) | *(none — no theme)* | See `[colors]` below |
 
-All twelve cascade project → global → system → documented default, as
+All thirteen cascade project → global → system → documented default, as
 described above.
 
 **`default_playbook`** — the playbook path used when a verb that needs one
@@ -104,6 +105,10 @@ progress indicator (OSC 9;4: taskbar/tab progress bar; `ProgressIndicator.md`).
 Ptyxis 48+); `"on"` forces it (e.g. inside tmux, where the outer terminal's
 variables aren't visible); `"off"` disables it. Case-insensitive; an
 unrecognized value means `"auto"`.
+
+**`herdr`** — report working/blocked/idle to the herdr terminal multiplexer
+when running inside it (`Herdr.md`). `"auto"` reports, `"off"` doesn't.
+Case-insensitive; an unrecognized value means `"auto"`.
 
 **`template_hosts_max`** — how many hosts the `template` Verb's own
 resolved host list (from its comma-separated hostname/group positional,

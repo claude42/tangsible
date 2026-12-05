@@ -131,6 +131,9 @@ type SettingsConfig struct {
 		// also iTerm2's notification sequence, so a terminal that doesn't
 		// understand the ";4;" form could show a bogus notification.
 		TerminalProgress string `toml:"terminal_progress"`
+		// Herdr (design-docs/Herdr.md) - "auto" (the default: report to
+		// herdr when running inside it) or "off", case-insensitive.
+		Herdr string `toml:"herdr"`
 		// ColorScheme is design-docs/ColorConfig.md's own addendum -
 		// "dark", "light" or "auto", case-insensitive, governing which of
 		// ColorsConfig's own Dark/Light sub-tables (and a loaded
@@ -359,6 +362,12 @@ func TerminalProgressModePreference(cfg SettingsConfig) TerminalProgressMode {
 	default:
 		return TerminalProgressAuto
 	}
+}
+
+// HerdrEnabled reports whether state may be reported to herdr: everything
+// but an explicit "off" (the report itself still needs herdr's environment).
+func HerdrEnabled(cfg SettingsConfig) bool {
+	return !strings.EqualFold(cfg.General.Herdr, "off")
 }
 
 // ColorSchemeAuto reports whether the terminal's background is to be
@@ -625,6 +634,7 @@ func MergedSettingsConfig() SettingsConfig {
 	merged.General.NotifyTaskFailedMax = firstNonNil(project.General.NotifyTaskFailedMax, global.General.NotifyTaskFailedMax, system.General.NotifyTaskFailedMax)
 	merged.General.TemplateHostsMax = firstNonNil(project.General.TemplateHostsMax, global.General.TemplateHostsMax, system.General.TemplateHostsMax)
 	merged.General.TerminalProgress = firstNonEmpty(project.General.TerminalProgress, global.General.TerminalProgress, system.General.TerminalProgress)
+	merged.General.Herdr = firstNonEmpty(project.General.Herdr, global.General.Herdr, system.General.Herdr)
 	merged.General.ColorScheme = firstNonEmpty(project.General.ColorScheme, global.General.ColorScheme, system.General.ColorScheme)
 	merged.General.CaptureVariables = firstNonNil(project.General.CaptureVariables, global.General.CaptureVariables, system.General.CaptureVariables)
 	merged.General.Theme = firstNonEmpty(project.General.Theme, global.General.Theme, system.General.Theme)

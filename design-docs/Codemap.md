@@ -205,6 +205,13 @@ the build step `ee verify` shares with it.
 - **args.go**, **definition.go** (`Tags`: the definition's `options.tags`),
   **report.go** (`Render`), **run.go** (`Run`: the verb).
 
+## internal/herdr
+
+State reporting to the herdr multiplexer (`design-docs/Herdr.md`).
+
+- **herdr.go** - `Compute` (pure), `Reporter` (socket sender), `TargetFromEnv`.
+  Used by `internal/session/herdr.go` (`updateHerdr`, `batchVerb`).
+
 ## internal/eepush
 
 `tangsible ee push` (`design-docs/EEInit.md`, "Pushing an image").

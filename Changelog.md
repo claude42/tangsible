@@ -4,6 +4,8 @@
 
 ### Added
 
+- `tangsible ee build`, `ee verify` and `ee push` send the finished notification (`notify_playbook_finished`) when they end
+- Inside the herdr terminal multiplexer, tangsible reports working, blocked and idle to it (`herdr = "off"` in `[general]` disables it)
 - `tangsible debug` now runs in an execution environment too
 - `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to after the fact as before.
 - `tangsible debug`: the variable explorer now shows dicts and lists (read-only)

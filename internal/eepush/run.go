@@ -19,6 +19,10 @@ import (
 	"code.aw.net/claude/tangsible/internal/eebuild"
 )
 
+// OnConfirm, when set, is called with true while the confirmation waits for
+// an answer and with false once it has one.
+var OnConfirm func(asking bool)
+
 // Run is `tangsible ee push` (args are what follows "push"); it returns the
 // exit code.
 func Run(args []string) int {
@@ -125,7 +129,13 @@ func push(opts Options, stdin io.Reader, interactive bool, stdout, stderr io.Wri
 	fmt.Fprint(stderr, Summary(images, skipped))
 	if !opts.Yes {
 		fmt.Fprint(stderr, "Proceed? [y/N] ")
+		if OnConfirm != nil {
+			OnConfirm(true)
+		}
 		answer, _ := bufio.NewReader(stdin).ReadString('\n')
+		if OnConfirm != nil {
+			OnConfirm(false)
+		}
 		if !Accepts(answer) {
 			return fail("not pushed")
 		}
