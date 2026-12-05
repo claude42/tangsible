@@ -501,11 +501,24 @@ func (s *liveSession) debugOnPause(sess debugrun.Driver) func(debugrun.Pause, bo
 			return
 		}
 		s.app.QueueUpdateDraw(func() {
-			key := debugVarsKey{pause.Task, pause.Host}
-			s.debug.taskVarsCache[key] = raw
-			s.debug.vaultMaskCache[key] = meta.mask
-			s.debug.originCache[key] = meta.origins
+			s.debugStoreSnapshot(debugVarsKey{pause.Task, pause.Host}, raw, meta)
 		})
+	}
+}
+
+// debugStoreSnapshot caches a captured snapshot under key and drops the
+// Resolved renders made from the one it replaces: they were built once from
+// the pre-task snapshot and would otherwise never show the task's own
+// register: value, a redo's result or a set value. The Variables tab reads
+// the cache directly and needs no such step. Event-loop goroutine only.
+func (s *liveSession) debugStoreSnapshot(key debugVarsKey, raw json.RawMessage, meta snapshotMeta) {
+	s.debug.taskVarsCache[key] = raw
+	s.debug.vaultMaskCache[key] = meta.mask
+	s.debug.originCache[key] = meta.origins
+	for rk := range s.resolveCache {
+		if rk.host == key.host && debugverb.TaskLabel(rk.task.Name, rk.task.IsHandler) == key.label {
+			delete(s.resolveCache, rk)
+		}
 	}
 }
 
@@ -613,9 +626,7 @@ func (s *liveSession) debugSetWatch(expr, target, value string) bool {
 				return
 			}
 			if ok {
-				s.debug.taskVarsCache[debugVarsKey{label, host}] = raw
-				s.debug.vaultMaskCache[debugVarsKey{label, host}] = meta.mask
-				s.debug.originCache[debugVarsKey{label, host}] = meta.origins
+				s.debugStoreSnapshot(debugVarsKey{label, host}, raw, meta)
 				if ast, parsed := parseWatchExpr(expr); parsed {
 					names := s.debug.setNames[debugVarsKey{label, host}]
 					if names == nil {

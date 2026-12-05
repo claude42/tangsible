@@ -22,6 +22,9 @@ import (
 	"testing"
 
 	"code.aw.net/claude/tangsible/internal/debugrun"
+	"code.aw.net/claude/tangsible/internal/debugverb"
+	"code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
 // requireAnsiblePlaybook skips the test if ansible-playbook isn't on
@@ -118,5 +121,39 @@ func TestDebugCaptureSnapshotIsOffBeforeOrigins(t *testing.T) {
 	s := &liveSession{}
 	if raw, _, ok := s.debugCaptureSnapshot(nil); ok || raw != nil {
 		t.Errorf("a snapshot was taken: ok=%v raw=%s", ok, raw)
+	}
+}
+
+// A fresh snapshot for a task and host (the pause after it ran carries its
+// register: value) must drop that pair's Resolved render, built from the
+// earlier snapshot, and nothing else's.
+func TestDebugStoreSnapshotInvalidatesResolved(t *testing.T) {
+	get := &playbook.TaskNode{Name: "Get user info"}
+	other := &playbook.TaskNode{Name: "Other"}
+	handler := &playbook.TaskNode{Name: "Get user info", IsHandler: true}
+	s := &liveSession{}
+	s.debug.taskVarsCache = map[debugVarsKey]json.RawMessage{}
+	s.debug.vaultMaskCache = map[debugVarsKey]vaultMask{}
+	s.debug.originCache = map[debugVarsKey]map[string]string{}
+	s.resolveCache = map[resolveKey]uikit.ResolvedRender{
+		{get, "h1"}:     {Text: "old"},
+		{get, "h2"}:     {Text: "other host"},
+		{other, "h1"}:   {Text: "other task"},
+		{handler, "h1"}: {Text: "handler of the same name"},
+	}
+
+	key := debugVarsKey{debugverb.TaskLabel("Get user info", false), "h1"}
+	s.debugStoreSnapshot(key, json.RawMessage(`{"user_info":{}}`), snapshotMeta{})
+
+	if string(s.debug.taskVarsCache[key]) != `{"user_info":{}}` {
+		t.Errorf("snapshot not stored: %s", s.debug.taskVarsCache[key])
+	}
+	if _, ok := s.resolveCache[resolveKey{get, "h1"}]; ok {
+		t.Error("the stale Resolved render survived")
+	}
+	for _, rk := range []resolveKey{{get, "h2"}, {other, "h1"}, {handler, "h1"}} {
+		if _, ok := s.resolveCache[rk]; !ok {
+			t.Errorf("the render of %s on %s was dropped", rk.task.Name, rk.host)
+		}
 	}
 }
