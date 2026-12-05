@@ -25,7 +25,9 @@ import (
 const (
 	ContainerPlugin = "/runner/plugin"
 	ContainerEvents = "/runner/events"
-	ContainerHome   = "/runner/home"
+	// ContainerLauncher is the debug launcher script (Inputs.LauncherFile).
+	ContainerLauncher = "/runner/launcher.py"
+	ContainerHome     = "/runner/home"
 	// ContainerRootHome is the home of root, which podman fixes whatever
 	// --passwd-entry and HOME say (measured on 5.4).
 	ContainerRootHome = "/root"
@@ -85,6 +87,15 @@ type Inputs struct {
 	PluginDir string
 	EventDir  string
 	EventFile string
+	// LauncherFile switches to launcher mode (debug in an EE,
+	// design-docs/RunDebugConvergence.md): the host path of the debug
+	// launcher script, mounted read-only, run by the interpreter named in
+	// the shebang of the image's ansible-playbook with Playbook and Args
+	// (Command is ignored). HookCmdFile and HookEventFile are the names of
+	// its two channel FIFOs in EventDir.
+	LauncherFile  string
+	HookCmdFile   string
+	HookEventFile string
 	// SSHAuthSock, SSHDir and SSHKnownHosts are mounted when non-empty
 	// (the last two read-only). SSHKnownHosts is a single file, only
 	// the public host keys, and is left out when SSHDir covers it.
@@ -213,6 +224,12 @@ func Build(in Inputs) (*Plan, error) {
 	if in.EventDir != "" {
 		p.Mounts = append(p.Mounts, Mount{Host: in.EventDir, Container: ContainerEvents})
 	}
+	if in.LauncherFile != "" {
+		if in.EventDir == "" || in.HookCmdFile == "" || in.HookEventFile == "" {
+			return nil, fmt.Errorf("execution environment: launcher mode needs EventDir, HookCmdFile and HookEventFile")
+		}
+		p.Mounts = append(p.Mounts, Mount{Host: in.LauncherFile, Container: ContainerLauncher, ReadOnly: true})
+	}
 	if in.SSHDir != "" {
 		p.Mounts = append(p.Mounts, Mount{Host: in.SSHDir, Container: in.Home() + "/.ssh", ReadOnly: true})
 	}
@@ -280,6 +297,9 @@ func Build(in Inputs) (*Plan, error) {
 	if in.EventDir != "" && in.EventFile != "" {
 		fixed = append(fixed, "TANGSIBLE_EVENT_FILE="+ContainerEvents+"/"+in.EventFile)
 	}
+	if in.LauncherFile != "" {
+		fixed = append(fixed, "TANGSIBLE_HOOK_PATHS="+ContainerEvents+"/"+in.HookCmdFile+","+ContainerEvents+"/"+in.HookEventFile)
+	}
 	if sock != "" {
 		fixed = append(fixed, "SSH_AUTH_SOCK="+ContainerSock)
 	}
@@ -337,12 +357,22 @@ func Build(in Inputs) (*Plan, error) {
 	}
 	argv = append(argv, in.ContainerOptions...)
 	argv = append(argv, in.Image, command)
+	if in.LauncherFile != "" {
+		argv = argv[:len(argv)-1]
+		argv = append(argv, "sh", "-c", launcherShell, "sh")
+	}
 	if playbook != "" {
 		argv = append(argv, playbook)
 	}
 	p.Argv = append(argv, args...)
 	return p, nil
 }
+
+// launcherShell runs the launcher with the interpreter of the image's own
+// ansible-playbook (its shebang line), so it sees the ansible-core the run
+// would. exec: the interpreter, not a shell, is the container's process and
+// gets the signals.
+const launcherShell = `exec $(sed -n '1s/^#! *//p' "$(command -v ansible-playbook)") ` + ContainerLauncher + ` "$@"`
 
 // extraMountOptions are the -v options accepted in extra_mounts, the set
 // both podman and docker document for a bind mount: read-only/read-write,

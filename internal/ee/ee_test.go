@@ -1131,3 +1131,46 @@ func TestBecomeFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestLauncherMode(t *testing.T) {
+	in := base()
+	in.Playbook = "site.yml"
+	in.Args = []string{"-i", "inv"}
+	in.EventDir = "/tmp/tgs-ee-1"
+	in.EventFile = "events"
+	in.LauncherFile = "/tmp/tgs-ee-1/launcher.py"
+	in.HookCmdFile, in.HookEventFile = "hook-cmd", "hook-events"
+	p := build(t, in)
+
+	var found bool
+	for _, m := range p.Mounts {
+		if m.Host == in.LauncherFile && m.Container == ContainerLauncher && m.ReadOnly {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("launcher not mounted read-only: %+v", p.Mounts)
+	}
+	if !hasPair(p.Argv, "-e", "TANGSIBLE_HOOK_PATHS=/runner/events/hook-cmd,/runner/events/hook-events") {
+		t.Errorf("hook paths not set: %v", p.Argv)
+	}
+	n := len(p.Argv)
+	want := []string{"img:1", "sh", "-c", launcherShell, "sh", "site.yml", "-i", "inv"}
+	if got := p.Argv[n-len(want):]; !reflect.DeepEqual(got, want) {
+		t.Errorf("tail = %q, want %q", got, want)
+	}
+	for _, a := range p.Argv {
+		if a == "ansible-playbook" {
+			t.Errorf("ansible-playbook run directly in launcher mode: %v", p.Argv)
+		}
+	}
+}
+
+func TestLauncherModeNeedsChannels(t *testing.T) {
+	in := base()
+	in.Playbook = "site.yml"
+	in.LauncherFile = "/tmp/l.py"
+	if _, err := Build(in); err == nil || !strings.Contains(err.Error(), "launcher mode") {
+		t.Errorf("err = %v", err)
+	}
+}

@@ -33,7 +33,10 @@ Channel
 -------
 Two inherited file descriptors, named by ``TANGSIBLE_HOOK_FDS="<in>,<out>"``:
 commands come in on the first, events go out on the second; one JSON document
-per line. The consumer must always drain the events (a full pipe would block
+per line. Where descriptors cannot be inherited (a container) the same two
+channels are FIFOs, named by ``TANGSIBLE_HOOK_PATHS="<in>,<out>"``: the launcher
+opens the command FIFO first, then the events FIFO, each blocking until the
+consumer's end exists. The consumer must always drain the events (a full pipe would block
 the strategy thread). ``TANGSIBLE_HOOK_STOPS`` is a comma list naming where
 the strategy thread parks and waits for the consumer: ``queue`` (before every
 task runs), ``result`` (after every result), ``failed`` (after a result that
@@ -609,9 +612,14 @@ def main(args):
     if os.environ.get("TANGSIBLE_HOOK_PROBE") == "1":
         probe()
     try:
-        rfd, wfd = (int(x) for x in os.environ["TANGSIBLE_HOOK_FDS"].split(","))
-    except (KeyError, ValueError):
-        sys.stderr.write("tangsible launcher: TANGSIBLE_HOOK_FDS=<in>,<out> is required\n")
+        if os.environ.get("TANGSIBLE_HOOK_PATHS"):
+            in_path, out_path = os.environ["TANGSIBLE_HOOK_PATHS"].split(",")
+            rfd = os.open(in_path, os.O_RDONLY)
+            wfd = os.open(out_path, os.O_WRONLY)
+        else:
+            rfd, wfd = (int(x) for x in os.environ["TANGSIBLE_HOOK_FDS"].split(","))
+    except (KeyError, ValueError, OSError):
+        sys.stderr.write("tangsible launcher: TANGSIBLE_HOOK_FDS=<in>,<out> or TANGSIBLE_HOOK_PATHS=<in>,<out> is required\n")
         sys.exit(2)
     _chan = Channel(rfd, wfd)
     _stops = frozenset(x for x in os.environ.get("TANGSIBLE_HOOK_STOPS", "").split(",") if x)

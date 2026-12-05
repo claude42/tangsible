@@ -84,7 +84,11 @@ func hooksFixture(t *testing.T, playbook string) *HookSession {
 }
 
 func TestHookSession_PausesQueriesSetsAndRedoes(t *testing.T) {
-	s := hooksFixture(t, "register.yml")
+	checkPausesQueriesSetsAndRedoes(t, hooksFixture(t, "register.yml"))
+}
+
+func checkPausesQueriesSetsAndRedoes(t *testing.T, s *HookSession) {
+	t.Helper()
 
 	// Before the task: its variables, nothing of a result yet.
 	p, eof, err := s.Start()
@@ -169,7 +173,11 @@ func TestHookSession_PausesQueriesSetsAndRedoes(t *testing.T) {
 }
 
 func TestHookSession_EventsFlowAndCloseWhileParkedQuits(t *testing.T) {
-	s := hooksFixture(t, "register.yml")
+	checkEventsFlowAndCloseWhileParkedQuits(t, hooksFixture(t, "register.yml"))
+}
+
+func checkEventsFlowAndCloseWhileParkedQuits(t *testing.T, s *HookSession) {
+	t.Helper()
 	if _, _, err := s.Start(); err != nil {
 		t.Fatal(err)
 	}

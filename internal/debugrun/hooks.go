@@ -58,6 +58,11 @@ type HookSession struct {
 	cmdW io.WriteCloser // commands to the launcher
 	hook chan hookEvent // events from the launcher; closed when its pipe ends
 
+	// waited and waitErr are set for a container run, whose process is
+	// waited for as soon as it ends (our FIFO ends close then); nil on host.
+	waited  chan struct{}
+	waitErr error
+
 	mu       sync.Mutex
 	nextID   int
 	tail     tailBuffer // last output of the child (stdout+stderr), for error messages
@@ -100,6 +105,16 @@ func (s *HookSession) location(ev hookEvent) string {
 		return ""
 	}
 	return ev.Path + ":" + strconv.Itoa(ev.Line)
+}
+
+// hookEnv is the environment the launcher and ansible get in every hooked run,
+// host or container: no color (only the tail of stdout is kept), the linear
+// strategy (see Spawn), and the stops the policy layer decides among.
+var hookEnv = []string{
+	"ANSIBLE_NOCOLOR=1",
+	"ANSIBLE_STRATEGY=linear",
+	"ANSIBLE_STDOUT_CALLBACK=minimal",
+	"TANGSIBLE_HOOK_STOPS=queue,result",
 }
 
 // SpawnHooks starts ansible-playbook under the launcher against playbook
@@ -147,13 +162,9 @@ func SpawnHooks(playbook string, args []string) (*HookSession, error) {
 	cmd.Stderr = stdoutW
 	cmd.ExtraFiles = []*os.File{eventW, cmdR, hookW} // fds 3, 4, 5 in the child
 
-	cmd.Env = append(append(os.Environ(), pluginEnv...),
-		"ANSIBLE_NOCOLOR=1",
-		"ANSIBLE_STRATEGY=linear", // see Spawn
-		"ANSIBLE_STDOUT_CALLBACK=minimal",
+	cmd.Env = append(append(append(os.Environ(), pluginEnv...), hookEnv...),
 		"TANGSIBLE_EVENT_FD=3",
 		"TANGSIBLE_HOOK_FDS=4,5",
-		"TANGSIBLE_HOOK_STOPS=queue,result",
 		"TANGSIBLE_ANSIBLE_PLAYBOOK="+ansiblePlaybook,
 	)
 
@@ -171,7 +182,14 @@ func SpawnHooks(playbook string, args []string) (*HookSession, error) {
 		cmdW:   cmdW,
 		hook:   make(chan hookEvent, 64),
 	}
-	go func() { // the child's own output: only the tail is kept
+	s.pump(stdoutR, hookR)
+	return s, nil
+}
+
+// pump starts the two readers every hooked session has: the child's own
+// output, of which only the tail is kept, and the launcher's events.
+func (s *HookSession) pump(stdoutR, hookR io.ReadCloser) {
+	go func() {
 		_, _ = io.Copy(&s.tail, stdoutR)
 		stdoutR.Close()
 	}()
@@ -191,6 +209,47 @@ func SpawnHooks(playbook string, args []string) (*HookSession, error) {
 				return
 			}
 		}
+	}()
+}
+
+// SpawnHooksEE is SpawnHooks in the active execution environment
+// (design-docs/RunDebugConvergence.md): the launcher runs in the container
+// under the image's own Python, and the three channels are FIFOs in a scratch
+// directory. A tangsible that vanishes closes the command FIFO, which the
+// launcher treats as quit, as for a pipe.
+func SpawnHooksEE(playbook string, args []string) (*HookSession, error) {
+	cmdArgs := append(append([]string{}, args...), "--diff") // see Spawn
+	run, err := runner.NewEEHookRun(playbook, cmdArgs, []byte(debughooks.Script), hookEnv)
+	if err != nil {
+		return nil, err
+	}
+	stdoutR, stdoutW, err := os.Pipe()
+	if err != nil {
+		run.Abort()
+		return nil, fmt.Errorf("debugrun: creating stdout pipe: %w", err)
+	}
+	run.Cmd.Stdout = stdoutW
+	run.Cmd.Stderr = stdoutW
+	if err := run.Cmd.Start(); err != nil {
+		stdoutR.Close()
+		stdoutW.Close()
+		run.Abort()
+		return nil, fmt.Errorf("debugrun: starting the container: %w", err)
+	}
+	stdoutW.Close()
+
+	s := &HookSession{
+		cmd:    run.Cmd,
+		events: runner.ScanEvents(run.Events, nil),
+		cmdW:   run.Commands,
+		hook:   make(chan hookEvent, 64),
+		waited: make(chan struct{}),
+	}
+	s.pump(stdoutR, run.Hook)
+	go func() {
+		s.waitErr = run.Cmd.Wait()
+		run.Finish()
+		close(s.waited)
 	}()
 	return s, nil
 }
@@ -354,6 +413,10 @@ func (s *HookSession) Process() *os.Process { return s.cmd.Process }
 // quit (never resume), and a running one notices at its next hook.
 func (s *HookSession) Close() error {
 	s.cmdW.Close()
+	if s.waited != nil {
+		<-s.waited
+		return s.waitErr
+	}
 	return s.cmd.Wait()
 }
 

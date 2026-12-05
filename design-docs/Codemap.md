@@ -294,7 +294,9 @@ Debug mode's live process driver (`design-docs/DebugHooks.md`) - headless;
 
 - **driver.go** - the `Driver` interface `internal/session` talks to;
   `HookSession` (hooks.go) is its one implementation.
-- **hooks.go** - `SpawnHooks`/`HookSession`: the launcher as a child of
+- **hooks.go** - `SpawnHooksEE` (the same in the active EE, over FIFOs; not
+  wired into the session yet, `hooks_ee_test.go` needs `TANGSIBLE_EE_IMAGE`),
+  `SpawnHooks`/`HookSession`: the launcher as a child of
   `python3 -c` under ansible's own interpreter, two extra pipes (fds 4/5), a
   reader goroutine for the launcher's events, typed requests with ids (the
   jsonl event stream, `runner.ScanEvents`, comes on its own fd and is
@@ -436,6 +438,8 @@ run/rerun/role session and by revisit's own rerun.
   FIFO and engine command (`newEERun`, built by `internal/ee`),
   `NewToolCommand` (every one-shot ansible tool run, host or EE),
   `KillActiveContainer`.
+- **eehook.go** - `NewEEHookRun`: a debug generation's container command
+  (launcher mode of `ee.Build`) and our ends of its three FIFOs.
 - **progress.go** - `ProgressTracker`: the "Task x/y" top-bar progress
   indicator, predicted from a throwaway `--list-tasks --list-hosts`
   run.

@@ -236,29 +236,51 @@ func newEventFIFO() (dir string, reader, holder *os.File, err error) {
 	if err != nil {
 		return "", nil, nil, err
 	}
-	fifo := filepath.Join(dir, "events")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		os.RemoveAll(dir)
-		return "", nil, nil, fmt.Errorf("couldn't create the event pipe: %w", err)
-	}
-	opener, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	reader, holder, err = fifoReader(filepath.Join(dir, "events"))
 	if err != nil {
-		os.RemoveAll(dir)
-		return "", nil, nil, err
-	}
-	defer opener.Close()
-	holder, err = os.OpenFile(fifo, os.O_WRONLY, 0)
-	if err != nil {
-		os.RemoveAll(dir)
-		return "", nil, nil, err
-	}
-	reader, err = os.OpenFile(fifo, os.O_RDONLY, 0)
-	if err != nil {
-		holder.Close()
 		os.RemoveAll(dir)
 		return "", nil, nil, err
 	}
 	return dir, reader, holder, nil
+}
+
+// fifoReader creates the FIFO at path and opens our reading end and the
+// holder (see newEventFIFO).
+func fifoReader(path string) (reader, holder *os.File, err error) {
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		return nil, nil, fmt.Errorf("couldn't create the event pipe: %w", err)
+	}
+	opener, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer opener.Close()
+	holder, err = os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	reader, err = os.OpenFile(path, os.O_RDONLY, 0)
+	if err != nil {
+		holder.Close()
+		return nil, nil, err
+	}
+	return reader, holder, nil
+}
+
+// fifoWriter creates the FIFO at path and opens our writing end. The
+// container opens the reading end later (a blocking open, which our writer
+// satisfies); closing the writer is what makes the container's read see EOF,
+// so a tangsible that dies is noticed on the other side.
+func fifoWriter(path string) (*os.File, error) {
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		return nil, fmt.Errorf("couldn't create the command pipe: %w", err)
+	}
+	opener, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer opener.Close()
+	return os.OpenFile(path, os.O_WRONLY, 0)
 }
 
 var containerSeq atomic.Int64
