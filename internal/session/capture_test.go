@@ -38,3 +38,20 @@ func TestCapturedInboxKeepsSnapshotsInOrder(t *testing.T) {
 		t.Errorf("a second take returned %+v", again)
 	}
 }
+
+func TestMergeRegisteredAddsTheValueToASnapshot(t *testing.T) {
+	merged, name := mergeRegistered(json.RawMessage(`{"a":1}`), json.RawMessage(`{"out":{"rc":0}}`))
+	if name != "out" {
+		t.Errorf("name = %q, want out", name)
+	}
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(merged, &got); err != nil {
+		t.Fatal(err)
+	}
+	if string(got["a"]) != "1" || string(got["out"]) != `{"rc":0}` {
+		t.Errorf("merged = %s", merged)
+	}
+	if raw, name := mergeRegistered(json.RawMessage(`{"a":1}`), json.RawMessage(`{}`)); name != "" || string(raw) != `{"a":1}` {
+		t.Errorf("nothing registered changed the snapshot: %s %q", raw, name)
+	}
+}

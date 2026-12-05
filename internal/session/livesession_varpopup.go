@@ -48,11 +48,11 @@ func (s *liveSession) openVarPopup(word string, x, y int) bool {
 	if origin := s.watchOriginLabel(word); origin != "" {
 		rows = append(rows, popupRow{"Defined:", truncateRunesLeft(origin, popupMaxText)})
 	}
-	s.showPopup(infoPopup{
-		title:   " Variable ",
-		rows:    rows,
-		buttons: []popupButton{{" Watch ", func() { s.watchAdd(word) }}},
-	}, x, y)
+	var buttons []popupButton
+	if s.debug.mode {
+		buttons = append(buttons, popupButton{" Watch ", func() { s.watchAdd(word) }})
+	}
+	s.showPopup(infoPopup{title: " Variable ", rows: rows, buttons: buttons}, x, y)
 	return true
 }
 
@@ -77,7 +77,7 @@ func compositeValueText(v any) (string, bool) {
 // dict or list, and reports whether it opened. Buttons: Watch, and a jump to
 // the value in the Variables tab when it is listed there.
 func (s *liveSession) openCompositePopup(word string, snapshot json.RawMessage, x, y int) bool {
-	return s.showCompositePopup(word, snapshot, x, y, true)
+	return s.showCompositePopup(word, snapshot, x, y, s.debug.mode)
 }
 
 func (s *liveSession) showCompositePopup(word string, snapshot json.RawMessage, x, y int, withWatch bool) bool {

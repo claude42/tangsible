@@ -29,16 +29,19 @@ import (
 // Capturing run (design-docs/RunDebugConvergence.md): with the
 // [general] capture_variables key on, run/rerun/role start ansible-playbook
 // under debug's hook launcher. It parks before every task on every host just
-// long enough for a task_vars snapshot, which feeds the same Variables and
-// Resolved tabs debug has, for any task. Nothing else of a run changes
-// (events, raw output, exit status, the plays' strategy).
+// long enough for a task_vars snapshot, and once more after the task ran for
+// what it registered; both feed the same Variables and Resolved tabs debug
+// has, for any task. Nothing else of a run changes (events, raw output, exit
+// status, the plays' strategy).
 
-// capturedSnapshot is one queue stop's variables, taken on the capture
-// goroutine and applied on the event loop.
+// capturedSnapshot is one stop's data, taken on the capture goroutine and
+// applied on the event loop: a queue stop's variables (raw, meta), or, when
+// registered is set, what the task registered, to be merged into them.
 type capturedSnapshot struct {
-	key  debugVarsKey
-	raw  json.RawMessage
-	meta snapshotMeta
+	key        debugVarsKey
+	raw        json.RawMessage
+	meta       snapshotMeta
+	registered json.RawMessage
 }
 
 // capturedInbox carries snapshots from the capture goroutines (which may be
@@ -128,14 +131,19 @@ func activateCapture() {
 }
 
 // attachCapture answers the launcher of one generation: a snapshot at every
-// queue stop, then go.
+// queue stop and the registered values at every result stop, then go.
 func attachCapture(commands io.WriteCloser, events io.ReadCloser) {
 	sess := debugrun.AttachHooks(commands, events)
 	go func() {
 		p, eof, err := sess.Start()
 		for err == nil && !eof {
-			if raw, meta, ok := captureSnapshot(sess); ok {
-				captured.push(capturedSnapshot{debugVarsKey{p.Task, p.Host}, raw, meta})
+			key := debugVarsKey{p.Task, p.Host}
+			if p.Before() {
+				if raw, meta, ok := captureSnapshot(sess); ok {
+					captured.push(capturedSnapshot{key: key, raw: raw, meta: meta})
+				}
+			} else if reg, err := sess.Registered(); err == nil {
+				captured.push(capturedSnapshot{key: key, registered: reg})
 			}
 			p, eof, err = sess.Continue()
 		}
@@ -160,6 +168,10 @@ func (s *liveSession) drainCaptured() {
 		}
 		s.app.QueueUpdate(func() {
 			for _, it := range items {
+				if it.registered != nil {
+					s.debugMergeRegistered(it.key, it.registered)
+					continue
+				}
 				s.debugStoreSnapshot(it.key, it.raw, it.meta)
 			}
 		})

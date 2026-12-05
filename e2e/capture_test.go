@@ -196,3 +196,70 @@ func TestE2E_Run_CaptureVariablesKeepsStrategyFree(t *testing.T) {
 		t.Fatalf("no Variables tab in a free play:\n%s", s.capture())
 	}
 }
+
+// clickInTaskDefinition opens the first task's Task definition tab and clicks
+// on the word word, which must show there.
+func clickInTaskDefinition(t *testing.T, s *tmuxSession, word string) {
+	t.Helper()
+	s.openFirstTaskDrillDown()
+	for i := 0; i < 8; i++ {
+		if strings.Contains(s.capture(), word) {
+			break
+		}
+		s.send("Tab")
+		time.Sleep(300 * time.Millisecond)
+	}
+	var x, y int
+	for row, line := range strings.Split(s.capture(), "\n") {
+		if col := strings.Index(line, word); col >= 0 {
+			x, y = col+1, row+1
+			break
+		}
+	}
+	if x == 0 {
+		t.Fatalf("the Task definition tab does not show %q:\n%s", word, s.capture())
+	}
+	if err := exec.Command("tmux", "send-keys", "-t", s.target(), "-l",
+		fmt.Sprintf("\x1b[<0;%d;%dM\x1b[<0;%d;%dm", x, y, x, y)).Run(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A click on a variable in the Task definition tab opens its pop-up in a
+// capturing run (as in debug), without debug's Watch button.
+func TestE2E_Run_CaptureVariablesPopup(t *testing.T) {
+	requireOrigins(t)
+	s := startCaptureRun(t, "", "")
+	s.waitFor("Playbook completed successfully", 90*time.Second)
+	clickInTaskDefinition(t, s, "greeting")
+	got := s.waitFor("Name:    greeting", 10*time.Second)
+	if !strings.Contains(got, "hello") {
+		t.Errorf("no pop-up with the variable's value:\n%s", got)
+	}
+	if strings.Contains(got, " Watch ") {
+		t.Errorf("a Watch button outside debug:\n%s", got)
+	}
+}
+
+// What a task registers is known in its own task (a no_log one too): the
+// result stop adds it to the snapshot taken before the task.
+func TestE2E_Run_CaptureVariablesRegisteredInItsOwnTask(t *testing.T) {
+	requireOrigins(t)
+	s := startCaptureRunOf(t, `- name: register play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: register it
+      ansible.builtin.shell: echo hello-registered
+      changed_when: false
+      no_log: true
+      register: prelim_registered
+`, nil, "", "")
+	s.waitFor("Playbook completed successfully", 90*time.Second)
+	clickInTaskDefinition(t, s, "prelim_registered")
+	got := s.waitFor("Name:    prelim_registered", 10*time.Second)
+	if !strings.Contains(got, "Defined: registered") {
+		t.Errorf("the pop-up does not say it is a registered value:\n%s", got)
+	}
+}

@@ -60,7 +60,7 @@ func (s *liveSession) readTaskDefClick(x, y int) (taskDefClick, bool) {
 // openContextPopup opens the pop-up for a click at screen cell (x, y) in the
 // Task definition tab and reports whether it opened one. A word followed by
 // ':' is a key and gets context help (every verb); any other word is a
-// variable candidate (debug only).
+// variable candidate (debug, and a run that captures variables).
 func (s *liveSession) openContextPopup(x, y int) bool {
 	c, ok := s.readTaskDefClick(x, y)
 	if !ok {
@@ -69,7 +69,7 @@ func (s *liveSession) openContextPopup(x, y int) bool {
 	if c.isKey {
 		return s.openKeyHelp(c, x, y)
 	}
-	if s.debug.mode {
+	if s.varsCaptured() {
 		return s.openVarPopup(c.word, x, y)
 	}
 	return false

@@ -519,6 +519,32 @@ func (s *liveSession) debugStoreSnapshot(key debugVarsKey, raw json.RawMessage, 
 	s.debug.taskVarsCache[key] = raw
 	s.debug.vaultMaskCache[key] = meta.mask
 	s.debug.originCache[key] = meta.origins
+	s.debugForgetResolved(key)
+}
+
+// debugMergeRegistered adds what a finished task registered (Driver.Registered's
+// answer) to its cached snapshot, as debugCaptureSnapshot does at a result
+// pause. A snapshot that was never taken is left alone.
+func (s *liveSession) debugMergeRegistered(key debugVarsKey, regRaw json.RawMessage) {
+	raw, ok := s.debug.taskVarsCache[key]
+	if !ok {
+		return
+	}
+	merged, name := mergeRegistered(raw, regRaw)
+	if name == "" {
+		return
+	}
+	s.debug.taskVarsCache[key] = merged
+	if s.debug.originCache[key] == nil {
+		s.debug.originCache[key] = map[string]string{}
+	}
+	s.debug.originCache[key][name] = "registered"
+	s.debugForgetResolved(key)
+}
+
+// debugForgetResolved drops the Resolved tab's cached text of the task on the
+// host, which a new snapshot makes stale.
+func (s *liveSession) debugForgetResolved(key debugVarsKey) {
 	for rk := range s.resolveCache {
 		if rk.host == key.host && debugverb.TaskLabel(rk.task.Name, rk.task.IsHandler) == key.label {
 			delete(s.resolveCache, rk)
@@ -697,6 +723,13 @@ func mergeRegisteredResultNamed(raw json.RawMessage, sess debugrun.Driver) (json
 	if err != nil {
 		return raw, ""
 	}
+	return mergeRegistered(raw, regRaw)
+}
+
+// mergeRegistered puts the name -> value mapping regRaw (Driver.Registered's
+// answer) into raw's top-level object, and returns the first name by sort
+// order ("" when raw is unchanged).
+func mergeRegistered(raw, regRaw json.RawMessage) (json.RawMessage, string) {
 	var registered map[string]json.RawMessage
 	if err := json.Unmarshal(regRaw, &registered); err != nil || len(registered) == 0 {
 		return raw, ""

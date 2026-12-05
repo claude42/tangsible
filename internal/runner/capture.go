@@ -40,7 +40,7 @@ type Capture struct {
 
 // captureEnv is what the launcher is told in a capturing run: park before
 // every task, not after its result, and leave the plays' strategy alone.
-var captureEnv = []string{"TANGSIBLE_HOOK_STOPS=queue", "TANGSIBLE_HOOK_STRATEGY=keep"}
+var captureEnv = []string{"TANGSIBLE_HOOK_STOPS=queue,result", "TANGSIBLE_HOOK_STRATEGY=keep"}
 
 var captureActive atomic.Pointer[Capture]
 

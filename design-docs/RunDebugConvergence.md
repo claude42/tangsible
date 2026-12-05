@@ -196,12 +196,15 @@ Plan step 4. Now **on by default**, and **deliberately not in the README, man
 pages, Changelog, `ConfigOptions.md` or `examples/`**: it may change or go.
 
 Switch: `[general] capture_variables` (any config tier; on unless `false`). `run`, `rerun` and `role` (also after the re-run dialog switches the
-EE) then start under the hook launcher with `TANGSIBLE_HOOK_STOPS=queue`:
+EE) then start under the hook launcher with `TANGSIBLE_HOOK_STOPS=queue,result`:
 `runner.SpawnGeneration` runs the launcher instead of `ansible-playbook`
 (host: fds 4/5; EE: `NewEEHookRun`), the callback plugin, raw output (`o`
 view, user's callback, color) and exit status are as in a plain run. For
 every queue stop on every host a goroutine (`session/capture.go`) asks for a
-snapshot (`captureSnapshot`, shared with debug) and answers `go`. The
+snapshot (`captureSnapshot`, shared with debug) and answers `go`; at the
+result stop it asks only for what the task registered (`Registered()`) and
+merges that into the cached snapshot (`debugMergeRegistered`), so a task's own
+`register:` name is known in its own task. The
 snapshots go through an inbox (the first generation is spawned before any
 session exists) into debug's own caches, keyed by (task label, host), so the
 drill-down's Variables and Resolved tabs work for every task unchanged. Nothing
@@ -217,12 +220,14 @@ marks a capturing run on screen.
   during each snapshot, so under `free` results of running hosts are
   processed that much later. Same fixture as below with `strategy: free`:
   4.9 s plain, 5.6 s capturing.
-- **Limits:** no pause key; the
-  Variables tab shows the variables when the task *started* (not its own
-  `register:` value); the caches have no size limit (every snapshot holds the
-  host's facts), so memory grows with tasks x hosts.
-- **Cost** (10 hosts, 60 `set_fact` tasks, `run` in tmux): 4.7 s plain,
-  5.3-5.6 s capturing, about 0.5 s of it the one-time probe.
+- **Limits:** no pause key; the Variables tab shows the variables when the
+  task *started*, plus the names the task registered once it has finished (a
+  running task has none yet); the caches have no size limit (every snapshot
+  holds the host's facts), so memory grows with tasks x hosts.
+- **Cost** (10 hosts, 60 `set_fact` tasks, `run` in tmux, medians of 4): 4.3 s
+  plain; 5.1 s with the queue stop alone, 4.9 s with the result stop alone,
+  5.4 s with both (what runs). About 0.5 s of it is the one-time probe; the
+  second stop adds about 0.3 s (roughly 0.5 ms per stop).
 - **Key match:** same (label, host) as debug, so tasks sharing a name share a
   snapshot (the later one wins); a role's task is found under ansible's
   `role : task` name (e2e `Run_CaptureVariablesForARoleTask`).
