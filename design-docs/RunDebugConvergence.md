@@ -1,0 +1,232 @@
+# Run and debug: one engine?
+
+Status: **discussion, nothing decided, nothing built** (2026-12-05).
+
+## Situation
+
+Since the hook backend (`DebugHooks.md`) replaced the REPL, `run` and `debug`
+share the TUI, the event stream and the real playbook files. What still
+differs, and what each verb lacks:
+
+- `run` has no Variables tab, no live Resolved values, and cannot stop
+  mid-run and resume.
+- `debug` has no EE, no `o` view, no `strategy: free`, no timer, and starts
+  idle (F5/F10/F11), so it is no daily driver.
+
+Wish: two verbs (day to day nobody wants debugging in their way), but the
+benefits of debug available in a normal run. Above all: **variables of every
+task**, not only the one where the run was stopped.
+
+## Where they still differ
+
+| | `run` | `debug` |
+|---|---|---|
+| Process | `ansible-playbook` | launcher (in-process, hooks on `StrategyBase`) |
+| Control | none | second pipe pair; strategy thread parks, answers `eval`/`set`, waits for `go`/`redo`/`quit` |
+| Tree | grown by `PlaybookState.Apply` | seeded from a `--list-tasks` skeleton, resolved by `debugverb.Cursor` |
+| Console | user's callback, color on, `o` view | `minimal`, no color, only a 16 KB tail kept for errors |
+| Strategy | any | forced `linear` |
+| EE | yes | host only |
+| Variables | no | snapshot of `task_vars` at **every** queue stop, cached per (task, host) |
+
+Debug already snapshots every task (`debugOnPause`, cache `taskVarsCache`),
+surfaced or not; only `set` is limited to the live pause. So "variables of
+every task" costs nothing new in debug, it is how it works.
+
+The stdout/color settings are leftovers of the REPL backend (which scraped
+stdout); the hook backend only needs the tail for error messages.
+
+## Direction
+
+One engine, two sets of defaults: `run` would start under the launcher too,
+parking at every queue stop only long enough to snapshot, then `go`; a key
+arms a real pause. `debug` stays the same engine started idle, breakpoints
+armed. `run` falls back to plain when the hooks are unsupported.
+
+Not fully transparent: capture means parking at every queue stop, a small
+fixed cost per task and host (measured below).
+
+### Measurement (2026-12-05)
+
+10 local hosts, 60 `set_fact` tasks (610 queue stops), wall time of the
+whole play, debug without breakpoints (F5 to the end), 2-3 runs each,
+one machine, tmux-driven:
+
+| | plain `ansible-playbook` | `run` | `debug` |
+|---|---|---|---|
+| `gather_facts: true` | 5.1-6.1 s | 6.0-7.0 s | 17.1-17.7 s |
+| `gather_facts: false` | 3.3 s | 4.1-4.2 s | 9.9-10.0 s |
+
+With real modules (60 `ping` tasks, 10 hosts, `gather_facts: true`):
+
+| | plain | `run` | `debug` |
+|---|---|---|---|
+| local connection | 26.2-26.3 s | 26.6-27.2 s | 33.1-33.4 s |
+| ssh to localhost | 42.3-42.6 s | 43.0-43.7 s | 47.3-48.3 s |
+
+So the cost per queue stop stays about 7-10 ms, but relative to a run with
+real work it is +25% (local) and +11% (ssh); it shrinks as tasks get
+slower. The project owner's informal tests, partly against remote hosts,
+saw no difference.
+
+The `set_fact` fixture (almost no task work, the worst case for relative
+overhead):
+
+`run` costs about 1 s over plain. `debug` costs 6 s (no facts) to 11 s
+(facts) more than `run`: roughly 10-18 ms per queue stop, growing with the
+size of `task_vars`.
+
+Conclusion: at the target scale (~10 hosts) the cost of capturing at every
+queue stop is acceptable for a capturing `run`. It is serial on the
+strategy thread, so it grows with the host count and with the size of
+`task_vars`; cheaper capture (changed values only, or only the first stop
+of a host/play) is an optional optimization, not a precondition.
+
+## Plan
+
+Each step ships on its own. EE is on the critical path only for EE users;
+a hooked `run` on the host does not need it.
+
+1. **Debug as a host daily driver:** auto-start (run to the first
+   breakpoint), `o` view, timer. Small, independent, no architecture change.
+2. **EE spike:** launcher in a container over FIFOs against one fixture;
+   settles the "vanished peer means quit" semantics before committing.
+3. **Debug in an EE** (see below), including the container-start question.
+4. **Capturing `run`, opt-in, no pause UI:** run under the launcher,
+   snapshot at every queue stop, Variables/Resolved tabs for every task.
+   Needs no `Cursor` model, but a hook snapshot must be matched to a node of
+   the `Apply`-grown tree. Debug keys by (task label, host) and accepts
+   ambiguity for tasks sharing a name; check first whether that suffices
+   for `run`, which has the same race between hook stream and event stream.
+5. **Pause key in `run`:** needs the state-model decision (item 4 below);
+   riskiest, hence last.
+6. **`strategy: free` in a capturing run;** capture as the default if the
+   opt-in proves itself.
+
+Steps 1 and 4 give most of the wish on the host; 2-3 extend it to EE; 5 is
+the last piece.
+
+## Work, cheapest first
+
+1. `o` view and timer in debug: debug owns stdout only for the error tail.
+2. `strategy: free` where nothing steps (a capturing run).
+3. **EE:** see below.
+4. **Two state models**: the real design problem. `Apply` cannot reuse
+   pre-built nodes, `Cursor` cannot grow a tree. A paused `run` needs one
+   of the two to learn the other's job.
+5. Auto-start in debug (run to the first breakpoint).
+
+Risks: `run`'s value is that it just spawns `ansible-playbook`, so hooked
+`run` is opt-in or auto-with-fallback. Snapshots can be large (facts,
+`hostvars`): `taskVarsCache` has no size limit. Vaulted values: debug
+already handles them (no variables before 2.19).
+
+## Debug in an EE
+
+`ExecutionEnvironments.md` ("Debug mode in an EE") already sketches it.
+Needed:
+
+- Two more FIFOs next to the event FIFO; the launcher opens them by path
+  instead of inheriting fds 4/5. A vanished peer must still mean quit,
+  never resume: FIFOs report that differently from pipes, and the launcher
+  polls the command channel while running. First thing to spike.
+- `ee.Build` mode that runs the image's Python with the launcher (script
+  mounted read-only) instead of `ansible-playbook`; interpreter = shebang
+  of the image's `ansible-playbook`.
+- `debugrun.SpawnHooksEE`; `HookSession` already takes plain `*os.File`s.
+- `ProbeHooks` and the `--list-tasks` skeleton in the image (the skeleton
+  through `runner.NewToolCommand`), else they predict against the host's
+  ansible and collections. Older image ansible-core needs a clear message.
+- `debugExecutionEnvironment` stops ignoring the image / rejecting `--ee`;
+  top bar says `EE: image`.
+- Container starts: probe, skeleton and run are today three `podman run
+  --rm`. Merging probe and skeleton saves one; a session-long container
+  with `podman exec` saves more but needs its own lifecycle (cleanup on
+  every exit path, stray workers). Measure the start time first.
+
+## Alternative idea, not part of the plan above: Variables without hooks
+
+**A different approach to the same wish**, with no launcher: build a
+Variables tab for a plain `run` from `varscrawl` plus the run's own events.
+It could stand alone, replace step 4 of the plan, or serve as the fallback
+where the hooks are unavailable (ansible-core older than 2.16, an image
+that cannot be hooked). Nothing here is decided.
+
+### What `varscrawl` already gives
+
+The host verbs' Variables tab: inventory, `group_vars`/`host_vars`, play
+`vars:`, role `defaults` and `vars`, and `-e`, each definition with file and
+line, plus ansible's own winner. Missing: `vars_files` (noted as "not
+read"), block and task `vars:`, anything created at runtime (`register`,
+`set_fact`, `include_vars`, loop variables), and the winner check when a
+host is in several plays. It shows the files **as they are now**, not what
+a task saw.
+
+### Steps
+
+1. **Per-play context in the loader:** take the selected task's play, so
+   layers and winner match it, also for hosts in several plays. Later add
+   `vars_files` and block/task `vars:`. `Variables.md` plans this as "v2"
+   for `view`; build it once for both.
+2. **Pane in the drill-down:** `variables.Pane` is an interactive tree, not
+   a text tab. The host views embed it and forward keys (`variablesKey`);
+   the live drill-down (`livesession_output.go`) would do the same: a lazy
+   pane per (host, play), keys offered to it first. Debug's Variables tab is
+   static text, so this is not a reuse.
+3. **Arguments:** the run's passthrough args (`-i`, `-e`, vault files);
+   `credfile` already swaps prompts for files. Keep the 2.19+ gate
+   (`ansiblever.HostOrigins`). The crawl runs on the host, so for an EE run
+   it can differ from the image's ansible; say so in the tab.
+4. **Staleness label:** "as of now, from the files on disk", and a refresh
+   key that crawls again.
+5. **Docs and tests:** `Variables.md`, README, help table and bottom bar,
+   `Keyboard-shortcuts.md`, Changelog, e2e test, loader test for several
+   plays.
+
+### Runtime values from the run's own events
+
+Checked 2026-12-05 against a real run (ansible-core on this machine, one
+host, tasks: gather facts, `set_fact`, `command` + `register`,
+`include_vars`, a `loop`, a `no_log` task). The `runner_on_ok` events carry:
+
+| Source | In the event | Notes |
+|---|---|---|
+| `Gathering Facts` | `ansible_facts` (119 keys here) | exactly what the run gathered |
+| `set_fact` | `ansible_facts` with the keys it set | `cacheable` is not marked |
+| `include_vars` | `ansible_facts` with the loaded keys, plus `ansible_included_var_files` | looks like a fact, so the tab must label it by action |
+| `register:` | the full result (`stdout`, `rc`, ...) | the **name is not in the event** |
+| `loop` | `results[]`, one entry per item, each with `item` and `ansible_loop_var` | the registered form |
+| `no_log` | only `censored` | nothing to show, as expected |
+
+The `task` object has only `id`, `name`, `path:line`; the play event has no
+vars. So:
+
+- Facts, `set_fact` and `include_vars` values can be accumulated per host in
+  event order, exact and without a launcher.
+- A `register` name needs a lookup of `path:line` in the task's YAML (the
+  source index already finds the task); a task that registers through an
+  included file or a role works only as far as that lookup does.
+- Not in the events: loop variables of tasks that do not register, `vars:`
+  of play, block and task (the crawl covers the play's), `set_stats`, and
+  the values a task *templated* (only its result, not its input).
+- An accumulated view is "what earlier tasks produced", not ansible's own
+  merged `task_vars`: precedence between the layers (a `set_fact` over a
+  `group_vars` value) would have to be reconstructed, or shown as separate
+  layers on top of the crawl, as the Variables tab does.
+
+Facts should come from the events, not from a fresh `setup` run (which shows
+the state after the run, and facts the play never gathered); the fact cache
+is the fallback.
+
+If this holds up, it may make the hook-based capturing `run` unnecessary for
+variables; pausing and resuming would still need the hooks.
+
+## Open
+
+- Optional: where the 7-18 ms per stop goes (snapshot, JSON, pipe, Go-side
+  cache) and whether it can be cut; matters for many hosts or large
+  `task_vars`.
+- Opt-in or default for hooked `run`.
+- State model (item 4).
+- Pausing under `free`.
+- Spike: launcher in a container over FIFOs against one fixture.
