@@ -4267,9 +4267,11 @@ Where it differs from, or adds to, the plan above:
 * Painted from the application's after-draw hook, not a tview page: a page
   would make `Pages` hand it focus on show and hide, which the existing
   dialogs each have to undo by hand.
-* Only *scalar* variables open it (`evaluateWatchExpr` resolves scalars
-  only, same as the watch rows), so clicking `app` (a dict) opens nothing;
-  `app.port` works.
+* A scalar opens it with a Watch button (`evaluateWatchExpr` resolves
+  scalars only, same as the watch rows). A dict or list (`app`, a registered
+  result) opens a read-only one: indented JSON, cut at 12 lines, no Watch
+  button since the explorer shows scalars only (`openCompositePopup`,
+  2026-12-05). An undefined word opens nothing.
 * A click on the word `name` in the YAML also opens a pop-up if the task has
   a variable called `name` - the "no `{{ }}` check" cost accepted above.
 * Value and origin text are cut at 56 characters (origin from the left, so

@@ -14,6 +14,11 @@
 
 package session
 
+import (
+	"encoding/json"
+	"strings"
+)
+
 // Variable pop-up (design-docs/DebugMode.md, "Mouse support"): a click on a
 // word in the Task definition tab shows the variable's name, value and
 // origin, with a Watch button that adds it to the variable explorer. Debug
@@ -37,7 +42,7 @@ func (s *liveSession) openVarPopup(word string, x, y int) bool {
 	snapshot, _ := s.watchCurrentSnapshot()
 	res := evaluateWatchExpr(word, s.watchMaskVaulted(snapshot))
 	if res.kind != watchResolved {
-		return false // not a defined (scalar) variable: no pop-up
+		return s.openCompositePopup(word, snapshot, x, y)
 	}
 	rows := []popupRow{{"Name:", word}, {"Value:", truncateRunes(varPopupValueText(res.value), popupMaxText)}}
 	if origin := s.watchOriginLabel(word); origin != "" {
@@ -49,6 +54,43 @@ func (s *liveSession) openVarPopup(word string, x, y int) bool {
 		button:   " Watch ",
 		onButton: func() { s.watchAdd(word) },
 	}, x, y)
+	return true
+}
+
+// popupCompositeLines caps the lines of a dict's or list's pop-up value.
+const popupCompositeLines = 12
+
+// compositeValueText renders a dict or list as indented JSON, cut to
+// popupCompositeLines lines.
+func compositeValueText(v any) (string, bool) {
+	pretty, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return "", false
+	}
+	lines := strings.Split(string(pretty), "\n")
+	if len(lines) > popupCompositeLines {
+		lines = append(lines[:popupCompositeLines-1], "…")
+	}
+	return strings.Join(lines, "\n"), true
+}
+
+// openCompositePopup opens the read-only pop-up for word if it is a defined
+// dict or list (no Watch button: the explorer shows scalars only), and
+// reports whether it opened.
+func (s *liveSession) openCompositePopup(word string, snapshot json.RawMessage, x, y int) bool {
+	val, ok := lookupWatchValue(word, s.watchMaskVaulted(snapshot))
+	if !ok || isWatchScalar(val) {
+		return false
+	}
+	text, ok := compositeValueText(val)
+	if !ok {
+		return false
+	}
+	rows := []popupRow{{"Name:", word}, {"Value:", text}}
+	if origin := s.watchOriginLabel(word); origin != "" {
+		rows = append(rows, popupRow{"Defined:", truncateRunesLeft(origin, popupMaxText)})
+	}
+	s.showPopup(infoPopup{title: " Variable ", rows: rows}, x, y)
 	return true
 }
 

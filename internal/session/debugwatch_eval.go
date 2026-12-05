@@ -234,31 +234,37 @@ type watchResult struct {
 // the expression's own root name - both collapse to the identical
 // rendering per design-docs/DebugMode.md's Stage 4 decision.
 func evaluateWatchExpr(expr string, snapshot json.RawMessage) watchResult {
-	ast, ok := parseWatchExpr(expr)
-	if !ok {
+	if _, ok := parseWatchExpr(expr); !ok {
 		return watchResult{kind: watchRejected}
 	}
-	if len(snapshot) == 0 {
-		return watchResult{kind: watchUnavailable}
-	}
-	var root map[string]any
-	if json.Unmarshal(snapshot, &root) != nil {
-		return watchResult{kind: watchUnavailable}
-	}
-	val, ok := root[ast.root]
-	if !ok {
-		return watchResult{kind: watchUnavailable}
-	}
-	for _, acc := range ast.accessors {
-		val, ok = applyWatchAccessor(val, acc)
-		if !ok {
-			return watchResult{kind: watchUnavailable}
-		}
-	}
-	if !isWatchScalar(val) {
+	val, ok := lookupWatchValue(expr, snapshot)
+	if !ok || !isWatchScalar(val) {
 		return watchResult{kind: watchUnavailable} // v1 scope: dicts/lists aren't rendered yet
 	}
 	return watchResult{kind: watchResolved, value: val}
+}
+
+// lookupWatchValue walks snapshot to expr's value, of any type; ok=false when
+// expr is invalid or doesn't resolve.
+func lookupWatchValue(expr string, snapshot json.RawMessage) (any, bool) {
+	ast, ok := parseWatchExpr(expr)
+	if !ok || len(snapshot) == 0 {
+		return nil, false
+	}
+	var root map[string]any
+	if json.Unmarshal(snapshot, &root) != nil {
+		return nil, false
+	}
+	val, ok := root[ast.root]
+	if !ok {
+		return nil, false
+	}
+	for _, acc := range ast.accessors {
+		if val, ok = applyWatchAccessor(val, acc); !ok {
+			return nil, false
+		}
+	}
+	return val, true
 }
 
 func applyWatchAccessor(val any, acc watchAccessor) (any, bool) {

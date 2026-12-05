@@ -16,6 +16,7 @@ package session
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -48,5 +49,39 @@ func TestVarPopupMasksVaulted(t *testing.T) {
 		if got != want {
 			t.Errorf("%s = %q, want %q", expr, got, want)
 		}
+	}
+}
+
+// A dict or list is found (and shown as indented JSON) by the pop-up's
+// lookup, vaulted parts inside it masked; a scalar-only evaluation still
+// calls it unavailable.
+func TestCompositePopupValue(t *testing.T) {
+	vars := json.RawMessage(`{"user_info":{"getent_passwd":{"alice":["x","1000","/home/alice"]},"pw":"hunter2hunter2"},"n":3}`)
+	masked := maskSnapshot(vars, vaultMask{Secrets: []string{"hunter2hunter2"}})
+	if evaluateWatchExpr("user_info", masked).kind != watchUnavailable {
+		t.Error("a dict must stay unavailable to the scalar evaluation")
+	}
+	val, ok := lookupWatchValue("user_info", masked)
+	if !ok || isWatchScalar(val) {
+		t.Fatalf("lookup: %v, %v", val, ok)
+	}
+	text, _ := compositeValueText(val)
+	if !strings.Contains(text, `"1000"`) || strings.Contains(text, "hunter2") {
+		t.Errorf("value text: %s", text)
+	}
+	if v, ok := lookupWatchValue("user_info.getent_passwd.alice[2]", masked); !ok || v != "/home/alice" {
+		t.Errorf("path lookup: %v, %v", v, ok)
+	}
+	if _, ok := lookupWatchValue("missing", masked); ok {
+		t.Error("an undefined name resolved")
+	}
+}
+
+func TestCompositeValueTextIsCapped(t *testing.T) {
+	list := make([]any, 100)
+	text, _ := compositeValueText(list)
+	lines := strings.Split(text, "\n")
+	if len(lines) != popupCompositeLines || lines[len(lines)-1] != "…" {
+		t.Errorf("%d lines, last %q", len(lines), lines[len(lines)-1])
 	}
 }
