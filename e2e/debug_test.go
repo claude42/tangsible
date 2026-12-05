@@ -28,6 +28,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -758,10 +759,10 @@ func TestE2E_Debug_StaleVaultedValueKeepsTheSnapshot(t *testing.T) {
 	}
 }
 
-// TestE2E_Debug_ConfiguredEEIsIgnoredAndTheTopBarSaysSo: an image configured
-// in [execution_environment] must not stop debug (it runs on the host), and
-// the top bar tells it is not in the image.
-func TestE2E_Debug_ConfiguredEEIsIgnoredAndTheTopBarSaysSo(t *testing.T) {
+// TestE2E_Debug_NoEERunsOnTheHostDespiteAConfiguredImage: --no-ee wins over
+// [execution_environment]; nothing of the (unpullable) image is touched and
+// the top bar names no image.
+func TestE2E_Debug_NoEERunsOnTheHostDespiteAConfiguredImage(t *testing.T) {
 	requireE2ETools(t)
 	s, _ := startDebugSession(t, `- name: host play
   hosts: localhost
@@ -770,10 +771,175 @@ func TestE2E_Debug_ConfiguredEEIsIgnoredAndTheTopBarSaysSo(t *testing.T) {
   tasks:
     - name: only task
       command: echo hi
-`, map[string]string{".tangsible/config.toml": "[execution_environment]\nimage = \"registry.example.com/team/ee:1\"\n"}, "-i localhost,")
+`, map[string]string{".tangsible/config.toml": "[execution_environment]\nimage = \"registry.example.com/team/ee:1\"\n"}, "--no-ee -i localhost,")
 	got := s.waitFor("F5: run", 15*time.Second)
-	if !strings.Contains(got, "(host, not EE: ") {
-		t.Errorf("the top bar should say debug runs on the host although an image is configured:\n%s", got)
+	if strings.Contains(got, "EE:") {
+		t.Errorf("--no-ee: the top bar names an image:\n%s", got)
+	}
+}
+
+// TestE2E_Debug_EE_BreakpointPausesThenRunsToCompletion is the host test of
+// the same name in an execution environment (design-docs/RunDebugConvergence.md,
+// "Debug in an EE"): the tree comes from the image's --list-tasks, the run
+// from the launcher in the container, and no container outlives the session.
+func TestE2E_Debug_EE_BreakpointPausesThenRunsToCompletion(t *testing.T) {
+	image := requireEE(t)
+	s, _ := startDebugSession(t, `- name: debug play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: first task
+      command: echo one
+
+    - name: second task
+      command: echo two
+
+    - name: third task
+      command: echo three
+`, nil, "-i localhost, --ee "+shellQuote(image))
+	got := s.waitFor("F5: run", 90*time.Second)
+	if !strings.Contains(got, "(EE: "+shortImage(image)+")") {
+		t.Errorf("the top bar should name the image:\n%s", got)
+	}
+	s.send("Down", "Down")
+	s.send("F9")
+	s.waitForFieldValue("third task", "●", 5*time.Second)
+	s.send("F5")
+	s.waitFor("Task:   third task", 60*time.Second)
+	s.send("Escape")
+	paused := s.waitFor("F5: continue", 5*time.Second)
+	if !strings.Contains(lineContaining(paused, "second task"), "localhost") {
+		t.Errorf("the second task should have run in the container:\n%s", paused)
+	}
+	s.send("F5")
+	s.waitFor("Playbook completed successfully", 60*time.Second)
+	s.waitFor("finished - r: restart", 5*time.Second)
+	s.send("q")
+	waitNoContainers(t, 15*time.Second)
+}
+
+// TestE2E_Debug_EE_QuitWhileParkedRemovesTheContainer: q on a paused
+// session ends the launcher (a vanished consumer is a quit) and the container.
+func TestE2E_Debug_EE_QuitWhileParkedRemovesTheContainer(t *testing.T) {
+	image := requireEE(t)
+	s, _ := startDebugSession(t, `- hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: one
+      command: echo one
+    - name: two
+      command: echo two
+`, nil, "-i localhost, --ee "+shellQuote(image))
+	s.waitFor("F5: run", 90*time.Second)
+	s.send("Down")
+	s.send("F9")
+	s.send("F5")
+	s.waitFor("Task:   two", 60*time.Second)
+	if len(tangsibleContainers(t)) == 0 {
+		t.Fatal("no container while the session is paused")
+	}
+	s.send("Escape")
+	s.waitFor("F5: continue", 5*time.Second)
+	s.send("q")
+	s.waitFor("finished - r: restart", 15*time.Second)
+	waitNoContainers(t, 15*time.Second)
+}
+
+// TestE2E_Debug_EE_CtrlCWhileRunningRemovesTheContainer: Ctrl-C reaches the
+// launcher in the container while a task runs.
+func TestE2E_Debug_EE_CtrlCWhileRunningRemovesTheContainer(t *testing.T) {
+	image := requireEE(t)
+	s, _ := startDebugSession(t, `- hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: slow
+      command: sleep 120
+`, nil, "-i localhost, --ee "+shellQuote(image))
+	s.waitFor("F5: run", 90*time.Second)
+	s.send("F5")
+	deadline := time.Now().Add(60 * time.Second)
+	for len(tangsibleContainers(t)) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("no container appeared; pane:\n%s", s.capture())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(2 * time.Second) // the task is running
+	s.send("C-c")
+	waitNoContainers(t, 30*time.Second)
+}
+
+// TestE2E_Debug_EE_RestartReprobesTheImageAndRunsAgain: r after the run
+// re-lists the tasks in the image from the edited playbook, then runs again.
+func TestE2E_Debug_EE_RestartReprobesTheImageAndRunsAgain(t *testing.T) {
+	image := requireEE(t)
+	s, workDir := startDebugSession(t, `- hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: first task
+      command: echo one
+`, nil, "-i localhost, --ee "+shellQuote(image))
+	s.waitFor("F5: run", 90*time.Second)
+	s.send("F5")
+	s.waitFor("Playbook completed successfully", 60*time.Second)
+	s.waitFor("finished - r: restart", 5*time.Second)
+
+	path := filepath.Join(workDir, "site.yml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), "first task", "first task edited", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.send("r")
+	s.waitFor("Restart", 5*time.Second)
+	s.send("Enter")
+	s.waitFor("first task edited", 60*time.Second)
+	s.waitFor("F5: run", 5*time.Second)
+	s.send("F5")
+	s.waitFor("Playbook completed successfully", 60*time.Second)
+	s.send("q")
+	waitNoContainers(t, 15*time.Second)
+}
+
+// TestE2E_Debug_EE_SIGTERMWhileParkedRemovesContainerAndScratch: a killed
+// tangsible leaves neither the container nor its FIFO directory.
+func TestE2E_Debug_EE_SIGTERMWhileParkedRemovesContainerAndScratch(t *testing.T) {
+	image := requireEE(t)
+	bin := buildE2EBinary(t)
+	workDir, tmp := t.TempDir(), t.TempDir()
+	pb := "- hosts: localhost\n  gather_facts: false\n  connection: local\n  tasks:\n    - name: one\n      command: echo one\n    - name: two\n      command: echo two\n"
+	if err := os.WriteFile(filepath.Join(workDir, "site.yml"), []byte(pb), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && TMPDIR=%s %s %s debug site.yml -i localhost, --ee %s; echo \"exit=$?\"",
+		shellQuote(workDir), shellQuote(tmp), e2eCallbackEnv(t), shellQuote(bin), shellQuote(image)), "Enter")
+	s.waitFor("F5: run", 90*time.Second)
+	pid := waitProc(t, s.panePID(), "tangsible", 5*time.Second)
+	s.send("Down")
+	s.send("F9")
+	s.send("F5")
+	s.waitFor("Task:   two", 60*time.Second)
+	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	s.waitFor("exit=143", 30*time.Second)
+	waitNoContainers(t, 15*time.Second)
+	var left []string // only the FIFO directory: the Resolved tab's own scratch is not ours here
+	entries, _ := os.ReadDir(tmp)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "tangsible-ee-") {
+			left = append(left, e.Name())
+		}
+	}
+	if len(left) != 0 {
+		t.Errorf("FIFO directories left behind: %v", left)
 	}
 }
 
@@ -913,6 +1079,17 @@ func TestE2E_Debug_OpenDrilldownShowsTheResultOfTheLastTask(t *testing.T) {
 func TestE2E_Debug_VariablesAreMaskedWhereTheyShow(t *testing.T) {
 	requireE2ETools(t)
 	requireOrigins(t)
+	debugVariablesAreMasked(t, "")
+}
+
+// The same in an execution environment (ansible-core 2.19+ there by rule).
+func TestE2E_Debug_EE_VariablesAreMaskedWhereTheyShow(t *testing.T) {
+	image := requireEE(t)
+	debugVariablesAreMasked(t, " --ee "+shellQuote(image))
+}
+
+func debugVariablesAreMasked(t *testing.T, extraArgs string) {
+	t.Helper()
 	pw := filepath.Join(t.TempDir(), "password.txt")
 	if err := os.WriteFile(pw, []byte("pw123\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -930,13 +1107,13 @@ func TestE2E_Debug_VariablesAreMaskedWhereTheyShow(t *testing.T) {
     - name: greet
       debug:
         msg: "{{ greeting }} world"
-`, map[string]string{"group_vars/all.yml": "greeting: hello\n" + string(token)}, "-i localhost, --vault-password-file "+shellQuote(pw))
+`, map[string]string{"group_vars/all.yml": "greeting: hello\n" + string(token)}, "-i localhost, --vault-password-file "+shellQuote(pw)+extraArgs)
 
-	s.waitFor("F5: run", 15*time.Second)
+	s.waitFor("F5: run", 90*time.Second)
 	s.send("F9")
 	s.waitForFieldValue("greet", "●", 5*time.Second)
 	s.send("F5")
-	s.waitFor("Task:   greet", 20*time.Second)
+	s.waitFor("Task:   greet", 60*time.Second)
 	s.waitFor("Variables", 10*time.Second)
 	var got string
 	for i := 0; i < 8 && !strings.Contains(got, "Variables at this task"); i++ {
