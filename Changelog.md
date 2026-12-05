@@ -6,12 +6,12 @@
 
 - `tangsible debug` now runs in an execution environment too
 - `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to after the fact as before.
+- `tangsible debug`: the variable explorer now shows dicts and lists (read-only);
 - `tangsible ee inspect [--base image] [image]`: inspects an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, what was added on top of the image. Can also run `ee verify`'s checks
 - `tangsible ee init -f <file>` writes the draft to another file than `execution-environment.yml`, like `verify`, `build` and `push` take `-f`
 - `tangsible ee build` and `ee verify`: the status line while building has a progress bar with a percentage (an estimate: every build stage counts the same)
 - `tangsible vault --rekey [-a | file]`: encrypts the vaulted values and whole-file vaults again with a new password
-- `debug`: the variable explorer shows dicts and lists (read-only); Enter on one opens a pop-up that can jump to it in the Variables tab
-- The Variables tab's `y` copies the value or the definition (YAML source) of the selected variable
+- `tangsible host`: the Variables tab's `y` copies the value or the definition (YAML source) of the selected variable
 - Shell completion for `-t`/ -l / `--skip-tags`
 
 ### Changed
