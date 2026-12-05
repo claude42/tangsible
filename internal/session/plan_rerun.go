@@ -72,6 +72,7 @@ func planRerun(args []string, env *planEnv) (sessionPlan, *startError) {
 	if serr := activateExecutionEnvironment(eeOverride, res.EE); serr != nil {
 		return sessionPlan{}, serr
 	}
+	activateCapture()
 
 	// rerunDefaults is what the dialog's three checkboxes need for their very
 	// first appearance (runner.InitialRerunDefaults), replayed from the

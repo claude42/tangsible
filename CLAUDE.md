@@ -379,6 +379,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   (`debugIsPaused`), since that's the only task/host `task_vars` exists for
   right now. The debug e2e tests (`go test -tags e2e -run Debug ./e2e`) and
   the launcher's Python tests (`make test-ansible`'s `hooks` suite) cover it.
+- **Capturing run** (`RunDebugConvergence.md`, "Capturing run (experimental)"): `[general] capture_variables = true` runs `run`/`rerun`/`role` under debug's hook launcher (`runner.Capture`, `session/capture.go`) so the drill-down gets Variables/Resolved tabs for every task. An undocumented experiment: leave it out of README, man pages, Changelog and `ConfigOptions.md`.
 - **Variables** (`Variables.md`): the Variables tab of `host`/`hosts`/`inventory` (not offered before ansible-core 2.19, which has no data tags: `ansiblever.HostOrigins`) - where each variable of a host is defined, all definitions in ansible's order of precedence; Enter on a definition shows its file in the tab. `internal/varscrawl/loader.py` makes `VariableManager.get_vars`'s own calls one source at a time (so each layer keeps file and line) and also asks ansible for its merged answer; `varscrawl.merge` puts ansible's winner on top and flags a disagreement (`?`). Host side only; play-level variables are v2. Private ansible API: `AnsibleInternals.md` #21.
 - **Execution environments** (`ExecutionEnvironments.md`): `run`/`rerun`/
   `role` (and a rerun from `revisit`) run in a podman container when

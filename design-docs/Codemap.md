@@ -294,7 +294,8 @@ Debug mode's live process driver (`design-docs/DebugHooks.md`) - headless;
 
 - **driver.go** - the `Driver` interface `internal/session` talks to;
   `HookSession` (hooks.go) is its one implementation.
-- **hooks.go** - `SpawnHooksEE` (the same in the active EE, over FIFOs;
+- **hooks.go** - `AttachHooks` (a `HookSession` over channels another
+  process owner holds: the capturing run), `SpawnHooksEE` (the same in the active EE, over FIFOs;
   `hooks_ee_test.go` needs `TANGSIBLE_EE_IMAGE`), `ProbeHooks`/`ProbeHooksEE`,
   `SpawnHooks`/`HookSession`: the launcher as a child of
   `python3 -c` under ansible's own interpreter, two extra pipes (fds 4/5), a
@@ -440,6 +441,9 @@ run/rerun/role session and by revisit's own rerun.
   `KillActiveContainer`.
 - **eehook.go** - `NewEEHookRun`: a debug generation's container command
   (launcher mode of `ee.Build`) and our ends of its three FIFOs.
+- **capture.go** - `Capture`/`SetCapture`: with it set, `SpawnGeneration`
+  starts the hook launcher instead of plain `ansible-playbook` (host: fds
+  4/5; EE: `NewEEHookRun`) and hands our channel ends to `Capture.Attach`.
 - **progress.go** - `ProgressTracker`: the "Task x/y" top-bar progress
   indicator, predicted from a throwaway `--list-tasks --list-hosts`
   run.
@@ -679,6 +683,10 @@ thin constructor/wiring shell.
     own `justSet` marker is cleared), `debugChromeStyle`/
     `debugChromeBg`/`debugRefreshChrome` (the two extra chrome states on
     top of the four plain-run ones).
+  - **capture.go** (+ `_test.go`) - the experimental capturing run
+    (`[general] capture_variables`, `RunDebugConvergence.md`): `activateCapture`
+    (probe, 2.19+ gate, fallback warning), `attachCapture` (snapshot at every
+    queue stop, then go), the inbox that feeds `debugStoreSnapshot`.
   - **livesession_variables.go** (+ `_test.go`) - the debug drill-down's
     Variables tab (`debugVariablesTab`: the pause snapshot, vault-masked,
     minus facts/built-ins, rendered by `uikit.RenderVariablesYAML`, which

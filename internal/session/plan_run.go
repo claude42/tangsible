@@ -66,6 +66,7 @@ func planRun(args []string, env *planEnv) (sessionPlan, *startError) {
 	if serr != nil {
 		return sessionPlan{}, serr
 	}
+	activateCapture()
 
 	plan := sessionPlan{playbook: playbook, spawnPlaybook: playbook, initialPlay: startAtPlay, showDialog: showDialog}
 	if showDialog {

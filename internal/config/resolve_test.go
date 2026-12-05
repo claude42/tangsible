@@ -666,3 +666,35 @@ func TestIsBareInvocation(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptureVariablesEnabled(t *testing.T) {
+	origSystemConfigPath := SystemConfigPath
+	SystemConfigPath = filepath.Join(t.TempDir(), "unused-etc-tangsible", "config.toml")
+	t.Cleanup(func() { SystemConfigPath = origSystemConfigPath })
+
+	for _, tc := range []struct {
+		name, project, global string
+		want                  bool
+	}{
+		{"off when unset", "", "", false},
+		{"on in the project", "[general]\ncapture_variables = true\n", "", true},
+		{"on globally", "", "[general]\ncapture_variables = true\n", true},
+		{"an explicit false in the project beats the global true", "[general]\ncapture_variables = false\n", "[general]\ncapture_variables = true\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			xdgHome := filepath.Join(dir, "xdg-config")
+			t.Setenv("XDG_CONFIG_HOME", xdgHome)
+			if tc.project != "" {
+				mustWriteFile(t, ".tangsible/config.toml", tc.project)
+			}
+			if tc.global != "" {
+				mustWriteFile(t, filepath.Join(xdgHome, "tangsible", "config.toml"), tc.global)
+			}
+			if got := CaptureVariablesEnabled(MergedSettingsConfig()); got != tc.want {
+				t.Errorf("CaptureVariablesEnabled = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

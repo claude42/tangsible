@@ -41,6 +41,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/shebang"
 )
 
 // AnsibleUserInterruptedExitCode is ansible-playbook's documented exit code
@@ -204,16 +205,41 @@ func SpawnGeneration(playbook string, args []string, procH *ProcHandle, outLog *
 	var (
 		eventR *os.File
 		eventW *os.File // host mode only: our copy of the child's write end
-		eeR    *eeRun
+		// eeFinish and eeAbort are set for a container run: what to do once
+		// the engine is gone, and how to undo a failed start.
+		eeFinish, eeAbort func()
+		// capt is the active capture (nil: a plain run); hookCmdW/hookR are
+		// our ends of the launcher's channels, hookChild the child's.
+		capt              = ActiveCapture()
+		hookCmdW          io.WriteCloser
+		hookR             io.ReadCloser
+		hookChild         []*os.File
+		eeHook            *EEHookRun
+		hostArgv0, hostEx = "ansible-playbook", []string(nil)
 	)
+	if capt != nil && ExecutionEnvironment() == nil {
+		hostArgv0 = shebang.InterpreterOf("ansible-playbook", "python3")
+		hostEx = []string{"-c", string(capt.Script)}
+	}
 	if s := ExecutionEnvironment(); s != nil {
-		eeR, err = newEERun(s, playbook, cmdArgs[1:])
-		if err != nil {
-			return nil, nil, nil, "", err
+		if capt != nil {
+			eeHook, err = NewEEHookRun(playbook, cmdArgs[1:], capt.Script, append(forceColorEnv(), captureEnv...))
+			if err != nil {
+				return nil, nil, nil, "", err
+			}
+			cmd, eventR = eeHook.Cmd, eeHook.Events
+			eeFinish, eeAbort = eeHook.Finish, eeHook.Abort
+			hookCmdW, hookR = eeHook.Commands, eeHook.Hook
+		} else {
+			eeR, err := newEERun(s, playbook, cmdArgs[1:])
+			if err != nil {
+				return nil, nil, nil, "", err
+			}
+			cmd, eventR = eeR.cmd, eeR.events
+			eeFinish, eeAbort = eeR.finish, eeR.abort
 		}
-		cmd, eventR = eeR.cmd, eeR.events
 	} else {
-		cmd = exec.Command("ansible-playbook", cmdArgs...)
+		cmd = exec.Command(hostArgv0, append(hostEx, cmdArgs...)...)
 
 		pluginEnv, err := CallbackPluginEnv()
 		if err != nil {
@@ -234,17 +260,46 @@ func SpawnGeneration(playbook string, args []string, procH *ProcHandle, outLog *
 		}
 		cmd.ExtraFiles = []*os.File{eventW}
 		cmd.Env = append(append(append(os.Environ(), pluginEnv...), forceColorEnv()...), "TANGSIBLE_EVENT_FD=3")
+		if capt != nil {
+			// The launcher's two channels: fd 4 carries our commands, fd 5 its
+			// events (debugrun.SpawnHooks does the same).
+			cmdR, cmdW, err := os.Pipe()
+			if err != nil {
+				eventR.Close()
+				eventW.Close()
+				return nil, nil, nil, "", fmt.Errorf("failed to create hook pipe: %w", err)
+			}
+			evR, evW, err := os.Pipe()
+			if err != nil {
+				eventR.Close()
+				eventW.Close()
+				cmdR.Close()
+				cmdW.Close()
+				return nil, nil, nil, "", fmt.Errorf("failed to create hook pipe: %w", err)
+			}
+			cmd.ExtraFiles = append(cmd.ExtraFiles, cmdR, evW)
+			ap, _ := exec.LookPath("ansible-playbook")
+			cmd.Env = append(append(cmd.Env, captureEnv...), "TANGSIBLE_HOOK_FDS=4,5", "TANGSIBLE_ANSIBLE_PLAYBOOK="+ap)
+			hookCmdW, hookR, hookChild = cmdW, evR, []*os.File{cmdR, evW}
+		}
 	}
 	// failStart undoes the transport setup when the child never ran.
 	failStart := func() {
-		if eeR != nil {
-			eeR.abort()
+		if eeAbort != nil {
+			eeAbort()
 			return
 		}
 		eventR.Close()
 		eventW.Close()
+		for _, f := range hookChild {
+			f.Close()
+		}
+		if hookCmdW != nil {
+			hookCmdW.Close()
+			hookR.Close()
+		}
 	}
-	if eeR != nil {
+	if eeFinish != nil {
 		// The exact engine command, first line of the raw-output view (and so
 		// of the saved run's .stdout): what to run by hand when a start
 		// misbehaves. Values of the environment are not in it.
@@ -264,7 +319,7 @@ func SpawnGeneration(playbook string, args []string, procH *ProcHandle, outLog *
 	if err := cmd.Start(); err != nil {
 		failStart()
 		binary := "ansible-playbook"
-		if eeR != nil {
+		if eeFinish != nil {
 			binary = cmd.Path
 		}
 		if msg := execerr.NotFoundMessage(binary, err); msg != "" {
@@ -281,6 +336,12 @@ func SpawnGeneration(playbook string, args []string, procH *ProcHandle, outLog *
 	// when stderr ends, below.)
 	if eventW != nil {
 		eventW.Close()
+	}
+	for _, f := range hookChild {
+		f.Close() // same reason: the launcher's channels see EOF only then
+	}
+	if capt != nil {
+		capt.Attach(hookCmdW, hookR)
 	}
 
 	runID = config.NewRunID(time.Now())
@@ -303,8 +364,8 @@ func SpawnGeneration(playbook string, args []string, procH *ProcHandle, outLog *
 		lines <- StreamStderr(io.TeeReader(stderr, outLog.Stderr()))
 		// The engine closing its stderr means it is gone, so the FIFO
 		// can now end (after delivering what is already buffered).
-		if eeR != nil {
-			eeR.finish()
+		if eeFinish != nil {
+			eeFinish()
 		}
 	}()
 

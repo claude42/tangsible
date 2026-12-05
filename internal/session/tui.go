@@ -17,6 +17,7 @@ package session
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -91,6 +92,12 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.debug.bps = debugCfg.BPS
 	s.debug.cursor = debugCfg.Cursor
 	s.debug.playbookDir = debugCfg.PlaybookDir
+	if !s.debug.mode {
+		// A capturing run's Resolved tab needs the playbook's directory too.
+		if abs, err := filepath.Abs(targetPlaybook); err == nil && targetPlaybook != "" {
+			s.debug.playbookDir = filepath.Dir(abs)
+		}
+	}
 	s.debug.locations = debugCfg.Locations
 	s.view.data = c.View
 	if s.debug.mode {
@@ -922,5 +929,8 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 		s.rebuild()
 	}
 
+	if !s.debug.mode {
+		go s.drainCaptured() // after s.app exists: snapshots may already be waiting
+	}
 	return s.app, s.applyLive
 }
