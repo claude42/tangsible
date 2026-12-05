@@ -11,7 +11,6 @@
 - `tangsible vault --rekey [-a | file]`: encrypts the vaulted values and whole-file vaults again with a new password
 - The Variables tab's `y` copies the value or the definition (YAML source) of the selected variable
 - Shell completion for `-t`/ -l / `--skip-tags`
-- Task definition tab (`debug`): clicking a dict or list variable shows its value too
 
 ### Changed
 
@@ -21,6 +20,7 @@
 - `tangsible ee init` now takes into account additional potential binary or Python dependencies of specific modules, lookups, filters or inventory plugins
 - `tangsible ee init --ansible-core <version>`: installs that ansible-core version on top of the base image and pins every collection to its newest version that admits it
 - `tangsible debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched
+- `tangsible debug`: clicking a dict or list variable in the Task definition tab now shows its value too
 
 ### Fixed
 
