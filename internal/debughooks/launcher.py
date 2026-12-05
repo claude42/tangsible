@@ -41,6 +41,9 @@ the strategy thread). ``TANGSIBLE_HOOK_STOPS`` is a comma list naming where
 the strategy thread parks and waits for the consumer: ``queue`` (before every
 task runs), ``result`` (after every result), ``failed`` (after a result that
 failed or was unreachable and is not ignored). Empty: never parks.
+Every play runs with the linear strategy (a parked strategy thread is the
+debugger's stepping model); ``TANGSIBLE_HOOK_STRATEGY=keep`` leaves the plays'
+own strategy alone, for a consumer that never steps.
 
 Events (launcher -> consumer)::
 
@@ -633,7 +636,8 @@ def main(args):
     from ansible.playbook.play import Play
     from ansible.plugins.strategy import StrategyBase
 
-    force_linear(Play)
+    if os.environ.get("TANGSIBLE_HOOK_STRATEGY") != "keep":
+        force_linear(Play)
     StrategyBase._queue_task, StrategyBase._process_pending_results, StrategyBase._execute_meta = make_hooks(
         StrategyBase
     )

@@ -31,8 +31,7 @@ import (
 // under debug's hook launcher. It parks before every task on every host just
 // long enough for a task_vars snapshot, which feeds the same Variables and
 // Resolved tabs debug has, for any task. Nothing else of a run changes
-// (events, raw output, exit status), except that a play on the free strategy
-// runs linear, as in debug.
+// (events, raw output, exit status, the plays' strategy).
 
 // capturedSnapshot is one queue stop's variables, taken on the capture
 // goroutine and applied on the event loop.

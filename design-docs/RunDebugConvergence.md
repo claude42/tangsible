@@ -212,7 +212,13 @@ top bar says `capturing variables`.
 - **Fallback:** the launcher's probe (once per image) and ansible-core 2.19+
   (values must be maskable) are checked first; otherwise the run is plain and
   a warning is printed after exit.
-- **Limits:** a play on `strategy: free` runs linear; no pause key; the
+- **Strategy:** unlike debug, plays keep their strategy
+  (`TANGSIBLE_HOOK_STRATEGY=keep` skips the launcher's `force_linear`; test
+  `test_the_strategy_is_kept_when_asked`). The strategy thread is parked
+  during each snapshot, so under `free` results of running hosts are
+  processed that much later. Same fixture as below with `strategy: free`:
+  4.9 s plain, 5.6 s capturing.
+- **Limits:** no pause key; the
   Variables tab shows the variables when the task *started* (not its own
   `register:` value); the caches have no size limit (every snapshot holds the
   host's facts), so memory grows with tasks x hosts.

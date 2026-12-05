@@ -179,7 +179,9 @@ Gone (the hook backend replaced the REPL one, 2026-12-02):
 - The "fires only after a task" limit: pause-before, run-to-task and
   run-to-cursor become natural; step into includes has the real chain.
 - `strategy: free` as a rewritten-linear copy: the launcher forces `linear`
-  itself (step 5) and the top bar says so.
+  itself (step 5) and the top bar says so. A consumer that never steps (the
+  capturing run, `RunDebugConvergence.md`) sets `TANGSIBLE_HOOK_STRATEGY=keep`
+  and gets the plays' own strategy.
 
 Stayed:
 
