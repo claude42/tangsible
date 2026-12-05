@@ -1082,10 +1082,23 @@ func TestE2E_Debug_VariablesAreMaskedWhereTheyShow(t *testing.T) {
 	debugVariablesAreMasked(t, "")
 }
 
-// The same in an execution environment (ansible-core 2.19+ there by rule).
+// The same in an execution environment whose ansible-core is 2.19+.
 func TestE2E_Debug_EE_VariablesAreMaskedWhereTheyShow(t *testing.T) {
 	image := requireEE(t)
+	if !eeImageHasOrigins(t, image) {
+		t.Skip("the image's ansible-core is older than 2.19 (TestE2E_Debug_EE_NoVariablesBeforeOrigins)")
+	}
 	debugVariablesAreMasked(t, " --ee "+shellQuote(image))
+}
+
+// eeImageHasOrigins reports whether the image's ansible-core is 2.19 or newer.
+func eeImageHasOrigins(t *testing.T, image string) bool {
+	t.Helper()
+	out, err := exec.Command("podman", "run", "--rm", "--pull=never", image, "ansible-playbook", "--version").Output()
+	if err != nil {
+		t.Fatalf("ansible-playbook --version in %s: %v", image, err)
+	}
+	return ansiblever.AtLeast(string(out), ansiblever.MinOrigins)
 }
 
 func debugVariablesAreMasked(t *testing.T, extraArgs string) {
@@ -1140,6 +1153,21 @@ func TestE2E_Debug_NoVariablesBeforeOrigins(t *testing.T) {
 	if ansiblever.AtLeast(ansibleBanner(t), ansiblever.MinOrigins) {
 		t.Skip("this ansible-core shows variables in debug")
 	}
+	debugNoVariables(t, "")
+}
+
+// The same for an image with an ansible-core older than 2.19: the image's
+// version counts, not the host's.
+func TestE2E_Debug_EE_NoVariablesBeforeOrigins(t *testing.T) {
+	image := requireEE(t)
+	if eeImageHasOrigins(t, image) {
+		t.Skip("the image's ansible-core shows variables in debug")
+	}
+	debugNoVariables(t, " --ee "+shellQuote(image))
+}
+
+func debugNoVariables(t *testing.T, extraArgs string) {
+	t.Helper()
 	s, _ := startDebugSession(t, `- name: plain play
   hosts: localhost
   gather_facts: false
@@ -1150,12 +1178,12 @@ func TestE2E_Debug_NoVariablesBeforeOrigins(t *testing.T) {
     - name: greet
       debug:
         msg: "{{ greeting }} world"
-`, nil, "-i localhost,")
-	s.waitFor("F5: run", 15*time.Second)
+`, nil, "-i localhost,"+extraArgs)
+	s.waitFor("F5: run", 90*time.Second)
 	s.send("F9")
 	s.waitForFieldValue("greet", "●", 5*time.Second)
 	s.send("F5")
-	got := s.waitFor("Task:   greet", 20*time.Second)
+	got := s.waitFor("Task:   greet", 60*time.Second)
 	time.Sleep(2 * time.Second) // the Resolved tab would arrive asynchronously
 	got = s.capture()
 	for _, tab := range []string{"Variables", "Resolved"} {
