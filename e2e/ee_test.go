@@ -421,7 +421,8 @@ func TestE2E_EE_SlowStartIsReported(t *testing.T) {
 
 	s.send("o")
 	view := s.waitFor("tangsible: running: podman run --rm -i --name tangsible-", 5*time.Second)
-	if !strings.Contains(view, image+" ansible-playbook p.yml") {
+	// ansible-playbook itself, or (a capturing run) the launcher that starts it.
+	if !strings.Contains(view, image+" ansible-playbook p.yml") && !strings.Contains(view, image+" sh -c") {
 		t.Errorf("the raw-output view should open with the command:\n%s", view)
 	}
 	s.send("Escape")
