@@ -50,14 +50,23 @@ type infoPopup struct {
 	open             bool
 	title            string
 	rows             []popupRow
-	button           string // "" = no button
-	onButton         func()
-	anchorX, anchorY int // the clicked cell
+	buttons          []popupButton // none = just text
+	anchorX, anchorY int           // the clicked cell
 
 	// Last painted rects (screen coordinates), for mouse hit-testing.
 	boxX, boxY, boxW, boxH int
-	btnX, btnY, btnW       int
+	btnY                   int
+	btnX                   []int // per button
 }
+
+// popupButton is one button of the pop-up's bottom row.
+type popupButton struct {
+	label string
+	on    func()
+}
+
+// popupButtonGap is the number of columns between two buttons.
+const popupButtonGap = 2
 
 // isWordRune reports whether r can be part of a word to look up: identifier
 // characters and '.', the same leniency the explorer's input field has.
@@ -216,13 +225,16 @@ func (s *liveSession) drawPopup(screen tcell.Screen) {
 		}
 	}
 	btnW := 0
-	if p.button != "" {
-		btnW = len(p.button)
+	for i, b := range p.buttons {
+		if i > 0 {
+			btnW += popupButtonGap
+		}
+		btnW += len([]rune(b.label))
 	}
 	inner := max(labelW+textW, btnW, len(p.title))
 	w := min(inner+4, sw) // border + one column of padding each side
 	h := nLines + 2       // border, rows, border
-	if p.button != "" {
+	if len(p.buttons) > 0 {
 		h += 2 // blank, button row
 	}
 	x, y := popupPlace(p.anchorX, p.anchorY, w, h, sw, sh)
@@ -265,19 +277,26 @@ func (s *liveSession) drawPopup(screen tcell.Screen) {
 		}
 	}
 
-	if p.button != "" {
-		p.btnX, p.btnY, p.btnW = x+2, y+h-2, len(p.button)
+	if len(p.buttons) > 0 {
+		p.btnY = y + h - 2
+		p.btnX = p.btnX[:0]
 		btn := tcell.StyleDefault.
 			Foreground(tcell.GetColor(uikit.ControlTextColor)).
 			Background(tcell.GetColor(uikit.ControlBackgroundColor))
-		for i, r := range p.button {
-			screen.SetContent(p.btnX+i, p.btnY, r, nil, btn)
+		bx := x + 2
+		for _, b := range p.buttons {
+			p.btnX = append(p.btnX, bx)
+			for _, r := range b.label {
+				screen.SetContent(bx, p.btnY, r, nil, btn)
+				bx++
+			}
+			bx += popupButtonGap
 		}
 	}
 }
 
 // handlePopupKey owns the keyboard while the pop-up is open: Esc closes,
-// Enter presses the button (or, with none, closes). Everything else is
+// Enter presses the first button (or, with none, closes). Everything else is
 // swallowed - except Ctrl-C, which handleKey's own handleCtrlC already
 // claimed before this ran.
 func (s *liveSession) handlePopupKey(event *tcell.EventKey) (*tcell.EventKey, bool) {
@@ -288,19 +307,35 @@ func (s *liveSession) handlePopupKey(event *tcell.EventKey) (*tcell.EventKey, bo
 	case tcell.KeyEscape:
 		s.closePopup()
 	case tcell.KeyEnter:
-		s.pressPopupButton()
+		s.pressPopupButton(0)
 	}
 	return nil, true
 }
 
-// pressPopupButton runs the button's action and closes the pop-up; a
+// pressPopupButton runs button i's action and closes the pop-up; a
 // button-less pop-up just closes.
-func (s *liveSession) pressPopupButton() {
-	on := s.popup.onButton
+func (s *liveSession) pressPopupButton(i int) {
+	var on func()
+	if i >= 0 && i < len(s.popup.buttons) {
+		on = s.popup.buttons[i].on
+	}
 	s.closePopup()
 	if on != nil {
 		on()
 	}
+}
+
+// popupButtonAt returns the button under screen cell (x, y), or -1.
+func (p *infoPopup) popupButtonAt(x, y int) int {
+	if y != p.btnY {
+		return -1
+	}
+	for i, b := range p.buttons {
+		if i < len(p.btnX) && x >= p.btnX[i] && x < p.btnX[i]+len([]rune(b.label)) {
+			return i
+		}
+	}
+	return -1
 }
 
 // handlePopupMouse: while open, a left click on the button presses it, a
@@ -326,9 +361,9 @@ func (s *liveSession) handlePopupMouse(event *tcell.EventMouse, action tview.Mou
 		return event, action, true
 	}
 	inBox := x >= p.boxX && x < p.boxX+p.boxW && y >= p.boxY && y < p.boxY+p.boxH
-	switch {
-	case p.button != "" && y == p.btnY && x >= p.btnX && x < p.btnX+p.btnW:
-		s.pressPopupButton()
+	switch i := p.popupButtonAt(x, y); {
+	case i >= 0:
+		s.pressPopupButton(i)
 	case !inBox:
 		s.closePopup()
 	}

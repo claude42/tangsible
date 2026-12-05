@@ -18,6 +18,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
 func TestVarPopupValueText(t *testing.T) {
@@ -53,16 +55,15 @@ func TestVarPopupMasksVaulted(t *testing.T) {
 }
 
 // A dict or list is found (and shown as indented JSON) by the pop-up's
-// lookup, vaulted parts inside it masked; a scalar-only evaluation still
-// calls it unavailable.
+// lookup, vaulted parts inside it masked.
 func TestCompositePopupValue(t *testing.T) {
 	vars := json.RawMessage(`{"user_info":{"getent_passwd":{"alice":["x","1000","/home/alice"]},"pw":"hunter2hunter2"},"n":3}`)
 	masked := maskSnapshot(vars, vaultMask{Secrets: []string{"hunter2hunter2"}})
-	if evaluateWatchExpr("user_info", masked).kind != watchUnavailable {
-		t.Error("a dict must stay unavailable to the scalar evaluation")
+	if evaluateWatchExpr("user_info", masked).kind != watchResolved {
+		t.Error("a dict must resolve")
 	}
 	val, ok := lookupWatchValue("user_info", masked)
-	if !ok || isWatchScalar(val) {
+	if !ok || !isWatchComposite(val) {
 		t.Fatalf("lookup: %v, %v", val, ok)
 	}
 	text, _ := compositeValueText(val)
@@ -83,5 +84,47 @@ func TestCompositeValueTextIsCapped(t *testing.T) {
 	lines := strings.Split(text, "\n")
 	if len(lines) != popupCompositeLines || lines[len(lines)-1] != "…" {
 		t.Errorf("%d lines, last %q", len(lines), lines[len(lines)-1])
+	}
+}
+
+func TestVariablesTextRow(t *testing.T) {
+	text, err := uikit.RenderVariablesYAML(json.RawMessage(
+		`{"zed":1,"app":{"ports":[80,{"name":"tls","n":443}],"empty":[]},"web":"x"}`),
+		map[string]string{"app": "play vars"}, "["+uikit.AnnotationColor+"]"+variablesTabNote+"[-]", "none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := strings.Split(plainTabText(text), "\n")
+	for expr, want := range map[string]string{
+		"app":             "app:",
+		"app.ports":       "ports:",
+		"app.ports[0]":    "- 80",
+		"app.ports[-1].n": "- n: 443",
+		"app['empty']":    "empty: []",
+		"web":             "web: x",
+	} {
+		row, ok := variablesTextRow(text, expr)
+		if !ok {
+			t.Errorf("%s: not found", expr)
+			continue
+		}
+		if got := strings.TrimSpace(plain[row]); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: row %d is %q, want prefix %q", expr, row, got, want)
+		}
+	}
+	for _, expr := range []string{"nosuch", "app.nosuch", "app.ports[9]", "zed.x"} {
+		if _, ok := variablesTextRow(text, expr); ok {
+			t.Errorf("%s: found, want not", expr)
+		}
+	}
+}
+
+func TestFormatWatchValueCompositeIsCut(t *testing.T) {
+	res := watchResult{kind: watchResolved, value: map[string]any{"a": []any{1.0, 2.0, 3.0}, "b": "<x>"}}
+	if got := formatWatchValue(res, 0); got != `{"a":[1,2,3[],"b":"<x>"}` {
+		t.Errorf("uncut (tview-escaped): %s", got)
+	}
+	if got := formatWatchValue(res, 10); got != `{"a":[1,2…` {
+		t.Errorf("cut: %s", got)
 	}
 }

@@ -30,6 +30,7 @@
 package session
 
 import (
+	"bytes"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -218,13 +219,13 @@ type watchResultKind int
 
 const (
 	watchRejected    watchResultKind = iota // bad syntax
-	watchUnavailable                        // valid syntax, doesn't resolve, or a non-scalar (v1 scope)
+	watchUnavailable                        // valid syntax, doesn't resolve
 	watchResolved
 )
 
 type watchResult struct {
 	kind  watchResultKind
-	value any // bool | string | float64 | nil; only meaningful when kind == watchResolved
+	value any // bool | string | float64 | nil | map[string]any | []any; only meaningful when kind == watchResolved
 }
 
 // evaluateWatchExpr parses expr and, if valid, walks snapshot (a flat
@@ -238,8 +239,8 @@ func evaluateWatchExpr(expr string, snapshot json.RawMessage) watchResult {
 		return watchResult{kind: watchRejected}
 	}
 	val, ok := lookupWatchValue(expr, snapshot)
-	if !ok || !isWatchScalar(val) {
-		return watchResult{kind: watchUnavailable} // v1 scope: dicts/lists aren't rendered yet
+	if !ok {
+		return watchResult{kind: watchUnavailable}
 	}
 	return watchResult{kind: watchResolved, value: val}
 }
@@ -291,6 +292,35 @@ func applyWatchAccessor(val any, acc watchAccessor) (any, bool) {
 		return arr[idx], true
 	}
 	return nil, false
+}
+
+// isWatchComposite reports whether v is a dict or a list.
+func isWatchComposite(v any) bool {
+	switch v.(type) {
+	case map[string]any, []any:
+		return true
+	}
+	return false
+}
+
+// formatWatchCompact renders a dict or list as one line of compact JSON.
+func formatWatchCompact(v any) string {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(v) != nil {
+		return ""
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// formatWatchAny renders any resolved value: a scalar like formatWatchScalar,
+// a dict or list as compact JSON.
+func formatWatchAny(v any) string {
+	if isWatchComposite(v) {
+		return formatWatchCompact(v)
+	}
+	return formatWatchScalar(v)
 }
 
 func isWatchScalar(v any) bool {

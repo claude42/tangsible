@@ -49,10 +49,9 @@ func (s *liveSession) openVarPopup(word string, x, y int) bool {
 		rows = append(rows, popupRow{"Defined:", truncateRunesLeft(origin, popupMaxText)})
 	}
 	s.showPopup(infoPopup{
-		title:    " Variable ",
-		rows:     rows,
-		button:   " Watch ",
-		onButton: func() { s.watchAdd(word) },
+		title:   " Variable ",
+		rows:    rows,
+		buttons: []popupButton{{" Watch ", func() { s.watchAdd(word) }}},
 	}, x, y)
 	return true
 }
@@ -75,11 +74,15 @@ func compositeValueText(v any) (string, bool) {
 }
 
 // openCompositePopup opens the read-only pop-up for word if it is a defined
-// dict or list (no Watch button: the explorer shows scalars only), and
-// reports whether it opened.
+// dict or list, and reports whether it opened. Buttons: Watch, and a jump to
+// the value in the Variables tab when it is listed there.
 func (s *liveSession) openCompositePopup(word string, snapshot json.RawMessage, x, y int) bool {
+	return s.showCompositePopup(word, snapshot, x, y, true)
+}
+
+func (s *liveSession) showCompositePopup(word string, snapshot json.RawMessage, x, y int, withWatch bool) bool {
 	val, ok := lookupWatchValue(word, s.watchMaskVaulted(snapshot))
-	if !ok || isWatchScalar(val) {
+	if !ok || !isWatchComposite(val) {
 		return false
 	}
 	text, ok := compositeValueText(val)
@@ -90,8 +93,26 @@ func (s *liveSession) openCompositePopup(word string, snapshot json.RawMessage, 
 	if origin := s.watchOriginLabel(word); origin != "" {
 		rows = append(rows, popupRow{"Defined:", truncateRunesLeft(origin, popupMaxText)})
 	}
-	s.showPopup(infoPopup{title: " Variable ", rows: rows}, x, y)
+	var buttons []popupButton
+	if withWatch {
+		buttons = append(buttons, popupButton{" Watch ", func() { s.watchAdd(word) }})
+	}
+	if _, found := s.variablesTabPosition(word); found {
+		buttons = append(buttons, popupButton{" Show in Variables ", func() { s.showInVariablesTab(word) }})
+	}
+	s.showPopup(infoPopup{title: " Variable ", rows: rows, buttons: buttons}, x, y)
 	return true
+}
+
+// openWatchRowPopup opens the pop-up for the explorer's entry i if its value
+// is a dict or list (a scalar has nothing more to show), anchored at its row.
+func (s *liveSession) openWatchRowPopup(i int) {
+	if i < 0 || i >= len(s.watch.entries) {
+		return
+	}
+	snapshot, _ := s.watchCurrentSnapshot()
+	rx, ry, _, _ := s.watch.list.GetRect()
+	s.showCompositePopup(s.watch.entries[i].expr, snapshot, rx+2, ry+1+i, false)
 }
 
 // watchAdd adds expr to the variable explorer's watch list, once.

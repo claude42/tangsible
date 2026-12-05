@@ -705,7 +705,11 @@ collide with:
                      content, switching the drill-down's own tabs)
                      instead of being swallowed by it - deliberately not
                      the plain arrow keys, which stay claimed by the
-                     explorer's own Up/Down/Left/Right above. The same
+                     explorer's own Up/Down/Left/Right above. A dict or
+                     list shows as compact JSON; Enter on its selected row
+                     opens a read-only pop-up (Esc closes) with a Show in
+                     Variables button that jumps to it in the Variables
+                     tab. A dict or list can't be set. The same
                      field also sets a variable (design-docs/DebugMode.md's
                      "Stage 5"): `expr = value` instead of a bare
                      expression - `expr` validated the same way a watch
@@ -726,8 +730,9 @@ collide with:
                      a pop-up at the click shows its name, value and origin,
                      with a Watch button (click or Enter) that adds it to the
                      variable explorer; Esc or a click outside closes it.
-                     Mouse-only, read-only; nothing opens for a word that
-                     isn't a defined scalar variable. A vaulted value shows
+                     Read-only; a dict or list also gets a Show in
+                     Variables button that jumps to it in the Variables
+                     tab. Nothing opens for an undefined word. A vaulted value shows
                      as `<vaulted>` (only the explorer shows it).
 
 Not yet configurable (design-docs/DebugMode.md's "Stage 1 decisions"

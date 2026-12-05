@@ -186,7 +186,7 @@ var outputHelp = uikit.HelpScreen{
 			{Keys: "F12", Desc: "Redo - re-run the task/host currently paused at, waiting for that exact result", ID: helpIDDebug},
 			{Keys: "r", Desc: "Restart - back to the start with nothing run, from the playbook as it is on disk now (breakpoints kept; ends a paused run)", ID: helpIDDebug},
 			{Keys: "v", Desc: "Open the variable watch explorer (type expr = value to set one)", ID: helpIDDebug},
-			{Keys: "click", Desc: "On a variable in the Task definition tab: pop-up with its value and origin (a Watch button for a plain value)", ID: helpIDDebug},
+			{Keys: "click", Desc: "On a variable in the Task definition tab: pop-up with its value and origin, and a Watch button", ID: helpIDDebug},
 		}},
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},

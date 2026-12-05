@@ -49,8 +49,8 @@ func TestEvaluateWatchExpr(t *testing.T) {
 		{"negative index out of range", "items[-99]", watchUnavailable, ""},
 		{"index into a scalar", "foo[0]", watchUnavailable, ""},
 		{"field into a scalar", "foo.bar", watchUnavailable, ""},
-		{"resolved but non-scalar (v1 scope)", "nested", watchUnavailable, ""},
-		{"resolved list, non-scalar", "items", watchUnavailable, ""},
+		{"a dict is shown as compact JSON", "nested", watchResolved, `{"bar":"baz","list":[10,20,30]}`},
+		{"a list is shown as compact JSON", "items", watchResolved, `["a","b","c"]`},
 
 		{"empty string", "", watchRejected, ""},
 		{"leading digit", "1abc", watchRejected, ""},
@@ -72,7 +72,7 @@ func TestEvaluateWatchExpr(t *testing.T) {
 				t.Fatalf("evaluateWatchExpr(%q) kind = %v, want %v", c.expr, got.kind, c.wantKind)
 			}
 			if c.wantKind == watchResolved {
-				if text := formatWatchScalar(got.value); text != c.wantText {
+				if text := formatWatchAny(got.value); text != c.wantText {
 					t.Errorf("evaluateWatchExpr(%q) value = %s, want %s", c.expr, text, c.wantText)
 				}
 			}

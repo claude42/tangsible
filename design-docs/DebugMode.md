@@ -59,9 +59,8 @@ final TUI can use different visualizations / symbols where sensible.
   In addition a popup box will appear with potential autocompletions. The
   autocompletion shows both the variable name as well as the current value.
   The autocompletion will only show variables which are not yet being
-  watched. When searching for complex variables (lists, dicts), there will be
-  no autocomplete (at least in v1), the user will have to input the full
-  name, e.g. foo[0] or foo.bar
+  watched. Lists and dicts are offered too (compact JSON, cut at 40
+  characters); a path into one is typed in full, e.g. foo[0] or foo.bar
 
   The user can use cursor up/down to select on of the autocompletions and
   press Enter to add it to the list of watched variables.  The bottom chrome
@@ -2167,9 +2166,10 @@ pause (`s.debugPausedHost`/paused task); anywhere else, rejected.
   snapshot captured at pause time. Rejected (wrong context, or a bad
   assignment per the `***` signal above) the same way a syntax error
   already is - the existing transient bottom-bar message.
-- **Scope**: scalar targets only for v1, matching the watch display's
-  own existing scalar-only rule (a non-scalar result already renders
-  "unavailable" rather than showing anything) - no new corner case.
+- **Scope**: scalar targets only. A target that currently holds a dict or
+  list is refused ("is a dict or list - can't set it"); a scalar inside one
+  (`foo.bar = 3`) is fine. (Dicts and lists became viewable in the explorer
+  on 2026-12-05, see "Dicts and lists" below; setting one stays out.)
 - **Confirmation**: fire-and-forget, like F9/F12 - no confirmation
   dialog before committing.
 - **Visual marker** (not asked about directly, decided here): a row you
@@ -4269,9 +4269,10 @@ Where it differs from, or adds to, the plan above:
   dialogs each have to undo by hand.
 * A scalar opens it with a Watch button (`evaluateWatchExpr` resolves
   scalars only, same as the watch rows). A dict or list (`app`, a registered
-  result) opens a read-only one: indented JSON, cut at 12 lines, no Watch
-  button since the explorer shows scalars only (`openCompositePopup`,
-  2026-12-05). An undefined word opens nothing.
+  result) opens a read-only one: indented JSON, cut at 12 lines, with a
+  Watch button and, when the value is listed in the Variables tab, a Show in
+  Variables button (`openCompositePopup`; see "Dicts and lists"). An
+  undefined word opens nothing.
 * A click on the word `name` in the YAML also opens a pop-up if the task has
   a variable called `name` - the "no `{{ }}` check" cost accepted above.
 * Value and origin text are cut at 56 characters (origin from the left, so
@@ -4289,3 +4290,29 @@ the wrapped line pushed the last row (or the explorer's input field) out of
 the panel, because the panel's height is one row per entry. Rows are now never
 wrapped (`SetWrap(false)`), and `watchPanel.render` cuts the origin from the
 left to the width that's left (dropping it below `watchMinOriginWidth`).
+
+## Dicts and lists in the variable explorer (2026-12-05)
+
+The explorer used to resolve scalars only; a dict or list rendered
+`<undefined>`. Now:
+
+- `evaluateWatchExpr` resolves any value. A watch row shows a dict or list as
+  compact JSON on one line, cut to the room left in the row
+  (`formatWatchValue`); the origin label only appears if room is left.
+  Vaulted parts are masked as everywhere else.
+- Autocomplete offers dicts and lists as `name = <compact JSON>`, cut at 40
+  characters.
+- Enter on a selected row opens the click pop-up (`openWatchRowPopup`,
+  anchored at the row) for a dict or list; a scalar row does nothing, as
+  before. The pop-up has no Watch button there (already watched).
+- The pop-up's value is still cut at 12 lines. Rather than a scrollable
+  pop-up, a **Show in Variables** button opens the drill-down if needed,
+  switches to the Variables tab and scrolls to the value
+  (`showInVariablesTab`). The row is found by parsing the tab's own YAML for
+  line numbers (`variablesTextRow`), so a path like `app.ports[-1].n` works.
+  The button is absent when the Variables tab doesn't list the variable
+  (facts and ansible's own variables are left out of it). The scroll row
+  counts wrapped lines like `TextView.ScrollTo` does, so a long wrapped line
+  above the target can offset the jump slightly.
+- Setting stays scalar-only (see "Stage 5" scope).
+- The pop-up got a second button for this (`infoPopup.buttons`).

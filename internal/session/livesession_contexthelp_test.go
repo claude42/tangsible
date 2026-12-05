@@ -38,7 +38,7 @@ func TestOptionPopupRows(t *testing.T) {
 	if n := strings.Count(about, "\n") + 1; n != popupDescLines || !strings.HasSuffix(about, "…") {
 		t.Errorf("description not capped to %d lines with an ellipsis: %q", popupDescLines, about)
 	}
-	if p.button != "" {
+	if len(p.buttons) != 0 {
 		t.Error("context help has no button")
 	}
 

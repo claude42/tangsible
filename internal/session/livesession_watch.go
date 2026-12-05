@@ -127,7 +127,7 @@ func (w *watchPanel) height() (listH, inputH int) {
 func (w *watchPanel) watchHint(autocompleteOpen bool) string {
 	switch {
 	case w.selected != -1:
-		return "↑↓: select  Delete/Backspace: remove variable  Esc: back"
+		return "↑↓: select  Enter: show dict/list  Del: remove  Esc: back"
 	case autocompleteOpen:
 		return "Enter: add  ↑↓: select  Esc: close suggestions"
 	case w.input.GetText() != "":
@@ -203,7 +203,13 @@ func (w *watchPanel) render(evaluate func(string) watchResult, origin func(strin
 			if !w.open {
 				color = uikit.NothingReportedColor
 			}
-			valueText := formatWatchValue(evaluate(e.expr))
+			// A dict or list is cut to what is left of the row after the
+			// expression (the pop-up, Enter, shows more).
+			maxValue := 0
+			if width > 0 {
+				maxValue = max(width-tview.TaggedStringWidth(line+" = ")-1, watchMinValueWidth)
+			}
+			valueText := formatWatchValue(evaluate(e.expr), maxValue)
 			if e.justSet {
 				// Stage 5: a plain-text suffix, same convention as the
 				// headline's own "(unavailable)" - no new color.
@@ -238,12 +244,22 @@ func (w *watchPanel) render(evaluate func(string) watchResult, origin func(strin
 // special rendering - no strike-through, no different color" request:
 // the three cases were already visually indistinguishable in meaning,
 // so now they're indistinguishable in rendering too, not just color).
-func formatWatchValue(res watchResult) string {
-	if res.kind == watchResolved {
-		return tview.Escape(formatWatchScalar(res.value))
+func formatWatchValue(res watchResult, maxWidth int) string {
+	if res.kind != watchResolved {
+		return "<undefined>"
 	}
-	return "<undefined>"
+	text := formatWatchAny(res.value)
+	if maxWidth > 0 && isWatchComposite(res.value) {
+		text = truncateRunes(text, maxWidth)
+	}
+	return tview.Escape(text)
 }
+
+// watchMinValueWidth is the least room a dict's or list's value gets in a row.
+const watchMinValueWidth = 12
+
+// watchCandidateValueWidth cuts a dict or list in the autocomplete drop-down.
+const watchCandidateValueWidth = 40
 
 // commitExpr adds expr (already trimmed and confirmed non-empty by the
 // caller - handleWatchOpenKey) to the watch list if it parses, clearing
@@ -381,10 +397,14 @@ func (s *liveSession) watchCandidates() []string {
 			continue
 		}
 		var v any
-		if json.Unmarshal(raw, &v) != nil || !isWatchScalar(v) {
+		if json.Unmarshal(raw, &v) != nil {
 			continue
 		}
-		names = append(names, name+" = "+formatWatchScalar(v))
+		value := formatWatchAny(v)
+		if isWatchComposite(v) {
+			value = truncateRunes(value, watchCandidateValueWidth)
+		}
+		names = append(names, name+" = "+value)
 	}
 	sort.Strings(names)
 	return names
@@ -495,6 +515,12 @@ func (s *liveSession) watchAttemptSet(expr, value string) {
 	if !ok || !s.debugIsPaused(task, host) {
 		s.watchShowStatus("Not paused here - can't set a variable")
 		return
+	}
+	if snapshot, _ := s.watchCurrentSnapshot(); snapshot != nil {
+		if cur, found := lookupWatchValue(expr, snapshot); found && isWatchComposite(cur) {
+			s.watchShowStatus(fmt.Sprintf("%s is a dict or list - can't set it", tview.Escape(expr)))
+			return
+		}
 	}
 	if !s.debugSetWatch(expr, watchSetTarget(ast), value) {
 		return // debugSetWatch already showed its own status
@@ -707,7 +733,8 @@ func (s *liveSession) handleWatchOpenKey(event *tcell.EventKey) *tcell.EventKey 
 
 	case tcell.KeyEnter:
 		if w.selected != -1 {
-			return nil // no meaning while a watched row is selected
+			s.openWatchRowPopup(w.selected) // a dict or list only
+			return nil
 		}
 		if s.watchAutocompleteOpenNow() {
 			return s.watchForwardToInput(event) // tview's own pick-and-close; watchAutocompleted does the "add"
