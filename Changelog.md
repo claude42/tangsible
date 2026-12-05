@@ -4,32 +4,30 @@
 
 ### Added
 
-- `tangsible ee build`, `ee verify` and `ee push` send the finished notification (`notify_playbook_finished`) when they end
-- Inside the herdr terminal multiplexer, tangsible reports working, blocked and idle to it (`herdr = "off"` in `[general]` disables it)
-- `tangsible debug` now runs in an execution environment too
-- `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to after the fact as before.
-- `tangsible debug`: the variable explorer now shows dicts and lists (read-only)
+- `tangsible debug` now also runs in an execution environment
+- `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to only after the fact as before)
+- `tangsible debug`: the variable explorer now also shows dicts and lists (read-only)
 - `tangsible ee inspect [--base image] [image]`: inspects an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, what was added on top of the image. Can also run `ee verify`'s checks
-- `tangsible ee init -f <file>` writes the draft to another file than `execution-environment.yml`, like `verify`, `build` and `push` take `-f`
-- `tangsible ee build` and `ee verify`: the status line while building has a progress bar with a percentage (an estimate: every build stage counts the same)
+- `tangsible ee init` now also has a -f option to write the draft to another file than `execution-environment.yml`
+- `tangsible ee build` and `ee verify`: now show a progress bar while running
 - `tangsible vault --rekey [-a | file]`: encrypts the vaulted values and whole-file vaults again with a new password
-- `tangsible host`: the Variables tab's `y` copies the value or the definition (YAML source) of the selected variable
+- `tangsible host`: the Variables tab's `y` keyboard shortcut copies the value or the definition (YAML source) of the selected variable
+- Inside the herdr terminal multiplexer, tangsible reports working, blocked and idle status
 - Shell completion for `-t`/ -l / `--skip-tags`
 
 ### Changed
 
-- The "Interesting" filter also shows debug messages and `meta: end_play`/`end_host`
 - Tangsible now targets ansible-core 2.19 and newer
 - `notify_playbook_finished` and `notify_task_failed` default to `"osc9"` (were `"off"`); set `"off"` to turn them off
-- `tangsible ee inspect` refuses an image that is not an execution environment
 - `tangsible ee init` now takes into account additional potential binary or Python dependencies of specific modules, lookups, filters or inventory plugins
 - `tangsible ee init --ansible-core <version>`: installs that ansible-core version on top of the base image and pins every collection to its newest version that admits it
+- `tangsible ee inspect` refuses an image that is not an execution environment
 - `tangsible debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched
 - `tangsible debug`: clicking a dict or list variable in the Task definition tab now shows its value too
+- `tangsible run`: the "Interesting" filter also shows debug messages and `meta: end_play`/`end_host`
 
 ### Fixed
 
-- `terminal_progress` in `config.toml` was ignored
 - `tangsible ee inspect`: improved error message, when no tag has been specified and image has no `latest` tag
 - `tangsible ee inspect`: a base image without python3 (a plain distribution image such as `fedora`) no longer disables the comparison: its packages are listed with `rpm`/`dpkg-query`, and everything Python or Ansible in the image shows as added
 - `tangsible ee init`: a package an implied-dependency rule asks for (`rsync` for `synchronize`, `dnspython` for `dig`, `hvac` for `hashi_vault`) is no longer added when the base image already provides it (the binary exists, the Python module imports)
@@ -40,6 +38,7 @@
 - `tangsible view` and the Variables tab: a Python warning printed while loading ansible (cryptography's "DSA is deprecated", for one) is no longer shown in place of the real error
 - `color_scheme = "light"` (and `"auto"` on a light terminal) now gives a built-in light palette instead of staying dark unless a theme was installed
 - `install.sh`: the download is no longer installed when neither `sha256sum` nor `shasum` is available (it used to warn and skip the check), and the checksum entry is matched by exact file name
+- `terminal_progress` in `config.toml` was ignored
 
 ## [0.6.0] - 2026-11-28
 
