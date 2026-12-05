@@ -11,6 +11,7 @@
 - `tangsible vault --rekey [-a | file]`: encrypts the vaulted values and whole-file vaults again with a new password
 - The Variables tab's `y` copies the value or the definition (YAML source) of the selected variable
 - Shell completion for `-t`/ -l / `--skip-tags`
+- Task definition tab (`debug`): clicking a dict or list variable shows its value too
 
 ### Changed
 
@@ -27,6 +28,7 @@
 - `tangsible ee inspect`: a base image without python3 (a plain distribution image such as `fedora`) no longer disables the comparison: its packages are listed with `rpm`/`dpkg-query`, and everything Python or Ansible in the image shows as added
 - `tangsible ee init`: a package an implied-dependency rule asks for (`rsync` for `synchronize`, `dnspython` for `dig`, `hvac` for `hashi_vault`) is no longer added when the base image already provides it (the binary exists, the Python module imports)
 - `tangsible template`: an undefined variable no longer replaces the whole render with an error
+- `tangsible debug`: the Resolved tab didn't show a task's registered value, a redo's result or a `set` value when it had been opened before the task ran
 - `tangsible debug`: redoing a failed `run_once` task (`F12`) now brings the other hosts back into the play too; before, they stayed failed and the rest of the play skipped them
 - `tangsible view`: a playbook that fails to load after a password prompt (`--ask-become-pass`, `--ask-vault-pass`) no longer leaves the typed password in a file in the runtime directory
 - `tangsible view` and the Variables tab: a Python warning printed while loading ansible (cryptography's "DSA is deprecated", for one) is no longer shown in place of the real error
