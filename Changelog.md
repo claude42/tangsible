@@ -4,7 +4,7 @@
 
 ### Added
 
-- `tangsible debug` runs in an execution environment (`--ee`, or the configured image; `--no-ee` for the host)
+- `tangsible debug` now runs in an execution environment too
 - `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to after the fact as before.
 - `tangsible ee inspect [--base image] [image]`: inspects an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, what was added on top of the image. Can also run `ee verify`'s checks
 - `tangsible ee init -f <file>` writes the draft to another file than `execution-environment.yml`, like `verify`, `build` and `push` take `-f`
