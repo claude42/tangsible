@@ -10,7 +10,9 @@ want to filter for
 * "Interesting" shows all tasks that are
   * in status changed, failed, uncreachable or
   * have stderr output or
-  * have a warning
+  * have a warning or
+  * are a debug task that prints a message or
+  * are a `meta` task that ends the play (`end_play`, `end_host`, `end_batch`)
 * "Changed" shows all tasks that in status "Changed"
 * "Failed" shows only tasks in status "Failed"
 * "Contents" show only tasks that contain the search term in either their
@@ -64,7 +66,8 @@ below).
   shortcut
   * A - Show all
   * I - Show interesting tasks (changed, failed, unreachable, have
-    stderr output, or have a warning)
+    stderr output, have a warning, print a debug message, or end the play
+    with `meta`)
   * C - Show only changed tasks
   * F - Show only failed tasks
 * When the user presses a, i, c, or f the respective filter shall be
@@ -125,6 +128,13 @@ means the `stderr` result field (command/shell-family modules only) is a
 non-empty string. "Interesting" matches a task if *any* of its hosts has
 Changed, Failed, or Unreachable status, a warning, or stderr output - the
 same host-level "at least one host" rule the other filters use.
+
+Two more criteria: a debug task that says something (`DebugMessagesOf`, the
+same rule that auto-expands it), and a `meta` task of `end_play`, `end_host`,
+`end_batch` or `end_run`. A meta task emits no host result and no `action`, so
+it is recognised from its source text in the task source index; with no
+source found it is not interesting. `assert` and `fail` need nothing extra:
+when they fail they are already Failed (also with `ignore_errors`).
 
 ## Contents/M filter - implementation notes
 

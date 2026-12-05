@@ -17,6 +17,7 @@ package uikit
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/playbook"
@@ -105,6 +106,30 @@ func TaskHasAnyWarning(t *playbook.TaskNode) bool {
 // stderr for this task - backs the "Interesting" filter (Filters.md)
 // below.
 func TaskHasAnyStderr(t *playbook.TaskNode) bool { return taskHasAnyTrueHost(t.HasStderr) }
+
+// TaskHasDebugMessage reports whether any host's result of t is a debug
+// task that says something (DebugMessagesOf) - backs the "Interesting"
+// filter.
+func TaskHasDebugMessage(t *playbook.TaskNode) bool {
+	for _, raw := range t.Raw {
+		if len(DebugMessagesOf(raw)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// metaFlowAction matches a `meta:` task whose action ends the play, a
+// batch or a host early. Such a task emits no host result at all, so it
+// can only be recognised from its source text.
+var metaFlowAction = regexp.MustCompile(`(?m)^[ \t-]*(?:ansible\.builtin\.)?meta:\s*["']?(end_play|end_host|end_batch|end_run)\b`)
+
+// TaskIsMetaFlow reports whether t's source (sourceIndex, by t.Path) is a
+// meta task like end_play - backs the "Interesting" filter.
+func TaskIsMetaFlow(t *playbook.TaskNode, sourceIndex map[string]string) bool {
+	src, ok := sourceIndex[t.Path]
+	return ok && metaFlowAction.MatchString(src)
+}
 
 // TaskOutputText returns primaryOutputField's text for host's result on
 // task, or "" if there's none (no result recorded yet, undecodable, or the
@@ -205,7 +230,8 @@ func TaskVisible(t *playbook.TaskNode, q FilterQuery, sourceIndex map[string]str
 	case FilterChanged:
 		return changed
 	case FilterInteresting:
-		return failed || changed || TaskHasAnyWarning(t) || TaskHasAnyStderr(t)
+		return failed || changed || TaskHasAnyWarning(t) || TaskHasAnyStderr(t) ||
+			TaskHasDebugMessage(t) || TaskIsMetaFlow(t, sourceIndex)
 	case FilterSearch:
 		return TaskMatchesSearch(t, q.Search, sourceIndex)
 	default:

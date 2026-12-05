@@ -340,3 +340,32 @@ func TestTaskSet(t *testing.T) {
 		t.Error("expected task2 (never added) to not be a member")
 	}
 }
+
+func TestTaskVisibleInterestingDebugAndMeta(t *testing.T) {
+	q := FilterQuery{Mode: FilterInteresting}
+	idx := map[string]string{
+		"/pb.yml:3": "- ansible.builtin.meta: end_play",
+		"/pb.yml:5": "- meta: flush_handlers",
+		"/pb.yml:7": "- name: stop\n  meta: end_host\n",
+	}
+	ok := map[string]playbook.Outcome{"h": playbook.OutcomeOK}
+	cases := []struct {
+		name string
+		task *playbook.TaskNode
+		want bool
+	}{
+		{"debug with a message", &playbook.TaskNode{Hosts: ok, Raw: map[string]json.RawMessage{"h": json.RawMessage(`{"action":"ansible.builtin.debug","msg":"hi"}`)}}, true},
+		{"debug skipped", &playbook.TaskNode{Hosts: ok, Raw: map[string]json.RawMessage{"h": json.RawMessage(`{"action":"ansible.builtin.debug","skipped":true,"skip_reason":"x"}`)}}, false},
+		{"meta end_play", &playbook.TaskNode{Path: "/pb.yml:3"}, true},
+		{"meta end_host", &playbook.TaskNode{Path: "/pb.yml:7"}, true},
+		{"meta flush_handlers", &playbook.TaskNode{Path: "/pb.yml:5"}, false},
+		{"meta, no source known", &playbook.TaskNode{Path: "/other.yml:1"}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := TaskVisible(c.task, q, idx, false); got != c.want {
+				t.Errorf("TaskVisible = %v, want %v", got, c.want)
+			}
+		})
+	}
+}

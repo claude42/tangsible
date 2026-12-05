@@ -361,8 +361,8 @@ Opened with `f` from the main tree (see Filters.md for the full feature
 spec). A plain menu (A/I/C/F) plus a Cancel button - no text entry.
 
 * a / i / c / f - show all tasks / show only "interesting" tasks (a
-              changed, failed, or unreachable host, stderr output, or a
-              warning) / show only tasks with a changed host / show only
+              changed, failed, or unreachable host, stderr output, a
+              warning, a debug message, or a meta end_play/end_host) / show only tasks with a changed host / show only
               tasks with a failed-or-unreachable host. Applies
               immediately and closes the dialog.
 * Esc / q    - close the dialog, no change to the active filter

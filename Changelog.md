@@ -16,6 +16,7 @@
 
 ### Changed
 
+- The "Interesting" filter also shows debug messages and `meta: end_play`/`end_host`
 - Tangsible now targets ansible-core 2.19 and newer
 - `notify_playbook_finished` and `notify_task_failed` default to `"osc9"` (were `"off"`); set `"off"` to turn them off
 - `tangsible ee inspect` refuses an image that is not an execution environment
