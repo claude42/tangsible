@@ -40,14 +40,18 @@ import (
 // --dialog/--no-dialog and no invocation history: a debug session is not an
 // "invocation" a later bare "tangsible rerun" should replay.
 func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
-	args, ignoredEE, serr := debugExecutionEnvironment(args)
+	args, eeImage, serr := debugExecutionEnvironment(args)
 	if serr != nil {
 		return sessionPlan{}, serr
 	}
 	// Whether the launcher can hook this ansible-core is asked while the
 	// skeleton is probed (both import ansible, so the wait overlaps).
 	unsupported := make(chan string, 1)
-	go func() { unsupported <- debugrun.ProbeHooks() }()
+	probe := debugrun.ProbeHooks
+	if eeImage != "" {
+		probe = debugrun.ProbeHooksEE
+	}
+	go func() { unsupported <- probe() }()
 	prep, prepCleanup, perr := debugverb.PrepareSession(args)
 	why := <-unsupported
 	if perr != nil {
@@ -55,7 +59,7 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 	if why != "" {
 		prepCleanup()
-		return sessionPlan{}, startFailure(1, "tangsible: debug cannot hook the installed ansible-core (%s)\nSupported: see design-docs/DebugHooks.md, \"Tested releases\"", firstLine(why, 200))
+		return sessionPlan{}, startFailure(1, "tangsible: debug cannot hook the %s (%s)\nSupported: see design-docs/DebugHooks.md, \"Tested releases\"", hookTarget(eeImage), firstLine(why, 200))
 	}
 	env.cleanup.add(prepCleanup)
 
@@ -68,8 +72,8 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	if prep.ForcedLinear {
 		note += " (free → linear)"
 	}
-	if ignoredEE != "" {
-		note += " (host, not EE: " + ignoredEE + ")"
+	if eeImage != "" {
+		note += " (EE: " + eeImage + ")"
 	}
 	return sessionPlan{
 		playbook:     prep.Playbook,
@@ -99,4 +103,12 @@ func firstLine(s string, n int) string {
 		s = string(r[:n-1]) + "…"
 	}
 	return s
+}
+
+// hookTarget names the ansible-core debug could not hook.
+func hookTarget(eeImage string) string {
+	if eeImage != "" {
+		return "ansible-core in the image " + eeImage
+	}
+	return "installed ansible-core"
 }

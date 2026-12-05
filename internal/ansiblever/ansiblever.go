@@ -71,3 +71,18 @@ func HostOrigins() bool {
 	})
 	return AtLeast(banner, MinOrigins)
 }
+
+// VersionAtLeast reports whether a bare ansible-core version ("2.19.4") is at
+// least 2.minor. Unlike AtLeast, text that is not a version is not new
+// enough.
+func VersionAtLeast(version string, minor int) bool {
+	m := versionRe.FindStringSubmatch(version)
+	if m == nil {
+		return false
+	}
+	major, _ := strconv.Atoi(m[1])
+	mnr, _ := strconv.Atoi(m[2])
+	return major > 2 || (major == 2 && mnr >= minor)
+}
+
+var versionRe = regexp.MustCompile(`^([0-9]+)\.([0-9]+)`)

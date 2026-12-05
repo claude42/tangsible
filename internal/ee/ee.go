@@ -359,7 +359,7 @@ func Build(in Inputs) (*Plan, error) {
 	argv = append(argv, in.Image, command)
 	if in.LauncherFile != "" {
 		argv = argv[:len(argv)-1]
-		argv = append(argv, "sh", "-c", launcherShell, "sh")
+		argv = append(argv, "sh", "-c", LauncherShell(ContainerLauncher), "sh")
 	}
 	if playbook != "" {
 		argv = append(argv, playbook)
@@ -368,11 +368,14 @@ func Build(in Inputs) (*Plan, error) {
 	return p, nil
 }
 
-// launcherShell runs the launcher with the interpreter of the image's own
-// ansible-playbook (its shebang line), so it sees the ansible-core the run
-// would. exec: the interpreter, not a shell, is the container's process and
-// gets the signals.
-const launcherShell = `exec $(sed -n '1s/^#! *//p' "$(command -v ansible-playbook)") ` + ContainerLauncher + ` "$@"`
+// LauncherShell is the shell script that runs the launcher at script with the
+// interpreter of the image's own ansible-playbook (its shebang line), so it
+// sees the ansible-core the run would; the script's arguments follow. exec:
+// the interpreter, not a shell, is the container's process and gets the
+// signals.
+func LauncherShell(script string) string {
+	return `exec $(sed -n '1s/^#! *//p' "$(command -v ansible-playbook)") ` + script + ` "$@"`
+}
 
 // extraMountOptions are the -v options accepted in extra_mounts, the set
 // both podman and docker document for a bind mount: read-only/read-write,

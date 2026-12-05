@@ -57,25 +57,22 @@ func activateExecutionEnvironment(o config.EEOverride, recorded string) *startEr
 	return nil
 }
 
-// debugExecutionEnvironment keeps debug on the host for now
-// (design-docs/ExecutionEnvironments.md, "Debug mode in an EE"): an
-// explicit --ee is a usage error, but an image that is only configured in
-// [execution_environment] is ignored - the config says where playbooks run,
-// debug is a separate activity. It returns args without --no-ee, and the
-// configured image's short name when one was ignored (empty otherwise, also
-// for an explicit --no-ee) so the top bar can say debug is not in it.
-func debugExecutionEnvironment(args []string) (rest []string, ignored string, serr *startError) {
-	o, rest, err := config.ExtractEEFlags(args)
-	if err != nil {
-		return nil, "", startFailure(2, "%s\n%v", config.UsageLine(config.VerbDebug), err)
+// debugExecutionEnvironment is debug's startup step for
+// design-docs/ExecutionEnvironments.md ("Debug mode in an EE"): --ee/--no-ee
+// are stripped and resolved against [execution_environment] like for run, the
+// result is activated and its image pulled. It returns args without the
+// flags and the active image's short name ("" on the host), which the top bar
+// shows.
+func debugExecutionEnvironment(args []string) (rest []string, image string, serr *startError) {
+	o, rest, serr := extractEEFlags(config.VerbDebug, args)
+	if serr != nil {
+		return nil, "", serr
 	}
-	if o.Image != "" {
-		return nil, "", startFailure(2, "tangsible: debug does not support execution environments yet (--ee)")
+	if serr := activateExecutionEnvironment(o, ""); serr != nil {
+		return nil, "", serr
 	}
-	if !o.Disable {
-		if ee := config.ResolveEE(config.MergedSettingsConfig(), o); ee != nil {
-			ignored = eepkg.ShortImageName(ee.Image)
-		}
+	if s := runner.ExecutionEnvironment(); s != nil {
+		image = eepkg.ShortImageName(s.Image)
 	}
-	return rest, ignored, nil
+	return rest, image, nil
 }

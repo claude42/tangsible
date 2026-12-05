@@ -1155,7 +1155,7 @@ func TestLauncherMode(t *testing.T) {
 		t.Errorf("hook paths not set: %v", p.Argv)
 	}
 	n := len(p.Argv)
-	want := []string{"img:1", "sh", "-c", launcherShell, "sh", "site.yml", "-i", "inv"}
+	want := []string{"img:1", "sh", "-c", LauncherShell(ContainerLauncher), "sh", "site.yml", "-i", "inv"}
 	if got := p.Argv[n-len(want):]; !reflect.DeepEqual(got, want) {
 		t.Errorf("tail = %q, want %q", got, want)
 	}

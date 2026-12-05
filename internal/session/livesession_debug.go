@@ -400,8 +400,12 @@ func (s *liveSession) debugStartOrContinue(mode debugrun.StepMode) {
 	}()
 }
 
-// debugSpawn starts the child under the hook launcher.
+// debugSpawn starts the child under the hook launcher, in the active
+// execution environment if there is one.
 func (s *liveSession) debugSpawn() (debugrun.Driver, error) {
+	if runner.ExecutionEnvironment() != nil {
+		return debugrun.SpawnHooksEE(s.debug.playbook, s.passthroughArgs)
+	}
 	return debugrun.SpawnHooks(s.debug.playbook, s.passthroughArgs)
 }
 
@@ -528,7 +532,12 @@ func (s *liveSession) debugStoreSnapshot(key debugVarsKey, raw json.RawMessage, 
 // nothing could be masked: no snapshot is taken at all there, and every view
 // that needs one stays absent (design-docs/DebugMode.md, "Variables before
 // 2.19"). A variable so that a test can show either side.
-var debugShowsVariables = ansiblever.HostOrigins
+//
+// In an execution environment the image's ansible-core is 2.19 or newer
+// (debugrun.ProbeHooksEE refuses older ones), whatever the host has.
+var debugShowsVariables = func() bool {
+	return runner.ExecutionEnvironment() != nil || ansiblever.HostOrigins()
+}
 
 // debugCaptureSnapshot runs the task_vars capture sequence (Query of
 // the callback plugin's tangsible_snapshot + mergeRegisteredResult +

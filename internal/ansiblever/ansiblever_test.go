@@ -38,3 +38,11 @@ func TestAtLeast(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionAtLeast(t *testing.T) {
+	for v, want := range map[string]bool{"2.19.4": true, "2.22.1": true, "2.18.9": false, "3.0.0": true, "": false, "devel": false} {
+		if got := VersionAtLeast(v, 19); got != want {
+			t.Errorf("VersionAtLeast(%q, 19) = %v, want %v", v, got, want)
+		}
+	}
+}

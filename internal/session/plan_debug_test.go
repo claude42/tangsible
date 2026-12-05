@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/runner"
 )
 
 const planDebugPlaybook = `- hosts: localhost
@@ -43,7 +43,7 @@ func TestPlanDebugRejectsWhatDebugCannotDo(t *testing.T) {
 	}{
 		{"no playbook", nil, 2, "no playbook given"},
 		{"--step", []string{"site.yml", "--step"}, 2, "debug does not support --step"},
-		{"--ee", []string{"site.yml", "--ee", "ghcr.io/x/ee:1"}, 2, "debug does not support execution environments"},
+		{"--ee without image", []string{"site.yml", "--ee"}, 2, ""},
 		{"no tasks", []string{"missing.yml"}, 1, "no tasks found in missing.yml"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -101,20 +101,30 @@ func TestPlanDebugBuildsAnIdleSeededSessionAndCleansUp(t *testing.T) {
 	}
 }
 
-// An image that is only configured is not used by debug; the top bar says so.
-func TestPlanDebugNamesAConfiguredImageItIgnores(t *testing.T) {
+// A configured image is used by debug (--no-ee goes back to the host); the
+// top bar names it. Needs podman and TANGSIBLE_EE_IMAGE=<a pulled image with
+// ansible-core 2.19+>.
+func TestPlanDebugRunsInAConfiguredImage(t *testing.T) {
+	image := os.Getenv("TANGSIBLE_EE_IMAGE")
+	if image == "" {
+		t.Skip("TANGSIBLE_EE_IMAGE not set")
+	}
 	requireAnsiblePlaybook(t)
+	realData := os.Getenv("XDG_DATA_HOME")
+	if realData == "" {
+		realData = filepath.Join(os.Getenv("HOME"), ".local", "share")
+	}
 	planViewEnv(t)
+	t.Setenv("XDG_DATA_HOME", realData) // podman's image storage
 	planDebugProject(t)
 	if err := os.MkdirAll(".tangsible", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(".tangsible", "config.toml"), []byte("[execution_environment]\nimage = \"ghcr.io/x/ee:1\"\n"), 0o644); err != nil {
+	cfg := "[execution_environment]\nimage = \"" + image + "\"\npull_policy = \"never\"\n"
+	if err := os.WriteFile(filepath.Join(".tangsible", "config.toml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(config.TangsibleConfigPath); err != nil {
-		t.Fatalf("project config not where tangsible reads it: %v", err)
-	}
+	defer runner.SetExecutionEnvironment(nil)
 
 	env := testPlanEnv(nil)
 	plan, serr := planDebug([]string{"site.yml", "-i", "localhost,"}, env)
@@ -122,7 +132,20 @@ func TestPlanDebugNamesAConfiguredImageItIgnores(t *testing.T) {
 		t.Fatal(serr)
 	}
 	defer env.cleanup.run()
-	if !strings.Contains(plan.titleNote, "(host, not EE: ") {
-		t.Errorf("titleNote = %q, want it to say debug runs on the host", plan.titleNote)
+	if !strings.Contains(plan.titleNote, "(EE: ") {
+		t.Errorf("titleNote = %q, want it to name the image", plan.titleNote)
+	}
+	if plan.state == nil || len(plan.state.Plays) != 1 {
+		t.Errorf("skeleton from the image: %+v", plan.state)
+	}
+
+	env2 := testPlanEnv(nil)
+	plan, serr = planDebug([]string{"site.yml", "--no-ee", "-i", "localhost,"}, env2)
+	if serr != nil {
+		t.Fatal(serr)
+	}
+	defer env2.cleanup.run()
+	if strings.Contains(plan.titleNote, "EE:") {
+		t.Errorf("--no-ee: titleNote = %q", plan.titleNote)
 	}
 }
