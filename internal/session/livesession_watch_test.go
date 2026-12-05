@@ -51,3 +51,23 @@ func TestWatchRenderKeepsOneRowPerEntry(t *testing.T) {
 		t.Errorf("origin shown without room: %q", got)
 	}
 }
+
+func TestWatchSetRefusal(t *testing.T) {
+	snap := json.RawMessage(`{"app":{"port":80,"ports":[1,2]},"n":3}`)
+	for expr, refused := range map[string]bool{
+		"app":          true,
+		"app.ports":    true,
+		"app.port":     false, // a scalar inside a dict can be set
+		"app.ports[0]": false,
+		"n":            false,
+		"fresh":        false, // not defined yet: a new scalar
+	} {
+		got := watchSetRefusal(expr, snap)
+		if (got != "") != refused {
+			t.Errorf("%s: refusal %q, want refused=%v", expr, got, refused)
+		}
+	}
+	if watchSetRefusal("app", nil) != "" {
+		t.Error("no snapshot: nothing to refuse")
+	}
+}

@@ -516,16 +516,24 @@ func (s *liveSession) watchAttemptSet(expr, value string) {
 		s.watchShowStatus("Not paused here - can't set a variable")
 		return
 	}
-	if snapshot, _ := s.watchCurrentSnapshot(); snapshot != nil {
-		if cur, found := lookupWatchValue(expr, snapshot); found && isWatchComposite(cur) {
-			s.watchShowStatus(fmt.Sprintf("%s is a dict or list - can't set it", tview.Escape(expr)))
-			return
-		}
+	snapshot, _ := s.watchCurrentSnapshot()
+	if refusal := watchSetRefusal(expr, snapshot); refusal != "" {
+		s.watchShowStatus(refusal)
+		return
 	}
 	if !s.debugSetWatch(expr, watchSetTarget(ast), value) {
 		return // debugSetWatch already showed its own status
 	}
 	s.watch.input.SetText("")
+}
+
+// watchSetRefusal is the status text refusing `expr = value` because expr
+// currently holds a dict or list (setting one is out of scope), or "".
+func watchSetRefusal(expr string, snapshot json.RawMessage) string {
+	if cur, found := lookupWatchValue(expr, snapshot); found && isWatchComposite(cur) {
+		return fmt.Sprintf("%s is a dict or list - can't set it", tview.Escape(expr))
+	}
+	return ""
 }
 
 // watchSyncBottomBar keeps whichever bottom chrome bar is currently
