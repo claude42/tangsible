@@ -150,6 +150,10 @@ without building one.
 
 ### Debug mode in an EE (later, not v1)
 
+The current plan (FIFO spike, `ee.Build` mode, probe and skeleton in the
+image, container starts) is in `RunDebugConvergence.md`, "Debug in an EE";
+this section is the original sketch.
+
 `debug` drives ansible over a second pipe pair (breakpoint notifications
 out, commands in) next to the event stream. The FIFO transport extends to
 it: two more FIFOs in the same scratch dir. No substantial blocker, but:

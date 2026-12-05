@@ -144,6 +144,43 @@ Needed:
   with `podman exec` saves more but needs its own lifecycle (cleanup on
   every exit path, stray workers). Measure the start time first.
 
+### Decision: ansible-core 2.19+ in the image
+
+Debug in an EE requires ansible-core 2.19 or newer in the image, else a clear
+error. That implies Python 3.11+ on the controller, so the launcher needs no
+old-Python care, and the Variables tab is always available.
+
+### Spike result (2026-12-05)
+
+The launcher (one change: `TANGSIBLE_HOOK_PATHS="<cmd fifo>,<events fifo>"`
+opened by path instead of `TANGSIBLE_HOOK_FDS`) ran in `podman run` against a
+4-task fixture; image ansible-core 2.22.1, podman 5.4.2, rootless,
+`--userns=keep-id`, FIFOs in a bind-mounted scratch dir. The consumer ends
+were opened as `newEventFIFO` does (non-blocking reader, held writer).
+
+| Case | Result |
+|---|---|
+| Normal run, `go` at every stop | works, exit 0; hello after 0.4 s, first stop 0.6 s |
+| Consumer dies hard while parked | launcher quits, exit 99, container gone in ~0.2 s |
+| Consumer dies hard while a task runs | exit 99, ~0.8 s later (next hook poll) |
+| `podman kill` while parked | `podman run` exits 137; events reach EOF once our held writer is closed after the process exit, as in `eeRun.finish` |
+| SIGINT to `podman run` while parked | exit 99, ~0.1 s |
+
+So a vanished consumer means quit, not resume, over FIFOs. Open order: the
+launcher opens the command FIFO (blocks until our writer exists), then the
+events FIFO (blocks until our reader exists); the consumer must create both
+ends before the container starts. Nothing needed in the launcher beyond the
+path variant.
+
+Not covered by the spike: a container that ignores SIGINT/SIGTERM (python is
+PID 1; the existing `interruptChildAndWait` kill fallback applies), exit
+codes 125-127 vs the launcher's own 125, the event-stream FIFO and plugin in
+the same run, `r` restart cost. First start in a cold image took ~20 s once,
+then 0.4 s; a bare `podman run --rm ... true` takes 0.17 s, so the container
+start is not the bottleneck.
+
+Spike scripts: scratchpad only (`launcher_fifo.py`, `driver.py`, `run.sh`).
+
 ## Alternative idea, not part of the plan above: Variables without hooks
 
 **A different approach to the same wish**, with no launcher: build a
