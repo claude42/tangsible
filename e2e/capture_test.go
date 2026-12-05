@@ -182,3 +182,26 @@ func TestE2E_Run_CaptureVariablesFallsBackOnAnOldImage(t *testing.T) {
 		t.Errorf("a Variables tab from an image that is too old:\n%s", tab)
 	}
 }
+
+// A play on strategy: free is run as it is while capturing (unlike in debug),
+// and its tasks have variables too. That it stays free is the launcher test's
+// job (internal/debughooks/tests, test_the_strategy_is_kept_when_asked).
+func TestE2E_Run_CaptureVariablesKeepsStrategyFree(t *testing.T) {
+	requireOrigins(t)
+	s := startCaptureRunOf(t, `- name: free play
+  hosts: all
+  strategy: free
+  gather_facts: false
+  tasks:
+    - name: slow on h2
+      command: "sleep {{ 3 if inventory_hostname == 'h2' else 0 }}"
+    - name: second
+      debug:
+        msg: "{{ greeting }}"
+`, map[string]string{"inventory.ini": "h1 ansible_connection=local\nh2 ansible_connection=local\n"},
+		"[general]\ncapture_variables = true\n", "")
+	s.waitFor("Playbook completed successfully", 60*time.Second)
+	if tab := captureVariablesTab(s); tab == "" || !strings.Contains(tab, "greeting") {
+		t.Fatalf("no Variables tab in a free play:\n%s", s.capture())
+	}
+}

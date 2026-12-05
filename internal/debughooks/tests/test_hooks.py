@@ -349,6 +349,16 @@ class LauncherTests(unittest.TestCase):
         second_h1 = order.index(("queue", "h1", "second"))
         self.assertLess(order.index(("result", "h2", "first")), second_h1, order)
 
+    def test_the_strategy_is_kept_when_asked(self):
+        run = Run("free.yml", "--forks", "4", stops="queue", env={"TANGSIBLE_HOOK_STRATEGY": "keep"})
+        self.addCleanup(run.kill)
+        rc, out = run.drive()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([e for e in run.seen if e["ev"] == "strategy"], [])
+        order = [(e["ev"], e["host"], e["task"]) for e in run.seen if e["ev"] in ("queue", "result")]
+        # h2's first task takes two seconds; under free h1 is already on its second.
+        self.assertLess(order.index(("queue", "h1", "second")), order.index(("result", "h2", "first")), order)
+
     def test_a_globally_configured_strategy_is_forced_too(self):
         run = Run("vars.yml", strategy="free")
         self.addCleanup(run.kill)
