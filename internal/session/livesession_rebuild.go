@@ -216,9 +216,6 @@ func (s *liveSession) topBarName() string {
 	if ee := runner.ExecutionEnvironment(); ee != nil {
 		notes = append(notes, "EE: "+eepkg.ShortImageName(ee.Image))
 	}
-	if runner.ActiveCapture() != nil {
-		notes = append(notes, "capturing variables")
-	}
 	if len(notes) == 0 {
 		return s.playbookName
 	}

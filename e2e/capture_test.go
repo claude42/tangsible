@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-// The experimental [general] capture_variables key (design-docs/
+// The [general] capture_variables key (on by default) (design-docs/
 // RunDebugConvergence.md): a plain run starts under the hook launcher and
 // keeps every task's variables, so the Variables tab exists for any task.
 
@@ -105,10 +105,7 @@ func captureVariablesTab(s *tmuxSession) string {
 
 func checkCapturedVariables(t *testing.T, s *tmuxSession) {
 	t.Helper()
-	got := s.waitFor("Playbook completed successfully", 90*time.Second)
-	if !strings.Contains(got, "capturing variables") {
-		t.Errorf("the top bar does not say the run is capturing:\n%s", got)
-	}
+	s.waitFor("Playbook completed successfully", 90*time.Second)
 	tab := captureVariablesTab(s)
 	if tab == "" {
 		t.Fatalf("no Variables tab:\n%s", s.capture())
@@ -136,14 +133,11 @@ func TestE2E_Run_CaptureVariablesInAnEE(t *testing.T) {
 	checkCapturedVariables(t, s)
 }
 
-// Off by default: no capturing, no Variables tab.
+// capture_variables = false: no capturing, no Variables tab.
 func TestE2E_Run_NoVariablesWithoutCaptureVariables(t *testing.T) {
 	requireOrigins(t)
-	s := startCaptureRun(t, "", "")
-	got := s.waitFor("Playbook completed successfully", 60*time.Second)
-	if strings.Contains(got, "capturing variables") {
-		t.Errorf("capturing without the key:\n%s", got)
-	}
+	s := startCaptureRun(t, "[general]\ncapture_variables = false\n", "")
+	s.waitFor("Playbook completed successfully", 60*time.Second)
 	if tab := captureVariablesTab(s); tab != "" {
 		t.Errorf("a Variables tab without capture_variables:\n%s", tab)
 	}
@@ -174,10 +168,7 @@ func TestE2E_Run_CaptureVariablesFallsBackOnAnOldImage(t *testing.T) {
 		t.Skip("the image's ansible-core is 2.19 or newer")
 	}
 	s := startCaptureRun(t, "[general]\ncapture_variables = true\n", "--ee "+shellQuote(image))
-	got := s.waitFor("Playbook completed successfully", 90*time.Second)
-	if strings.Contains(got, "capturing variables") {
-		t.Errorf("capturing in an image that is too old:\n%s", got)
-	}
+	s.waitFor("Playbook completed successfully", 90*time.Second)
 	if tab := captureVariablesTab(s); tab != "" {
 		t.Errorf("a Variables tab from an image that is too old:\n%s", tab)
 	}

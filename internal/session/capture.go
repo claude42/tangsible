@@ -26,7 +26,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/runner"
 )
 
-// Capturing run (design-docs/RunDebugConvergence.md): with the experimental
+// Capturing run (design-docs/RunDebugConvergence.md): with the
 // [general] capture_variables key on, run/rerun/role start ansible-playbook
 // under debug's hook launcher. It parks before every task on every host just
 // long enough for a task_vars snapshot, which feeds the same Variables and
@@ -108,8 +108,9 @@ func captureUnavailable() string {
 }
 
 // activateCapture makes every generation from now on a capturing one when
-// [general] capture_variables asks for it and the ansible-core in use
-// allows it, a plain one otherwise (with a warning after exit). Call after
+// [general] capture_variables (on by default) asks for it and the ansible-core
+// in use allows it, a plain one otherwise (with a warning after exit when the
+// key is set explicitly, silently when it is just the default). Call after
 // the execution environment is settled, as the answer depends on it.
 func activateCapture() {
 	if !config.CaptureVariablesEnabled(config.MergedSettingsConfig()) {
@@ -118,7 +119,9 @@ func activateCapture() {
 	}
 	if why := captureUnavailable(); why != "" {
 		runner.SetCapture(nil)
-		config.QueueWarning("tangsible: capture_variables is set but not used: " + why)
+		if config.CaptureVariablesSet(config.MergedSettingsConfig()) {
+			config.QueueWarning("tangsible: capture_variables is set but not used: " + why)
+		}
 		return
 	}
 	runner.SetCapture(&runner.Capture{Script: []byte(debughooks.Script), Attach: attachCapture})

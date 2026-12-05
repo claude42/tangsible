@@ -676,10 +676,13 @@ func TestCaptureVariablesEnabled(t *testing.T) {
 		name, project, global string
 		want                  bool
 	}{
-		{"off when unset", "", "", false},
+		{"on when unset", "", "", true},
+		{"off in the project", "[general]\ncapture_variables = false\n", "", false},
+		{"off globally", "", "[general]\ncapture_variables = false\n", false},
 		{"on in the project", "[general]\ncapture_variables = true\n", "", true},
 		{"on globally", "", "[general]\ncapture_variables = true\n", true},
 		{"an explicit false in the project beats the global true", "[general]\ncapture_variables = false\n", "[general]\ncapture_variables = true\n", false},
+		{"an explicit true in the project beats the global false", "[general]\ncapture_variables = true\n", "[general]\ncapture_variables = false\n", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

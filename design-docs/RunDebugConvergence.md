@@ -1,8 +1,8 @@
 # Run and debug: one engine?
 
 Status: **discussion** (2026-12-05). Steps 2 and 3 of the plan (debug in an
-EE) are **built**, see "Debug in an EE"; step 4 exists as an undocumented
-experiment, see "Capturing run (experimental)". Nothing else is decided or
+EE) are **built**, see "Debug in an EE"; step 4 is built and on by default, see
+"Capturing run". Nothing else is decided or
 built.
 
 ## Situation
@@ -190,14 +190,12 @@ start is not the bottleneck.
 
 Spike scripts: scratchpad only (`launcher_fifo.py`, `driver.py`, `run.sh`).
 
-## Capturing run (experimental)
+## Capturing run
 
-Plan step 4, built to judge its cost on real playbooks. **Deliberately not in
-the README, man pages, Changelog, `ConfigOptions.md` or `examples/`**: it may
-change or go.
+Plan step 4. Now **on by default**, and **deliberately not in the README, man
+pages, Changelog, `ConfigOptions.md` or `examples/`**: it may change or go.
 
-Switch: `[general] capture_variables = true` (any config tier; off by
-default). `run`, `rerun` and `role` (also after the re-run dialog switches the
+Switch: `[general] capture_variables` (any config tier; on unless `false`). `run`, `rerun` and `role` (also after the re-run dialog switches the
 EE) then start under the hook launcher with `TANGSIBLE_HOOK_STOPS=queue`:
 `runner.SpawnGeneration` runs the launcher instead of `ansible-playbook`
 (host: fds 4/5; EE: `NewEEHookRun`), the callback plugin, raw output (`o`
@@ -206,12 +204,13 @@ every queue stop on every host a goroutine (`session/capture.go`) asks for a
 snapshot (`captureSnapshot`, shared with debug) and answers `go`. The
 snapshots go through an inbox (the first generation is spawned before any
 session exists) into debug's own caches, keyed by (task label, host), so the
-drill-down's Variables and Resolved tabs work for every task unchanged. The
-top bar says `capturing variables`.
+drill-down's Variables and Resolved tabs work for every task unchanged. Nothing
+marks a capturing run on screen.
 
 - **Fallback:** the launcher's probe (once per image) and ansible-core 2.19+
   (values must be maskable) are checked first; otherwise the run is plain and
-  a warning is printed after exit.
+  a warning is printed after exit if the key is set (nothing when it is just
+  the default).
 - **Strategy:** unlike debug, plays keep their strategy
   (`TANGSIBLE_HOOK_STRATEGY=keep` skips the launcher's `force_linear`; test
   `test_the_strategy_is_kept_when_asked`). The strategy thread is parked

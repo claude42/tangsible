@@ -148,11 +148,10 @@ type SettingsConfig struct {
 		// (theme.go). "" (the default) means no theme; ColorsConfig's
 		// own keys and the hardcoded defaults are all that apply.
 		Theme string `toml:"theme"`
-		// CaptureVariables is an experiment, deliberately undocumented
-		// outside design-docs/RunDebugConvergence.md: run/rerun/role start
-		// under debug's hook launcher and keep every task's variables, so the
-		// drill-down offers Variables and Resolved tabs for any task. Off by
-		// default; meant for judging its cost on real playbooks.
+		// CaptureVariables: run/rerun/role start under debug's hook launcher
+		// and keep every task's variables, so the drill-down offers Variables
+		// and Resolved tabs for any task (design-docs/RunDebugConvergence.md).
+		// On unless set to false.
 		CaptureVariables *bool `toml:"capture_variables"`
 	} `toml:"general"`
 
@@ -276,10 +275,16 @@ func DefaultTreeExpanded(cfg SettingsConfig) bool {
 	return strings.EqualFold(cfg.General.DefaultTreeState, "expanded")
 }
 
-// CaptureVariablesEnabled reports the experimental capture_variables key (off
-// unless set).
+// CaptureVariablesEnabled reports the capture_variables key (on unless set to
+// false).
 func CaptureVariablesEnabled(cfg SettingsConfig) bool {
-	return cfg.General.CaptureVariables != nil && *cfg.General.CaptureVariables
+	return cfg.General.CaptureVariables == nil || *cfg.General.CaptureVariables
+}
+
+// CaptureVariablesSet reports whether capture_variables is set at all, as
+// opposed to being on by default.
+func CaptureVariablesSet(cfg SettingsConfig) bool {
+	return cfg.General.CaptureVariables != nil
 }
 
 // TwoPaneLayoutEnabled reports whether the two-pane drill-down

@@ -683,7 +683,7 @@ thin constructor/wiring shell.
     own `justSet` marker is cleared), `debugChromeStyle`/
     `debugChromeBg`/`debugRefreshChrome` (the two extra chrome states on
     top of the four plain-run ones).
-  - **capture.go** (+ `_test.go`) - the experimental capturing run
+  - **capture.go** (+ `_test.go`) - the capturing run
     (`[general] capture_variables`, `RunDebugConvergence.md`): `activateCapture`
     (probe, 2.19+ gate, fallback warning), `attachCapture` (snapshot at every
     queue stop, then go), the inbox that feeds `debugStoreSnapshot`.
