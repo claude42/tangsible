@@ -561,6 +561,24 @@ func (s *liveSession) debugCaptureSnapshot(sess debugrun.Driver) (json.RawMessag
 	if !debugShowsVariables() {
 		return nil, snapshotMeta{}, false
 	}
+	raw, meta, ok := captureSnapshot(sess)
+	if !ok {
+		return nil, snapshotMeta{}, false
+	}
+	raw, regName := mergeRegisteredResultNamed(raw, sess)
+	if regName != "" {
+		if meta.origins == nil {
+			meta.origins = map[string]string{}
+		}
+		meta.origins[regName] = "registered"
+	}
+	return raw, meta, true
+}
+
+// captureSnapshot asks the paused launcher for the task's variables with
+// their vault mask and origins, falling back to the bare variables when the
+// snapshot helper is unusable. ok is false when even that fails.
+func captureSnapshot(sess debugrun.Driver) (json.RawMessage, snapshotMeta, bool) {
 	var meta snapshotMeta
 	raw, err := sess.Snapshot()
 	if err == nil {
@@ -580,13 +598,6 @@ func (s *liveSession) debugCaptureSnapshot(sess debugrun.Driver) (json.RawMessag
 		if err != nil {
 			return nil, snapshotMeta{}, false
 		}
-	}
-	raw, regName := mergeRegisteredResultNamed(raw, sess)
-	if regName != "" {
-		if meta.origins == nil {
-			meta.origins = map[string]string{}
-		}
-		meta.origins[regName] = "registered"
 	}
 	return raw, meta, true
 }

@@ -15,6 +15,7 @@
 package session
 
 import (
+	"encoding/json"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -573,6 +574,9 @@ func (s *liveSession) submitRerun() {
 		}
 		runner.SetExecutionEnvironment(config.ResolveEE(config.MergedSettingsConfig(), o))
 	}
+	if !s.debug.mode {
+		activateCapture() // the environment may have changed
+	}
 	s.closeDialogs()
 
 	if s.view.data != nil {
@@ -599,6 +603,9 @@ func (s *liveSession) submitRerun() {
 	s.lastAppliedSelectedIndex = -1 // a fresh generation's row 0 must not
 	// be mistaken for "no change" just because it happens to match
 	// whatever index the previous generation last applied.
+	s.debug.taskVarsCache = map[debugVarsKey]json.RawMessage{} // captured variables too
+	s.debug.vaultMaskCache = map[debugVarsKey]vaultMask{}
+	s.debug.originCache = map[debugVarsKey]map[string]string{}
 	s.resolveCache = map[resolveKey]uikit.ResolvedRender{} // a new generation
 	// means new vars/facts - any cached "Resolved" render is for a
 	// previous generation's own values and must not linger.

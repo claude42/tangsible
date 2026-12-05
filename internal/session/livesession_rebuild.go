@@ -209,10 +209,20 @@ func (s *liveSession) topBarLabel() string {
 // revisit replay shows the plain name - the setting says nothing about the
 // run on screen.
 func (s *liveSession) topBarName() string {
-	if ee := runner.ExecutionEnvironment(); ee != nil && !s.revisitActive && !s.debug.mode {
-		return s.playbookName + " (EE: " + eepkg.ShortImageName(ee.Image) + ")"
+	if s.revisitActive || s.debug.mode {
+		return s.playbookName
 	}
-	return s.playbookName
+	var notes []string
+	if ee := runner.ExecutionEnvironment(); ee != nil {
+		notes = append(notes, "EE: "+eepkg.ShortImageName(ee.Image))
+	}
+	if runner.ActiveCapture() != nil {
+		notes = append(notes, "capturing variables")
+	}
+	if len(notes) == 0 {
+		return s.playbookName
+	}
+	return s.playbookName + " (" + strings.Join(notes, ", ") + ")"
 }
 
 // chromeColorName is s.chromeBg's own tag-name equivalent - "navy"/

@@ -148,6 +148,12 @@ type SettingsConfig struct {
 		// (theme.go). "" (the default) means no theme; ColorsConfig's
 		// own keys and the hardcoded defaults are all that apply.
 		Theme string `toml:"theme"`
+		// CaptureVariables is an experiment, deliberately undocumented
+		// outside design-docs/RunDebugConvergence.md: run/rerun/role start
+		// under debug's hook launcher and keep every task's variables, so the
+		// drill-down offers Variables and Resolved tabs for any task. Off by
+		// default; meant for judging its cost on real playbooks.
+		CaptureVariables *bool `toml:"capture_variables"`
 	} `toml:"general"`
 
 	// ExecutionEnvironment is the [execution_environment] table
@@ -268,6 +274,12 @@ func TemplateHostsMax(cfg SettingsConfig) int {
 // itself is reported separately, once per file (settingswarn.go).
 func DefaultTreeExpanded(cfg SettingsConfig) bool {
 	return strings.EqualFold(cfg.General.DefaultTreeState, "expanded")
+}
+
+// CaptureVariablesEnabled reports the experimental capture_variables key (off
+// unless set).
+func CaptureVariablesEnabled(cfg SettingsConfig) bool {
+	return cfg.General.CaptureVariables != nil && *cfg.General.CaptureVariables
 }
 
 // TwoPaneLayoutEnabled reports whether the two-pane drill-down
@@ -608,6 +620,7 @@ func MergedSettingsConfig() SettingsConfig {
 	merged.General.NotifyTaskFailedMax = firstNonNil(project.General.NotifyTaskFailedMax, global.General.NotifyTaskFailedMax, system.General.NotifyTaskFailedMax)
 	merged.General.TemplateHostsMax = firstNonNil(project.General.TemplateHostsMax, global.General.TemplateHostsMax, system.General.TemplateHostsMax)
 	merged.General.ColorScheme = firstNonEmpty(project.General.ColorScheme, global.General.ColorScheme, system.General.ColorScheme)
+	merged.General.CaptureVariables = firstNonNil(project.General.CaptureVariables, global.General.CaptureVariables, system.General.CaptureVariables)
 	merged.General.Theme = firstNonEmpty(project.General.Theme, global.General.Theme, system.General.Theme)
 	mergeEE(&merged, project, global, system)
 	merged.Colors = mergeColors(project.Colors, global.Colors, system.Colors)

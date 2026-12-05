@@ -191,10 +191,12 @@ func SpawnHooks(playbook string, args []string) (*HookSession, error) {
 // pump starts the two readers every hooked session has: the child's own
 // output, of which only the tail is kept, and the launcher's events.
 func (s *HookSession) pump(stdoutR, hookR io.ReadCloser) {
-	go func() {
-		_, _ = io.Copy(&s.tail, stdoutR)
-		stdoutR.Close()
-	}()
+	if stdoutR != nil {
+		go func() {
+			_, _ = io.Copy(&s.tail, stdoutR)
+			stdoutR.Close()
+		}()
+	}
 	go func() {
 		defer close(s.hook)
 		defer hookR.Close()
@@ -212,6 +214,18 @@ func (s *HookSession) pump(stdoutR, hookR io.ReadCloser) {
 			}
 		}
 	}()
+}
+
+// AttachHooks is a HookSession over the launcher's two channels when somebody
+// else owns the process (a capturing run, runner.Capture): it only talks, so
+// the process-level methods (Signal, Process, EventStream) do nothing and
+// Close just closes the command channel - which makes a parked launcher quit.
+// It must keep answering until it sees eof, as the launcher stays parked
+// until told to go.
+func AttachHooks(commands io.WriteCloser, events io.ReadCloser) *HookSession {
+	s := &HookSession{cmdW: commands, hook: make(chan hookEvent, 64)}
+	s.pump(nil, events)
+	return s
 }
 
 // SpawnHooksEE is SpawnHooks in the active execution environment
@@ -402,19 +416,27 @@ func (s *HookSession) EventStream() <-chan runner.StreamItem { return s.events }
 
 // Signal implements Driver.
 func (s *HookSession) Signal(sig os.Signal) error {
-	if s.cmd.Process == nil {
+	if s.cmd == nil || s.cmd.Process == nil {
 		return nil
 	}
 	return s.cmd.Process.Signal(sig)
 }
 
 // Process implements Driver.
-func (s *HookSession) Process() *os.Process { return s.cmd.Process }
+func (s *HookSession) Process() *os.Process {
+	if s.cmd == nil {
+		return nil
+	}
+	return s.cmd.Process
+}
 
 // Close implements Driver. Closing the command pipe makes a parked launcher
 // quit (never resume), and a running one notices at its next hook.
 func (s *HookSession) Close() error {
 	s.cmdW.Close()
+	if s.cmd == nil {
+		return nil // attached: the process is somebody else's
+	}
 	if s.waited != nil {
 		<-s.waited
 		return s.waitErr

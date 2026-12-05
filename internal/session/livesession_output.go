@@ -134,7 +134,7 @@ func (s *liveSession) showOutputWithOrigin(task *playbook.TaskNode, host string,
 	snapshot, haveSnapshot := s.debug.taskVarsCache[varsKey]
 	// Vaulted values never reach the render (design-docs/Data Tagging.md).
 	snapshot = maskSnapshot(snapshot, s.debug.vaultMaskCache[varsKey])
-	shouldResolve := !cached && s.debug.mode && haveSnapshot
+	shouldResolve := !cached && s.varsCaptured() && haveSnapshot
 	if shouldResolve {
 		resolved = uikit.ResolvedRender{Pending: true}
 		s.resolveCache[key] = resolved

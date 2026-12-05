@@ -1,7 +1,9 @@
 # Run and debug: one engine?
 
 Status: **discussion** (2026-12-05). Steps 2 and 3 of the plan (debug in an
-EE) are **built**, see "Debug in an EE"; nothing else is decided or built.
+EE) are **built**, see "Debug in an EE"; step 4 exists as an undocumented
+experiment, see "Capturing run (experimental)". Nothing else is decided or
+built.
 
 ## Situation
 
@@ -187,6 +189,38 @@ then 0.4 s; a bare `podman run --rm ... true` takes 0.17 s, so the container
 start is not the bottleneck.
 
 Spike scripts: scratchpad only (`launcher_fifo.py`, `driver.py`, `run.sh`).
+
+## Capturing run (experimental)
+
+Plan step 4, built to judge its cost on real playbooks. **Deliberately not in
+the README, man pages, Changelog, `ConfigOptions.md` or `examples/`**: it may
+change or go.
+
+Switch: `[general] capture_variables = true` (any config tier; off by
+default). `run`, `rerun` and `role` (also after the re-run dialog switches the
+EE) then start under the hook launcher with `TANGSIBLE_HOOK_STOPS=queue`:
+`runner.SpawnGeneration` runs the launcher instead of `ansible-playbook`
+(host: fds 4/5; EE: `NewEEHookRun`), the callback plugin, raw output (`o`
+view, user's callback, color) and exit status are as in a plain run. For
+every queue stop on every host a goroutine (`session/capture.go`) asks for a
+snapshot (`captureSnapshot`, shared with debug) and answers `go`. The
+snapshots go through an inbox (the first generation is spawned before any
+session exists) into debug's own caches, keyed by (task label, host), so the
+drill-down's Variables and Resolved tabs work for every task unchanged. The
+top bar says `capturing variables`.
+
+- **Fallback:** the launcher's probe (once per image) and ansible-core 2.19+
+  (values must be maskable) are checked first; otherwise the run is plain and
+  a warning is printed after exit.
+- **Limits:** a play on `strategy: free` runs linear; no pause key; the
+  Variables tab shows the variables when the task *started* (not its own
+  `register:` value); the caches have no size limit (every snapshot holds the
+  host's facts), so memory grows with tasks x hosts.
+- **Cost** (10 hosts, 60 `set_fact` tasks, `run` in tmux): 4.7 s plain,
+  5.3-5.6 s capturing, about 0.5 s of it the one-time probe.
+- **Key match:** same (label, host) as debug, so tasks sharing a name share a
+  snapshot (the later one wins); a role's task is found under ansible's
+  `role : task` name (e2e `Run_CaptureVariablesForARoleTask`).
 
 ## Alternative idea, not part of the plan above: Variables without hooks
 

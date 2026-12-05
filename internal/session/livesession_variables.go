@@ -26,12 +26,23 @@ import (
 // variablesTabNote heads the debug drill-down's Variables tab.
 const variablesTabNote = "Variables at this task's pause; facts and ansible's own variables are left out\n\n"
 
+// variablesTabNote is the note above the Variables tab: debug shows what the
+// task saw when it paused, a capturing run when it was about to start.
+func (s *liveSession) variablesTabNote() string {
+	if s.debug.mode {
+		return variablesTabNote
+	}
+	return capturedVariablesTabNote
+}
+
+const capturedVariablesTabNote = "Variables when this task started on this host; facts and ansible's own variables are left out\n\n"
+
 // debugVariablesTab renders the drill-down's Variables tab for task on host
 // (debug mode only): the variables the debugger saw when the task paused,
 // vault values masked, each with where it was defined. ok is false when
 // there is nothing to show (not debug mode, or the task never paused).
 func (s *liveSession) debugVariablesTab(task *playbook.TaskNode, host string) (text string, ok bool) {
-	if !s.debug.mode {
+	if !s.varsCaptured() {
 		return "", false
 	}
 	key := debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}
@@ -42,7 +53,7 @@ func (s *liveSession) debugVariablesTab(task *playbook.TaskNode, host string) (t
 	snapshot = maskSnapshot(snapshot, s.debug.vaultMaskCache[key])
 	labels := s.debug.originCache[key]
 	text, err := uikit.RenderVariablesYAML(variablesWithoutBulk(snapshot, labels), labels,
-		"["+uikit.AnnotationColor+"]"+variablesTabNote+"[-]", "No variables.\n")
+		"["+uikit.AnnotationColor+"]"+s.variablesTabNote()+"[-]", "No variables.\n")
 	if err != nil {
 		return "", false
 	}

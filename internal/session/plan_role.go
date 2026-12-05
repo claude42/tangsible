@@ -59,6 +59,7 @@ func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 	if serr != nil {
 		return sessionPlan{}, serr
 	}
+	activateCapture()
 
 	// The stub is built either way: only the spawn is what a forced dialog
 	// defers. Registered for cleanup at once - the runner calls the set
