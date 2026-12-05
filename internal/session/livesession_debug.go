@@ -533,11 +533,19 @@ func (s *liveSession) debugStoreSnapshot(key debugVarsKey, raw json.RawMessage, 
 // that needs one stays absent (design-docs/DebugMode.md, "Variables before
 // 2.19"). A variable so that a test can show either side.
 //
-// In an execution environment the image's ansible-core is 2.19 or newer
-// (debugrun.ProbeHooksEE refuses older ones), whatever the host has.
+// In an execution environment it is the image's ansible-core that counts
+// (debugImageAnsible, from debugrun.ProbeHooksEE), whatever the host has; a
+// version that is not known counts as too old.
 var debugShowsVariables = func() bool {
-	return runner.ExecutionEnvironment() != nil || ansiblever.HostOrigins()
+	if runner.ExecutionEnvironment() != nil {
+		return ansiblever.VersionAtLeast(debugImageAnsible, ansiblever.MinOrigins)
+	}
+	return ansiblever.HostOrigins()
 }
+
+// debugImageAnsible is the ansible-core version of the execution
+// environment's image, set once by planDebug before the session starts.
+var debugImageAnsible string
 
 // debugCaptureSnapshot runs the task_vars capture sequence (Query of
 // the callback plugin's tangsible_snapshot + mergeRegisteredResult +

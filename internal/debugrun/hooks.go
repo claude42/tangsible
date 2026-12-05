@@ -30,7 +30,6 @@ import (
 	"sync"
 	"time"
 
-	"code.aw.net/claude/tangsible/internal/ansiblever"
 	"code.aw.net/claude/tangsible/internal/debughooks"
 	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -520,34 +519,30 @@ func ProbeHooks() string {
 	return why
 }
 
-// MinEEAnsible is the oldest ansible-core (2.minor) debug accepts in an
-// execution environment: from 2.19 on the controller needs Python 3.11, and
-// values carry the tags the Variables tab relies on.
-const MinEEAnsible = 19
-
 // ProbeHooksEE is ProbeHooks for the active execution environment: the
 // launcher's probe mode runs in the image, under the interpreter of its own
-// ansible-playbook. An ansible-core older than MinEEAnsible is refused here.
-func ProbeHooksEE() string {
+// ansible-playbook. It also returns the image's ansible-core version ("" when
+// it cannot hook), which decides whether variables can be shown.
+func ProbeHooksEE() (why, version string) {
 	dir, err := os.MkdirTemp("", "tangsible-probe-")
 	if err != nil {
-		return "the launcher probe failed: " + err.Error()
+		return "the launcher probe failed: " + err.Error(), ""
 	}
 	defer os.RemoveAll(dir)
 	script := filepath.Join(dir, "launcher.py")
 	if err := os.WriteFile(script, []byte(debughooks.Script), 0o600); err != nil {
-		return "the launcher probe failed: " + err.Error()
+		return "the launcher probe failed: " + err.Error(), ""
 	}
 	cmd, err := runner.NewToolCommand("sh", []string{"-c", ee.LauncherShell(script), "sh"},
 		runner.ToolOptions{Scratch: []string{dir}, Env: []string{"TANGSIBLE_HOOK_PROBE=1"}})
 	if err != nil {
-		return "the launcher probe failed: " + err.Error()
+		return "the launcher probe failed: " + err.Error(), ""
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	done := make(chan error, 1)
 	if err := cmd.Start(); err != nil {
-		return "the launcher probe failed: " + err.Error()
+		return "the launcher probe failed: " + err.Error(), ""
 	}
 	go func() { done <- cmd.Wait() }()
 	select {
@@ -555,13 +550,9 @@ func ProbeHooksEE() string {
 	case <-time.After(3 * time.Minute): // a container that is slow to start
 		_ = cmd.Process.Kill()
 		runner.KillActiveContainer()
-		return "the launcher probe timed out"
+		return "the launcher probe timed out", ""
 	}
-	why, version := probeResult(stdout.Bytes(), stderr.String(), err)
-	if why == "" && !ansiblever.VersionAtLeast(version, MinEEAnsible) {
-		return fmt.Sprintf("debug in an execution environment needs ansible-core 2.%d or newer in the image, it has %s", MinEEAnsible, version)
-	}
-	return why
+	return probeResult(stdout.Bytes(), stderr.String(), err)
 }
 
 // probeResult reads the launcher's probe-mode answer: "" when it can hook

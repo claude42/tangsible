@@ -383,7 +383,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
 - **Execution environments** (`ExecutionEnvironments.md`): `run`/`rerun`/
   `role` (and a rerun from `revisit`) run in a podman container when
   `[execution_environment]` or `--ee` names an image (`--no-ee` forces the
-  host); `debug` too (top bar: `EE: image`; it needs ansible-core 2.19+ in the image, its launcher's channels are FIFOs, `runner.NewEEHookRun`/`debugrun.SpawnHooksEE`/`ProbeHooksEE`; `ExecutionEnvironments.md`, "Debug mode in an EE"). `internal/ee.Build` is pure; `runner/ee.go`
+  host); `debug` too (top bar: `EE: image`; the image is held to the same ansible-core rules as the host (`debugImageAnsible`), its launcher's channels are FIFOs, `runner.NewEEHookRun`/`debugrun.SpawnHooksEE`/`ProbeHooksEE`; `ExecutionEnvironments.md`, "Debug mode in an EE"). `internal/ee.Build` is pure; `runner/ee.go`
   owns the active setting, the image pull (before any TUI) and the
   per-generation event FIFO (opened non-blocking plus a held write end
   that closes when the engine's stderr ends - never rely on the fd

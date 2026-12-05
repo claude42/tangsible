@@ -15,7 +15,7 @@ task by task, and inspect and change each paused task's own variables.
 
 Plays with another strategy than *linear* run as *linear*; the top bar says so.
 
-Runs in the execution environment named in *config.toml* (*tangsible*(1)) like *tangsible-run*(1) does; the top bar shows the image. The image needs ansible-core 2.19 or newer.
+Runs in the execution environment named in *config.toml* (*tangsible*(1)) like *tangsible-run*(1) does; the top bar shows the image.
 
 On startup, *debug* shows every play and task the run will touch, so breakpoints
 can be armed before the first *F5*/*F10*/*F11*/*F12*.

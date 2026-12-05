@@ -336,7 +336,7 @@ Pass an image with `--ee`:
 tangsible run -i hosts --ee ghcr.io/ansible-community/community-ee-base:latest [playbook.yml]
 ```
 
-The same EE support is available for `tangsible role` and `tangsible debug` (the image needs ansible-core 2.19 or newer for `debug`).
+The same EE support is available for `tangsible role` and `tangsible debug`.
 
 ### Generate an EE definition
 

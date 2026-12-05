@@ -27,7 +27,7 @@ task**, not only the one where the run was stopped.
 | Tree | grown by `PlaybookState.Apply` | seeded from a `--list-tasks` skeleton, resolved by `debugverb.Cursor` |
 | Console | user's callback, color on, `o` view | `minimal`, no color, only a 16 KB tail kept for errors |
 | Strategy | any | forced `linear` |
-| EE | yes | yes (ansible-core 2.19+ in the image) |
+| EE | yes | yes (same ansible-core rules as the host) |
 | Variables | no | snapshot of `task_vars` at **every** queue stop, cached per (task, host) |
 
 Debug already snapshots every task (`debugOnPause`, cache `taskVarsCache`),
@@ -148,11 +148,14 @@ Needed:
   with `podman exec` saves more but needs its own lifecycle (cleanup on
   every exit path, stray workers). Measure the start time first.
 
-### Decision: ansible-core 2.19+ in the image
+### Decision: the image follows the host's ansible-core rules
 
-Debug in an EE requires ansible-core 2.19 or newer in the image, else a clear
-error. That implies Python 3.11+ on the controller, so the launcher needs no
-old-Python care, and the Variables tab is always available.
+First decided as "2.19+ in the image", then relaxed: the launcher already runs
+on 2.16 - 2.22 on the host and uses the image's own interpreter, so the image
+is held to the same rules. The launcher's probe refuses a `StrategyBase` it
+cannot hook; the Variables/Resolved tabs and watch values are off before
+2.19 (vaulted values cannot be told apart), judged from the version the probe
+in the image reports (`debugImageAnsible`, unknown counts as too old).
 
 ### Spike result (2026-12-05)
 

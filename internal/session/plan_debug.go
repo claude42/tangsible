@@ -47,11 +47,16 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 	// Whether the launcher can hook this ansible-core is asked while the
 	// skeleton is probed (both import ansible, so the wait overlaps).
 	unsupported := make(chan string, 1)
-	probe := debugrun.ProbeHooks
-	if eeImage != "" {
-		probe = debugrun.ProbeHooksEE
-	}
-	go func() { unsupported <- probe() }()
+	var imageAnsible string
+	go func() {
+		if eeImage == "" {
+			unsupported <- debugrun.ProbeHooks()
+			return
+		}
+		var why string
+		why, imageAnsible = debugrun.ProbeHooksEE()
+		unsupported <- why
+	}()
 	prep, prepCleanup, perr := debugverb.PrepareSession(args)
 	why := <-unsupported
 	if perr != nil {
@@ -62,6 +67,7 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 		return sessionPlan{}, startFailure(1, "tangsible: debug cannot hook the %s (%s)\nSupported: see design-docs/DebugHooks.md, \"Tested releases\"", hookTarget(eeImage), firstLine(why, 200))
 	}
 	env.cleanup.add(prepCleanup)
+	debugImageAnsible = imageAnsible
 
 	state, nodes, nodePlay := debugverb.SeedState(prep.Skeleton)
 	// One tracker for the progress bar and the cursor that advances it as

@@ -21,9 +21,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/debugrun"
 	"code.aw.net/claude/tangsible/internal/debugverb"
 	"code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
@@ -154,6 +156,23 @@ func TestDebugStoreSnapshotInvalidatesResolved(t *testing.T) {
 	for _, rk := range []resolveKey{{get, "h2"}, {other, "h1"}, {handler, "h1"}} {
 		if _, ok := s.resolveCache[rk]; !ok {
 			t.Errorf("the render of %s on %s was dropped", rk.task.Name, rk.host)
+		}
+	}
+}
+
+// In an execution environment the image's ansible-core decides whether
+// variables are shown, whatever the host has; an unknown version hides them.
+func TestDebugShowsVariablesFollowsTheImage(t *testing.T) {
+	runner.SetExecutionEnvironment(&config.EESettings{Image: "example.invalid/ee:1", PullPolicy: "never"})
+	defer runner.SetExecutionEnvironment(nil)
+	defer func(v string) { debugImageAnsible = v }(debugImageAnsible)
+	for version, want := range map[string]bool{
+		"2.18.20": false, "2.16.0": false, "": false, "garbage": false,
+		"2.19.0": true, "2.19.0rc1": true, "2.22.1": true, "3.0.0": true,
+	} {
+		debugImageAnsible = version
+		if got := debugShowsVariables(); got != want {
+			t.Errorf("image ansible-core %q: shows variables = %v, want %v", version, got, want)
 		}
 	}
 }

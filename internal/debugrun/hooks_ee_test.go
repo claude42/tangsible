@@ -83,15 +83,15 @@ func TestProbeResult(t *testing.T) {
 
 func TestProbeHooksEE_RealImage(t *testing.T) {
 	hooksEEFixtureSetup(t)
-	if why := ProbeHooksEE(); why != "" {
-		t.Errorf("ProbeHooksEE = %q", why)
+	if why, version := ProbeHooksEE(); why != "" || version == "" {
+		t.Errorf("ProbeHooksEE = %q, %q", why, version)
 	}
 }
 
 func TestProbeHooksEE_MissingImage(t *testing.T) {
 	hooksEEFixtureSetup(t)
 	runner.SetExecutionEnvironment(&config.EESettings{Image: "localhost/tangsible-no-such-image", PullPolicy: "never"})
-	if why := ProbeHooksEE(); !strings.HasPrefix(why, "the launcher probe failed") {
+	if why, _ := ProbeHooksEE(); !strings.HasPrefix(why, "the launcher probe failed") {
 		t.Errorf("ProbeHooksEE = %q", why)
 	}
 }

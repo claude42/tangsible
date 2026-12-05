@@ -164,9 +164,10 @@ command FIFO, which the launcher treats as quit, as for a pipe.
 
 The hook probe and the `--list-tasks` skeleton run in the image too
 (`debugrun.ProbeHooksEE`, `runner.NewToolCommand`), so the tree and the
-verdict describe the image's ansible and collections. The image needs
-ansible-core 2.19 or newer, else debug refuses to start with a message: that
-implies Python 3.11+, and the Variables tab is always available.
+verdict describe the image's ansible and collections. The image is held
+to the host's ansible-core rules: the launcher's probe refuses one it cannot
+hook, and the version it reports (`debugImageAnsible`) decides whether
+variables are shown (2.19+, as on the host).
 
 Exit codes: a failure of the engine itself (125-127: no such image, cannot
 start) happens before the launcher's hello, so the session reports podman's
