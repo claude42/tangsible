@@ -716,7 +716,7 @@ thin constructor/wiring shell.
   the Python assignment target `internal/debugrun.Session.Set` writes
   into the live debugger's `task_vars`.
 - **livesession_popup.go** (+ `_test.go`) - the click pop-up of the Task
-  definition tab: `infoPopup` (labelled rows, optional button), painted from
+  definition tab: `infoPopup` (labelled rows, optional buttons), painted from
   the application's after-draw hook (no tview page, so no focus handling),
   its key/mouse handling, and the text helpers (`wordSpan`, `wrapText`,
   `truncateRunes`).
@@ -724,6 +724,10 @@ thin constructor/wiring shell.
   pop-up (design-docs/DebugMode.md, "Mouse support"): looks the clicked word
   up like a watch expression (vaulted values masked) and shows name, value and
   origin with a Watch button.
+- **livesession_varjump.go** - the pop-up's Show in Variables button
+  (design-docs/DebugMode.md, "Dicts and lists in the variable explorer"):
+  finds a variable's row in the Variables tab's YAML (`variablesTextRow`),
+  opens the drill-down if needed and scrolls there.
 - **livesession_contexthelp.go** - the context-help pop-up
   (design-docs/Context Help.md): reads the clicked word from tcell's cells
   (`readTaskDefClick`), maps it to a source line by content
