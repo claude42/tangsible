@@ -27,6 +27,7 @@
 
 ### Fixed
 
+- `terminal_progress` in `config.toml` was ignored
 - `tangsible ee inspect`: improved error message, when no tag has been specified and image has no `latest` tag
 - `tangsible ee inspect`: a base image without python3 (a plain distribution image such as `fedora`) no longer disables the comparison: its packages are listed with `rpm`/`dpkg-query`, and everything Python or Ansible in the image shows as added
 - `tangsible ee init`: a package an implied-dependency rule asks for (`rsync` for `synchronize`, `dnspython` for `dig`, `hvac` for `hashi_vault`) is no longer added when the base image already provides it (the binary exists, the Python module imports)

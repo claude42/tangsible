@@ -624,6 +624,7 @@ func MergedSettingsConfig() SettingsConfig {
 	merged.General.NotifyTaskFailed = firstNonEmpty(project.General.NotifyTaskFailed, global.General.NotifyTaskFailed, system.General.NotifyTaskFailed)
 	merged.General.NotifyTaskFailedMax = firstNonNil(project.General.NotifyTaskFailedMax, global.General.NotifyTaskFailedMax, system.General.NotifyTaskFailedMax)
 	merged.General.TemplateHostsMax = firstNonNil(project.General.TemplateHostsMax, global.General.TemplateHostsMax, system.General.TemplateHostsMax)
+	merged.General.TerminalProgress = firstNonEmpty(project.General.TerminalProgress, global.General.TerminalProgress, system.General.TerminalProgress)
 	merged.General.ColorScheme = firstNonEmpty(project.General.ColorScheme, global.General.ColorScheme, system.General.ColorScheme)
 	merged.General.CaptureVariables = firstNonNil(project.General.CaptureVariables, global.General.CaptureVariables, system.General.CaptureVariables)
 	merged.General.Theme = firstNonEmpty(project.General.Theme, global.General.Theme, system.General.Theme)
