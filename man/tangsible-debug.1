@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-debug" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible-debug" "1" "2026-12-05" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-debug - step through a playbook, set breakpoints, watch variables.\&
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible debug\fR [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible debug\fR [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -22,9 +22,23 @@ task by task, and inspect and change each paused task'\&s own variables.\&
 .PP
 Plays with another strategy than \fBlinear\fR run as \fBlinear\fR; the top bar says so.\&
 .PP
+Runs in the execution environment named in \fBconfig.\&toml\fR (\fBtangsible\fR(1)) like \fBtangsible-run\fR(1) does; the top bar shows the image.\& The image needs ansible-core 2.\&19 or newer.\&
+.PP
 On startup, \fBdebug\fR shows every play and task the run will touch, so breakpoints
 can be armed before the first \fBF5\fR/\fBF10\fR/\fBF11\fR/\fBF12\fR.\&
 .PP
+.SH OPTIONS
+.PP
+\fB--ee\fR \fIimage\fR
+.RS 4
+Debug inside this execution environment image (podman); overrides the \fBimage\fR in \fBconfig.\&toml\fR.\&
+.PP
+.RE
+\fB--no-ee\fR
+.RS 4
+Debug on the host even if \fBconfig.\&toml\fR names an image.\&
+.PP
+.RE
 .SH CONTROLS
 .PP
 Six keys exist only for this verb, on top of everything \fBtangsible-run\fR(1)

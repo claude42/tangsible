@@ -4,6 +4,7 @@
 
 ### Added
 
+- `tangsible debug` runs in an execution environment (`--ee`, or the configured image; `--no-ee` for the host)
 - `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to after the fact as before.
 - `tangsible ee inspect [--base image] [image]`: inspects an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, what was added on top of the image. Can also run `ee verify`'s checks
 - `tangsible ee init -f <file>` writes the draft to another file than `execution-environment.yml`, like `verify`, `build` and `push` take `-f`
@@ -54,7 +55,6 @@
 ### Changed
 
 - The host verb's Facts tab shows fact names without `ansible_` (`architecture`, as in `ansible_facts['architecture']`), with a hint line saying so
-- `debug` no longer needs `--no-ee` when an execution environment is configured: it always runs on the host, and the top bar says `(host, not EE: image)`
 - `ee init` without `--base`/`base_image` now picks the community base image matching your host's ansible-core; `--latest` also takes newest base image.
 - `ee init -t/--tag <name>` (repeatable): writes the tags to `options.tags`.
 - `ee init --resolve-packages`: a binary several packages provide is now a commented list, one `# - package` line per candidate, so picking one means removing the `# `

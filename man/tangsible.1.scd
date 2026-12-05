@@ -193,7 +193,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 # LIMITATIONS
 
 - Interactive playbook elements (e.g. a bare *pause* task or *--step*) are not supported
-- Execution environments (podman only) apply to *run*, *rerun* and *role*; *debug* and the standalone verbs run on the host
+- Execution environments (podman only) apply to *run*, *rerun*, *role* and *debug*; the standalone verbs run on the host
 - Tangsible is developed and tested against inventories on the order of ten hosts, not fleet scale.
 
 # SEE ALSO

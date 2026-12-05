@@ -383,7 +383,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
 - **Execution environments** (`ExecutionEnvironments.md`): `run`/`rerun`/
   `role` (and a rerun from `revisit`) run in a podman container when
   `[execution_environment]` or `--ee` names an image (`--no-ee` forces the
-  host); `debug` ignores a configured image (top bar: `host, not EE`) and rejects `--ee`. `internal/ee.Build` is pure; `runner/ee.go`
+  host); `debug` too (top bar: `EE: image`; it needs ansible-core 2.19+ in the image, its launcher's channels are FIFOs, `runner.NewEEHookRun`/`debugrun.SpawnHooksEE`/`ProbeHooksEE`; `ExecutionEnvironments.md`, "Debug mode in an EE"). `internal/ee.Build` is pure; `runner/ee.go`
   owns the active setting, the image pull (before any TUI) and the
   per-generation event FIFO (opened non-blocking plus a held write end
   that closes when the engine's stderr ends - never rely on the fd
@@ -490,8 +490,8 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   which runs it as linear (`DebugMode.md`); a globally configured
   `free` isn't seen by the progress probe.
 - Execution environments (`ExecutionEnvironments.md`) are podman-only and
-  Linux-only, for `run`/`rerun`/`role` (and a rerun from `revisit`): no
-  docker, no macOS, not in `debug` or the standalone verbs. No
+  Linux-only, for `run`/`rerun`/`role`/`debug` (and a rerun from `revisit`): no
+  docker, no macOS, not in the standalone verbs. No
   ansible-runner. Only a subset of `ansible-playbook`'s CLI is surfaced.
 
 ## Writing user-facing text

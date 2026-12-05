@@ -6,7 +6,7 @@ tangsible-debug - step through a playbook, set breakpoints, watch variables.
 
 # SYNOPSIS
 
-*tangsible debug* [_ansible-playbook options_ ...] [_playbook.yml_]
+*tangsible debug* [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] [_playbook.yml_]
 
 # DESCRIPTION
 
@@ -15,8 +15,18 @@ task by task, and inspect and change each paused task's own variables.
 
 Plays with another strategy than *linear* run as *linear*; the top bar says so.
 
+Runs in the execution environment named in *config.toml* (*tangsible*(1)) like *tangsible-run*(1) does; the top bar shows the image. The image needs ansible-core 2.19 or newer.
+
 On startup, *debug* shows every play and task the run will touch, so breakpoints
 can be armed before the first *F5*/*F10*/*F11*/*F12*.
+
+# OPTIONS
+
+*--ee* _image_
+	Debug inside this execution environment image (podman); overrides the *image* in *config.toml*.
+
+*--no-ee*
+	Debug on the host even if *config.toml* names an image.
 
 # CONTROLS
 

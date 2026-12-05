@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible" "1" "2026-12-05" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -29,9 +29,7 @@ It also reruns and analyzes previous runs, debugs Jinja2 templates, shows host i
 .PP
 Every \fIverb\fR is documented in its own manual page.\& This page covers configuration, environment variables and files.\&
 .PP
-Options may come before or after a verb'\&s positional arguments; \fB--\fR ends the options.\&
-.PP
-The verb \fBrun\fR is optional: an invocation whose first argument is not a verb is a \fBrun\fR if that argument starts with \fB-\fR or ends in \fI.\&yml\fR or \fI.\&yaml\fR, so \fBtangsible site.\&yml -i hosts\fR is \fBtangsible run site.\&yml -i hosts\fR.\& \fBtangsible\fR alone is \fBrun\fR with the re-run dialog opened first (\fBrun_dialog = "never"\fR turns this off; see \fBtangsible-run\fR(1)).\& Any other first word is a usage error; a playbook without a \fI.\&yml\fR extension, or named like a verb, needs \fBtangsible run\fR.\& \fB--version\fR and \fB-V\fR as the first argument print the \fBtangsible version\fR output.\&
+The verb \fBrun\fR is optional: an invocation whose first argument is not a verb is a \fBrun\fR if that argument starts with \fB-\fR or ends in \fI.\&yml\fR or \fI.\&yaml\fR.\&
 .PP
 .SH VERBS
 .PP
@@ -286,7 +284,7 @@ Tangsible was ended by \fBSIGHUP\fR or \fBSIGTERM\fR while running \fBrun\fR, \f
 .IP \(bu 4
 Interactive playbook elements (e.\&g.\& a bare \fBpause\fR task or \fB--step\fR) are not supported
 .IP \(bu 4
-Execution environments (podman only) apply to \fBrun\fR, \fBrerun\fR and \fBrole\fR; \fBdebug\fR and the standalone verbs run on the host
+Execution environments (podman only) apply to \fBrun\fR, \fBrerun\fR, \fBrole\fR and \fBdebug\fR; the standalone verbs run on the host
 .IP \(bu 4
 Tangsible is developed and tested against inventories on the order of ten hosts, not fleet scale.\&
 .PD

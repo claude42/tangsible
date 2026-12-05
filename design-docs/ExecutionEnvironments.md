@@ -2,9 +2,9 @@
 
 ## Status
 
-**Implemented** for `run`, `rerun` and `role` (and reruns started from
-`revisit`) with podman on Linux. Not supported: docker, macOS, `debug`,
-and the standalone verbs (`host`, `template`, ...). The sections after this
+**Implemented** for `run`, `rerun`, `role` and `debug` (and reruns started
+from `revisit`) with podman on Linux. Not supported: docker, macOS, and the
+standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
 (including what live testing changed), and, last, the original
 investigation, which predates the implementation and is partly superseded
@@ -74,8 +74,8 @@ happens to be on the developer's host.
   environment or credentials) - the cost is a missing suggestion list, never
   a wrong run, since the run's hosts come from its own events - and routing
   it into the container would add a container start for a nicety.
-- **docker, macOS, `debug`:** deliberately out of scope (`debug` is
-  designed for - see "Debug mode in an EE" - not built).
+- **docker, macOS:** deliberately out of scope. (`debug` was too at first;
+  see "Debug mode in an EE".)
 - **AppArmor** (Ubuntu's confinement) cannot apply to what tangsible runs:
   see the Ubuntu findings - rootless podman never confines containers with
   it, so the question only arises for rootful podman or docker, both out of
@@ -148,27 +148,30 @@ without building one.
   `ANSIBLE_*` and proxy variables but not `ANSIBLE_CONFIG` or the host's
   `ansible.cfg`.
 
-### Debug mode in an EE (later, not v1)
+### Debug mode in an EE
 
-The current plan (FIFO spike, `ee.Build` mode, probe and skeleton in the
-image, container starts) is in `RunDebugConvergence.md`, "Debug in an EE";
-this section is the original sketch.
+**Implemented** (2026-12; the reasoning and the FIFO spike are in
+`RunDebugConvergence.md`, "Debug in an EE"). `debug` follows `--ee`/`--no-ee`
+and `[execution_environment]` like `run`; the top bar says `(EE: image)`.
 
-`debug` drives ansible over a second pipe pair (breakpoint notifications
-out, commands in) next to the event stream. The FIFO transport extends to
-it: two more FIFOs in the same scratch dir. No substantial blocker, but:
-the debug launcher (`DebugHooks.md`) must run on the EE's
-ansible-core/Python, with its command/event pipes crossing the container
-boundary; symlinks pointing outside the mount root break. The stdout-jsonl
-fallback would rule `debug` out (no return channel).
+The launcher (`DebugHooks.md`) cannot inherit pipe fds into a container, so
+its two channels are FIFOs next to the event FIFO in the same scratch
+directory (`TANGSIBLE_HOOK_PATHS`; `runner.NewEEHookRun`,
+`debugrun.SpawnHooksEE`). It runs under the interpreter of the image's own
+`ansible-playbook` (`ee.Build`'s launcher mode, script mounted read-only), so
+it hooks the ansible-core the run uses. A tangsible that vanishes closes the
+command FIFO, which the launcher treats as quit, as for a pipe.
 
-Until then `debug` always runs on the host. An image that is only configured
-in `[execution_environment]` is ignored (the setting says where playbooks run;
-refusing to debug until `--no-ee` was typed every time was an annoyance, not a
-protection) and the top bar says so - `site.yml (host, not EE: image)` - since
-the host's ansible-core and collections can differ from the image's. An
-explicit `--ee` is still a usage error; `--no-ee` is accepted and shows no
-notice.
+The hook probe and the `--list-tasks` skeleton run in the image too
+(`debugrun.ProbeHooksEE`, `runner.NewToolCommand`), so the tree and the
+verdict describe the image's ansible and collections. The image needs
+ansible-core 2.19 or newer, else debug refuses to start with a message: that
+implies Python 3.11+, and the Variables tab is always available.
+
+Exit codes: a failure of the engine itself (125-127: no such image, cannot
+start) happens before the launcher's hello, so the session reports podman's
+stderr tail; the launcher's own 125 (hooks not installable) always comes with
+an `unsupported` event first.
 
 ### The container user: `run_as_root` and a hint for `become`
 

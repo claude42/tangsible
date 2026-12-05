@@ -336,7 +336,7 @@ Pass an image with `--ee`:
 tangsible run -i hosts --ee ghcr.io/ansible-community/community-ee-base:latest [playbook.yml]
 ```
 
-The same EE support is available for `tangsible role`. It is not currently available for `tangsible debug`.
+The same EE support is available for `tangsible role` and `tangsible debug` (the image needs ansible-core 2.19 or newer for `debug`).
 
 ### Generate an EE definition
 
@@ -425,7 +425,7 @@ network = "host"
 
 Tangsible focuses on interactive workflows rather than complete `ansible-playbook` feature parity.
 
-- **Execution environments:** Supported on Linux with Podman for `run`, `rerun` and `role`. Docker, macOS and `debug` are not supported for EE execution. `ansible-runner` is not required or supported.
+- **Execution environments:** Supported on Linux with Podman for `run`, `rerun`, `role` and `debug`. Docker and macOS are not supported for EE execution. `ansible-runner` is not required or supported.
 - **Interactive input:** Interactive input after the TUI starts is not supported in `run`, `rerun` or `role`. For example, a bare `pause` task will not wait for input, and `--step` will not work. Use `tangsible debug` for the interactive debugging workflow.\
   Timed pauses work normally. `--ask-become-pass`, `--ask-vault-pass` and `--ask-pass` are supported: Tangsible prompts before opening the TUI and supplies Ansible with temporary password files, which are removed on exit.
 - **Scale:** Tangsible is developed and tested primarily with relatively small development inventories. It is not intended as a fleet-management interface.

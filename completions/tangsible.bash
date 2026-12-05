@@ -101,7 +101,7 @@ _tangsible_flags_for_verb()
 		echo "$_tangsible_ap_flags"
 		;;
 	debug)
-		echo "$_tangsible_ap_flags_no_step"
+		echo "$_tangsible_ap_flags_no_step $_tangsible_ee_flags"
 		;;
 	view)
 		echo "$_tangsible_ap_flags $_tangsible_ee_flags"

@@ -188,7 +188,8 @@ Stayed:
   grammar and autocomplete (now fed by structured `task_vars` instead of
   REPL output).
 - The jsonl event stream and the callback plugin; the hooks do not touch them.
-  Host-only, like `debug` today (no EE).
+  In an EE the channels are FIFOs (`ExecutionEnvironments.md`, "Debug mode in
+  an EE").
 
 New to maintain: a launcher and per-series shims for the points above;
 `make test-ansible`'s `hooks` and `e2e` suites run the debug verb on each

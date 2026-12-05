@@ -1,6 +1,7 @@
 # Run and debug: one engine?
 
-Status: **discussion, nothing decided, nothing built** (2026-12-05).
+Status: **discussion** (2026-12-05). Steps 2 and 3 of the plan (debug in an
+EE) are **built**, see "Debug in an EE"; nothing else is decided or built.
 
 ## Situation
 
@@ -10,7 +11,7 @@ differs, and what each verb lacks:
 
 - `run` has no Variables tab, no live Resolved values, and cannot stop
   mid-run and resume.
-- `debug` has no EE, no `o` view, no `strategy: free`, no timer, and starts
+- `debug` has no `o` view, no `strategy: free`, no timer, and starts
   idle (F5/F10/F11), so it is no daily driver.
 
 Wish: two verbs (day to day nobody wants debugging in their way), but the
@@ -26,7 +27,7 @@ task**, not only the one where the run was stopped.
 | Tree | grown by `PlaybookState.Apply` | seeded from a `--list-tasks` skeleton, resolved by `debugverb.Cursor` |
 | Console | user's callback, color on, `o` view | `minimal`, no color, only a 16 KB tail kept for errors |
 | Strategy | any | forced `linear` |
-| EE | yes | host only |
+| EE | yes | yes (ansible-core 2.19+ in the image) |
 | Variables | no | snapshot of `task_vars` at **every** queue stop, cached per (task, host) |
 
 Debug already snapshots every task (`debugOnPause`, cache `taskVarsCache`),
@@ -130,6 +131,9 @@ Needed:
   instead of inheriting fds 4/5. A vanished peer must still mean quit,
   never resume: FIFOs report that differently from pipes, and the launcher
   polls the command channel while running. First thing to spike.
+(Built 2026-12-05; the list is what was needed, "Spike result" and
+`ExecutionEnvironments.md` say what was done.)
+
 - `ee.Build` mode that runs the image's Python with the launcher (script
   mounted read-only) instead of `ansible-playbook`; interpreter = shebang
   of the image's `ansible-playbook`.

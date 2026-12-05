@@ -294,8 +294,8 @@ Debug mode's live process driver (`design-docs/DebugHooks.md`) - headless;
 
 - **driver.go** - the `Driver` interface `internal/session` talks to;
   `HookSession` (hooks.go) is its one implementation.
-- **hooks.go** - `SpawnHooksEE` (the same in the active EE, over FIFOs; not
-  wired into the session yet, `hooks_ee_test.go` needs `TANGSIBLE_EE_IMAGE`),
+- **hooks.go** - `SpawnHooksEE` (the same in the active EE, over FIFOs;
+  `hooks_ee_test.go` needs `TANGSIBLE_EE_IMAGE`), `ProbeHooks`/`ProbeHooksEE`,
   `SpawnHooks`/`HookSession`: the launcher as a child of
   `python3 -c` under ansible's own interpreter, two extra pipes (fds 4/5), a
   reader goroutine for the launcher's events, typed requests with ids (the
