@@ -11,39 +11,6 @@ import (
 
 const wbase = "execution-environment.yml"
 
-func TestNextBackupNumber(t *testing.T) {
-	for _, c := range []struct {
-		names []string
-		want  int
-	}{
-		{nil, 1},
-		{[]string{wbase}, 1},
-		{[]string{wbase, wbase + ".1"}, 2},
-		{[]string{wbase + ".2", wbase + ".5"}, 6}, // gaps: max+1, not the first free
-		{[]string{wbase + ".bak", wbase + ".0", wbase + ".01", wbase + ".1x", wbase + ".-3", "other.yml.9"}, 1},
-		{[]string{wbase + ".10", wbase + ".9"}, 11}, // numeric, not alphabetical
-	} {
-		if got := nextBackupNumber(wbase, c.names); got != c.want {
-			t.Errorf("nextBackupNumber(%v) = %d, want %d", c.names, got, c.want)
-		}
-	}
-}
-
-func TestBackupsToPrune(t *testing.T) {
-	names := []string{wbase, wbase + ".3", wbase + ".10", wbase + ".1", wbase + ".bak", wbase + ".2", wbase + ".7", wbase + ".4", wbase + ".5", wbase + ".01", "x"}
-	// 7 backups, keep 5: the two lowest go; nothing that is not a backup
-	got := backupsToPrune(wbase, names, 5)
-	if !reflect.DeepEqual(got, []string{wbase + ".1", wbase + ".2"}) {
-		t.Errorf("got %v", got)
-	}
-	if got := backupsToPrune(wbase, names, 7); len(got) != 0 {
-		t.Errorf("within the limit: %v", got)
-	}
-	if got := backupsToPrune(wbase, nil, 5); len(got) != 0 {
-		t.Errorf("none: %v", got)
-	}
-}
-
 func read(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -97,9 +64,9 @@ func TestWriteChangedKeepsBackup(t *testing.T) {
 	if got := names(t, dir); len(got) != 2 {
 		t.Errorf("directory: %v", got)
 	}
-	// the next change is .2
+	// the next change: the newest backup is still .1, the older one moved to .2
 	res, err = WriteDraft(path, []byte("newer\n"), true)
-	if err != nil || res.Backup != wbase+".2" || read(t, path+".2") != "new\n" || read(t, path+".1") != "old\n" {
+	if err != nil || res.Backup != wbase+".1" || read(t, path+".1") != "new\n" || read(t, path+".2") != "old\n" {
 		t.Errorf("%+v, %v", res, err)
 	}
 }
@@ -135,29 +102,47 @@ func TestWriteKeepsFiveBackups(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var backups []string
-	for _, n := range names(t, dir) {
-		if _, ok := backupNumber(wbase, n); ok {
-			backups = append(backups, n)
+	// the newest backup is always .1: .1 to .5 hold v7 down to v3
+	for n := 1; n <= 5; n++ {
+		want := "v" + string(rune('0'+8-n)) + "\n"
+		if got := read(t, path+"."+string(rune('0'+n))); got != want {
+			t.Errorf(".%d holds %q, want %q", n, got, want)
 		}
 	}
-	if len(backups) != 5 {
-		t.Fatalf("backups: %v", backups)
+	if _, err := os.Stat(path + ".6"); err == nil {
+		t.Error("a sixth backup exists")
 	}
-	// the newest five survive: .4 to .8 (v3 to v7), the oldest were pruned
-	for n := 4; n <= 8; n++ {
-		if _, err := os.Stat(path + "." + string(rune('0'+n))); err != nil {
-			t.Errorf("backup .%d is gone", n)
-		}
+	if read(t, path) != "v8\n" {
+		t.Errorf("content: %q", read(t, path))
 	}
-	if read(t, path+".8") != "v7\n" || read(t, path) != "v8\n" {
-		t.Errorf("content: %q %q", read(t, path+".8"), read(t, path))
-	}
-	if !reflect.DeepEqual(last.Pruned, []string{wbase + ".3"}) {
-		t.Errorf("the last write pruned %v", last.Pruned)
+	if !reflect.DeepEqual(last.Pruned, []string{wbase + ".5"}) || last.Backup != wbase+".1" {
+		t.Errorf("the last write: %+v", last)
 	}
 	if read(t, other) != "mine\n" {
 		t.Error("a file that is not a backup was touched")
+	}
+}
+
+// Gaps move up by one like everything else; names outside .1 to .5 are left alone.
+func TestWriteRotationGapsAndOtherNames(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, wbase)
+	files := map[string]string{"": "cur", ".1": "b1", ".3": "b3", ".7": "legacy7", ".0": "zero", ".01": "oh-one"}
+	for suffix, content := range files {
+		os.WriteFile(path+suffix, []byte(content+"\n"), 0o644)
+	}
+	res, err := WriteDraft(path, []byte("new\n"), true)
+	if err != nil || res.Backup != wbase+".1" || len(res.Pruned) != 0 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	want := map[string]string{"": "new", ".1": "cur", ".2": "b1", ".4": "b3", ".7": "legacy7", ".0": "zero", ".01": "oh-one"}
+	for suffix, content := range want {
+		if got := read(t, path+suffix); got != content+"\n" {
+			t.Errorf("%s holds %q, want %q", wbase+suffix, got, content)
+		}
+	}
+	if _, err := os.Stat(path + ".3"); err == nil {
+		t.Error(".3 should have moved to .4")
 	}
 }
 
@@ -235,7 +220,7 @@ func TestCrashBetweenBackupAndRename(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backup, err := makeBackup(path)
+	backup, _, err := rotateBackups(path)
 	if err != nil || backup != wbase+".1" {
 		t.Fatalf("%q, %v", backup, err)
 	}
@@ -246,14 +231,14 @@ func TestCrashBetweenBackupAndRename(t *testing.T) {
 	if _, err := os.Stat(tmp); err != nil {
 		t.Fatal("the temporary file is expected to be left behind")
 	}
-	// a full run recovers: the new content, a second backup, the stray temp is
-	// young so it stays (it is not ours to delete)
+	// a full run recovers: the new content, the old one again as .1 and .2
+	// (harmless), the stray temp is young so it stays (it is not ours to delete)
 	res, err := WriteDraft(path, []byte("new\n"), true)
 	if err != nil || !res.Replaced || read(t, path) != "new\n" {
 		t.Fatalf("%+v, %v", res, err)
 	}
-	if read(t, path+".2") != "old\n" {
-		t.Error("second backup")
+	if read(t, path+".1") != "old\n" || read(t, path+".2") != "old\n" {
+		t.Error("backups after recovering")
 	}
 }
 
@@ -334,8 +319,8 @@ func TestSummary(t *testing.T) {
 	if !strings.Contains(got, "replaced without a backup (--no-backup)") {
 		t.Errorf("no-backup: %q", got)
 	}
-	got = Summary(WriteResult{Replaced: true, Backup: wbase + ".8", Pruned: []string{wbase + ".3"}}, Report{}, false)
-	if !strings.Contains(got, "saved as execution-environment.yml.8.\nRemoved the oldest backup(s): execution-environment.yml.3.") {
+	got = Summary(WriteResult{Replaced: true, Backup: wbase + ".1", Pruned: []string{wbase + ".5"}}, Report{}, false)
+	if !strings.Contains(got, "saved as execution-environment.yml.1.\nRemoved the oldest backup(s): execution-environment.yml.5.") {
 		t.Errorf("pruned: %q", got)
 	}
 	got = Summary(WriteResult{Unchanged: true}, Report{Todos: 1, Binaries: 2}, false)

@@ -12,16 +12,17 @@
 - `tangsible ee build` and `ee verify`: now show a progress bar while running
 - `tangsible vault --rekey [-a | file]`: encrypts the vaulted values and whole-file vaults again with a new password
 - `tangsible host`: the Variables tab's `y` keyboard shortcut copies the value or the definition (YAML source) of the selected variable
+- `tangsible run`: now also shows the Resolved and Variables tab previously only available with `tangsible debug`
 - Inside the herdr terminal multiplexer, tangsible reports working, blocked and idle status
 - Shell completion for `-t`/ -l / `--skip-tags`
 
 ### Changed
 
+- `tangsible ee init`: the newest backup of the draft is now always `execution-environment.yml.1`; older ones move up
 - Tangsible now targets ansible-core 2.19 and newer
 - `notify_playbook_finished` and `notify_task_failed` default to `"osc9"` (were `"off"`); set `"off"` to turn them off
 - `tangsible ee init` now takes into account additional potential binary or Python dependencies of specific modules, lookups, filters or inventory plugins
 - `tangsible ee init --ansible-core <version>`: installs that ansible-core version on top of the base image and pins every collection to its newest version that admits it
-- `tangsible ee inspect` refuses an image that is not an execution environment
 - `tangsible debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched
 - `tangsible debug`: clicking a dict or list variable in the Task definition tab now shows its value too
 - `tangsible run`: the "Interesting" filter also shows debug messages and `meta: end_play`/`end_host`

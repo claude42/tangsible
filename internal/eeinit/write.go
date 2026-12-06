@@ -8,14 +8,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
-	"strconv"
 	"strings"
 	"time"
 )
 
-// MaxBackups is how many numbered backups of the draft are kept
+// MaxBackups is how many numbered backups of the draft are kept: ".1" (the
+// newest) to ".5" (the oldest)
 // (design-docs/EEInit.md, "Replacing an existing draft").
 const MaxBackups = 5
 
@@ -32,7 +30,7 @@ type WriteResult struct {
 	// Backup is the base name of the backup of the old file, "" if none was made.
 	Backup string
 	// Pruned are the backups removed to stay within MaxBackups; Warnings are
-	// failures that did not stop the write (a backup that could not be removed).
+	// failures that did not stop the write.
 	Pruned, Warnings []string
 }
 
@@ -57,53 +55,6 @@ func CheckOutputPath(path string) error {
 		return fmt.Errorf("%s is %s; not replacing it", filepath.Base(path), kind)
 	}
 	return nil
-}
-
-var backupSuffix = regexp.MustCompile(`^[1-9][0-9]*$`)
-
-// backupNumber reads the number from a backup name "<base>.<N>"; only a decimal
-// number without a leading zero counts.
-func backupNumber(base, name string) (int, bool) {
-	rest, ok := strings.CutPrefix(name, base+".")
-	if !ok || !backupSuffix.MatchString(rest) {
-		return 0, false
-	}
-	n, err := strconv.Atoi(rest)
-	return n, err == nil
-}
-
-// nextBackupNumber is the highest backup number among names, plus one (1 when
-// there is none).
-func nextBackupNumber(base string, names []string) int {
-	next := 1
-	for _, name := range names {
-		if n, ok := backupNumber(base, name); ok && n >= next {
-			next = n + 1
-		}
-	}
-	return next
-}
-
-// backupsToPrune are the backups among names to remove to leave the keep
-// highest-numbered ones, lowest number first. Names that are not backups are
-// never returned.
-func backupsToPrune(base string, names []string, keep int) []string {
-	type numbered struct {
-		name string
-		n    int
-	}
-	var all []numbered
-	for _, name := range names {
-		if n, ok := backupNumber(base, name); ok {
-			all = append(all, numbered{name, n})
-		}
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].n < all[j].n })
-	var out []string
-	for i := 0; i < len(all)-keep; i++ {
-		out = append(out, all[i].name)
-	}
-	return out
 }
 
 func dirNames(dir string) []string {
@@ -162,34 +113,42 @@ func stageTemp(path string, content []byte, mode fs.FileMode) (string, error) {
 	return tmp, nil
 }
 
-// makeBackup keeps the file at path under the next free backup name and
-// returns that name. The backup is a hard link, so the original stays in place
-// (and complete) until it is replaced; link fails when the name exists, which
-// claims the number atomically, so a name another run took is skipped. Where
-// links are not available the file is copied, exclusively.
-func makeBackup(path string) (string, error) {
+// rotateBackups makes room for a new backup and keeps path as ".1": the
+// newest backup always has the number 1. A ".<MaxBackups>" is removed (its
+// name is returned), every other ".N" below it moves to ".N+1", then path is
+// hard-linked to ".1", so path itself stays in place (and complete) until it
+// is replaced. Where links are not available the file is copied, exclusively.
+// Only the names ".1" to ".<MaxBackups>" are looked at. A crash in between
+// loses at most the oldest backup, never path.
+func rotateBackups(path string) (backup string, pruned []string, err error) {
 	dir, base := filepath.Dir(path), filepath.Base(path)
-	for try := 0; try < 20; try++ {
-		name := fmt.Sprintf("%s.%d", base, nextBackupNumber(base, dirNames(dir)))
-		dst := filepath.Join(dir, name)
-		err := os.Link(path, dst)
-		if err == nil {
-			return name, nil
+	name := func(n int) string { return fmt.Sprintf("%s.%d", base, n) }
+	if _, err := os.Lstat(filepath.Join(dir, name(MaxBackups))); err == nil {
+		if err := os.Remove(filepath.Join(dir, name(MaxBackups))); err != nil {
+			return "", nil, err
 		}
-		if errors.Is(err, fs.ErrExist) {
+		pruned = append(pruned, name(MaxBackups))
+	}
+	for n := MaxBackups - 1; n >= 1; n-- {
+		src := filepath.Join(dir, name(n))
+		if _, err := os.Lstat(src); err != nil {
 			continue
+		}
+		if err := os.Rename(src, filepath.Join(dir, name(n+1))); err != nil {
+			return "", pruned, err
+		}
+	}
+	dst := filepath.Join(dir, name(1))
+	if err := os.Link(path, dst); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return "", pruned, fmt.Errorf("%s appeared meanwhile (another ee init running?)", name(1))
 		}
 		// no hard links here: copy
-		err = copyExclusive(path, dst)
-		if err == nil {
-			return name, nil
+		if err := copyExclusive(path, dst); err != nil {
+			return "", pruned, err
 		}
-		if errors.Is(err, fs.ErrExist) {
-			continue
-		}
-		return "", err
 	}
-	return "", errors.New("could not find a free backup name")
+	return name(1), pruned, nil
 }
 
 func copyExclusive(src, dst string) error {
@@ -229,10 +188,10 @@ func syncDir(dir string) {
 
 // WriteDraft puts content at path (design-docs/EEInit.md, "Replacing an
 // existing draft"). An existing file with the same content is left alone. A
-// different one is kept as a numbered backup (unless backup is false), then
-// replaced; at most MaxBackups backups remain. The old file is never renamed
-// away: the new content is written to a temporary file first, the backup is a
-// hard link, and the temporary file is renamed over path (atomic), so at every
+// different one is kept as backup ".1" (unless backup is false; older backups
+// move up by one, see rotateBackups), then replaced; at most MaxBackups backups
+// remain. The old file is never renamed away: the new content is written to a
+// temporary file first, the backup is a hard link, and the temporary file is renamed over path (atomic), so at every
 // instant path holds the complete old or the complete new content.
 func WriteDraft(path string, content []byte, backup bool) (WriteResult, error) {
 	dir, base := filepath.Dir(path), filepath.Base(path)
@@ -275,7 +234,7 @@ func writeOnce(path string, content []byte, backup bool) (res WriteResult, again
 
 	if existed {
 		if backup {
-			if res.Backup, err = makeBackup(path); err != nil {
+			if res.Backup, res.Pruned, err = rotateBackups(path); err != nil {
 				return res, false, fmt.Errorf("backing up %s: %w", base, err)
 			}
 		}
@@ -310,14 +269,5 @@ func writeOnce(path string, content []byte, backup bool) (res WriteResult, again
 	}
 	syncDir(dir)
 
-	if res.Backup != "" {
-		for _, name := range backupsToPrune(base, dirNames(dir), MaxBackups) {
-			if err := os.Remove(filepath.Join(dir, name)); err != nil {
-				res.Warnings = append(res.Warnings, fmt.Sprintf("could not remove the old backup %s: %v", name, err))
-			} else {
-				res.Pruned = append(res.Pruned, name)
-			}
-		}
-	}
 	return res, false, nil
 }

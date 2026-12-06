@@ -1099,14 +1099,15 @@ tangsible ee init [playbook] [--base <image>] [--resolve-packages] [--no-backup]
   is written and no backup made; the summary says the file is unchanged. (The
   draft is deterministic - no timestamps - so this happens when `ee init` is run
   twice in a row; an edited file nearly always differs.)
-- **Changed:** the existing file is kept as `execution-environment.yml.<N>`,
-  `N` = the highest existing number + 1 (1 when there is none), then replaced.
-  Only names that are exactly the file name, a dot and a decimal number without
-  a leading zero count; nothing else is ever touched or counted (a `.bak` you
-  made, `.0`, `.01`).
-- **At most 5 backups.** After the new file is in place, the lowest-numbered
-  backups beyond five are removed. Numbers keep growing (`.7`, `.8`, ...);
-  only five exist.
+- **Changed:** the existing file is kept as `execution-environment.yml.1`, then
+  replaced: **the newest backup is always `.1`**. Older backups move up by one
+  first (`.1` -> `.2`, ... , `.4` -> `.5`; a gap stays a gap). The first
+  version numbered upwards (highest + 1), which meant listing the directory to
+  find the last version. Only the names `.1` to `.5` are looked at; nothing
+  else is touched (a `.bak` you made, `.0`, `.01`, or a `.7` left by the first
+  version - after upgrading, such leftovers stay where they are, and the
+  numbering of an old set is reversed from then on).
+- **At most 5 backups.** `.5` is removed before the others move up.
 - **`--no-backup`:** replace without keeping the old content (still atomically,
   below). Existing backups are left alone: no new one, nothing pruned.
 - **No merge.** The new draft is generated from scratch; the user's edits
@@ -1126,20 +1127,19 @@ The old file is never renamed away first: that leaves a moment with no
 2. Write the new draft to a temporary file in the same directory
    (`.execution-environment.yml.tmp-<random>`, `O_EXCL`, the existing file's
    permissions or 0644, fsync).
-3. Unless `--no-backup`: make the backup as a **hard link** from the existing
-   file to `execution-environment.yml.<N>`. `link` fails when the name exists,
-   which claims the number atomically; if it does (another run took it),
-   recompute `N` and try again. Where the filesystem has no hard links, copy the
-   file with the same exclusive create.
+3. Unless `--no-backup`: rotate the backups (remove `.5`, rename `.4` ... `.1`
+   up by one), then make the new backup as a **hard link** from the existing
+   file to `execution-environment.yml.1`. `link` fails when the name exists
+   (another run took it): that is an error. Where the filesystem has no hard
+   links, copy the file with the same exclusive create.
 4. **Rename** the temporary file over the output path (atomic): at every
    instant the output path holds the complete old file or the complete new one.
    With no existing file, `link` the temporary file to the output path instead
    and remove it: that fails if a file appeared meanwhile, which is then treated
    as an existing one (start again at 3), so a file is never silently clobbered.
-5. Prune the backups beyond five (a failure is a warning, not an error), and
-   remove the temporary file if any step left it.
+5. Remove the temporary file if any step left it.
 
-A crash or kill leaves at worst an extra backup or a hidden
+A crash or kill leaves at worst a lost oldest backup, a duplicate backup or a hidden
 `.execution-environment.yml.tmp-*` file; never a missing or partial output
 file, and never a backup without the old content. The next run removes
 temporary files of that name older than an hour. Two `ee init` runs at the same
@@ -1151,8 +1151,7 @@ it saw).
 
 `internal/eeinit/write.go`: `WriteDraft(path string, content []byte, backup bool)
 (WriteResult, error)` (result: unchanged / replaced with backup name / created /
-pruned names) built from small steps; pure helpers `nextBackupNumber(names)` and
-`backupsToPrune(names, keep)`. `run.go` drops its early existence refusal (it
+pruned names) built from small steps; `rotateBackups` does the rotation. `run.go` drops its early existence refusal (it
 keeps a non-regular-file check there, before any work) and calls `WriteDraft`
 where it opened the file. `MaxBackups = 5` is a constant.
 

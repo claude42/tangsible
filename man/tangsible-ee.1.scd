@@ -71,8 +71,8 @@ result of building this draft.
 	candidates or none become a *# TODO*.
 
 An existing file is replaced. If the new draft differs, the old file is first
-kept as *execution-environment.yml.*_N_ (the highest existing number plus one);
-the five newest backups are kept. If the content is identical nothing is
+kept as *execution-environment.yml.1*; older backups move up to *.2* to *.5*
+and the oldest is removed, so *.1* is always the latest. If the content is identical nothing is
 written. The draft is generated from scratch, so your edits are in the backup,
 not merged. A symlink or a directory at that name is an error.
 

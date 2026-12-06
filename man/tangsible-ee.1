@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-ee" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible-ee" "1" "2026-12-06" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -93,8 +93,8 @@ candidates or none become a \fB# TODO\fR.\&
 .PP
 .RE
 An existing file is replaced.\& If the new draft differs, the old file is first
-kept as \fBexecution-environment.\&yml.\&\fR\fIN\fR (the highest existing number plus one);
-the five newest backups are kept.\& If the content is identical nothing is
+kept as \fBexecution-environment.\&yml.\&1\fR; older backups move up to \fB.\&2\fR to \fB.\&5\fR
+and the oldest is removed, so \fB.\&1\fR is always the latest.\& If the content is identical nothing is
 written.\& The draft is generated from scratch, so your edits are in the backup,
 not merged.\& A symlink or a directory at that name is an error.\&
 .PP
