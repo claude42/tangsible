@@ -73,21 +73,23 @@ func HumanSize(n int64) string {
 	}
 }
 
-// Age says how long ago t was ("14 months"), "" for a zero time.
+// Age says how long ago t was ("14 months ago"), "" for a zero time.
 func Age(t, now time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
 	d := now.Sub(t)
 	switch {
+	case d < 24*time.Hour:
+		return "today"
 	case d < 48*time.Hour:
-		return "today or yesterday"
+		return "yesterday"
 	case d < 60*24*time.Hour:
-		return fmt.Sprintf("%d days", int(d.Hours()/24))
+		return fmt.Sprintf("%d days ago", int(d.Hours()/24))
 	case d < 2*365*24*time.Hour:
-		return fmt.Sprintf("%d months", int(d.Hours()/24/30))
+		return fmt.Sprintf("%d months ago", int(d.Hours()/24/30))
 	}
-	return fmt.Sprintf("%d years", int(d.Hours()/24/365))
+	return fmt.Sprintf("%d years ago", int(d.Hours()/24/365))
 }
 
 // displayName is the image's own name for itself: its title label, else its
@@ -126,7 +128,7 @@ func RenderGeneral(r *Result, now time.Time) string {
 		b.WriteString(field("Size", HumanSize(i.Size)))
 		created := ""
 		if !i.Created.IsZero() {
-			created = i.Created.Format("2006-01-02") + " (" + Age(i.Created, now) + " ago)"
+			created = i.Created.Format("2006-01-02") + " (" + Age(i.Created, now) + ")"
 		}
 		b.WriteString(field("Created", created))
 		b.WriteString(field("Tags", strings.Join(i.Tags, ", ")))
@@ -165,7 +167,7 @@ func RenderGeneral(r *Result, now time.Time) string {
 		b.WriteString(checkLine(r.Probe.Core != "", "ansible-core", r.Probe.Core))
 		b.WriteString(checkLine(r.Probe.Binaries["mkfifo"] != "", "mkfifo", r.Probe.Binaries["mkfifo"]))
 		b.WriteString(checkLine(r.Probe.HomeWrites, "writable home", r.Probe.Home))
-		b.WriteString("\n" + heading("Binaries"))
+		b.WriteString("\n" + heading("Common binaries"))
 		names := make([]string, 0, len(r.Probe.Binaries))
 		for n := range r.Probe.Binaries {
 			names = append(names, n)

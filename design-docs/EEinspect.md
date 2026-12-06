@@ -199,7 +199,8 @@ fills the General tab at once; the container probe fills the others, one wait.
   "Installed on top of the distribution" above).
 * **Base image:** v1 only uses a base that is already local (`--base`, the
   config, a label, the layer match). Downloading it for the comparison is
-  wanted but later (`--pull-base`, never silent).
+  wanted but later (`--pull-base`, never silent). *Superseded, see
+  "Pulling (2026-12-06)".*
 * **`--json`:** welcome, not required for v1.
 * **Later, unchanged:** comparing two images or an image with its definition,
   CVE data, Docker.
@@ -253,3 +254,39 @@ system packages with `sh` and `rpm`/`dpkg-query` (not apk), and its Python
 packages and collections are empty, so everything of that kind in the image is
 "added".
 
+## Pulling (2026-12-06)
+
+Replaces "never pulled silently" and `--pull-base`. Cleaning up local images
+now never costs the comparison, and a flag nobody remembers is no answer.
+
+* **The inspected image** follows `pull_policy` like a run's image
+  (`pullImage` -> `runner.EnsureImage`, output on stderr before the screen
+  opens). Exception: an untagged name whose repository has other tags locally
+  is still the "name the tag" error, not a pull of `:latest`.
+* **The base** follows it too, but only when no local candidate (`--base`,
+  `base_image`, the definition, the label) is a base of the image
+  (`pullBase`): so `always`/`tag` never refresh a base that already fits, and
+  `never` pulls nothing. Pulled *before* the screen opens.
+* **What may be pulled: `--base` and the image's own base label, nothing
+  else.** `base_image` and the definition's `images.base_image` describe the
+  project's image; for a foreign image they would fetch a base that then fails
+  the layer match, a wasted, large download. They stay candidates for what is
+  already local.
+* After a pull the layer match still decides (a moved tag pulls a base the
+  image was not built on: said in the base note). A failed pull (offline,
+  unknown name, `localhost/`) never fails the command: the base note says
+  "Not pulled: ..." and the system packages fall back to the guess.
+* An image with no label and no `--base` has nothing to pull: "base unknown", as before.
+
+## Playbook lookup (2026-12-06)
+
+Replaces "Without `--playbook` there is no such tab" and the `--playbook`
+option. The playbook is a second positional, `ee inspect [image] [playbook.yml]`:
+an argument ending in `.yml`/`.yaml` is the playbook, any other the image
+(the rule of the implicit `run`, `ImplicitRun.md`), in either order, so the
+image stays optional (`[execution_environment] image`). Without one, the
+playbook is looked up like `run`'s (`config.ResolvePlaybook`:
+`$TANGSIBLE_PLAYBOOK`, `default_playbook`, `./site.yml`); a found file adds the
+Playbook tab, no file means no tab and no message. A named playbook that is
+missing is an error. `--no-playbook` turns the tab off (it costs a syntax check
+and one more container run); with a named playbook it is a usage error.

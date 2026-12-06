@@ -152,7 +152,7 @@ func localTags(engine, image string) []string {
 }
 
 // InspectImage runs `engine image inspect` on image. An image that is not
-// there is reported as such, never pulled (a pull can be large).
+// there is reported as such; pulling it is pullImage's job.
 func InspectImage(engine, image string) (*ImageInfo, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.Command(engine, "image", "inspect", image)

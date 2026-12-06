@@ -42,7 +42,7 @@ type Result struct {
 	BaseNote string
 	// Compared is true when Base was probed, so the three comparisons hold.
 	Compared bool
-	// Playbook is the --playbook file ("" for none); Proj what scanning it
+	// Playbook is the playbook of the Playbook tab ("" for none); Proj what scanning it
 	// found. Check is the outcome of ee verify's checks in the image, CheckErr
 	// why they could not run.
 	Playbook              string
@@ -52,7 +52,7 @@ type Result struct {
 	System, Python, Colls Comparison
 }
 
-// PlaybookTab says whether there is a Playbook tab (--playbook was given).
+// PlaybookTab says whether there is a Playbook tab (a playbook was given or found).
 func (r *Result) PlaybookTab() bool { return r.Playbook != "" }
 
 // PlaybookDone says whether the playbook checks have finished (or could not

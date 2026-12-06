@@ -77,7 +77,7 @@ _tangsible_ee_init_flags="-f --file --base --resolve-packages --no-backup --offl
 _tangsible_ee_verify_flags="-f --file --keep --no-cache --show-output"
 _tangsible_ee_build_flags="-f --file -t --tag --no-cache --show-output"
 _tangsible_ee_push_flags="-f --file -y --yes"
-_tangsible_ee_inspect_flags="--base --playbook"
+_tangsible_ee_inspect_flags="--base --no-playbook"
 
 # _tangsible_flags_for_verb echoes the complete flag set a given verb
 # actually understands - the union of ansible-playbook's own flags (for
@@ -373,9 +373,12 @@ _tangsible()
 		# tangsible ee verify [<playbook>] [-f <file>] [--keep] [--no-cache] [--show-output] [ansible-playbook args...]
 		# tangsible ee build [-f <file>] [-t <tag> ...] [--no-cache] [--show-output]
 		# tangsible ee push [-f <file>] [-y | --yes]
-		# tangsible ee inspect [--base <image>] [--playbook <file>] [<image>]
+		# tangsible ee inspect [--base <image>] [--no-playbook] [<image>] [<playbook.yml>]
 		if [ "$pos" -eq 0 ]; then
 			COMPREPLY=($(compgen -W "init verify build push inspect" -- "$cur"))
+		elif [ "${COMP_WORDS[2]}" = inspect ]; then
+			# an image (not completed) and/or a playbook, either first
+			_tangsible_ymlfiles "$cur"
 		elif [ "$pos" -eq 1 ] && [ "${COMP_WORDS[2]}" != build ] && [ "${COMP_WORDS[2]}" != push ] && [ "${COMP_WORDS[2]}" != inspect ]; then
 			_tangsible_ymlfiles "$cur"
 		fi

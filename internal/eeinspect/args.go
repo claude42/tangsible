@@ -21,7 +21,7 @@ import (
 )
 
 // Usage is the synopsis printed with a usage error.
-const Usage = "usage: tangsible ee inspect [--base image] [--playbook file] [image]"
+const Usage = "usage: tangsible ee inspect [--base image] [--no-playbook] [image] [playbook.yml]"
 
 // Options is the parsed command line of `tangsible ee inspect`.
 type Options struct {
@@ -29,12 +29,21 @@ type Options struct {
 	Image string
 	// Base is the image to compare with, "" to look for one.
 	Base string
-	// Playbook, when set, adds the Playbook tab: the checks of \`ee verify\`
-	// against the image.
+	// Playbook, when set, is the playbook for the Playbook tab (the checks of
+	// \`ee verify\` against the image); "" means the normal lookup.
 	Playbook string
+	// NoPlaybook turns the Playbook tab off, lookup included.
+	NoPlaybook bool
 }
 
-// ParseArgs reads the arguments after "inspect".
+// IsPlaybookArg says whether a positional argument names a playbook (the
+// rule of the implicit \`run\`: it ends in .yml or .yaml) and not an image.
+func IsPlaybookArg(a string) bool {
+	return strings.HasSuffix(a, ".yml") || strings.HasSuffix(a, ".yaml")
+}
+
+// ParseArgs reads the arguments after "inspect": at most one image and one
+// playbook, told apart by IsPlaybookArg and in either order.
 func ParseArgs(args []string) (Options, error) {
 	var o Options
 	for i := 0; i < len(args); i++ {
@@ -50,23 +59,23 @@ func ParseArgs(args []string) (Options, error) {
 			if o.Base = strings.TrimPrefix(a, "--base="); o.Base == "" {
 				return o, errors.New("--base needs an image")
 			}
-		case a == "--playbook":
-			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
-				return o, errors.New("--playbook needs a file")
-			}
-			i++
-			o.Playbook = args[i]
-		case strings.HasPrefix(a, "--playbook="):
-			if o.Playbook = strings.TrimPrefix(a, "--playbook="); o.Playbook == "" {
-				return o, errors.New("--playbook needs a file")
-			}
+		case a == "--no-playbook":
+			o.NoPlaybook = true
 		case strings.HasPrefix(a, "-"):
 			return o, fmt.Errorf("unknown option %s", a)
+		case IsPlaybookArg(a):
+			if o.Playbook != "" {
+				return o, fmt.Errorf("one playbook at a time (got %s and %s)", o.Playbook, a)
+			}
+			o.Playbook = a
 		case o.Image != "":
 			return o, fmt.Errorf("one image at a time (got %s and %s)", o.Image, a)
 		default:
 			o.Image = a
 		}
+	}
+	if o.NoPlaybook && o.Playbook != "" {
+		return o, errors.New("a playbook and --no-playbook exclude each other")
 	}
 	return o, nil
 }

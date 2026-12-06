@@ -53,7 +53,17 @@ func Run(args []string) int {
 		return 2
 	}
 	info, err := InspectImage(settings.Engine, image)
-	if err != nil {
+	if err != nil && !hasTagOrDigest(image) && len(localTags(settings.Engine, image)) > 0 {
+		// Another tag of it is here: that is the likelier mistake, not a
+		// reason to pull :latest.
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		return 1
+	}
+	if err := pullImage(settings, image, os.Stderr); err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		return 1
+	}
+	if info, err = InspectImage(settings.Engine, image); err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
 		return 1
 	}
@@ -62,6 +72,15 @@ func Run(args []string) int {
 		definition = DefinitionBase(data)
 	}
 	res := &Result{Image: image, Info: info}
+	if opts.Playbook == "" && !opts.NoPlaybook {
+		// The normal lookup; what it finds only counts when it is there (an
+		// a playbook named on the command line that is missing is an error).
+		if path, _ := config.ResolvePlaybook(); path != "" {
+			if _, err := os.Stat(path); err == nil {
+				opts.Playbook = path
+			}
+		}
+	}
 	if opts.Playbook != "" {
 		if _, err := os.Stat(opts.Playbook); err != nil {
 			fmt.Fprintf(os.Stderr, "tangsible: playbook %s: %v\n", opts.Playbook, errors.Unwrap(err))
@@ -94,8 +113,9 @@ func Run(args []string) int {
 		}
 	}
 	cands := BaseCandidates(opts.Base, settings.BaseImage, definition, info)
+	pullNotes := pullBase(settings, cands, PullCandidates(opts.Base, info), info, os.Stderr)
 	runTUI(res, func(apply func(change func())) {
-		collect(res, settings, cands, pre, apply)
+		collect(res, settings, cands, pullNotes, pre, apply)
 	})
 	return 0
 }
@@ -160,7 +180,7 @@ func judge(info *ImageInfo, probe *Probe, probeErr string) (v verdict, why strin
 // collect probes the image and its base. Every change to res is handed to
 // apply, which runs it on the screen's event loop and redraws: res is only
 // ever touched there, never from this goroutine.
-func collect(res *Result, settings config.EESettings, cands []Candidate, pre probed, apply func(change func())) {
+func collect(res *Result, settings config.EESettings, cands []Candidate, pullNotes []string, pre probed, apply func(change func())) {
 	probe, probeErr := pre.probe, pre.err
 	if !pre.done {
 		probe, probeErr = runProbe(settings, res.Image)
@@ -169,6 +189,9 @@ func collect(res *Result, settings config.EESettings, cands []Candidate, pre pro
 
 	inspect := func(name string) (*ImageInfo, error) { return InspectImage(settings.Engine, name) }
 	base, note := FindBase(cands, res.Info, inspect)
+	if base == nil && len(pullNotes) > 0 {
+		note += " Not pulled: " + strings.Join(pullNotes, "; ") + "."
+	}
 	apply(func() { res.Base, res.BaseNote = base, note })
 	if res.PlaybookTab() {
 		defer checkPlaybook(res, settings, apply)

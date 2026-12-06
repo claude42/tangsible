@@ -65,7 +65,7 @@ func BaseCandidates(flag, configured, definition string, img *ImageInfo) []Candi
 
 // FindBase tries the candidates in order and returns the first that is a base
 // of img (IsBaseOf); inspect fetches a candidate's image data (an error: it is
-// not present locally - a base is never pulled silently). When none fits,
+// not present locally; pullBase has fetched what it may by now). When none fits,
 // note says what was tried.
 func FindBase(cands []Candidate, img *ImageInfo, inspect func(name string) (*ImageInfo, error)) (base *BaseImage, note string) {
 	if len(cands) == 0 {
@@ -83,7 +83,7 @@ func FindBase(cands []Candidate, img *ImageInfo, inspect func(name string) (*Ima
 			tried = append(tried, c.Image+" ("+c.Source+"): the image was not built on it")
 		}
 	}
-	return nil, "No base image found locally. Tried: " + strings.Join(tried, "; ") + "."
+	return nil, "No base image found. Tried: " + strings.Join(tried, "; ") + "."
 }
 
 // DefinitionBase is images.base_image.name of an execution-environment.yml

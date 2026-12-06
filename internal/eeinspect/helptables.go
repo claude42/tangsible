@@ -27,7 +27,7 @@ var inspectHelp = uikit.HelpScreen{
 		{Title: "Reading the tabs", Entries: []uikit.HelpEntry{
 			{Keys: "+ / ~", Desc: "A package, collection or Python package that was added on top of the base image / has another version than in the base"},
 		}},
-		{Title: "The Playbook tab (--playbook)", Entries: []uikit.HelpEntry{
+		{Title: "The Playbook tab", Entries: []uikit.HelpEntry{
 			{Keys: "✔ / ✘", Desc: "A check of ee verify, run in this image: syntax check, modules, lookups, binaries"},
 		}},
 		{Title: "Moving around", Entries: []uikit.HelpEntry{

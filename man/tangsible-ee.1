@@ -23,7 +23,7 @@ tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, b
 .br
 \fBtangsible ee push\fR [-f \fIfile\fR] [-y | --yes]
 .br
-\fBtangsible ee inspect\fR [--base \fIimage\fR] [--playbook \fIfile\fR] [\fIimage\fR]
+\fBtangsible ee inspect\fR [--base \fIimage\fR] [--no-playbook] [\fIimage\fR] [\fIplaybook.\&yml\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -272,7 +272,9 @@ Do not ask for confirmation.\&
 \fBee inspect\fR describes an existing execution-environment \fIimage\fR (default:
 \fBimage\fR under \fB[execution_environment]\fR) in a screen of four tabs.\& An image that
 is not an execution environment (no label \fBansible-execution-environment=true\fR
-and no \fBansible-core\fR in it) is refused.\& The tabs:
+and no \fBansible-core\fR in it) is refused.\& The image is pulled as \fBpull_policy\fR
+says; so is the base image named by \fB--base\fR or the image'\&s own base label,
+when no local image is its base.\& The tabs:
 .PP
 \fBGeneral\fR
 .RS 4
@@ -302,13 +304,20 @@ Every package of the image'\&s package database (\fBrpm\fR, \fBdpkg\fR or \fBapk
 The base image to compare with.\&
 .PP
 .RE
-\fB--playbook\fR \fIfile\fR
+\fIplaybook.\&yml\fR
 .RS 4
-Add a fifth tab, \fBPlaybook\fR, with the checks of \fBee verify\fR run in the
-existing image: the syntax check, whether the image'\&s \fBansible-doc\fR knows
+The playbook for a fifth tab, \fBPlaybook\fR (an argument ending in \fB.\&yml\fR or
+\fB.\&yaml\fR, before or after the image); without one the playbook is looked up
+as for \fBtangsible run\fR, and no tab is shown if there is none.\& The tab has
+the checks of \fBee verify\fR run in the existing image: the syntax check, whether the image'\&s \fBansible-doc\fR knows
 every module and lookup the playbook uses, and whether the binaries of its
 controller-side \fBcommand\fR/\fBshell\fR tasks are there.\& It shows what the image
 lacks and how to add it to the definition.\&
+.PP
+.RE
+\fB--no-playbook\fR
+.RS 4
+No Playbook tab.\&
 .PP
 .RE
 The keys are those of the other tabbed screens: \fBTab\fR and \fBShift-Tab\fR switch
@@ -325,7 +334,7 @@ passed.\& \fBee build\fR: the image was built.\& \fBee push\fR: every name was p
 .RE
 \fB1\fR
 .RS 4
-\fBee inspect\fR: the image is not present locally, is not an execution environment, \fBpodman\fR is missing, or the \fB--playbook\fR file can'\&t be read.\& \fBee init\fR: no draft was written (the file is a symlink or a directory, \fBpodman\fR is
+\fBee inspect\fR: the image is not present locally, is not an execution environment, \fBpodman\fR is missing, or the playbook can'\&t be read.\& \fBee init\fR: no draft was written (the file is a symlink or a directory, \fBpodman\fR is
 missing, the base image couldn'\&t be pulled or inspected, or the playbook
 couldn'\&t be read).\& \fBee verify\fR: the build or a check failed, or it
 couldn'\&t start (a missing tool or file).\&

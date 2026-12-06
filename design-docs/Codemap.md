@@ -230,7 +230,8 @@ existing image. Parsers, comparison and the tabs' text are pure.
   document; embedded) and `ParseProbe`/`Probe`.
 - **image.go** - `ParseImageInspect`, `InspectImage` (`podman image inspect`).
 - **base.go** - `IsBaseOf` (layer prefix), `BaseCandidates`, `FindBase`,
-  `DefinitionBase`. **diff.go** - `Compare`, `ByInstallTime`.
+  `DefinitionBase`. **pull.go** - `pullImage` (`pull_policy`),
+  `PullCandidates`, `pullBase`. **diff.go** - `Compare`, `ByInstallTime`.
 - **result.go** - `Result`. **view.go** - `Render*` (a tab's text,
   `RenderPlaybook` for `--playbook`: `eeverify.CheckImage`'s result).
 - **args.go**, **run.go** (`Run`, `collect`, `runProbe`), **tui.go**,

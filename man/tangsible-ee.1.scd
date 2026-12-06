@@ -11,7 +11,7 @@ tangsible-ee - draft an execution-environment.yml from a playbook, check it, bui
 *tangsible ee verify* [-f _file_] [--keep] [--no-cache] [--show-output] [_ansible-playbook options_ ...] [_playbook.yml_]++
 *tangsible ee build* [-f _file_] [-t _tag_ ...] [--no-cache] [--show-output]++
 *tangsible ee push* [-f _file_] [-y | --yes]++
-*tangsible ee inspect* [--base _image_] [--playbook _file_] [_image_]
+*tangsible ee inspect* [--base _image_] [--no-playbook] [_image_] [_playbook.yml_]
 
 # DESCRIPTION
 
@@ -211,7 +211,9 @@ Credentials are podman's: log in once with *podman login* _registry_.
 *ee inspect* describes an existing execution-environment _image_ (default:
 *image* under *[execution_environment]*) in a screen of four tabs. An image that
 is not an execution environment (no label *ansible-execution-environment=true*
-and no *ansible-core* in it) is refused. The tabs:
+and no *ansible-core* in it) is refused. The image is pulled as *pull_policy*
+says; so is the base image named by *--base* or the image's own base label,
+when no local image is its base. The tabs:
 
 *General*
 	The image's details (name, version, size, age, tags, architecture,
@@ -231,12 +233,17 @@ and no *ansible-core* in it) is refused. The tabs:
 *--base* _image_
 	The base image to compare with.
 
-*--playbook* _file_
-	Add a fifth tab, *Playbook*, with the checks of *ee verify* run in the
-	existing image: the syntax check, whether the image's *ansible-doc* knows
+_playbook.yml_
+	The playbook for a fifth tab, *Playbook* (an argument ending in *.yml* or
+	*.yaml*, before or after the image); without one the playbook is looked up
+	as for *tangsible run*, and no tab is shown if there is none. The tab has
+	the checks of *ee verify* run in the existing image: the syntax check, whether the image's *ansible-doc* knows
 	every module and lookup the playbook uses, and whether the binaries of its
 	controller-side *command*/*shell* tasks are there. It shows what the image
 	lacks and how to add it to the definition.
+
+*--no-playbook*
+	No Playbook tab.
 
 The keys are those of the other tabbed screens: *Tab* and *Shift-Tab* switch
 tabs, */* searches, *n* and *N* step through matches, *y* copies the tab,
@@ -249,7 +256,7 @@ tabs, */* searches, *n* and *N* step through matches, *y* copies the tab,
 	passed. *ee build*: the image was built. *ee push*: every name was pushed.
 
 *1*
-	*ee inspect*: the image is not present locally, is not an execution environment, *podman* is missing, or the *--playbook* file can't be read. *ee init*: no draft was written (the file is a symlink or a directory, *podman* is
+	*ee inspect*: the image is not present locally, is not an execution environment, *podman* is missing, or the playbook can't be read. *ee init*: no draft was written (the file is a symlink or a directory, *podman* is
 	missing, the base image couldn't be pulled or inspected, or the playbook
 	couldn't be read). *ee verify*: the build or a check failed, or it
 	couldn't start (a missing tool or file).

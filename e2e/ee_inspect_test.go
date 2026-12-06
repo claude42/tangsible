@@ -31,11 +31,14 @@ import (
 // the real one.
 
 const fakeInspectPodman = `#!/bin/sh
+# FAKE_BASE_MISSING: base:1 is not local until it is pulled.
+if [ -n "$FAKE_BASE_MISSING" ] && [ "$1 $2" = "image exists" ] && [ "$3" = base:1 ] && [ ! -f "$FAKE_DIR/pulled" ]; then exit 1; fi
+if [ "$1" = pull ]; then touch "$FAKE_DIR/pulled"; echo "pulled $2"; exit 0; fi
 case "$1 $2" in
 "image inspect")
   case "$3" in
   img:1) cat "$FAKE_DIR/img-inspect.json" ;;
-  base:1) cat "$FAKE_DIR/base-inspect.json" ;;
+  base:1) if [ -n "$FAKE_BASE_MISSING" ] && [ ! -f "$FAKE_DIR/pulled" ]; then echo "no such image" >&2; exit 125; fi; cat "$FAKE_DIR/base-inspect.json" ;;
   *) echo "no such image" >&2; exit 125 ;;
   esac
   exit 0 ;;
@@ -144,6 +147,20 @@ func TestE2E_EEInspect_ShowsTheTabsAndComparesWithTheBase(t *testing.T) {
 	s.quitWithStatus(0)
 }
 
+func TestE2E_EEInspect_PullsAMissingBaseNamedByBase(t *testing.T) {
+	s := startInspectSessionEnv(t, "--base base:1 img:1", "FAKE_BASE_MISSING=1")
+	general := s.waitFor("Fit for tangsible", 15*time.Second)
+	if !strings.Contains(general, "base:1") {
+		t.Errorf("General lacks the pulled base:\n%s", general)
+	}
+	s.send("Tab", "Tab", "Tab")
+	system := s.waitFor("extra-tool", 10*time.Second)
+	if !strings.Contains(system, "added on top of the base image (base:1)") || !strings.Contains(system, "+ extra-tool") {
+		t.Errorf("System packages tab:\n%s", system)
+	}
+	s.quitWithStatus(0)
+}
+
 func TestE2E_EEInspect_NoBaseIsSaidAndMissingImageStopsEarly(t *testing.T) {
 	s := startInspectSession(t, "img:1")
 	general := s.waitFor("No base image to compare with", 15*time.Second)
@@ -163,7 +180,7 @@ func TestE2E_EEInspect_NoBaseIsSaidAndMissingImageStopsEarly(t *testing.T) {
 }
 
 func TestE2E_EEInspect_PlaybookTabRunsTheVerifyChecksInTheImage(t *testing.T) {
-	s := startInspectSession(t, "--base base:1 --playbook site.yml img:1")
+	s := startInspectSession(t, "--base base:1 img:1 site.yml")
 	s.waitFor("Fit for tangsible", 15*time.Second)
 	s.send("Tab", "Tab", "Tab", "Tab")
 	tab := s.waitFor("Syntax check", 15*time.Second)
@@ -176,7 +193,7 @@ func TestE2E_EEInspect_PlaybookTabRunsTheVerifyChecksInTheImage(t *testing.T) {
 }
 
 func TestE2E_EEInspect_PlaybookTabShowsASyntaxError(t *testing.T) {
-	s := startInspectSessionEnv(t, "--playbook site.yml img:1", "FAKE_SYNTAX_FAIL=1")
+	s := startInspectSessionEnv(t, "site.yml img:1", "FAKE_SYNTAX_FAIL=1")
 	s.waitFor("Fit for tangsible", 15*time.Second)
 	s.send("Tab", "Tab", "Tab", "Tab")
 	tab := s.waitFor("Syntax check", 15*time.Second)
@@ -187,8 +204,25 @@ func TestE2E_EEInspect_PlaybookTabShowsASyntaxError(t *testing.T) {
 }
 
 func TestE2E_EEInspect_MissingPlaybookStopsBeforeTheScreen(t *testing.T) {
-	s := startInspectSession(t, "--playbook nope.yml img:1")
+	s := startInspectSession(t, "img:1 nope.yml")
 	if out := s.waitFor("exit=1", 15*time.Second); !strings.Contains(out, "nope.yml") {
 		t.Errorf("output:\n%s", out)
 	}
+}
+
+// The project holds a site.yml: the normal lookup finds it, --no-playbook turns it off.
+func TestE2E_EEInspect_PlaybookIsLookedUpUnlessTurnedOff(t *testing.T) {
+	s := startInspectSession(t, "img:1")
+	s.waitFor("Fit for tangsible", 15*time.Second)
+	s.send("Tab", "Tab", "Tab", "Tab")
+	if tab := s.waitFor("Syntax check", 15*time.Second); !strings.Contains(tab, "Playbook site.yml") {
+		t.Errorf("Playbook tab:\n%s", tab)
+	}
+	s.quitWithStatus(0)
+
+	s2 := startInspectSession(t, "--no-playbook img:1")
+	if tabs := s2.waitFor("System packages", 15*time.Second); strings.Contains(tabs, "Playbook") {
+		t.Errorf("--no-playbook still shows a tab:\n%s", tabs)
+	}
+	s2.quitWithStatus(0)
 }

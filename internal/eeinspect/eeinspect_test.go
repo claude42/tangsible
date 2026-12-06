@@ -220,7 +220,7 @@ func TestHumanSizeAndAge(t *testing.T) {
 		t.Errorf("%q %q %q", HumanSize(929<<20), HumanSize(3<<30), HumanSize(0))
 	}
 	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
-	for d, want := range map[time.Duration]string{24 * time.Hour: "today or yesterday", 10 * 24 * time.Hour: "10 days", 420 * 24 * time.Hour: "14 months", 800 * 24 * time.Hour: "2 years"} {
+	for d, want := range map[time.Duration]string{3 * time.Hour: "today", 30 * time.Hour: "yesterday", 10 * 24 * time.Hour: "10 days ago", 420 * 24 * time.Hour: "14 months ago", 800 * 24 * time.Hour: "2 years ago"} {
 		if got := Age(now.Add(-d), now); got != want {
 			t.Errorf("%v: %q, want %q", d, got, want)
 		}
@@ -274,14 +274,16 @@ func TestRenderTabs(t *testing.T) {
 }
 
 func TestParseArgsPlaybook(t *testing.T) {
-	o, err := ParseArgs([]string{"--playbook", "site.yml", "img:1"})
-	if err != nil || o.Playbook != "site.yml" || o.Image != "img:1" {
-		t.Errorf("%+v %v", o, err)
+	for _, args := range [][]string{{"img:1", "site.yml"}, {"site.yml", "img:1"}} {
+		o, err := ParseArgs(args)
+		if err != nil || o.Playbook != "site.yml" || o.Image != "img:1" {
+			t.Errorf("%v: %+v %v", args, o, err)
+		}
 	}
-	if o, _ := ParseArgs([]string{"--playbook=x.yml"}); o.Playbook != "x.yml" {
-		t.Errorf("%+v", o)
+	if o, _ := ParseArgs([]string{"dir/x.yaml"}); o.Playbook != "dir/x.yaml" || o.Image != "" {
+		t.Errorf("playbook only: %+v", o)
 	}
-	for _, bad := range [][]string{{"--playbook"}, {"--playbook", "-x"}, {"--playbook="}} {
+	for _, bad := range [][]string{{"a.yml", "b.yml"}, {"i:1", "j:1"}, {"--playbook", "a.yml"}} {
 		if _, err := ParseArgs(bad); err == nil {
 			t.Errorf("%v should fail", bad)
 		}
@@ -407,5 +409,30 @@ func TestJudge(t *testing.T) {
 		if c.want == eeNo && !strings.Contains(why, eeLabel) {
 			t.Errorf("%s: the reason names the label: %q", name, why)
 		}
+	}
+}
+
+func TestPullCandidates(t *testing.T) {
+	img := &ImageInfo{Annotations: map[string]string{LabelBase: "lbl:1"}}
+	got := PullCandidates("flag:1", img)
+	if len(got) != 2 || got[0].Image != "flag:1" || got[1].Image != "lbl:1" {
+		t.Errorf("flag and label: %v", got)
+	}
+	// The same name twice is one candidate; the project's base_image is never one.
+	if got := PullCandidates("lbl:1", img); len(got) != 1 {
+		t.Errorf("duplicate: %v", got)
+	}
+	if got := PullCandidates("", &ImageInfo{}); len(got) != 0 {
+		t.Errorf("nothing to pull: %v", got)
+	}
+}
+
+func TestParseArgsNoPlaybook(t *testing.T) {
+	o, err := ParseArgs([]string{"--no-playbook", "img:1"})
+	if err != nil || !o.NoPlaybook || o.Playbook != "" || o.Image != "img:1" {
+		t.Errorf("%+v %v", o, err)
+	}
+	if _, err := ParseArgs([]string{"--no-playbook", "x.yml"}); err == nil {
+		t.Error("a playbook and --no-playbook together must be refused")
 	}
 }

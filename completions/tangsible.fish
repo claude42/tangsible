@@ -133,13 +133,17 @@ complete -c tangsible -n '__fish_seen_subcommand_from vault; and __fish_is_nth_t
 #     tangsible ee verify [<playbook>] [-f <file>] [--keep] [--no-cache] [--show-output] [ansible-playbook args...]
 #     tangsible ee build [-f <file>] [-t <tag> ...] [--no-cache] [--show-output]
 #     tangsible ee push [-f <file>] [-y | --yes]
-#     tangsible ee inspect [--base <image>] [--playbook <file>] [<image>]
+#     tangsible ee inspect [--base <image>] [--no-playbook] [<image>] [<playbook.yml>]
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a init -d 'Draft an execution-environment.yml'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a verify -d 'Build an execution-environment.yml and check it'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a build -d 'Build an execution-environment.yml into its image'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a push -d 'Push the images an execution-environment.yml names'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_is_nth_token 2' -a inspect -d 'Look inside an execution-environment image'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and not __fish_seen_subcommand_from build push inspect; and __fish_is_nth_token 3' \
+	-a '(__fish_complete_suffix .yml .yaml)' -d Playbook
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from inspect; and __fish_is_nth_token 3' \
+	-a '(__fish_complete_suffix .yml .yaml)' -d Playbook
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from inspect; and __fish_is_nth_token 4' \
 	-a '(__fish_complete_suffix .yml .yaml)' -d Playbook
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -s f -l file -r -a '(__fish_complete_suffix .yml .yaml)' -d 'Where to write the draft'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l base -x -d 'Base image for the draft'
@@ -248,4 +252,4 @@ complete -c tangsible -n '__fish_seen_subcommand_from rerun' -l only-failed -d '
 complete -c tangsible -n '__fish_seen_subcommand_from rerun' -l only-unreachable -d 'Limit to hosts that were unreachable last run'
 complete -c tangsible -n '__fish_seen_subcommand_from rerun' -l resume-where-failed -d 'Start at the first play with a failure, limited to failed hosts'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from inspect' -l base -x -d 'Image to compare with'
-complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from inspect' -l playbook -r -a '(__fish_complete_suffix .yml .yaml)' -d 'Check the image against this playbook'
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from inspect' -l no-playbook -d 'Do not check the image against a playbook'
