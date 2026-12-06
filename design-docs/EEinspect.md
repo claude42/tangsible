@@ -299,3 +299,27 @@ directory as the project: it mounted it read-write and warned when it was
 `ToolOptions.Cwd` set to an empty scratch directory (`probeDir`, removed on
 exit). The Playbook tab's checks are unchanged: they need the project, so
 they still mount it.
+
+## Moved base tags (2026-12-06)
+
+buildah also records `org.opencontainers.image.base.digest`. `labelBase`
+builds `name@digest` (the tag stripped) from it: a candidate tried locally
+(an old base that is untagged now still matches) and pulled before the label's
+tag, which stays the fallback (the digest may be one the registry does not
+serve). A tag candidate from the label whose digest differs from the label's
+is reported as "the tag has moved" with both short digests, not just "not
+built on it". A registry drops old manifests: `fedora:44` on quay answers
+"manifest unknown" for a month-old digest, so for an old image the comparison
+can be impossible; that is said, not guessed around.
+
+## Approximate comparison (2026-12-06)
+
+A moved tag is a release tag in practice (`fedora:44`): the image it names
+now is the same release, a little newer. Comparing with it beats the guess
+list. When no candidate is an exact base, `FindBase` returns the label tag's
+image with `BaseImage.Approx` set (the reason: moved tag with both digests, or
+layers not a prefix). The General tab, the legend of the lists and the header
+say "approximate"; the `~` rows are then possibly the base's own updates, the
+`+` rows stay right. Only the label's tag counts: a `--base` or configured
+name that is not a base is still refused, as that is a choice, not a stale
+name. The layer check is unchanged and still tells exact from approximate.

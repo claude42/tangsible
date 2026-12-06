@@ -15,6 +15,7 @@
 package eeinspect
 
 import (
+	"fmt"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -42,9 +43,52 @@ type Candidate struct {
 	Image, Source string
 }
 
+const (
+	sourceLabel       = "the image's base.name label"
+	sourceLabelDigest = "the image's base.name label, by digest"
+)
+
+// stripTag is name without its tag or digest ("quay.io/fedora/fedora:44" ->
+// "quay.io/fedora/fedora"); a registry's port is not a tag.
+func stripTag(name string) string {
+	if i := strings.Index(name, "@"); i >= 0 {
+		name = name[:i]
+	}
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		return name[:i]
+	}
+	return name
+}
+
+// labelBase are the references the image's labels give for its base: the
+// name as written (a tag, which may have moved) and, when the digest label is
+// there too, the name pinned to that digest, which is the base itself. "" for
+// what the labels don't say.
+func labelBase(img *ImageInfo) (tagged, pinned string) {
+	if img == nil {
+		return "", ""
+	}
+	tagged = img.Meta(LabelBase)
+	if d := img.Meta(LabelBaseDigest); tagged != "" && d != "" {
+		pinned = stripTag(tagged) + "@" + d
+	}
+	return tagged, pinned
+}
+
+// shortDigest is the first 12 hex digits of a "sha256:..." digest.
+func shortDigest(d string) string {
+	d = strings.TrimPrefix(d, "sha256:")
+	if len(d) > 12 {
+		d = d[:12]
+	}
+	return d
+}
+
 // BaseCandidates lists the names worth trying, in order of preference,
 // without duplicates: the --base option, the configured base_image, the
-// definition's images.base_image, the base.name label (podman keeps it as an annotation; the image's labels are looked at first).
+// definition's images.base_image, the base.name label pinned to its digest
+// (the exact base, when it is still here), the base.name label (podman keeps
+// it as an annotation; the image's labels are looked at first).
 func BaseCandidates(flag, configured, definition string, img *ImageInfo) []Candidate {
 	var out []Candidate
 	seen := map[string]bool{}
@@ -57,14 +101,15 @@ func BaseCandidates(flag, configured, definition string, img *ImageInfo) []Candi
 	add(flag, "--base")
 	add(configured, "base_image in config.toml")
 	add(definition, "images.base_image in execution-environment.yml")
-	if img != nil {
-		add(img.Meta(LabelBase), "the image's base.name label")
-	}
+	tagged, pinned := labelBase(img)
+	add(pinned, sourceLabelDigest)
+	add(tagged, sourceLabel)
 	return out
 }
 
 // FindBase tries the candidates in order and returns the first that is a base
-// of img (IsBaseOf); inspect fetches a candidate's image data (an error: it is
+// of img (IsBaseOf), else - the exact base is gone - the image the label's tag
+// names now, marked Approx; inspect fetches a candidate's image data (an error: it is
 // not present locally; pullBase has fetched what it may by now). When none fits,
 // note says what was tried.
 func FindBase(cands []Candidate, img *ImageInfo, inspect func(name string) (*ImageInfo, error)) (base *BaseImage, note string) {
@@ -72,6 +117,7 @@ func FindBase(cands []Candidate, img *ImageInfo, inspect func(name string) (*Ima
 		return nil, "No base image to compare with: pass --base <image>, or set base_image under [execution_environment]."
 	}
 	var tried []string
+	var approx *BaseImage
 	for _, c := range cands {
 		info, err := inspect(c.Image)
 		switch {
@@ -80,8 +126,25 @@ func FindBase(cands []Candidate, img *ImageInfo, inspect func(name string) (*Ima
 		case IsBaseOf(info, img):
 			return &BaseImage{Name: c.Image, Source: c.Source, Info: info}, ""
 		default:
-			tried = append(tried, c.Image+" ("+c.Source+"): the image was not built on it")
+			why := "the image was not built on it"
+			reason := "its layers are not the image's first ones"
+			if c.Source == sourceLabel && info.Digest != "" && img.Meta(LabelBaseDigest) != "" && info.Digest != img.Meta(LabelBaseDigest) {
+				why = fmt.Sprintf("the tag has moved - the image was built on sha256:%s, this is sha256:%s",
+					shortDigest(img.Meta(LabelBaseDigest)), shortDigest(info.Digest))
+				reason = fmt.Sprintf("the tag has moved since the build (built on sha256:%s, now sha256:%s)",
+					shortDigest(img.Meta(LabelBaseDigest)), shortDigest(info.Digest))
+			}
+			tried = append(tried, c.Image+" ("+c.Source+"): "+why)
+			// What the image's own label names is the best stand-in: the
+			// same release, usually a little newer. A --base or configured
+			// name that is not a base stays refused.
+			if c.Source == sourceLabel && approx == nil {
+				approx = &BaseImage{Name: c.Image, Source: c.Source, Info: info, Approx: reason}
+			}
 		}
+	}
+	if approx != nil {
+		return approx, ""
 	}
 	return nil, "No base image found. Tried: " + strings.Join(tried, "; ") + "."
 }

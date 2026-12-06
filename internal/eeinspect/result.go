@@ -26,6 +26,10 @@ type BaseImage struct {
 	Probe        *Probe
 	// ProbeErr is why the base could not be probed ("" when it could).
 	ProbeErr string
+	// Approx is "" for a base the image's layers start with, else why this
+	// image only stands in for it (the tag moved since the build): the
+	// comparison with it is approximate.
+	Approx string
 }
 
 // Result is everything one inspection found; the tabs are rendered from it.
@@ -40,6 +44,9 @@ type Result struct {
 	// Base is nil when no base was found; BaseNote says what was tried.
 	Base     *BaseImage
 	BaseNote string
+	// Busy is the spinner glyph shown while the base is still being looked
+	// for (Base nil and BaseNote empty); the screen turns it.
+	Busy rune
 	// Compared is true when Base was probed, so the three comparisons hold.
 	Compared bool
 	// Playbook is the playbook of the Playbook tab ("" for none); Proj what scanning it

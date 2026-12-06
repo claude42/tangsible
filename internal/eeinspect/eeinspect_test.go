@@ -436,3 +436,82 @@ func TestParseArgsNoPlaybook(t *testing.T) {
 		t.Error("a playbook and --no-playbook together must be refused")
 	}
 }
+
+func TestStripTag(t *testing.T) {
+	for in, want := range map[string]string{
+		"quay.io/fedora/fedora:44":         "quay.io/fedora/fedora",
+		"quay.io/fedora/fedora":            "quay.io/fedora/fedora",
+		"localhost:5000/a/b":               "localhost:5000/a/b",
+		"localhost:5000/a/b:1":             "localhost:5000/a/b",
+		"quay.io/f/f:44@sha256:abcdef":     "quay.io/f/f",
+		"quay.io/fedora/fedora@sha256:abc": "quay.io/fedora/fedora",
+	} {
+		if got := stripTag(in); got != want {
+			t.Errorf("stripTag(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The base labels name a tag and the digest of the exact base: the digest is
+// tried (and pulled) before the tag, and a tag that moved says so.
+func TestBaseByDigestAndMovedTag(t *testing.T) {
+	img := &ImageInfo{
+		Layers: []string{"a", "b", "c"},
+		Annotations: map[string]string{
+			LabelBase:       "quay.io/f/f:44",
+			LabelBaseDigest: "sha256:aaaaaaaaaaaaaaaaaaaa",
+		},
+	}
+	pinned := "quay.io/f/f@sha256:aaaaaaaaaaaaaaaaaaaa"
+	cands := BaseCandidates("", "", "", img)
+	if len(cands) != 2 || cands[0].Image != pinned || cands[1].Image != "quay.io/f/f:44" {
+		t.Errorf("candidates = %v", cands)
+	}
+	if p := PullCandidates("", img); len(p) != 2 || p[0].Image != pinned || p[1].Image != "quay.io/f/f:44" {
+		t.Errorf("pull candidates = %v", p)
+	}
+	// Only the tag is local, and it moved.
+	inspect := func(n string) (*ImageInfo, error) {
+		if n == "quay.io/f/f:44" {
+			return &ImageInfo{Layers: []string{"z"}, Digest: "sha256:bbbbbbbbbbbbbbbbbbbb"}, nil
+		}
+		return nil, errors.New("absent")
+	}
+	// The moved tag still stands in for the base, marked approximate.
+	base, note := FindBase(cands, img, inspect)
+	if base == nil || base.Name != "quay.io/f/f:44" || note != "" ||
+		!strings.Contains(base.Approx, "the tag has moved") || !strings.Contains(base.Approx, "sha256:aaaaaaaaaaaa") || !strings.Contains(base.Approx, "sha256:bbbbbbbbbbbb") {
+		t.Errorf("base %+v, note %q", base, note)
+	}
+	// A --base that is not a base is refused, not approximated.
+	if base, note := FindBase([]Candidate{{"quay.io/f/f:44", "--base"}}, img, inspect); base != nil || !strings.Contains(note, "not built on it") {
+		t.Errorf("--base: %+v, %q", base, note)
+	}
+	// The exact base is local (untagged now): found by its digest.
+	inspect = func(n string) (*ImageInfo, error) {
+		if n == pinned {
+			return &ImageInfo{Layers: []string{"a", "b"}}, nil
+		}
+		return nil, errors.New("absent")
+	}
+	if base, _ := FindBase(cands, img, inspect); base == nil || base.Name != pinned {
+		t.Errorf("base %+v", base)
+	}
+	// A digest label without a name gives nothing to pull.
+	if c := BaseCandidates("", "", "", &ImageInfo{Annotations: map[string]string{LabelBaseDigest: "sha256:a"}}); len(c) != 0 {
+		t.Errorf("%v", c)
+	}
+}
+
+// Until the base is looked for, the General tab shows the busy line under
+// "Base image", like the other tabs do.
+func TestRenderGeneralBaseBusy(t *testing.T) {
+	r := &Result{Image: "img:1", Info: &ImageInfo{}, Busy: '⠋'}
+	if g := RenderGeneral(r, time.Now()); !strings.Contains(g, "⠋ Inspecting the image...") {
+		t.Errorf("no busy line:\n%s", g)
+	}
+	r.BaseNote = "No base image found."
+	if g := RenderGeneral(r, time.Now()); strings.Contains(g, "Inspecting the image") || !strings.Contains(g, "No base image found.") {
+		t.Errorf("busy line after the lookup:\n%s", g)
+	}
+}

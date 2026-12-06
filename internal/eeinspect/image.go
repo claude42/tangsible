@@ -50,12 +50,15 @@ type ImageInfo struct {
 
 // Well-known labels (the OCI image spec's annotations).
 const (
-	LabelTitle   = "org.opencontainers.image.title"
-	LabelDocs    = "org.opencontainers.image.documentation"
-	LabelURL     = "org.opencontainers.image.url"
-	LabelSource  = "org.opencontainers.image.source"
-	LabelBase    = "org.opencontainers.image.base.name"
-	LabelVersion = "org.opencontainers.image.version"
+	LabelTitle  = "org.opencontainers.image.title"
+	LabelDocs   = "org.opencontainers.image.documentation"
+	LabelURL    = "org.opencontainers.image.url"
+	LabelSource = "org.opencontainers.image.source"
+	LabelBase   = "org.opencontainers.image.base.name"
+	// LabelBaseDigest is the digest of the exact base image (buildah sets it
+	// next to base.name): the tag in base.name may have moved since.
+	LabelBaseDigest = "org.opencontainers.image.base.digest"
+	LabelVersion    = "org.opencontainers.image.version"
 )
 
 type rawImage struct {

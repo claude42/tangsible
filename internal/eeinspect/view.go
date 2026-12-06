@@ -114,6 +114,10 @@ func shortID(id string) string {
 	return id
 }
 
+// inspectingText is the placeholder of every part still waiting for the
+// container probe (after its spinner glyph).
+const inspectingText = "Inspecting the image..."
+
 // RenderGeneral is the General tab.
 func RenderGeneral(r *Result, now time.Time) string {
 	var b strings.Builder
@@ -156,7 +160,15 @@ func RenderGeneral(r *Result, now time.Time) string {
 		if r.Base.Info != nil {
 			b.WriteString(field("URL", firstNonEmpty(r.Base.Info.Meta(LabelURL), r.Base.Info.Meta(LabelSource))))
 		}
-		b.WriteString(field("Found through", r.Base.Source+", its layers are the image's first ones"))
+		if r.Base.Approx != "" {
+			b.WriteString(field("Found through", r.Base.Source))
+			b.WriteString(note("Approximate: " + r.Base.Approx + ". The lists compare with this image, not with the exact base.\n"))
+		} else {
+			b.WriteString(field("Found through", r.Base.Source+", its layers are the image's first ones"))
+		}
+	case r.BaseNote == "":
+		// Not looked for yet: the same placeholder as the other tabs.
+		b.WriteString(fmt.Sprintf("%c %s\n", r.Busy, inspectingText))
 	default:
 		b.WriteString(note(r.BaseNote))
 	}
@@ -239,6 +251,10 @@ func unavailable(r *Result) string {
 func legend(r *Result) string {
 	if !r.Compared {
 		return ""
+	}
+	if r.Base.Approx != "" {
+		return fmt.Sprintf("%s added on top of the base image (%s, approximate: the base has moved)   %s other version than in this base, maybe only the base's own update\n\n",
+			tag(uikit.OutcomeChangedColor, "+"), tview.Escape(r.Base.Name), tag(uikit.WarningColor, "~"))
 	}
 	return fmt.Sprintf("%s added on top of the base image (%s)   %s other version than in the base\n\n",
 		tag(uikit.OutcomeChangedColor, "+"), tview.Escape(r.Base.Name), tag(uikit.WarningColor, "~"))

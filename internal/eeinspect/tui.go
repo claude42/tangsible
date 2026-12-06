@@ -56,7 +56,7 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 	// The tabs that need the container probe say so until it is back.
 	waiting := map[*tview.TextView]string{}
 	for _, v := range views[1:] {
-		waiting[v] = "Inspecting the image..."
+		waiting[v] = inspectingText
 	}
 	uikit.AnimatePlaceholders(app, waiting)
 
@@ -65,7 +65,11 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 	render := func() {
 		headerText := fmt.Sprintf(" Image: %s ", tview.Escape(res.Image))
 		if res.Base != nil {
-			headerText += fmt.Sprintf("  Base: %s ", tview.Escape(res.Base.Name))
+			approx := ""
+			if res.Base.Approx != "" {
+				approx = " (approx.)"
+			}
+			headerText += fmt.Sprintf("  Base: %s%s ", tview.Escape(res.Base.Name), approx)
 		}
 		header.SetText(headerText)
 		texts := []string{RenderGeneral(res, time.Now())}
@@ -80,7 +84,34 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 			views[i].SetText(t)
 		}
 	}
+	res.Busy = uikit.SpinnerAt(0)
 	render()
+
+	// The General tab shows the same busy line under "Base image" until the
+	// base is known; its spinner turns here (a search on the tab pauses it:
+	// redrawing the text would clear the search).
+	begun := time.Now()
+	go func() {
+		ticker := time.NewTicker(uikit.SpinnerInterval)
+		defer ticker.Stop()
+		done := make(chan bool, 1)
+		for range ticker.C {
+			app.QueueUpdateDraw(func() {
+				if res.Base != nil || res.BaseNote != "" {
+					done <- true
+					return
+				}
+				res.Busy = uikit.SpinnerAt(time.Since(begun))
+				if !searchBar.HasActive() {
+					views[0].SetText(RenderGeneral(res, time.Now()))
+				}
+				done <- false
+			})
+			if <-done {
+				return
+			}
+		}
+	}()
 
 	go start(func(change func()) {
 		app.QueueUpdateDraw(func() {

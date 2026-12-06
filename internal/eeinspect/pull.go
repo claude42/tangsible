@@ -42,10 +42,14 @@ func PullCandidates(flag string, img *ImageInfo) []Candidate {
 	if flag != "" {
 		out = append(out, Candidate{flag, "--base"})
 	}
-	if img != nil {
-		if l := img.Meta(LabelBase); l != "" && l != flag {
-			out = append(out, Candidate{l, "the image's base.name label"})
-		}
+	tagged, pinned := labelBase(img)
+	// By digest first: the exact base, where the registry still has it. The
+	// tag is the fallback; its layers are checked after the pull.
+	if pinned != "" && pinned != flag {
+		out = append(out, Candidate{pinned, sourceLabelDigest})
+	}
+	if tagged != "" && tagged != flag {
+		out = append(out, Candidate{tagged, sourceLabel})
 	}
 	return out
 }
