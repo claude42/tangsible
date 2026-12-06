@@ -18,20 +18,17 @@
 
 ### Changed
 
-- `tangsible ee init`: the newest backup of the draft is now always `execution-environment.yml.1`; older ones move up
 - Tangsible now targets ansible-core 2.19 and newer
 - `notify_playbook_finished` and `notify_task_failed` default to `"osc9"` (were `"off"`); set `"off"` to turn them off
 - `tangsible ee init` now takes into account additional potential binary or Python dependencies of specific modules, lookups, filters or inventory plugins
 - `tangsible ee init --ansible-core <version>`: installs that ansible-core version on top of the base image and pins every collection to its newest version that admits it
+- `tangsible ee init`: the newest backup of the draft is now always `execution-environment.yml.1`; older ones move up
 - `tangsible debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched
 - `tangsible debug`: clicking a dict or list variable in the Task definition tab now shows its value too
 - `tangsible run`: the "Interesting" filter also shows debug messages and `meta: end_play`/`end_host`
 
 ### Fixed
 
-- `tangsible ee inspect`: improved error message, when no tag has been specified and image has no `latest` tag
-- `tangsible ee inspect`: a base image without python3 (a plain distribution image such as `fedora`) no longer disables the comparison: its packages are listed with `rpm`/`dpkg-query`, and everything Python or Ansible in the image shows as added
-- `tangsible ee inspect`: no longer mounts the current directory (possibly your home directory) into the container, unless a playbook is checked
 - `tangsible ee init`: a package an implied-dependency rule asks for (`rsync` for `synchronize`, `dnspython` for `dig`, `hvac` for `hashi_vault`) is no longer added when the base image already provides it (the binary exists, the Python module imports)
 - `tangsible template`: an undefined variable no longer replaces the whole render with an error
 - `tangsible debug`: the Resolved tab didn't show a task's registered value, a redo's result or a `set` value when it had been opened before the task ran
