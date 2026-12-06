@@ -470,6 +470,11 @@ type ToolOptions struct {
 	Plugin bool
 	// Env is extra NAME=value for the tool.
 	Env []string
+	// Cwd, if set, is the host directory treated as the project (mounted
+	// and the working directory) instead of tangsible's own. For a tool that
+	// reads nothing of the project: an empty directory exposes none of it.
+	// Ignored on the host.
+	Cwd string
 }
 
 // NewToolCommand builds the command for a one-shot run of an ansible tool
@@ -501,6 +506,9 @@ func NewToolCommand(binary string, args []string, o ToolOptions) (*exec.Cmd, err
 		return nil, err
 	}
 	in.Command = binary
+	if o.Cwd != "" {
+		in.Cwd = o.Cwd
+	}
 	in.Playbook = o.Playbook
 	in.Args = args
 	in.Scratch = o.Scratch

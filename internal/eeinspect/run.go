@@ -67,6 +67,13 @@ func Run(args []string) int {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
 		return 1
 	}
+	// The probes read the image only: they run in an empty directory, not
+	// with the project (maybe the home directory) mounted. The Playbook
+	// tab's checks are the one thing that needs the project.
+	if dir, err := os.MkdirTemp("", "tangsible-inspect-"); err == nil {
+		probeDir = dir
+		defer os.RemoveAll(dir)
+	}
 	definition := ""
 	if data, err := os.ReadFile("execution-environment.yml"); err == nil {
 		definition = DefinitionBase(data)
@@ -119,6 +126,10 @@ func Run(args []string) int {
 	})
 	return 0
 }
+
+// probeDir is the empty directory the probes run in ("" before Run made it:
+// then the current directory, as a real run would use).
+var probeDir string
 
 // probed is the result of a probe that already ran (done false: none yet).
 type probed struct {
@@ -236,7 +247,7 @@ func runProbe(settings config.EESettings, image string) (*Probe, string) {
 	if err := useImage(settings, image); err != nil {
 		return nil, err.Error()
 	}
-	cmd, err := runner.NewToolCommand("python3", append([]string{"-c", ProbeScript}, Binaries...), runner.ToolOptions{})
+	cmd, err := runner.NewToolCommand("python3", append([]string{"-c", ProbeScript}, Binaries...), runner.ToolOptions{Cwd: probeDir})
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -305,7 +316,7 @@ func runPackageProbe(settings config.EESettings, image string) (*Probe, string) 
 	if err := useImage(settings, image); err != nil {
 		return nil, err.Error()
 	}
-	cmd, err := runner.NewToolCommand("sh", []string{"-c", packageScript}, runner.ToolOptions{})
+	cmd, err := runner.NewToolCommand("sh", []string{"-c", packageScript}, runner.ToolOptions{Cwd: probeDir})
 	if err != nil {
 		return nil, err.Error()
 	}

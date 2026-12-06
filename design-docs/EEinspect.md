@@ -290,3 +290,12 @@ playbook is looked up like `run`'s (`config.ResolvePlaybook`:
 Playbook tab, no file means no tab and no message. A named playbook that is
 missing is an error. `--no-playbook` turns the tab off (it costs a syntax check
 and one more container run); with a named playbook it is a usage error.
+
+## Probes run in an empty directory (2026-12-06)
+
+The probes go through `runner.NewToolCommand`, which treats the current
+directory as the project: it mounted it read-write and warned when it was
+`$HOME`, though a probe reads only the image. They now run with
+`ToolOptions.Cwd` set to an empty scratch directory (`probeDir`, removed on
+exit). The Playbook tab's checks are unchanged: they need the project, so
+they still mount it.
