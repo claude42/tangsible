@@ -110,43 +110,36 @@ func BaseCandidates(flag, configured, definition string, img *ImageInfo) []Candi
 // FindBase tries the candidates in order and returns the first that is a base
 // of img (IsBaseOf), else - the exact base is gone - the image the label's tag
 // names now, marked Approx; inspect fetches a candidate's image data (an error: it is
-// not present locally; pullBase has fetched what it may by now). When none fits,
-// note says what was tried.
+// not present locally; pullBase has fetched what it may by now).
 func FindBase(cands []Candidate, img *ImageInfo, inspect func(name string) (*ImageInfo, error)) (base *BaseImage, note string) {
 	if len(cands) == 0 {
 		return nil, "No base image to compare with: pass --base <image>, or set base_image under [execution_environment]."
 	}
-	var tried []string
 	var approx *BaseImage
 	for _, c := range cands {
 		info, err := inspect(c.Image)
 		switch {
 		case err != nil:
-			tried = append(tried, c.Image+" ("+c.Source+"): not present locally")
+			continue
 		case IsBaseOf(info, img):
 			return &BaseImage{Name: c.Image, Source: c.Source, Info: info}, ""
-		default:
-			why := "the image was not built on it"
+		}
+		// What the image's own label names is the best stand-in: the same
+		// release, usually a little newer. A --base or configured name that is
+		// not a base stays refused.
+		if c.Source == sourceLabel && approx == nil {
 			reason := "its layers are not the image's first ones"
-			if c.Source == sourceLabel && info.Digest != "" && img.Meta(LabelBaseDigest) != "" && info.Digest != img.Meta(LabelBaseDigest) {
-				why = fmt.Sprintf("the tag has moved - the image was built on sha256:%s, this is sha256:%s",
-					shortDigest(img.Meta(LabelBaseDigest)), shortDigest(info.Digest))
+			if info.Digest != "" && img.Meta(LabelBaseDigest) != "" && info.Digest != img.Meta(LabelBaseDigest) {
 				reason = fmt.Sprintf("the tag has moved since the build (built on sha256:%s, now sha256:%s)",
 					shortDigest(img.Meta(LabelBaseDigest)), shortDigest(info.Digest))
 			}
-			tried = append(tried, c.Image+" ("+c.Source+"): "+why)
-			// What the image's own label names is the best stand-in: the
-			// same release, usually a little newer. A --base or configured
-			// name that is not a base stays refused.
-			if c.Source == sourceLabel && approx == nil {
-				approx = &BaseImage{Name: c.Image, Source: c.Source, Info: info, Approx: reason}
-			}
+			approx = &BaseImage{Name: c.Image, Source: c.Source, Info: info, Approx: reason}
 		}
 	}
 	if approx != nil {
 		return approx, ""
 	}
-	return nil, "No base image found. Tried: " + strings.Join(tried, "; ") + "."
+	return nil, "No base image found."
 }
 
 // DefinitionBase is images.base_image.name of an execution-environment.yml

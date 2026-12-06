@@ -273,9 +273,11 @@ now never costs the comparison, and a flag nobody remembers is no answer.
   the layer match, a wasted, large download. They stay candidates for what is
   already local.
 * After a pull the layer match still decides (a moved tag pulls a base the
-  image was not built on: said in the base note). A failed pull (offline,
-  unknown name, `localhost/`) never fails the command: the base note says
-  "Not pulled: ..." and the system packages fall back to the guess.
+  image was not built on: the label tag then stands in, see "Approximate
+  comparison"). A failed pull (offline, unknown name, `localhost/`) never fails
+  the command: podman's message is on the terminal, the base tab says only "No
+  base image found." (a list of what was tried and why each failed was too long
+  to be understood) and the system packages fall back to the guess.
 * An image with no label and no `--base` has nothing to pull: "base unknown", as before.
 
 ## Playbook lookup (2026-12-06)
@@ -318,8 +320,25 @@ A moved tag is a release tag in practice (`fedora:44`): the image it names
 now is the same release, a little newer. Comparing with it beats the guess
 list. When no candidate is an exact base, `FindBase` returns the label tag's
 image with `BaseImage.Approx` set (the reason: moved tag with both digests, or
-layers not a prefix). The General tab, the legend of the lists and the header
-say "approximate"; the `~` rows are then possibly the base's own updates, the
-`+` rows stay right. Only the label's tag counts: a `--base` or configured
+layers not a prefix). Only the label's tag counts: a `--base` or configured
 name that is not a base is still refused, as that is a choice, not a stale
 name. The layer check is unchanged and still tells exact from approximate.
+
+Only what the stand-in lacks is marked: `Compare(..., exact=false)` shows `+`
+for names it does not have and every other row as it is in the inspected image,
+with no `~` and no "in the base, not in this one". First tried with `~` rows:
+on a month-old `community-ee-base` 14% of the system packages differed, all of
+them the base's own updates, and the rows drowned the real additions. The
+General tab, the legend and the header say "approximate".
+
+Considered, not done: install times separate the base's batch from the EE
+build's (a gap of hours in that image), which would allow `~` for what the EE
+itself updated. Untested on other images, and pip/collections have no such
+time.
+
+## Install dates (2026-12-06)
+
+The date after a system package's version is its install time. It is shown only
+in the list without a base, where it explains the "latest installed first"
+guess (an image build installs almost everything within minutes, so with a
+base it said nothing), in a column of its own.

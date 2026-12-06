@@ -141,7 +141,7 @@ func TestE2E_EEInspect_ShowsTheTabsAndComparesWithTheBase(t *testing.T) {
 	}
 	s.send("Tab", "Tab")
 	system := s.waitFor("extra-tool", 10*time.Second)
-	if !strings.Contains(system, "added on top of the base image (base:1)") || !strings.Contains(system, "+ extra-tool") {
+	if !strings.Contains(system, "not in base:1") || !strings.Contains(system, "+ extra-tool") {
 		t.Errorf("System packages tab:\n%s", system)
 	}
 	s.quitWithStatus(0)
@@ -155,7 +155,7 @@ func TestE2E_EEInspect_PullsAMissingBaseNamedByBase(t *testing.T) {
 	}
 	s.send("Tab", "Tab", "Tab")
 	system := s.waitFor("extra-tool", 10*time.Second)
-	if !strings.Contains(system, "added on top of the base image (base:1)") || !strings.Contains(system, "+ extra-tool") {
+	if !strings.Contains(system, "not in base:1") || !strings.Contains(system, "+ extra-tool") {
 		t.Errorf("System packages tab:\n%s", system)
 	}
 	s.quitWithStatus(0)

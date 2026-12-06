@@ -158,13 +158,15 @@ func RenderGeneral(r *Result, now time.Time) string {
 		b.WriteString(field("Name", displayName(r.Base.Info, r.Base.Name)))
 		b.WriteString(field("Reference", r.Base.Name))
 		if r.Base.Info != nil {
+			b.WriteString(field("Version", r.Base.Info.Meta(LabelVersion)))
 			b.WriteString(field("URL", firstNonEmpty(r.Base.Info.Meta(LabelURL), r.Base.Info.Meta(LabelSource))))
 		}
 		if r.Base.Approx != "" {
-			b.WriteString(field("Found through", r.Base.Source))
-			b.WriteString(note("Approximate: " + r.Base.Approx + ". The lists compare with this image, not with the exact base.\n"))
-		} else {
-			b.WriteString(field("Found through", r.Base.Source+", its layers are the image's first ones"))
+			if r.Base.Moved() {
+				b.WriteString(note("Tag of the base image has moved since the build."))
+			} else {
+				b.WriteString(note("The base image's layers are not the first ones of this image."))
+			}
 		}
 	case r.BaseNote == "":
 		// Not looked for yet: the same placeholder as the other tabs.
@@ -253,10 +255,13 @@ func legend(r *Result) string {
 		return ""
 	}
 	if r.Base.Approx != "" {
-		return fmt.Sprintf("%s added on top of the base image (%s, approximate: the base has moved)   %s other version than in this base, maybe only the base's own update\n\n",
-			tag(uikit.OutcomeChangedColor, "+"), tview.Escape(r.Base.Name), tag(uikit.WarningColor, "~"))
+		text := "(Unable to determine exact base images, package versions are not compared)"
+		if r.Base.Moved() {
+			text = "(base has moved, package versions are not compared)"
+		}
+		return fmt.Sprintf("%s not in %s\n", tag(uikit.OutcomeChangedColor, "+"), tview.Escape(r.Base.Name)) + note(text) + "\n"
 	}
-	return fmt.Sprintf("%s added on top of the base image (%s)   %s other version than in the base\n\n",
+	return fmt.Sprintf("%s not in %s   %s other version than in the base\n\n",
 		tag(uikit.OutcomeChangedColor, "+"), tview.Escape(r.Base.Name), tag(uikit.WarningColor, "~"))
 }
 
@@ -264,6 +269,10 @@ func rowLines(rows []Row, withTime bool) string {
 	width := 0
 	for _, x := range rows {
 		width = max(width, len(x.Name))
+	}
+	vwidth := 0
+	for _, x := range rows {
+		vwidth = max(vwidth, len(x.Version))
 	}
 	var b strings.Builder
 	for _, x := range rows {
@@ -275,7 +284,11 @@ func rowLines(rows []Row, withTime bool) string {
 		case Changed:
 			mark = tag(uikit.WarningColor, "~")
 		}
-		line := fmt.Sprintf("%s %s%s  %s", mark, name, pad, tview.Escape(x.Version))
+		version := tview.Escape(x.Version)
+		if withTime {
+			version += strings.Repeat(" ", vwidth-len(x.Version)) // the dates line up
+		}
+		line := fmt.Sprintf("%s %s%s  %s", mark, name, pad, version)
 		if x.Status == Changed {
 			line += "  " + note(" (base: " + x.BaseVersion + ")")[:0] + tag(uikit.AnnotationColor, "(base: "+tview.Escape(x.BaseVersion)+")")
 		}
@@ -360,11 +373,11 @@ func RenderSystem(r *Result) string {
 	rows := p.SystemRows()
 	if r.Compared {
 		b.WriteString(legend(r))
-		b.WriteString(rowLines(r.System.Rows, true))
+		b.WriteString(rowLines(r.System.Rows, false)) // the date only explains the guess below
 		b.WriteString(removedLines(r.System.Removed))
 		return b.String()
 	}
-	b.WriteString(note("No base image was found, so the packages are not compared with one. Latest installed first, which is a guess at what was added on top:\n"))
+	b.WriteString(note("No base image was found, showing latest installed packages first.\n"))
 	rows = ByInstallTime(rows)
 	b.WriteString(rowLines(rows, true))
 	return b.String()

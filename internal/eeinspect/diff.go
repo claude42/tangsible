@@ -54,7 +54,7 @@ type Comparison struct {
 // norm is the name pip and the package managers compare by.
 func norm(name string) string { return strings.ToLower(strings.ReplaceAll(name, "_", "-")) }
 
-func compare(rows []Row, base map[string]Row) Comparison {
+func compare(rows []Row, base map[string]Row, versions bool) Comparison {
 	c := Comparison{}
 	seen := map[string]bool{}
 	for _, r := range rows {
@@ -63,6 +63,10 @@ func compare(rows []Row, base map[string]Row) Comparison {
 		switch {
 		case !ok:
 			r.Status = Added
+		case !versions:
+			// A base that is only a stand-in: its versions say nothing about
+			// this image, so a name both have is just shown as it is.
+			r.Status = Same
 		case b.Version != r.Version:
 			r.Status, r.BaseVersion = Changed, b.Version
 		default:
@@ -71,7 +75,7 @@ func compare(rows []Row, base map[string]Row) Comparison {
 		c.Rows = append(c.Rows, r)
 	}
 	for k, b := range base {
-		if !seen[k] {
+		if !seen[k] && versions {
 			c.Removed = append(c.Removed, Removed{b.Name, b.Version})
 		}
 	}
@@ -123,11 +127,13 @@ func (p *Probe) CollectionRows() []Row {
 
 // Compare sets each of img's lists against base's: what was added on top,
 // what changed version, what is gone. A system package compares by name only
-// (an architecture suffix or epoch is not part of it).
-func Compare(img, base *Probe) (system, python, collections Comparison) {
-	return compare(img.SystemRows(), index(base.SystemRows())),
-		compare(img.PipRows(), index(base.PipRows())),
-		compare(img.CollectionRows(), index(base.CollectionRows()))
+// (an architecture suffix or epoch is not part of it). With exact false (base
+// is only an approximation of the real one) only what was added on top is
+// marked: no changed versions, nothing gone.
+func Compare(img, base *Probe, exact bool) (system, python, collections Comparison) {
+	return compare(img.SystemRows(), index(base.SystemRows()), exact),
+		compare(img.PipRows(), index(base.PipRows()), exact),
+		compare(img.CollectionRows(), index(base.CollectionRows()), exact)
 }
 
 // ByInstallTime orders system packages latest first (packages with no

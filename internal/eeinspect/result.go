@@ -15,6 +15,8 @@
 package eeinspect
 
 import (
+	"strings"
+
 	"code.aw.net/claude/tangsible/internal/eeinit"
 	"code.aw.net/claude/tangsible/internal/eeverify"
 )
@@ -31,6 +33,10 @@ type BaseImage struct {
 	// comparison with it is approximate.
 	Approx string
 }
+
+// Moved says whether the stand-in is the image its tag names now, which is
+// not the one the image was built on (not just any non-base).
+func (b *BaseImage) Moved() bool { return strings.HasPrefix(b.Approx, "the tag has moved") }
 
 // Result is everything one inspection found; the tabs are rendered from it.
 type Result struct {
@@ -71,6 +77,6 @@ func (r *Result) Compare() {
 	if r.Probe == nil || r.Base == nil || r.Base.Probe == nil {
 		return
 	}
-	r.System, r.Python, r.Colls = Compare(r.Probe, r.Base.Probe)
+	r.System, r.Python, r.Colls = Compare(r.Probe, r.Base.Probe, r.Base.Approx == "")
 	r.Compared = true
 }

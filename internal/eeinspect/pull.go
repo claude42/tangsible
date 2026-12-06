@@ -15,9 +15,7 @@
 package eeinspect
 
 import (
-	"fmt"
 	"io"
-	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/ee"
@@ -57,11 +55,11 @@ func PullCandidates(flag string, img *ImageInfo) []Candidate {
 // pullBase makes the base of img local when no candidate in local already is
 // one: it pulls the PullCandidates in order, under the pull policy, until one
 // is a base of img (IsBaseOf). A pull that fails (offline, unknown name) never
-// fails the command: notes says why, for the base tab. Under "never" nothing
-// is pulled and there is nothing to say.
-func pullBase(settings config.EESettings, local, pullable []Candidate, img *ImageInfo, w io.Writer) (notes []string) {
+// fails the command: podman's own message is on the terminal. Under "never"
+// nothing is pulled.
+func pullBase(settings config.EESettings, local, pullable []Candidate, img *ImageInfo, w io.Writer) {
 	if settings.PullPolicy == ee.PullNever {
-		return nil
+		return
 	}
 	isBase := func(name string) bool {
 		info, err := InspectImage(settings.Engine, name)
@@ -69,18 +67,12 @@ func pullBase(settings config.EESettings, local, pullable []Candidate, img *Imag
 	}
 	for _, c := range local {
 		if isBase(c.Image) {
-			return nil
+			return
 		}
 	}
 	for _, c := range pullable {
-		if err := pullImage(settings, c.Image, w); err != nil {
-			first, _, _ := strings.Cut(err.Error(), "\n")
-			notes = append(notes, fmt.Sprintf("%s (%s): %s", c.Image, c.Source, first))
-			continue
-		}
-		if isBase(c.Image) {
-			return notes
+		if pullImage(settings, c.Image, w) == nil && isBase(c.Image) {
+			return
 		}
 	}
-	return notes
 }

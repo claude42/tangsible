@@ -145,7 +145,7 @@ func TestBaseCandidatesAndFindBase(t *testing.T) {
 		t.Errorf("base = %+v, note %q", base, note)
 	}
 	base, note = FindBase(cands[:2], img, inspect)
-	if base != nil || !strings.Contains(note, "flag:1 (--base): not present locally") || !strings.Contains(note, "cfg:1 (base_image in config.toml): the image was not built on it") {
+	if base != nil || note != "No base image found." {
 		t.Errorf("base = %+v, note %q", base, note)
 	}
 	if _, note := FindBase(nil, img, inspect); !strings.Contains(note, "--base") {
@@ -175,7 +175,7 @@ func TestCompare(t *testing.T) {
 		Packages: []Package{{"a", "1", 0}, {"b", "1", 0}, {"gone", "9", 0}},
 		Pip:      []Pip{{"foo-bar", "1"}},
 	}
-	sys, py, _ := Compare(img, base)
+	sys, py, _ := Compare(img, base, true)
 	var got []string
 	for _, r := range sys.Rows {
 		got = append(got, r.Name+":"+map[Status]string{Same: "same", Added: "added", Changed: "changed"}[r.Status])
@@ -185,6 +185,15 @@ func TestCompare(t *testing.T) {
 	}
 	if sys.Rows[0].BaseVersion != "1" || !reflect.DeepEqual(sys.Removed, []Removed{{"gone", "9"}}) {
 		t.Errorf("%+v", sys)
+	}
+	// Against a stand-in base only what was added is marked.
+	sys, _, _ = Compare(img, base, false)
+	got = nil
+	for _, r := range sys.Rows {
+		got = append(got, r.Name+":"+map[Status]string{Same: "same", Added: "added", Changed: "changed"}[r.Status])
+	}
+	if !reflect.DeepEqual(got, []string{"c:added", "a:same", "b:same"}) || sys.Rows[2].BaseVersion != "" || len(sys.Removed) != 0 {
+		t.Errorf("approximate rows = %v %+v", got, sys)
 	}
 	// pip names compare case-insensitively, _ and - alike
 	if py.Rows[0].Name != "baz" || py.Rows[0].Status != Added || py.Rows[1].Status != Same {
@@ -265,7 +274,7 @@ func TestRenderTabs(t *testing.T) {
 		t.Fatal("not compared")
 	}
 	system = RenderSystem(res)
-	if !strings.Contains(system, "added on top of the base image (base:1)") || !strings.Contains(system, "(base: 4)") {
+	if !strings.Contains(system, "not in base:1") || !strings.Contains(system, "(base: 4)") {
 		t.Errorf("with a base:\n%s", system)
 	}
 	if !strings.Contains(RenderPython(res), "docker") || !strings.Contains(RenderAnsible(res), "a.b") {
@@ -484,7 +493,7 @@ func TestBaseByDigestAndMovedTag(t *testing.T) {
 		t.Errorf("base %+v, note %q", base, note)
 	}
 	// A --base that is not a base is refused, not approximated.
-	if base, note := FindBase([]Candidate{{"quay.io/f/f:44", "--base"}}, img, inspect); base != nil || !strings.Contains(note, "not built on it") {
+	if base, note := FindBase([]Candidate{{"quay.io/f/f:44", "--base"}}, img, inspect); base != nil || note != "No base image found." {
 		t.Errorf("--base: %+v, %q", base, note)
 	}
 	// The exact base is local (untagged now): found by its digest.
@@ -513,5 +522,28 @@ func TestRenderGeneralBaseBusy(t *testing.T) {
 	r.BaseNote = "No base image found."
 	if g := RenderGeneral(r, time.Now()); strings.Contains(g, "Inspecting the image") || !strings.Contains(g, "No base image found.") {
 		t.Errorf("busy line after the lookup:\n%s", g)
+	}
+}
+
+// Without a base the install dates are shown, in one column; with a base they are not.
+func TestSystemInstallDatesAlignedAndOnlyWithoutBase(t *testing.T) {
+	probe := &Probe{Packages: []Package{{"a", "1.0-1", 1762400000}, {"bb", "12.3.4-10.fc44", 1762400000}}}
+	res := &Result{Probe: probe}
+	col := -1
+	for _, line := range strings.Split(RenderSystem(res), "\n") {
+		if i := strings.Index(line, "2025-"); i >= 0 {
+			if col >= 0 && i != col {
+				t.Errorf("dates at columns %d and %d:\n%s", col, i, RenderSystem(res))
+			}
+			col = i
+		}
+	}
+	if col < 0 {
+		t.Fatalf("no dates without a base:\n%s", RenderSystem(res))
+	}
+	res.Base = &BaseImage{Name: "b:1", Probe: &Probe{}}
+	res.Compare()
+	if out := RenderSystem(res); strings.Contains(out, "2025-") {
+		t.Errorf("dates with a base:\n%s", out)
 	}
 }
