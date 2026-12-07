@@ -40,24 +40,14 @@ immediately implemented.
 * tangsible host inventory
   * add host to group
 
-* Debugger
-  * configurable keyboard shortcuts
-  * a few more in DebugMode.md
-
 * tangsible template seems to be run from /tmp/ - shows in some variables
 
-
 * "What differs?" functionality for a specific host
-
 
 * More Rerun Options: Failed, Current, Start with Current, Select Tasks, Failed Hosts, All
   hosts
 
 * tangsible config
-
-* Easily decrypt individual variables, overwrite existing variables, not sure
-  what's still open?
-  https://claude.ai/share/a7d53130-a437-403f-9e31-c18cba4ec47e
 
 * Double coding (instead of just colors)
 
@@ -80,19 +70,14 @@ immediately implemented.
 * edit file
 
 
-* tangsible rerun --only-failed
-
 * Drop tangsible role?
 
 * systemd integration
-
-* Host - use tree in play tab
 
 ------
 
 Wild stuff
 
-* tangsible ee inspect
 * Debugging on EEs
 * Presets
 * Loops
@@ -100,6 +85,7 @@ Wild stuff
   (copying is decided, see Variables.md "Copy")
 * Idempotence check
 * Lint integration (tangsible view --lint) -> sets markers in tree view
+* Watch dicts and lists
 
 https://chatgpt.com/share/6b0b16af-97a8-83eb-b1f2-f3ebc36cd1a5
 
