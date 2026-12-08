@@ -4,7 +4,7 @@
 
 ### Added
 
-- `tangsible debug` now also runs in an execution environment
+- `tangsible debug` now also can run in an execution environment
 - `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to only after the fact as before)
 - `tangsible debug`: the variable explorer now also shows dicts and lists (read-only)
 - `tangsible ee inspect [--base image] [image] [playbook.yml]`: inspects an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, what was added on top of the image. Pulls the image and its base image as `pull_policy` says. Also runs `ee verify`'s checks against the playbook found (`--no-playbook` skips)
@@ -14,8 +14,6 @@
 - `tangsible host`: the Variables tab's `y` keyboard shortcut copies the value or the definition (YAML source) of the selected variable
 - `tangsible run`: now also shows the Resolved and Variables tab previously only available with `tangsible debug`
 - `tangsible run`: a looped task's Output, Diff and File tabs now show one loop item at a time
-- `tangsible run`: the File tab now also shows the target of a link made with `ansible.builtin.file` (`state: link`)
-- `tangsible run`: the File tab shows at most 1 MiB of a file
 - Inside the herdr terminal multiplexer, tangsible reports working, blocked and idle status
 - Shell completion for `-t`/ -l / `--skip-tags`
 
@@ -29,6 +27,8 @@
 - `tangsible debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched
 - `tangsible debug`: clicking a dict or list variable in the Task definition tab now shows its value too
 - `tangsible run`: the "Interesting" filter also shows debug messages and `meta: end_play`/`end_host`
+- `tangsible run`: the File tab now works for links created with ansible.builtin.file
+- `tangsible run`: the File tab shows at most 1 MiB of a file
 
 ### Fixed
 
