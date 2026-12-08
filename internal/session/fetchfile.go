@@ -25,7 +25,9 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,4 +208,109 @@ func fetchRemoteFileContents(remotePath, host string, rest []string) (string, er
 // (e.g. wrapJinjaDefaults' regex-based Jinja matching).
 func quoteYAMLString(s string) string {
 	return fmt.Sprintf("%q", s)
+}
+
+// fetchRemoteFiles is fetchRemoteFileContents for several paths at once: one
+// throwaway ansible-playbook run with one fetch task per path (each
+// ignore_errors, so a missing file does not stop the others). The result
+// holds the text of every path that could be fetched and is not binary; a
+// path that could not is simply absent. err is only for "nothing could be
+// fetched and the run itself failed".
+func fetchRemoteFiles(paths []string, host string, rest []string) (map[string]string, error) {
+	if config.HasInteractiveCredentialFlag(rest) {
+		return nil, fmt.Errorf("run used an interactive credential prompt")
+	}
+	tmpDir, err := os.MkdirTemp("", "tangsible-fetch-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "- hosts: %s\n", host)
+	b.WriteString("  gather_facts: false\n")
+	b.WriteString("  ignore_unreachable: true\n")
+	b.WriteString("  tasks:\n")
+	for i, p := range paths {
+		fmt.Fprintf(&b, "    - name: fetch file %d\n", i+1)
+		b.WriteString("      ansible.builtin.fetch:\n")
+		fmt.Fprintf(&b, "        src: %s\n", quoteYAMLString(p))
+		fmt.Fprintf(&b, "        dest: %s\n", filepath.Join(tmpDir, fmt.Sprintf("out%d", i)))
+		b.WriteString("        flat: true\n")
+		b.WriteString("      ignore_errors: true\n")
+	}
+	stubPath := filepath.Join(tmpDir, "stub.yml")
+	if err := os.WriteFile(stubPath, []byte(b.String()), 0o600); err != nil {
+		return nil, err
+	}
+
+	cmd, err := runner.NewToolCommand("ansible-playbook", rest, runner.ToolOptions{
+		Playbook: stubPath, Scratch: []string{tmpDir}, Plugin: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	_, runErr := cmd.Output()
+
+	texts := map[string]string{}
+	for i, p := range paths {
+		content, err := os.ReadFile(filepath.Join(tmpDir, fmt.Sprintf("out%d", i)))
+		if err != nil || isBinaryContent(content) {
+			continue
+		}
+		texts[p] = string(content)
+	}
+	if len(texts) == 0 && runErr != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = execerr.Fallback("ansible-playbook", runErr)
+		}
+		return nil, fmt.Errorf("%s", msg)
+	}
+	return texts, nil
+}
+
+// loadLoopFiles reads the files of a looped task's File tab (see
+// uikit.LoopFileTargets): control-host files straight off disk (one a
+// permission error hides is fetched from localhost, as for a single file),
+// the rest from host - all of them in one fetch run. Items whose file could
+// not be read are left out; the order is the targets'.
+func loadLoopFiles(targets []uikit.FileTarget, host string, rest []string) []uikit.FileItem {
+	texts := map[string]string{}
+	var remote, viaLocalhost []string
+	for _, t := range targets {
+		if !t.Local {
+			remote = append(remote, t.Path)
+			continue
+		}
+		text, err := readLocalFileContents(t.Path)
+		switch {
+		case errors.Is(err, fs.ErrPermission):
+			viaLocalhost = append(viaLocalhost, t.Path)
+		case err == nil:
+			texts[t.Path] = text
+		}
+	}
+	for _, batch := range []struct {
+		host  string
+		paths []string
+	}{{host, remote}, {"localhost", viaLocalhost}} {
+		if len(batch.paths) == 0 {
+			continue
+		}
+		if fetched, err := fetchRemoteFiles(batch.paths, batch.host, rest); err == nil {
+			for p, text := range fetched {
+				texts[p] = text
+			}
+		}
+	}
+	var files []uikit.FileItem
+	for _, t := range targets {
+		if text := texts[t.Path]; text != "" {
+			files = append(files, uikit.FileItem{Label: t.Label, Outcome: t.Outcome, Path: t.Path, Text: text})
+		}
+	}
+	return files
 }

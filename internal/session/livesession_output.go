@@ -221,39 +221,58 @@ func (s *liveSession) showOutputWithOrigin(task *playbook.TaskNode, host string,
 	// instead of spawning a fetch against host - the file never left the
 	// control host in the first place.
 	file, fileCached := s.fileCache[key]
-	if filePath, supported, local := uikit.RemoteFilePath(task, host); supported && !fileCached {
-		file = uikit.ResolvedRender{Pending: true}
-		s.fileCache[key] = file
-		go func() {
-			var text string
-			var err error
-			if local {
-				text, err = readLocalFileContents(filePath)
-				if errors.Is(err, fs.ErrPermission) {
-					// Written on the control host through become (a
-					// root-only directory): read it the same way, by
-					// fetching from localhost with the run's own options.
-					text, err = fetchRemoteFileContents(filePath, "localhost", s.passthroughArgs)
+	if !fileCached {
+		// load runs off the event loop; its result is cached and, if this
+		// drill-down is still showing (task, host), the tab appears.
+		var load func() uikit.ResolvedRender
+		if targets, more, isLoop := uikit.LoopFileTargets(task, host); isLoop {
+			// A looped task: one File section per item, fetched in one run
+			// (fetchfile.go's loadLoopFiles).
+			if len(targets) > 0 {
+				load = func() uikit.ResolvedRender {
+					return uikit.ResolvedRender{Files: loadLoopFiles(targets, host, s.passthroughArgs), MoreFiles: more}
 				}
-			} else {
-				text, err = fetchRemoteFileContents(filePath, host, s.passthroughArgs)
 			}
-			result := uikit.ResolvedRender{}
-			if err != nil {
-				result.Err = err.Error()
-			} else {
-				result.Text = text
+		} else if filePath, supported, local := uikit.RemoteFilePath(task, host); supported {
+			load = func() uikit.ResolvedRender {
+				var text string
+				var err error
+				if local {
+					text, err = readLocalFileContents(filePath)
+					if errors.Is(err, fs.ErrPermission) {
+						// Written on the control host through become (a
+						// root-only directory): read it the same way, by
+						// fetching from localhost with the run's own options.
+						text, err = fetchRemoteFileContents(filePath, "localhost", s.passthroughArgs)
+					}
+				} else {
+					text, err = fetchRemoteFileContents(filePath, host, s.passthroughArgs)
+				}
+				result := uikit.ResolvedRender{}
+				if err != nil {
+					result.Err = err.Error()
+				} else {
+					result.Text = text
+				}
+				return result
 			}
-			s.app.QueueUpdateDraw(func() {
-				s.fileCache[key] = result
-				if s.outputTask != task || s.outputHost != host || !s.viewingOutput {
-					return
-				}
-				if !uikit.FileTabHidden(result) {
-					s.renderOutputTabs(task, host, s.resolveCache[key], s.docsCache[uikit.TaskAction(task, host)], result)
-				}
-			})
-		}()
+		}
+		if load != nil {
+			file = uikit.ResolvedRender{Pending: true}
+			s.fileCache[key] = file
+			go func() {
+				result := load()
+				s.app.QueueUpdateDraw(func() {
+					s.fileCache[key] = result
+					if s.outputTask != task || s.outputHost != host || !s.viewingOutput {
+						return
+					}
+					if !uikit.FileTabHidden(result) {
+						s.renderOutputTabs(task, host, s.resolveCache[key], s.docsCache[uikit.TaskAction(task, host)], result)
+					}
+				})
+			}()
+		}
 	}
 
 	s.renderOutputTabs(task, host, resolved, docs, file)

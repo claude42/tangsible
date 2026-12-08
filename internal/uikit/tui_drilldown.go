@@ -346,72 +346,103 @@ func SkipOutputText(decoded map[string]interface{}) string {
 	return reason
 }
 
-// LoopItemDetail is one element of a looped task's own "results" array -
-// see loopItemDetails.
-type LoopItemDetail struct {
-	Label string
-	// Msg is this item's own "msg" field, distinct from the task-level
-	// "msg" formatHostOutput already shows via primaryOutputField (which,
-	// for a failed loop, is Ansible's own generic "One or more items
-	// failed" - never the reason any one item actually failed). Empty
-	// when the item carries no "msg" of its own, which is the common case
-	// for an OK/Changed item that never had anything to say.
-	Msg string
+// LoopItem is one element of a looped task's own "results" array - see
+// LoopItems.
+type LoopItem struct {
+	// Label is what Ansible itself shows for the item (loop_control's
+	// label, else the item); "item N" (1-based) when that is empty or the
+	// item is no_log (the label could carry the very secret no_log hides).
+	Label   string
+	Outcome playbook.Outcome
+	// Decoded is the item's own result, with the task's "action" filled
+	// in (an item carries none), so it renders like a singular task's.
+	Decoded map[string]interface{}
 }
 
-// LoopItemDetails returns one label+msg pair per element of a looped
-// task's own "results" array (present only when the task used
-// loop:/with_*, confirmed empirically against a real loop's
-// v2_runner_on_ok event - absent entirely for a non-looped task, so a
-// task without it simply gets no Items section, per formatHostOutput's
-// usual "omit rather than show empty" convention). Each item's own
-// "_ansible_item_label" is what Ansible itself uses for display (e.g.
-// "changed: [host] => (item=foo)") - used directly when it's a plain
-// string (the common case: looping over a list of strings/numbers); for a
-// loop over dicts/lists, that label is itself the raw structure rather
-// than a string, so it's rendered as compact JSON instead, same "always
-// show *something* readable" fallback style as formatHostOutput's own
-// decode-failure path.
-func LoopItemDetails(decoded map[string]interface{}) []LoopItemDetail {
+// LoopItems returns one entry per element of a looped task's own "results"
+// array (present only when the task used loop:/with_*; nil for a task
+// without it). An item's outcome comes from its own fields: failed,
+// skipped, changed, else OK. A label that is not a string (a loop over
+// dicts/lists) is rendered as compact JSON.
+func LoopItems(decoded map[string]interface{}) []LoopItem {
 	results, ok := decoded["results"].([]interface{})
 	if !ok {
 		return nil
 	}
-	details := make([]LoopItemDetail, 0, len(results))
-	for _, r := range results {
-		item, ok := r.(map[string]interface{})
+	items := make([]LoopItem, 0, len(results))
+	for i, r := range results {
+		raw, ok := r.(map[string]interface{})
 		if !ok {
 			continue
 		}
-		label, ok := item["_ansible_item_label"]
+		item := make(map[string]interface{}, len(raw)+1)
+		for k, v := range raw {
+			item[k] = v
+		}
+		if _, has := item["action"]; !has {
+			if action, ok := decoded["action"]; ok {
+				item["action"] = action
+			}
+		}
+
+		label, ok := raw["_ansible_item_label"]
 		if !ok {
-			label = item["item"]
+			label = raw["item"]
 		}
 		var labelText string
 		if s, ok := label.(string); ok {
 			labelText = s
-		} else if b, err := json.Marshal(label); err == nil {
-			labelText = string(b)
+		} else if label != nil {
+			if b, err := json.Marshal(label); err == nil {
+				labelText = string(b)
+			}
 		}
-		msg, _ := item["msg"].(string)
-		details = append(details, LoopItemDetail{Label: labelText, Msg: msg})
+		if noLog, _ := raw["_ansible_no_log"].(bool); noLog || labelText == "" {
+			labelText = fmt.Sprintf("item %d", i+1)
+		}
+
+		o := playbook.OutcomeOK
+		switch {
+		case raw["failed"] == true:
+			o = playbook.OutcomeFailed
+		case raw["skipped"] == true:
+			o = playbook.OutcomeSkipped
+		case raw["changed"] == true:
+			o = playbook.OutcomeChanged
+		}
+		items = append(items, LoopItem{Label: labelText, Outcome: o, Decoded: item})
 	}
-	return details
+	return items
 }
 
-// LoopItemLabels is loopItemDetails' own labels, for callers (and
-// existing tests) that only ever cared about item identity, not any
-// per-item message.
+// LoopItemLabels is LoopItems' own labels, for callers that only ever
+// cared about item identity.
 func LoopItemLabels(decoded map[string]interface{}) []string {
-	details := LoopItemDetails(decoded)
-	if details == nil {
+	items := LoopItems(decoded)
+	if items == nil {
 		return nil
 	}
-	labels := make([]string, 0, len(details))
-	for _, d := range details {
-		labels = append(labels, d.Label)
+	labels := make([]string, 0, len(items))
+	for _, it := range items {
+		labels = append(labels, it.Label)
 	}
 	return labels
+}
+
+// loopItemHeadline is one loop item's headline in the Output and Diff
+// tabs: its label, then its outcome in brackets in the outcome's color
+// ("[changed]", "[ok]", "[failed]", "[skipped]"), underlined with dashes.
+func loopItemHeadline(it LoopItem) string {
+	return headline(it.Label, it.Outcome)
+}
+
+func headline(label string, o playbook.Outcome) string {
+	status := "[" + strings.ToLower(o.String()) + "]"
+	width := len([]rune(label)) + 1 + len([]rune(status))
+	return fmt.Sprintf("[%s::b]%s[-::-] [%s::b]%s[-::-]\n[%s]%s[-]\n\n",
+		HeadingColor, tview.Escape(label),
+		ColorTag(o), tview.Escape(status),
+		HeadingColor, strings.Repeat("-", width))
 }
 
 // sectionLabel renders one of formatHostOutput's section headers in its
@@ -731,6 +762,12 @@ func RemoteFilePath(t *playbook.TaskNode, host string) (path string, supported b
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		return "", false, false
 	}
+	return filePathOf(decoded)
+}
+
+// filePathOf is RemoteFilePath's body for an already-decoded result - a
+// task's own, or one loop item's (LoopItems fills the task's action in).
+func filePathOf(decoded map[string]interface{}) (path string, supported bool, local bool) {
 	module := ModuleShortName(decoded)
 	if !FileTabSupportedModules[module] {
 		return "", false, false
@@ -754,6 +791,51 @@ func RemoteFilePath(t *playbook.TaskNode, host string) (path string, supported b
 	return path, path != "", local
 }
 
+// MaxLoopFiles caps how many files a looped task's File tab fetches.
+const MaxLoopFiles = 20
+
+// FileTarget is one file of a looped task's File tab: the loop item that
+// wrote it, and where to read it (local: on the control host).
+type FileTarget struct {
+	Label   string
+	Outcome playbook.Outcome
+	Path    string
+	Local   bool
+}
+
+// LoopFileTargets lists the files a looped task's items wrote, for (t,
+// host): one per distinct path (the first item to name it), at most
+// MaxLoopFiles; more counts the distinct paths left out. isLoop is false
+// for a task that is not a loop (use RemoteFilePath then).
+func LoopFileTargets(t *playbook.TaskNode, host string) (targets []FileTarget, more int, isLoop bool) {
+	raw, ok := t.Raw[host]
+	if !ok {
+		return nil, 0, false
+	}
+	var decoded map[string]interface{}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return nil, 0, false
+	}
+	items := LoopItems(decoded)
+	if items == nil {
+		return nil, 0, false
+	}
+	seen := map[string]bool{}
+	for _, it := range items {
+		path, supported, local := filePathOf(it.Decoded)
+		if !supported || seen[path] {
+			continue
+		}
+		seen[path] = true
+		if len(targets) >= MaxLoopFiles {
+			more++
+			continue
+		}
+		targets = append(targets, FileTarget{Label: it.Label, Outcome: it.Outcome, Path: path, Local: local})
+	}
+	return targets, more, true
+}
+
 // ResolvedRender is one (task, host) pair's own "Resolved" section state
 // (design-docs/Drilldown, Resolved Values.md) - Pending means the
 // background render (see NewLiveTUI's resolveCache) hasn't finished yet;
@@ -769,6 +851,19 @@ type ResolvedRender struct {
 	Pending bool
 	Text    string
 	Err     string
+	// Files and MoreFiles are the File tab's content for a looped task
+	// (Text is empty then): one entry per item whose file could be read,
+	// and how many further files were left out (MaxLoopFiles).
+	Files     []FileItem
+	MoreFiles int
+}
+
+// FileItem is one loop item's file in the File tab.
+type FileItem struct {
+	Label   string
+	Outcome playbook.Outcome
+	Path    string
+	Text    string
 }
 
 // BuildOutputTabs is the output drill-down view's own tab-content builder
@@ -1066,8 +1161,12 @@ func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
 	// generic message that doesn't say what condition skipped it) -
 	// skip_reason/false_condition (skipOutputText) is what's actually
 	// worth showing here instead.
+	loopItems := LoopItems(decoded)
 	var outputText string
-	if o == playbook.OutcomeSkipped {
+	if len(loopItems) > 0 {
+		// A loop's own msg is Ansible's generic "All items completed" /
+		// "One or more items failed"; each item's own output follows below.
+	} else if o == playbook.OutcomeSkipped {
 		outputText = SkipOutputText(decoded)
 	} else {
 		_, outputText = PrimaryOutputField(decoded)
@@ -1098,26 +1197,15 @@ func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
 		writeTextSection(WarningColor, "Warnings", warnings, false)
 	}
 
-	// Items: only present for a looped task (loop:/with_*) - see
-	// loopItemDetails. Rendered as a "* label" bullet list, matching
-	// drilldown.txt's own mockup, one per loop item - plus, when that
-	// item carries its own "msg" (typically a failed item's own specific
-	// reason, e.g. a per-file permission error a loop over several
-	// ansible.builtin.file tasks can produce - distinct from the
-	// task-level "msg" the Output section above already shows, which for
-	// a failed loop is just Ansible's generic "One or more items
-	// failed"), it's shown indented on the line right below that item's
-	// own bullet, so each item's reason sits next to the item it belongs
-	// to rather than requiring a trip to Details' full JSON to find it.
-	if items := LoopItemDetails(decoded); len(items) > 0 {
-		b.WriteString(SectionLabel(HeadingColor, "Items"))
-		for _, item := range items {
-			fmt.Fprintf(&b, "* [%s]%s[-]\n", ValueHighlightColor, tview.Escape(item.Label))
-			if item.Msg != "" {
-				fmt.Fprintf(&b, "  %s\n", tview.Escape(item.Msg))
-			}
+	// A looped task (loop:/with_*): one block per item - headline with its
+	// outcome, then what a singular task would show (output, warnings,
+	// error).
+	for _, it := range loopItems {
+		b.WriteString(loopItemHeadline(it))
+		if body := BuildOutputTab(it.Decoded, it.Outcome); body != "" {
+			b.WriteString(body)
+			b.WriteString("\n\n\n")
 		}
-		b.WriteString("\n\n")
 	}
 
 	stderr, _ := decoded["stderr"].(string)
@@ -1140,6 +1228,28 @@ func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
 // preformatted "prepared" string - never mutually exclusive, matching
 // the original's own non-early-returning structure).
 func BuildDiffTab(decoded map[string]interface{}) string {
+	// A looped task: each item's own diff under its headline; no tab at
+	// all unless some item has a diff.
+	if items := LoopItems(decoded); len(items) > 0 {
+		var b strings.Builder
+		any := false
+		for _, it := range items {
+			body := BuildDiffTab(it.Decoded)
+			if body != "" {
+				any = true
+			}
+			b.WriteString(loopItemHeadline(it))
+			if body != "" {
+				b.WriteString(body)
+				b.WriteString("\n")
+			}
+		}
+		if !any {
+			return ""
+		}
+		return strings.TrimRight(b.String(), "\n")
+	}
+
 	raw, ok := decoded["diff"]
 	if !ok || raw == nil {
 		return ""
@@ -1425,14 +1535,27 @@ func BuildDocsTab(docs ResolvedRender) string {
 // nothing safe or useful to display in either case, so Err is carried on
 // ResolvedRender purely for potential future diagnostics, not for display.
 func FileTabHidden(file ResolvedRender) bool {
-	return file.Pending || file.Text == ""
+	return file.Pending || (file.Text == "" && len(file.Files) == 0)
 }
 
 // BuildFileTab renders the File tab's own content - never called while
 // FileTabHidden is true (this tab's only call site gates on that), so
 // file.Text is always real, non-empty content here.
 func BuildFileTab(file ResolvedRender) string {
-	return tview.Escape(file.Text)
+	if len(file.Files) == 0 {
+		return tview.Escape(file.Text)
+	}
+	var b strings.Builder
+	for _, f := range file.Files {
+		b.WriteString(headline(f.Label, f.Outcome))
+		fmt.Fprintf(&b, "[%s]%s[-]\n\n", ValueHighlightColor, tview.Escape(f.Path))
+		b.WriteString(tview.Escape(strings.TrimRight(f.Text, "\n")))
+		b.WriteString("\n\n\n")
+	}
+	if file.MoreFiles > 0 {
+		fmt.Fprintf(&b, "(%d more files not shown)\n", file.MoreFiles)
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // BuildDetailsTab renders the full result as pretty-printed JSON - always

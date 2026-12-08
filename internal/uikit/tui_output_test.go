@@ -16,6 +16,7 @@ package uikit
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/rolepath"
+	"github.com/rivo/tview"
 )
 
 // TestBuildTaskTab_RecolorsIgnoredFailure covers the drill-down view's own
@@ -108,35 +110,25 @@ func TestBuildTaskTab_NoRole(t *testing.T) {
 }
 
 // TestBuildOutputTab_Coloring confirms design-docs/Colors.md's own
-// Output-tab restyling: the Output/Items headings are green (Warnings/
+// Output-tab restyling: the Output heading is green (Warnings/
 // Error keep their own separate colors, untouched); "Label: value"
 // shaped lines under Output (AdditionalOutputLines' own Filename: line
 // here) get the usual green-key/lightsteelblue-value treatment, while
-// ordinary stdout text stays plain; loop items render lightsteelblue.
+// ordinary stdout text stays plain.
 func TestBuildOutputTab_Coloring(t *testing.T) {
 	decoded := map[string]interface{}{
 		"msg": "plain stdout line\nFilename: /etc/hosts",
-		"results": []interface{}{
-			map[string]interface{}{"item": "one"},
-			map[string]interface{}{"item": "two"},
-		},
 	}
 	got := BuildOutputTab(decoded, playbook.OutcomeOK)
 
 	if !strings.Contains(got, SectionLabel("green", "Output")) {
 		t.Errorf("BuildOutputTab() missing a green Output heading:\n%s", got)
 	}
-	if !strings.Contains(got, SectionLabel("green", "Items")) {
-		t.Errorf("BuildOutputTab() missing a green Items heading:\n%s", got)
-	}
 	if !strings.Contains(got, "plain stdout line") {
 		t.Errorf("BuildOutputTab() = %q, want the plain stdout line left unstyled", got)
 	}
 	if !strings.Contains(got, "[green]Filename:[-][lightsteelblue] /etc/hosts[-]") {
 		t.Errorf("BuildOutputTab() missing the highlighted Filename: line:\n%s", got)
-	}
-	if !strings.Contains(got, "* [lightsteelblue]") {
-		t.Errorf("BuildOutputTab() = %q, want each Items bullet colored lightsteelblue", got)
 	}
 }
 
@@ -286,40 +278,68 @@ func TestLoopItemLabels(t *testing.T) {
 	})
 }
 
-func TestLoopItemDetails(t *testing.T) {
-	t.Run("a failed item's own msg is captured alongside its label", func(t *testing.T) {
-		decoded := map[string]interface{}{
-			"msg": "One or more items failed",
-			"results": []interface{}{
-				map[string]interface{}{
-					"_ansible_item_label": "fish/functions",
-					"item":                "fish/functions",
-					"failed":              true,
-					"msg":                 "There was an issue creating /home/claude/.config/fish as requested: [Errno 13] Permission denied: b'/home/claude/.config/fish'",
-				},
-				map[string]interface{}{
-					"_ansible_item_label": "fish/completions",
-					"item":                "fish/completions",
-					"changed":             true,
-				},
-			},
+func TestLoopItems(t *testing.T) {
+	decoded := map[string]interface{}{
+		"action": "ansible.builtin.shell",
+		"results": []interface{}{
+			map[string]interface{}{"_ansible_item_label": "ok-one", "changed": false},
+			map[string]interface{}{"_ansible_item_label": "chg", "changed": true},
+			map[string]interface{}{"_ansible_item_label": "bad", "changed": true, "failed": true},
+			map[string]interface{}{"_ansible_item_label": "skp", "skipped": true},
+			map[string]interface{}{"_ansible_item_label": "secret", "_ansible_no_log": true},
+			map[string]interface{}{"_ansible_item_label": ""},
+		},
+	}
+	got := LoopItems(decoded)
+	wantLabels := []string{"ok-one", "chg", "bad", "skp", "item 5", "item 6"}
+	wantOutcomes := []playbook.Outcome{
+		playbook.OutcomeOK, playbook.OutcomeChanged, playbook.OutcomeFailed,
+		playbook.OutcomeSkipped, playbook.OutcomeOK, playbook.OutcomeOK,
+	}
+	if len(got) != len(wantLabels) {
+		t.Fatalf("LoopItems() = %d items, want %d", len(got), len(wantLabels))
+	}
+	for i, it := range got {
+		if it.Label != wantLabels[i] || it.Outcome != wantOutcomes[i] {
+			t.Errorf("item %d = %q/%v, want %q/%v", i, it.Label, it.Outcome, wantLabels[i], wantOutcomes[i])
 		}
-		got := LoopItemDetails(decoded)
-		want := []LoopItemDetail{
-			{Label: "fish/functions", Msg: "There was an issue creating /home/claude/.config/fish as requested: [Errno 13] Permission denied: b'/home/claude/.config/fish'"},
-			{Label: "fish/completions", Msg: ""},
+		if it.Decoded["action"] != "ansible.builtin.shell" {
+			t.Errorf("item %d lacks the task's action", i)
 		}
-		if !slices.Equal(got, want) {
-			t.Errorf("loopItemDetails() = %+v, want %+v", got, want)
-		}
-	})
+	}
+	if LoopItems(map[string]interface{}{"changed": false}) != nil {
+		t.Error("LoopItems() of a non-loop result should be nil")
+	}
+}
 
-	t.Run("no results key at all - not a looped task", func(t *testing.T) {
-		got := LoopItemDetails(map[string]interface{}{"changed": false})
-		if got != nil {
-			t.Errorf("loopItemDetails() = %v, want nil", got)
+func TestBuildOutputTab_LoopItems(t *testing.T) {
+	decoded := map[string]interface{}{
+		"msg": "One or more items failed",
+		"results": []interface{}{
+			map[string]interface{}{"_ansible_item_label": "one", "changed": true, "stdout": "out-one", "stderr": "err-one"},
+			map[string]interface{}{"_ansible_item_label": "two", "failed": true, "msg": "boom"},
+			map[string]interface{}{"_ansible_item_label": "three", "skipped": true, "skip_reason": "Conditional result was False", "false_condition": "x"},
+			map[string]interface{}{"_ansible_item_label": "[odd]"},
+		},
+	}
+	got := BuildOutputTab(decoded, playbook.OutcomeFailed)
+	for _, want := range []string{
+		"one[-::-] [" + OutcomeChangedColor + "::b][changed[]",
+		"two[-::-] [" + OutcomeFailedColor + "::b][failed[]",
+		"three[-::-] [" + OutcomeSkippedColor + "::b][skipped[]",
+		tview.Escape("[odd]") + "[-::-] [" + OutcomeOKColor + "::b][ok[]",
+		"out-one", "err-one", "boom", "Conditional result was False:",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("BuildOutputTab() missing %q:\n%s", want, got)
 		}
-	})
+	}
+	if strings.Contains(got, "One or more items failed") {
+		t.Errorf("BuildOutputTab() should not show the loop's generic msg:\n%s", got)
+	}
+	if strings.Index(got, "out-one") > strings.Index(got, "boom") {
+		t.Errorf("items out of order:\n%s", got)
+	}
 }
 
 func TestPrimaryOutputFieldDebugCases(t *testing.T) {
@@ -1015,5 +1035,66 @@ func TestBuildTaskTab_Duration(t *testing.T) {
 	}
 	if got := BuildTaskTab(task, "unknown-host", map[string]interface{}{}, playbook.OutcomeOK); strings.Contains(got, "Duration") {
 		t.Errorf("no known duration, no line; got %q", got)
+	}
+}
+
+func TestLoopFileTargets(t *testing.T) {
+	mk := func(results string) *playbook.TaskNode {
+		return &playbook.TaskNode{Raw: map[string]json.RawMessage{
+			"h": json.RawMessage(`{"action":"ansible.builtin.copy","results":` + results + `}`),
+		}}
+	}
+	t.Run("one target per distinct path, in order; no path is skipped", func(t *testing.T) {
+		task := mk(`[
+			{"_ansible_item_label":"a","changed":true,"dest":"/x/a"},
+			{"_ansible_item_label":"skipped","skipped":true},
+			{"_ansible_item_label":"dup","dest":"/x/a"},
+			{"_ansible_item_label":"b","dest":"/x/b","_ansible_delegated_vars":{"ansible_host":"localhost"}}]`)
+		got, more, isLoop := LoopFileTargets(task, "h")
+		want := []FileTarget{
+			{Label: "a", Outcome: playbook.OutcomeChanged, Path: "/x/a"},
+			{Label: "b", Outcome: playbook.OutcomeOK, Path: "/x/b", Local: true},
+		}
+		if !isLoop || more != 0 || !slices.Equal(got, want) {
+			t.Errorf("LoopFileTargets() = %+v, %d, %v; want %+v", got, more, isLoop, want)
+		}
+	})
+	t.Run("capped, the rest counted", func(t *testing.T) {
+		var items []string
+		for i := 0; i < MaxLoopFiles+3; i++ {
+			items = append(items, fmt.Sprintf(`{"_ansible_item_label":"i%d","dest":"/x/%d"}`, i, i))
+		}
+		got, more, _ := LoopFileTargets(mk("["+strings.Join(items, ",")+"]"), "h")
+		if len(got) != MaxLoopFiles || more != 3 {
+			t.Errorf("got %d targets, more=%d; want %d, 3", len(got), more, MaxLoopFiles)
+		}
+	})
+	t.Run("not a loop", func(t *testing.T) {
+		task := &playbook.TaskNode{Raw: map[string]json.RawMessage{"h": json.RawMessage(`{"action":"ansible.builtin.copy","dest":"/x"}`)}}
+		if _, _, isLoop := LoopFileTargets(task, "h"); isLoop {
+			t.Error("isLoop = true for a plain task")
+		}
+	})
+}
+
+func TestBuildFileTabLoop(t *testing.T) {
+	file := ResolvedRender{
+		Files: []FileItem{
+			{Label: "a", Outcome: playbook.OutcomeChanged, Path: "/x/a", Text: "alpha\n"},
+			{Label: "b", Outcome: playbook.OutcomeOK, Path: "/x/b", Text: "beta\n"},
+		},
+		MoreFiles: 2,
+	}
+	if FileTabHidden(file) {
+		t.Fatal("FileTabHidden() = true with files")
+	}
+	got := BuildFileTab(file)
+	for _, want := range []string{"a[-::-] [" + OutcomeChangedColor + "::b][changed[]", "/x/a", "alpha", "b[-::-] [" + OutcomeOKColor + "::b][ok[]", "beta", "(2 more files not shown)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("BuildFileTab() missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "alpha") > strings.Index(got, "beta") {
+		t.Errorf("files out of order:\n%s", got)
 	}
 }

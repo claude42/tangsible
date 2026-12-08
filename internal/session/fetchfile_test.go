@@ -21,6 +21,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
 func TestIsBinaryContent(t *testing.T) {
@@ -117,5 +119,26 @@ func TestReadLocalFileContentsReportsPermission(t *testing.T) {
 	}
 	if _, err := readLocalFileContents(path); !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("err = %v, want a permission error", err)
+	}
+}
+
+func TestLoadLoopFilesLocal(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.txt")
+	bin := filepath.Join(dir, "bin")
+	if err := os.WriteFile(a, []byte("alpha\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte{0, 1, 2}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	targets := []uikit.FileTarget{
+		{Label: "a", Path: a, Local: true},
+		{Label: "missing", Path: filepath.Join(dir, "nope"), Local: true},
+		{Label: "bin", Path: bin, Local: true},
+	}
+	got := loadLoopFiles(targets, "h", nil)
+	if len(got) != 1 || got[0].Label != "a" || got[0].Text != "alpha\n" {
+		t.Errorf("loadLoopFiles() = %+v, want only the readable text file", got)
 	}
 }

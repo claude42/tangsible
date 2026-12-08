@@ -165,3 +165,27 @@ func TestBuildDiffTabEscapesBrackets(t *testing.T) {
 		t.Errorf("buildDiffTab() = %q, want the escaped form of the added line's brackets", got)
 	}
 }
+
+func TestBuildDiffTabLoopItems(t *testing.T) {
+	changed := map[string]interface{}{"before": "a\n", "after": "b\n"}
+	decoded := map[string]interface{}{
+		"results": []interface{}{
+			map[string]interface{}{"_ansible_item_label": "first", "changed": true, "diff": changed},
+			map[string]interface{}{"_ansible_item_label": "second"},
+		},
+	}
+	got := BuildDiffTab(decoded)
+	for _, want := range []string{"first", "[changed[]", "second", "[ok[]", "+b"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("BuildDiffTab() missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "+b") > strings.Index(got, "second") {
+		t.Errorf("diff should sit under its own item:\n%s", got)
+	}
+
+	none := map[string]interface{}{"results": []interface{}{map[string]interface{}{"_ansible_item_label": "x"}}}
+	if got := BuildDiffTab(none); got != "" {
+		t.Errorf("BuildDiffTab() with no item diff = %q, want empty (tab omitted)", got)
+	}
+}

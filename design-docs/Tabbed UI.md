@@ -85,6 +85,13 @@ throughout, just applied to tabs instead of stacked sections):
    colors (`sectionLabel`) are kept exactly as they render today within
    this tab's own content - they still don't become one big undifferentiated
    blob, just live under one tab instead of one always-visible page.
+   A looped task gets one block per item instead (`uikit.LoopItems`): a
+   headline `label [ok|changed|failed|skipped]`, then what a singular task
+   would show; the Diff tab likewise, present only if some item has a diff.
+   The File tab too (`design-docs/ShowFileContents.md`, "Looped tasks").
+   The label is `_ansible_item_label` (so `loop_control.label` counts);
+   `item N` for a `no_log` item. Not yet: jumping between items, omitting
+   skipped ones (v2). Fixture: `testdata/loops.yml`.
 3. **Task definition** - present when the source lookup succeeds.
 4. **Resolved** - conditional, and not just on whether the lookup
    succeeds: absent while the background resolve is still running (no

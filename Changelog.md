@@ -15,6 +15,7 @@
 - `tangsible run`: now also shows the Resolved and Variables tab previously only available with `tangsible debug`
 - Inside the herdr terminal multiplexer, tangsible reports working, blocked and idle status
 - Shell completion for `-t`/ -l / `--skip-tags`
+- A looped task's Output, Diff and File tabs now show each item under its own headline, with its status (ok, changed, failed, skipped), output, diff and file
 
 ### Changed
 

@@ -132,6 +132,21 @@ permission error the tab fetches it from `localhost` instead, with the run's
 own options (so `become` applies), like a remote file. Without that the tab
 was silently missing.
 
+### Looped tasks
+
+A task result with `results` (`loop:`/`with_*`) has no path of its own; each
+item's result does (`uikit.LoopItems` fills the task's action in, so
+`filePathOf` works per item). `uikit.LoopFileTargets` collects one target per
+*distinct* path (the first item naming it keeps the headline), at most
+`MaxLoopFiles` (20) - the rest is counted and the tab ends with "(N more
+files not shown)". `loadLoopFiles` (`fetchfile.go`) reads control-host files
+directly and fetches all others in **one** run, `fetchRemoteFiles`: one
+`fetch` task per path, each `ignore_errors`, so a missing file costs only
+its own section. Items whose file is missing, binary or unreadable are left
+out; no content at all hides the tab. Each section is the item's headline
+(`label [status]`, as in the Output tab), its path, then the content - so
+`y` copies those lines too.
+
 ## Caching / refetch semantics
 
 - The file is fetched (or read, for control-host actions) once per (task,

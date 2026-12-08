@@ -1,0 +1,26 @@
+# Loops: items that are ok, changed, failed and skipped, with stdout/stderr
+# and diffs per item, plus a loop_control label. Run:
+#   go run . run testdata/loops.yml -i localhost, -c local
+- hosts: localhost
+  gather_facts: false
+  vars:
+    dir: /tmp/tangsible-loops
+  tasks:
+    - name: Make dir
+      ansible.builtin.file: {path: "{{ dir }}", state: directory}
+
+    - name: Write files (changed and unchanged items)
+      ansible.builtin.copy:
+        dest: "{{ dir }}/{{ item.name }}"
+        content: "{{ item.text }}\n"
+      loop:
+        - {name: a.txt, text: alpha}
+        - {name: b.txt, text: beta}
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Shell per item (stdout, stderr, failure, skip)
+      ansible.builtin.shell: "echo out-{{ item }}; echo err-{{ item }} >&2; test {{ item }} != 2"
+      loop: [1, 2, 3]
+      when: item != 3
+      ignore_errors: true
