@@ -29,6 +29,7 @@ const (
 	helpIDRerun   = "rerun"   // no requestRerun wired
 	helpIDRevisit = "revisit" // only in a revisit session
 	helpIDDebug   = "debug"   // only in a debug session
+	helpIDLoop    = "loop"    // only on a looped task's result
 )
 
 // treeBar is the tree view's bottom bar. currentMainBottomBarText drops
@@ -97,6 +98,8 @@ func (s *liveSession) helpEntryHidden(id string) bool {
 		return !s.revisitActive
 	case helpIDDebug:
 		return !s.debug.mode
+	case helpIDLoop:
+		return !s.viewingOutput || len(uikit.LoopItemsOf(s.outputTask, s.outputHost)) == 0
 	}
 	return false
 }
@@ -165,6 +168,8 @@ var outputHelp = uikit.HelpScreen{
 			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab"},
 			{Keys: "→ / ←", Desc: "Same task, next / previous host"},
 			{Keys: "n / N", Desc: "Same host, next / previous task (skipping tasks the filter hides). While a search has matches: next / previous match instead"},
+			{Keys: "i", Desc: "Loop item list", ID: helpIDLoop},
+			{Keys: "[ / ]", Desc: "Previous / next loop item", ID: helpIDLoop},
 		}},
 		{Title: "Scrolling", Entries: []uikit.HelpEntry{
 			{Keys: "↑ / ↓, j / k", Desc: "Scroll a line"},

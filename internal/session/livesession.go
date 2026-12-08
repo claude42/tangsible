@@ -318,6 +318,13 @@ type liveSession struct {
 	showOutputFromMessage func(*playbook.TaskNode, string)
 	outputTask            *playbook.TaskNode
 	outputHost            string
+	// A looped task's tabs show one item at a time (item.go): the
+	// selected index (-1: not chosen yet, start on the default), the
+	// drop-down above the tabs, and the options it was last given.
+	outputItem            int
+	itemPicker            *tview.DropDown
+	itemOptions           []string
+	itemSyncing           bool
 	outputTopBarPlainText string
 	resolveCache          map[resolveKey]uikit.ResolvedRender
 	docsCache             map[string]uikit.ResolvedRender

@@ -633,6 +633,10 @@ thin constructor/wiring shell.
   - **livesession_stdout.go** - the raw-output view (`o`):
     `openStdoutView`/`syncStdoutView`/`handleStdoutViewKey`, following
     and holding lines back during a search.
+  - **item.go** - a looped task's item selection in the drill-down
+    (`s.outputItem`, the `i`/`[`/`]` keys, the drop-down, reading a
+    selected item's file beyond the first twenty;
+    `design-docs/Tabbed UI.md`).
   - **livesession_statsstate.go** - `statsState` (`s.stats`: the page's bars,
     tab views, play picker and CSV export dialog).
   - **livesession_stats.go**/**stats.go** - the statistics screen (`s`,

@@ -194,6 +194,8 @@ placeholder - see the Drilldown, Resolved Values.md design doc).
                      tree's own n/N entry above. Context-sensitive: while
                      an in-tab search (see "In-tab search" below) has at
                      least one match, n/N step through matches instead
+* i                - looped task: open the loop item list
+* [ / ]            - looped task: previous / next loop item
 * /                - open the in-tab search prompt (see "In-tab search"
                      below) - search text visible in the *currently
                      active tab only*, not the tree's own row-filtering

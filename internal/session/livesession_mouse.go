@@ -274,6 +274,16 @@ func (s *liveSession) handleRerunDialogMouse(event *tcell.EventMouse, action tvi
 // s.viewingOutput is true and none of the dialog guards above claimed the
 // event - the drill-down's own full mouse handling. Always returns.
 func (s *liveSession) handleOutputViewMouse(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
+	// A looped task's item drop-down (item.go) - while its list is open it
+	// owns every event, so this comes before the tree pane's handling.
+	if s.handleItemMouse(event, action) {
+		if action == tview.MouseMove {
+			// Never swallow a move: tview threads the returned event into
+			// the rest of the batch, so the click's own down/up would be lost.
+			return event, action
+		}
+		return nil, action
+	}
 	// While a two-pane drill-down (design-docs/TwoPanedLayout.md) is open,
 	// the tree pane stays visible and mouse-interactive (wheel-scroll,
 	// and - see the MouseLeftClick case below - clicking a row to expand/

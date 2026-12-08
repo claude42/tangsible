@@ -38,7 +38,17 @@ import (
 // survive that.
 func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, resolved, docs, file uikit.ResolvedRender) {
 	s.search.clear()
-	names, contents := uikit.BuildOutputTabs(task, host, s.sourceIndex, resolved, docs, file)
+	// A looped task shows one item at a time (item.go).
+	items := uikit.LoopItemsOf(task, host)
+	item := -1
+	if len(items) > 0 {
+		if s.outputItem < 0 || s.outputItem >= len(items) {
+			s.outputItem = uikit.DefaultLoopItem(items)
+		}
+		item = s.outputItem
+		s.syncItemPicker(items)
+	}
+	names, contents := uikit.BuildOutputTabsItem(task, host, s.sourceIndex, resolved, docs, file, item)
 	if text, ok := s.debugVariablesTab(task, host); ok && len(names) > 0 {
 		if names[len(names)-1] == "Details" {
 			// Before Details, which stays last.
@@ -49,11 +59,17 @@ func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, res
 			names, contents = append(names, "Variables"), append(contents, text)
 		}
 	}
-	s.setOutputTabs(names, contents)
+	s.setOutputTabsWithItems(names, contents, item >= 0)
 }
 
 // setOutputTabs replaces the drill-down's tabs by one text view per entry.
 func (s *liveSession) setOutputTabs(names, contents []string) {
+	s.setOutputTabsWithItems(names, contents, false)
+}
+
+// setOutputTabsWithItems is setOutputTabs; with items, the tabs that show
+// one loop item at a time carry the item drop-down above their text.
+func (s *liveSession) setOutputTabsWithItems(names, contents []string, items bool) {
 	prims := make([]tview.Primitive, len(names))
 	for i, content := range contents {
 		tv := tview.NewTextView().SetDynamicColors(true)
@@ -63,6 +79,9 @@ func (s *liveSession) setOutputTabs(names, contents []string) {
 		tv.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 		tv.SetText(content)
 		prims[i] = tv
+		if items && uikit.LoopItemTab(names[i]) {
+			prims[i] = uikit.NewHeaderedText(s.itemPicker, tv)
+		}
 	}
 	s.outputTabs.SetTabs(names, prims)
 	if s.search.composing {
@@ -99,6 +118,7 @@ func (s *liveSession) showOutputWithOrigin(task *playbook.TaskNode, host string,
 	// exact same code path, not two.
 
 	s.outputTask, s.outputHost = task, host
+	s.outputItem = -1 // a loop starts on its default item again (item.go)
 	s.outputTopBarPlainText = fmt.Sprintf(" %s — %s ", host, task.Name)
 
 	// Kicked off the moment a drill-down opens (or navigates to a
@@ -225,12 +245,19 @@ func (s *liveSession) showOutputWithOrigin(task *playbook.TaskNode, host string,
 		// load runs off the event loop; its result is cached and, if this
 		// drill-down is still showing (task, host), the tab appears.
 		var load func() uikit.ResolvedRender
-		if targets, more, isLoop := uikit.LoopFileTargets(task, host); isLoop {
-			// A looped task: one File section per item, fetched in one run
-			// (fetchfile.go's loadLoopFiles).
+		if targets, isLoop := uikit.LoopFileTargets(task, host); isLoop {
+			// A looped task: the first MaxLoopFiles distinct files are read
+			// in one run now, the others when their item is selected
+			// (item.go).
 			if len(targets) > 0 {
+				first := firstDistinctTargets(targets, uikit.MaxLoopFiles)
 				load = func() uikit.ResolvedRender {
-					return uikit.ResolvedRender{Files: loadLoopFiles(targets, host, s.passthroughArgs), MoreFiles: more}
+					files := loadLoopFiles(first, host, s.passthroughArgs)
+					tried := map[string]bool{}
+					for _, t := range first {
+						tried[t.Path] = true
+					}
+					return uikit.ResolvedRender{Files: files, Tried: tried}
 				}
 			}
 		} else if filePath, supported, local := uikit.RemoteFilePath(task, host); supported {
@@ -267,6 +294,7 @@ func (s *liveSession) showOutputWithOrigin(task *playbook.TaskNode, host string,
 					if s.outputTask != task || s.outputHost != host || !s.viewingOutput {
 						return
 					}
+					s.fetchItemFile(key) // the selected item's file, if beyond the first read
 					if !uikit.FileTabHidden(result) {
 						s.renderOutputTabs(task, host, s.resolveCache[key], s.docsCache[uikit.TaskAction(task, host)], result)
 					}

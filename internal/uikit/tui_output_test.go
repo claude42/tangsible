@@ -16,7 +16,6 @@ package uikit
 
 import (
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -286,15 +285,16 @@ func TestLoopItems(t *testing.T) {
 			map[string]interface{}{"_ansible_item_label": "chg", "changed": true},
 			map[string]interface{}{"_ansible_item_label": "bad", "changed": true, "failed": true},
 			map[string]interface{}{"_ansible_item_label": "skp", "skipped": true},
+			map[string]interface{}{"_ansible_item_label": "gone", "unreachable": true, "msg": "Failed to connect"},
 			map[string]interface{}{"_ansible_item_label": "secret", "_ansible_no_log": true},
 			map[string]interface{}{"_ansible_item_label": ""},
 		},
 	}
 	got := LoopItems(decoded)
-	wantLabels := []string{"ok-one", "chg", "bad", "skp", "item 5", "item 6"}
+	wantLabels := []string{"ok-one", "chg", "bad", "skp", "gone", "item 6", "item 7"}
 	wantOutcomes := []playbook.Outcome{
 		playbook.OutcomeOK, playbook.OutcomeChanged, playbook.OutcomeFailed,
-		playbook.OutcomeSkipped, playbook.OutcomeOK, playbook.OutcomeOK,
+		playbook.OutcomeSkipped, playbook.OutcomeUnreachable, playbook.OutcomeOK, playbook.OutcomeOK,
 	}
 	if len(got) != len(wantLabels) {
 		t.Fatalf("LoopItems() = %d items, want %d", len(got), len(wantLabels))
@@ -1039,62 +1039,91 @@ func TestBuildTaskTab_Duration(t *testing.T) {
 }
 
 func TestLoopFileTargets(t *testing.T) {
-	mk := func(results string) *playbook.TaskNode {
-		return &playbook.TaskNode{Raw: map[string]json.RawMessage{
-			"h": json.RawMessage(`{"action":"ansible.builtin.copy","results":` + results + `}`),
-		}}
-	}
-	t.Run("one target per distinct path, in order; no path is skipped", func(t *testing.T) {
-		task := mk(`[
+	task := &playbook.TaskNode{Raw: map[string]json.RawMessage{
+		"h": json.RawMessage(`{"action":"ansible.builtin.copy","results":[
 			{"_ansible_item_label":"a","changed":true,"dest":"/x/a"},
 			{"_ansible_item_label":"skipped","skipped":true},
 			{"_ansible_item_label":"dup","dest":"/x/a"},
-			{"_ansible_item_label":"b","dest":"/x/b","_ansible_delegated_vars":{"ansible_host":"localhost"}}]`)
-		got, more, isLoop := LoopFileTargets(task, "h")
-		want := []FileTarget{
-			{Label: "a", Outcome: playbook.OutcomeChanged, Path: "/x/a"},
-			{Label: "b", Outcome: playbook.OutcomeOK, Path: "/x/b", Local: true},
-		}
-		if !isLoop || more != 0 || !slices.Equal(got, want) {
-			t.Errorf("LoopFileTargets() = %+v, %d, %v; want %+v", got, more, isLoop, want)
-		}
-	})
-	t.Run("capped, the rest counted", func(t *testing.T) {
-		var items []string
-		for i := 0; i < MaxLoopFiles+3; i++ {
-			items = append(items, fmt.Sprintf(`{"_ansible_item_label":"i%d","dest":"/x/%d"}`, i, i))
-		}
-		got, more, _ := LoopFileTargets(mk("["+strings.Join(items, ",")+"]"), "h")
-		if len(got) != MaxLoopFiles || more != 3 {
-			t.Errorf("got %d targets, more=%d; want %d, 3", len(got), more, MaxLoopFiles)
-		}
-	})
-	t.Run("not a loop", func(t *testing.T) {
-		task := &playbook.TaskNode{Raw: map[string]json.RawMessage{"h": json.RawMessage(`{"action":"ansible.builtin.copy","dest":"/x"}`)}}
-		if _, _, isLoop := LoopFileTargets(task, "h"); isLoop {
-			t.Error("isLoop = true for a plain task")
-		}
-	})
+			{"_ansible_item_label":"b","dest":"/x/b","_ansible_delegated_vars":{"ansible_host":"localhost"}}]}`),
+	}}
+	got, isLoop := LoopFileTargets(task, "h")
+	want := []FileTarget{{Item: 0, Path: "/x/a"}, {Item: 2, Path: "/x/a"}, {Item: 3, Path: "/x/b", Local: true}}
+	if !isLoop || !slices.Equal(got, want) {
+		t.Errorf("LoopFileTargets() = %+v, %v; want %+v", got, isLoop, want)
+	}
+	plain := &playbook.TaskNode{Raw: map[string]json.RawMessage{"h": json.RawMessage(`{"action":"ansible.builtin.copy","dest":"/x"}`)}}
+	if _, isLoop := LoopFileTargets(plain, "h"); isLoop {
+		t.Error("isLoop = true for a plain task")
+	}
 }
 
-func TestBuildFileTabLoop(t *testing.T) {
-	file := ResolvedRender{
-		Files: []FileItem{
-			{Label: "a", Outcome: playbook.OutcomeChanged, Path: "/x/a", Text: "alpha\n"},
-			{Label: "b", Outcome: playbook.OutcomeOK, Path: "/x/b", Text: "beta\n"},
-		},
-		MoreFiles: 2,
+func TestLoopItemOption(t *testing.T) {
+	long := strings.Repeat("x", 60)
+	cases := []struct {
+		it   LoopItem
+		want string
+	}{
+		{LoopItem{Label: "a.txt", Outcome: playbook.OutcomeChanged}, "a.txt [changed]"},
+		{LoopItem{Label: "multi\nline  label", Outcome: playbook.OutcomeFailed}, "multi line label [failed]"},
+		{LoopItem{Label: long, Outcome: playbook.OutcomeSkipped}, strings.Repeat("x", 39) + "… [skipped]"},
 	}
-	if FileTabHidden(file) {
-		t.Fatal("FileTabHidden() = true with files")
-	}
-	got := BuildFileTab(file)
-	for _, want := range []string{"a[-::-] [" + OutcomeChangedColor + "::b][changed[]", "/x/a", "alpha", "b[-::-] [" + OutcomeOKColor + "::b][ok[]", "beta", "(2 more files not shown)"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("BuildFileTab() missing %q:\n%s", want, got)
+	for _, c := range cases {
+		if got := LoopItemOption(c.it); got != c.want {
+			t.Errorf("LoopItemOption(%q) = %q, want %q", c.it.Label, got, c.want)
 		}
 	}
-	if strings.Index(got, "alpha") > strings.Index(got, "beta") {
-		t.Errorf("files out of order:\n%s", got)
+}
+
+func TestDefaultLoopItem(t *testing.T) {
+	ok := LoopItem{Outcome: playbook.OutcomeOK}
+	bad := LoopItem{Outcome: playbook.OutcomeFailed}
+	if got := DefaultLoopItem([]LoopItem{ok, ok, bad, bad}); got != 2 {
+		t.Errorf("DefaultLoopItem() = %d, want the first failed (2)", got)
+	}
+	gone := LoopItem{Outcome: playbook.OutcomeUnreachable}
+	if got := DefaultLoopItem([]LoopItem{ok, gone, bad}); got != 1 {
+		t.Errorf("DefaultLoopItem() = %d, want the unreachable one (1)", got)
+	}
+	if got := DefaultLoopItem([]LoopItem{ok, ok}); got != 0 {
+		t.Errorf("DefaultLoopItem() = %d, want 0 without a failure", got)
+	}
+}
+
+func TestBuildOutputTabsItem(t *testing.T) {
+	task := &playbook.TaskNode{
+		Name:  "t",
+		Hosts: map[string]playbook.Outcome{"h": playbook.OutcomeChanged},
+		Raw: map[string]json.RawMessage{"h": json.RawMessage(`{"action":"ansible.builtin.copy","changed":true,"results":[
+			{"_ansible_item_label":"a","changed":true,"dest":"/x/a","diff":{"before":"1\n","after":"2\n"}},
+			{"_ansible_item_label":"b","changed":false,"dest":"/x/b","stdout":"hello-b"}]}`)},
+	}
+	file := ResolvedRender{Files: map[string]string{"/x/a": "content-a"}, Tried: map[string]bool{"/x/a": true, "/x/b": true}}
+	tab := func(item int, name string) string {
+		names, contents := BuildOutputTabsItem(task, "h", nil, ResolvedRender{}, ResolvedRender{}, file, item)
+		i := slices.Index(names, name)
+		if i < 0 {
+			return "<absent>"
+		}
+		return contents[i]
+	}
+	if got := tab(0, "Diff"); !strings.Contains(got, "+2") {
+		t.Errorf("item 0 Diff = %q, want its diff", got)
+	}
+	if got := tab(1, "Diff"); got != "No diff for this item." {
+		t.Errorf("item 1 Diff = %q, want the placeholder", got)
+	}
+	if got := tab(1, "Output"); !strings.Contains(got, "hello-b") || strings.Contains(got, "[changed") {
+		t.Errorf("item 1 Output = %q, want only its own output, no headline", got)
+	}
+	if got := tab(0, "File"); got != "content-a" {
+		t.Errorf("item 0 File = %q", got)
+	}
+	if got := tab(1, "File"); !strings.Contains(got, "could not be read") {
+		t.Errorf("item 1 File = %q, want the unavailable note", got)
+	}
+	// Not yet tried: still reading.
+	file.Tried = map[string]bool{"/x/a": true}
+	if got := tab(1, "File"); got != "Reading the file..." {
+		t.Errorf("item 1 File = %q, want the reading note", got)
 	}
 }

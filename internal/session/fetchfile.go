@@ -275,9 +275,10 @@ func fetchRemoteFiles(paths []string, host string, rest []string) (map[string]st
 // loadLoopFiles reads the files of a looped task's File tab (see
 // uikit.LoopFileTargets): control-host files straight off disk (one a
 // permission error hides is fetched from localhost, as for a single file),
-// the rest from host - all of them in one fetch run. Items whose file could
-// not be read are left out; the order is the targets'.
-func loadLoopFiles(targets []uikit.FileTarget, host string, rest []string) []uikit.FileItem {
+// the rest from host - all of them in one fetch run. The result holds the
+// text of every path that could be read (not binary), by path; a path
+// that could not is absent.
+func loadLoopFiles(targets []uikit.FileTarget, host string, rest []string) map[string]string {
 	texts := map[string]string{}
 	var remote, viaLocalhost []string
 	for _, t := range targets {
@@ -306,11 +307,10 @@ func loadLoopFiles(targets []uikit.FileTarget, host string, rest []string) []uik
 			}
 		}
 	}
-	var files []uikit.FileItem
-	for _, t := range targets {
-		if text := texts[t.Path]; text != "" {
-			files = append(files, uikit.FileItem{Label: t.Label, Outcome: t.Outcome, Path: t.Path, Text: text})
+	for p, text := range texts {
+		if text == "" {
+			delete(texts, p)
 		}
 	}
-	return files
+	return texts
 }

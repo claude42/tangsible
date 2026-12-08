@@ -24,3 +24,9 @@
       loop: [1, 2, 3]
       when: item != 3
       ignore_errors: true
+
+    - name: Many files (more than the File tab reads up front)
+      ansible.builtin.copy:
+        dest: "{{ dir }}/many-{{ item }}.txt"
+        content: "file {{ item }}\n"
+      loop: "{{ range(1, 26) | list }}"

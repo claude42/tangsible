@@ -391,6 +391,9 @@ func (s *liveSession) translateKeyAlias(event *tcell.EventKey) (*tcell.EventKey,
 // matched, pass it through untouched" fallback the original single
 // closure had.
 func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey {
+	if s.handleItemKey(event) {
+		return nil
+	}
 	switch {
 	case event.Key() == tcell.KeyEscape && s.search.active != nil:
 		// Layered per design-docs/Search.md: Esc clears an active search

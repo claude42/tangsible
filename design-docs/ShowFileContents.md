@@ -136,16 +136,18 @@ was silently missing.
 
 A task result with `results` (`loop:`/`with_*`) has no path of its own; each
 item's result does (`uikit.LoopItems` fills the task's action in, so
-`filePathOf` works per item). `uikit.LoopFileTargets` collects one target per
-*distinct* path (the first item naming it keeps the headline), at most
-`MaxLoopFiles` (20) - the rest is counted and the tab ends with "(N more
-files not shown)". `loadLoopFiles` (`fetchfile.go`) reads control-host files
-directly and fetches all others in **one** run, `fetchRemoteFiles`: one
-`fetch` task per path, each `ignore_errors`, so a missing file costs only
-its own section. Items whose file is missing, binary or unreadable are left
-out; no content at all hides the tab. Each section is the item's headline
-(`label [status]`, as in the Output tab), its path, then the content - so
-`y` copies those lines too.
+`filePathOf` works per item). The File tab shows the selected item's file
+(item drop-down: `design-docs/Tabbed UI.md`); an item with no path says so.
+`uikit.LoopFileTargets` lists the items that wrote a file. The first
+`MaxLoopFiles` (20) *distinct* paths are read up front, in **one** run:
+`loadLoopFiles` (`fetchfile.go`) reads control-host files directly and
+fetches the others with `fetchRemoteFiles` - one `fetch` task per path, each
+`ignore_errors`, so a missing file costs only its own item. Any further
+item's file is read when the item is selected (`fetchItemFile`, `item.go`).
+`ResolvedRender.Files` holds the texts by path, `Tried` which paths have
+been attempted (false: still reading). A file that is missing, binary or
+unreadable shows a note for that item; the tab is hidden when none of the
+files read had content.
 
 ## Caching / refetch semantics
 

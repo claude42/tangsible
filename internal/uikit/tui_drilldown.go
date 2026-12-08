@@ -362,7 +362,7 @@ type LoopItem struct {
 // LoopItems returns one entry per element of a looped task's own "results"
 // array (present only when the task used loop:/with_*; nil for a task
 // without it). An item's outcome comes from its own fields: failed,
-// skipped, changed, else OK. A label that is not a string (a loop over
+// unreachable, skipped, changed, else OK. A label that is not a string (a loop over
 // dicts/lists) is rendered as compact JSON.
 func LoopItems(decoded map[string]interface{}) []LoopItem {
 	results, ok := decoded["results"].([]interface{})
@@ -405,6 +405,8 @@ func LoopItems(decoded map[string]interface{}) []LoopItem {
 		switch {
 		case raw["failed"] == true:
 			o = playbook.OutcomeFailed
+		case raw["unreachable"] == true: // an item the host could not be reached for
+			o = playbook.OutcomeUnreachable
 		case raw["skipped"] == true:
 			o = playbook.OutcomeSkipped
 		case raw["changed"] == true:
@@ -429,19 +431,15 @@ func LoopItemLabels(decoded map[string]interface{}) []string {
 	return labels
 }
 
-// loopItemHeadline is one loop item's headline in the Output and Diff
-// tabs: its label, then its outcome in brackets in the outcome's color
+// loopItemHeadline is one loop item's headline where all items share one
+// page (diff mode's comparison of runs): its label, then its outcome in brackets in the outcome's color
 // ("[changed]", "[ok]", "[failed]", "[skipped]"), underlined with dashes.
 func loopItemHeadline(it LoopItem) string {
-	return headline(it.Label, it.Outcome)
-}
-
-func headline(label string, o playbook.Outcome) string {
-	status := "[" + strings.ToLower(o.String()) + "]"
-	width := len([]rune(label)) + 1 + len([]rune(status))
+	status := "[" + strings.ToLower(it.Outcome.String()) + "]"
+	width := len([]rune(it.Label)) + 1 + len([]rune(status))
 	return fmt.Sprintf("[%s::b]%s[-::-] [%s::b]%s[-::-]\n[%s]%s[-]\n\n",
-		HeadingColor, tview.Escape(label),
-		ColorTag(o), tview.Escape(status),
+		HeadingColor, tview.Escape(it.Label),
+		ColorTag(it.Outcome), tview.Escape(status),
 		HeadingColor, strings.Repeat("-", width))
 }
 
@@ -791,49 +789,77 @@ func filePathOf(decoded map[string]interface{}) (path string, supported bool, lo
 	return path, path != "", local
 }
 
-// MaxLoopFiles caps how many files a looped task's File tab fetches.
+// MaxLoopFiles is how many distinct files of a looped task the File tab
+// reads up front, in one fetch run; further items' files are read when the
+// item is selected.
 const MaxLoopFiles = 20
 
-// FileTarget is one file of a looped task's File tab: the loop item that
-// wrote it, and where to read it (local: on the control host).
+// FileTarget is the file one loop item wrote (Item indexes LoopItems), and
+// where to read it (Local: on the control host).
 type FileTarget struct {
-	Label   string
-	Outcome playbook.Outcome
-	Path    string
-	Local   bool
+	Item  int
+	Path  string
+	Local bool
 }
 
-// LoopFileTargets lists the files a looped task's items wrote, for (t,
-// host): one per distinct path (the first item to name it), at most
-// MaxLoopFiles; more counts the distinct paths left out. isLoop is false
-// for a task that is not a loop (use RemoteFilePath then).
-func LoopFileTargets(t *playbook.TaskNode, host string) (targets []FileTarget, more int, isLoop bool) {
+// LoopFileTargets lists the loop items of (t, host) that wrote a file, in
+// item order (two items may name the same path). isLoop is false for a task
+// that is not a loop (use RemoteFilePath then).
+func LoopFileTargets(t *playbook.TaskNode, host string) (targets []FileTarget, isLoop bool) {
+	items := LoopItemsOf(t, host)
+	if items == nil {
+		return nil, false
+	}
+	for i, it := range items {
+		if path, supported, local := filePathOf(it.Decoded); supported {
+			targets = append(targets, FileTarget{Item: i, Path: path, Local: local})
+		}
+	}
+	return targets, true
+}
+
+// LoopItemsOf is LoopItems of (t, host)'s recorded result - nil when there
+// is none, or the task is not a loop.
+func LoopItemsOf(t *playbook.TaskNode, host string) []LoopItem {
 	raw, ok := t.Raw[host]
 	if !ok {
-		return nil, 0, false
+		return nil
 	}
 	var decoded map[string]interface{}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return nil, 0, false
+		return nil
 	}
-	items := LoopItems(decoded)
-	if items == nil {
-		return nil, 0, false
-	}
-	seen := map[string]bool{}
-	for _, it := range items {
-		path, supported, local := filePathOf(it.Decoded)
-		if !supported || seen[path] {
-			continue
+	return LoopItems(decoded)
+}
+
+// DefaultLoopItem is the item a loop's tabs start on: the first failed (or
+// unreachable) one, else the first.
+func DefaultLoopItem(items []LoopItem) int {
+	for i, it := range items {
+		if it.Outcome == playbook.OutcomeFailed || it.Outcome == playbook.OutcomeUnreachable {
+			return i
 		}
-		seen[path] = true
-		if len(targets) >= MaxLoopFiles {
-			more++
-			continue
-		}
-		targets = append(targets, FileTarget{Label: it.Label, Outcome: it.Outcome, Path: path, Local: local})
 	}
-	return targets, more, true
+	return 0
+}
+
+// maxItemOptionRunes bounds a label in the item drop-down.
+const maxItemOptionRunes = 40
+
+// LoopItemOption is one item's entry in the item drop-down: its label
+// (cut when long), then its status in brackets. Plain text.
+func LoopItemOption(it LoopItem) string {
+	label := []rune(strings.Join(strings.Fields(it.Label), " "))
+	if len(label) > maxItemOptionRunes {
+		label = append(label[:maxItemOptionRunes-1], '…')
+	}
+	return string(label) + " [" + strings.ToLower(it.Outcome.String()) + "]"
+}
+
+// LoopItemTab reports whether the tab named name shows one item at a time
+// (the item drop-down sits on it) for a looped task.
+func LoopItemTab(name string) bool {
+	return name == "Output" || name == "Diff" || name == "File"
 }
 
 // ResolvedRender is one (task, host) pair's own "Resolved" section state
@@ -851,19 +877,12 @@ type ResolvedRender struct {
 	Pending bool
 	Text    string
 	Err     string
-	// Files and MoreFiles are the File tab's content for a looped task
-	// (Text is empty then): one entry per item whose file could be read,
-	// and how many further files were left out (MaxLoopFiles).
-	Files     []FileItem
-	MoreFiles int
-}
-
-// FileItem is one loop item's file in the File tab.
-type FileItem struct {
-	Label   string
-	Outcome playbook.Outcome
-	Path    string
-	Text    string
+	// Files and Tried are the File tab's state for a looped task (Text is
+	// empty then): the text of every file read, by path, and whether
+	// reading a path has finished (false: still going). Both are filled in
+	// place on the event loop.
+	Files map[string]string
+	Tried map[string]bool
 }
 
 // BuildOutputTabs is the output drill-down view's own tab-content builder
@@ -917,6 +936,14 @@ type FileItem struct {
 // originally shipped with, once live use showed the task's own values
 // mattered more, front and center, than the module's general docs.
 func BuildOutputTabs(task *playbook.TaskNode, host string, sourceIndex map[string]string, resolved ResolvedRender, docs ResolvedRender, file ResolvedRender) (names []string, contents []string) {
+	return BuildOutputTabsItem(task, host, sourceIndex, resolved, docs, file, -1)
+}
+
+// BuildOutputTabsItem is BuildOutputTabs for the live drill-down: for a
+// looped task and an item >= 0 the Output, Diff and File tabs show just that
+// item (LoopItems index). With item < 0, or a task that is no loop, they
+// show the whole result - for a loop, every item under its own headline.
+func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[string]string, resolved ResolvedRender, docs ResolvedRender, file ResolvedRender, item int) (names []string, contents []string) {
 	raw := task.Raw[host]
 	if _, ran := task.Hosts[host]; !ran && slices.Contains(task.HostOrder, host) {
 		return buildPendingTabs(task, host, sourceIndex, resolved)
@@ -955,7 +982,19 @@ func BuildOutputTabs(task *playbook.TaskNode, host string, sourceIndex map[strin
 	names = append(names, "Task")
 	contents = append(contents, BuildTaskTab(task, host, decoded, o))
 
+	loopItems := LoopItems(decoded)
+	if item >= len(loopItems) {
+		item = -1
+	}
+	loopMode := item >= 0 && len(loopItems) > 0
+
 	output := BuildOutputTab(decoded, o)
+	if loopMode {
+		output = BuildOutputTab(loopItems[item].Decoded, loopItems[item].Outcome)
+		if output == "" {
+			output = "No output for this item."
+		}
+	}
 	if len(task.Notices) > 0 {
 		// Controller-side warnings of the task itself, not of this host
 		// (TaskNode.Notices): the same Warnings section a result's own
@@ -963,7 +1002,25 @@ func BuildOutputTabs(task *playbook.TaskNode, host string, sourceIndex map[strin
 		output += SectionLabel(WarningColor, "Warnings (task)") + tview.Escape(strings.Join(task.Notices, "\n")) + "\n\n\n"
 	}
 	add("Output", output)
-	add("Diff", BuildDiffTab(decoded))
+	if loopMode {
+		// Present when some item has a diff; the others say so.
+		anyDiff := false
+		for _, it := range loopItems {
+			if BuildDiffTab(it.Decoded) != "" {
+				anyDiff = true
+				break
+			}
+		}
+		if anyDiff {
+			d := BuildDiffTab(loopItems[item].Decoded)
+			if d == "" {
+				d = "No diff for this item."
+			}
+			add("Diff", d)
+		}
+	} else {
+		add("Diff", BuildDiffTab(decoded))
+	}
 
 	// File (design-docs/ShowFileContents.md): the remote file's current
 	// contents, fetched asynchronously by the caller (showOutput, see
@@ -973,7 +1030,12 @@ func BuildOutputTabs(task *playbook.TaskNode, host string, sourceIndex map[strin
 	// cases - there's no error/placeholder text to show here at all.
 	if !FileTabHidden(file) {
 		names = append(names, "File")
-		contents = append(contents, BuildFileTab(file))
+		if loopMode {
+			path, _, _ := filePathOf(loopItems[item].Decoded)
+			contents = append(contents, BuildLoopFileTab(file, path))
+		} else {
+			contents = append(contents, BuildFileTab(file))
+		}
 	}
 
 	taskSource := sourceIndex[task.Path]
@@ -1542,20 +1604,22 @@ func FileTabHidden(file ResolvedRender) bool {
 // FileTabHidden is true (this tab's only call site gates on that), so
 // file.Text is always real, non-empty content here.
 func BuildFileTab(file ResolvedRender) string {
-	if len(file.Files) == 0 {
-		return tview.Escape(file.Text)
+	return tview.Escape(file.Text)
+}
+
+// BuildLoopFileTab is the File tab of a looped task for one item, whose
+// file is at path ("" when it wrote none).
+func BuildLoopFileTab(file ResolvedRender, path string) string {
+	switch text, ok := file.Files[path]; {
+	case path == "":
+		return "No file for this item."
+	case ok && text != "":
+		return tview.Escape(text)
+	case file.Tried[path]:
+		return "The file could not be read (missing, binary or not accessible)."
+	default:
+		return "Reading the file..."
 	}
-	var b strings.Builder
-	for _, f := range file.Files {
-		b.WriteString(headline(f.Label, f.Outcome))
-		fmt.Fprintf(&b, "[%s]%s[-]\n\n", ValueHighlightColor, tview.Escape(f.Path))
-		b.WriteString(tview.Escape(strings.TrimRight(f.Text, "\n")))
-		b.WriteString("\n\n\n")
-	}
-	if file.MoreFiles > 0 {
-		fmt.Fprintf(&b, "(%d more files not shown)\n", file.MoreFiles)
-	}
-	return strings.TrimRight(b.String(), "\n")
 }
 
 // BuildDetailsTab renders the full result as pretty-printed JSON - always

@@ -85,13 +85,24 @@ throughout, just applied to tabs instead of stacked sections):
    colors (`sectionLabel`) are kept exactly as they render today within
    this tab's own content - they still don't become one big undifferentiated
    blob, just live under one tab instead of one always-visible page.
-   A looped task gets one block per item instead (`uikit.LoopItems`): a
-   headline `label [ok|changed|failed|skipped]`, then what a singular task
-   would show; the Diff tab likewise, present only if some item has a diff.
-   The File tab too (`design-docs/ShowFileContents.md`, "Looped tasks").
-   The label is `_ansible_item_label` (so `loop_control.label` counts);
-   `item N` for a `no_log` item. Not yet: jumping between items, omitting
-   skipped ones (v2). Fixture: `testdata/loops.yml`.
+   A looped task shows one loop item at a time in Output, Diff and File
+   (`uikit.LoopItems`): a drop-down above the text (`I̲tem:`, like the
+   statistics page's play picker) lists `label [ok|changed|failed|skipped|unreachable]`
+   per item, plain text, the label cut to 40 characters. One selection
+   serves the three tabs; it starts on the first failed item (else the
+   first; a failed or unreachable item counts - Ansible marks the latter
+   with `unreachable: true` on the item's own result, e.g. under
+   `ignore_unreachable`) and starts over whenever another task or host is opened. `i`
+   opens the list (so does a click on it), `[` / `]` step through the items (`n`/`N` stay task
+   navigation; `<`/`>` stay the Home/End aliases). The text below is what a
+   singular task would show, so `y` and `/` act on the one item. An item
+   with nothing for a tab says so ("No diff for this item."); Diff
+   appears only if some item has a diff. The label is
+   `_ansible_item_label` (so `loop_control.label` counts); `item N` for a
+   `no_log` item. Code: `internal/session/item.go`,
+   `uikit.BuildOutputTabsItem`. Diff mode (`d`) still lays all items out
+   on one page, each under a headline (`BuildOutputTabs`). Fixture:
+   `testdata/loops.yml`.
 3. **Task definition** - present when the source lookup succeeds.
 4. **Resolved** - conditional, and not just on whether the lookup
    succeeds: absent while the background resolve is still running (no

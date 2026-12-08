@@ -133,12 +133,12 @@ func TestLoadLoopFilesLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 	targets := []uikit.FileTarget{
-		{Label: "a", Path: a, Local: true},
-		{Label: "missing", Path: filepath.Join(dir, "nope"), Local: true},
-		{Label: "bin", Path: bin, Local: true},
+		{Path: a, Local: true},
+		{Path: filepath.Join(dir, "nope"), Local: true},
+		{Path: bin, Local: true},
 	}
 	got := loadLoopFiles(targets, "h", nil)
-	if len(got) != 1 || got[0].Label != "a" || got[0].Text != "alpha\n" {
+	if len(got) != 1 || got[a] != "alpha\n" {
 		t.Errorf("loadLoopFiles() = %+v, want only the readable text file", got)
 	}
 }

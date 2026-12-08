@@ -289,6 +289,9 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// literal "[" in real command output or YAML (e.g. "tags: [a, b]")
 	// can never be misread as a color tag.
 	s.outputTabs = uikit.NewTabbedPane()
+	// The I carries a combining low line: the hint for the i key.
+	s.itemPicker = uikit.StyleDropDown(tview.NewDropDown().SetLabel("I\u0332tem: "))
+	s.outputItem = -1
 	s.outputTabs.SetHeaderStyle(s.chromeStyle, s.chromeColorName()) // match
 	// whatever chrome this session started with (navy/purple/olive) -
 	// otherwise the tab bar's own "Output/Task/Resolved/..." row stays

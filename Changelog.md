@@ -13,9 +13,9 @@
 - `tangsible vault --rekey [-a | file]`: encrypts the vaulted values and whole-file vaults again with a new password
 - `tangsible host`: the Variables tab's `y` keyboard shortcut copies the value or the definition (YAML source) of the selected variable
 - `tangsible run`: now also shows the Resolved and Variables tab previously only available with `tangsible debug`
+- `tangsible run`: a looped task's Output, Diff and File tabs now show one loop item at a time
 - Inside the herdr terminal multiplexer, tangsible reports working, blocked and idle status
 - Shell completion for `-t`/ -l / `--skip-tags`
-- A looped task's Output, Diff and File tabs now show each item under its own headline, with its status (ok, changed, failed, skipped), output, diff and file
 
 ### Changed
 
