@@ -14,6 +14,8 @@
 - `tangsible host`: the Variables tab's `y` keyboard shortcut copies the value or the definition (YAML source) of the selected variable
 - `tangsible run`: now also shows the Resolved and Variables tab previously only available with `tangsible debug`
 - `tangsible run`: a looped task's Output, Diff and File tabs now show one loop item at a time
+- `tangsible run`: the File tab now also shows the target of a link made with `ansible.builtin.file` (`state: link`)
+- `tangsible run`: the File tab shows at most 1 MiB of a file
 - Inside the herdr terminal multiplexer, tangsible reports working, blocked and idle status
 - Shell completion for `-t`/ -l / `--skip-tags`
 

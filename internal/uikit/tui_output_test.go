@@ -1127,3 +1127,19 @@ func TestBuildOutputTabsItem(t *testing.T) {
 		t.Errorf("item 1 File = %q, want the reading note", got)
 	}
 }
+
+func TestFilePathOfFileModuleLinkOnly(t *testing.T) {
+	link := map[string]interface{}{"action": "ansible.builtin.file", "dest": "/a/b", "state": "link"}
+	if p, ok, _ := filePathOf(link); !ok || p != "/a/b" {
+		t.Errorf("link: got %q, %v", p, ok)
+	}
+	dir := map[string]interface{}{"action": "ansible.builtin.file", "dest": "/a", "state": "directory"}
+	if _, ok, _ := filePathOf(dir); ok {
+		t.Error("directory: want unsupported")
+	}
+	viaArgs := map[string]interface{}{"action": "file", "path": "/a/c",
+		"invocation": map[string]interface{}{"module_args": map[string]interface{}{"state": "link"}}}
+	if p, ok, _ := filePathOf(viaArgs); !ok || p != "/a/c" {
+		t.Errorf("link via args: got %q, %v", p, ok)
+	}
+}

@@ -171,7 +171,8 @@ The mechanism above is implemented for the modules marked `*` in the tables
 below (`lineinfile`, `assemble`, `blockinfile`, `command`, `copy`, `fetch`,
 `get_url`, `known_hosts`, `replace`, `shell`, `template`, `uri`, `patch`,
 `archive`, `htpasswd`, `ini_file`, `authorized_key`, `openssh_cert`,
-`openssh_keypair`, `apt_repository`, `deb822_repository`), gated by
+`openssh_keypair`, `apt_repository`, `deb822_repository`, and `file` with
+`state: link`, which shows the target's content), gated by
 `internal/uikit.FileTabSupportedModules` (a package-level set — extending
 support to another module, once `FilenameField` knows how to extract that
 module's own path/dest field, is meant to be a one-line addition there,
@@ -344,3 +345,8 @@ service
 ## Resume
 
 claude --resume 090d9a7d-fe0e-44fb-a411-06c2c78d387d
+
+## Size cap
+
+A file longer than 1 MiB (`MaxFileTabBytes`) is cut at a line boundary and
+ends with a "[File cut: ...]" note.

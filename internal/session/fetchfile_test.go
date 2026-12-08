@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -140,5 +141,22 @@ func TestLoadLoopFilesLocal(t *testing.T) {
 	got := loadLoopFiles(targets, "h", nil)
 	if len(got) != 1 || got[a] != "alpha\n" {
 		t.Errorf("loadLoopFiles() = %+v, want only the readable text file", got)
+	}
+}
+
+func TestFileTabText(t *testing.T) {
+	if got := fileTabText([]byte("a\nb\n")); got != "a\nb\n" {
+		t.Errorf("short: %q", got)
+	}
+	if got := fileTabText([]byte("a\x00b")); got != "" {
+		t.Errorf("binary: %q", got)
+	}
+	long := strings.Repeat("0123456789\n", MaxFileTabBytes/11+10)
+	got := fileTabText([]byte(long))
+	if !strings.Contains(got, "[File cut: showing the first") || len(got) > MaxFileTabBytes+100 {
+		t.Errorf("long: len %d, tail %q", len(got), got[len(got)-80:])
+	}
+	if !strings.HasPrefix(got, "0123456789\n") {
+		t.Error("cut text should keep whole lines")
 	}
 }

@@ -54,6 +54,26 @@ func isBinaryContent(data []byte) bool {
 	return bytes.IndexByte(data[:n], 0) != -1
 }
 
+// MaxFileTabBytes caps what the File tab shows of one file.
+const MaxFileTabBytes = 1 << 20
+
+// fileTabText is the text the File tab shows for content: "" for binary
+// content, else the content, cut at a line boundary to MaxFileTabBytes with
+// a closing note when longer.
+func fileTabText(content []byte) string {
+	if isBinaryContent(content) {
+		return ""
+	}
+	if len(content) <= MaxFileTabBytes {
+		return string(content)
+	}
+	cut := content[:MaxFileTabBytes]
+	if i := bytes.LastIndexByte(cut, '\n'); i > 0 {
+		cut = cut[:i+1]
+	}
+	return fmt.Sprintf("%s\n[File cut: showing the first %d of %d bytes]\n", cut, len(cut), len(content))
+}
+
 // readLocalFileContents reads path directly off the control host's own
 // filesystem - used instead of fetchRemoteFileContents whenever
 // uikit.RemoteFilePath reports the task actually ran with
@@ -69,10 +89,7 @@ func readLocalFileContents(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if isBinaryContent(content) {
-		return "", nil
-	}
-	return string(content), nil
+	return fileTabText(content), nil
 }
 
 // fetchRemoteFileContents pulls remotePath's current content off host via a
@@ -193,10 +210,7 @@ func fetchRemoteFileContents(remotePath, host string, rest []string) (string, er
 	if err != nil {
 		return "", fmt.Errorf("fetch reported success but the file couldn't be read back: %w", err)
 	}
-	if isBinaryContent(content) {
-		return "", nil
-	}
-	return string(content), nil
+	return fileTabText(content), nil
 }
 
 // quoteYAMLString renders s as a YAML double-quoted scalar - Go's %q
@@ -260,7 +274,7 @@ func fetchRemoteFiles(paths []string, host string, rest []string) (map[string]st
 		if err != nil || isBinaryContent(content) {
 			continue
 		}
-		texts[p] = string(content)
+		texts[p] = fileTabText(content)
 	}
 	if len(texts) == 0 && runErr != nil {
 		msg := strings.TrimSpace(stderr.String())

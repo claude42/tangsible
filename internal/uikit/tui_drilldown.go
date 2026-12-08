@@ -767,7 +767,13 @@ func RemoteFilePath(t *playbook.TaskNode, host string) (path string, supported b
 // task's own, or one loop item's (LoopItems fills the task's action in).
 func filePathOf(decoded map[string]interface{}) (path string, supported bool, local bool) {
 	module := ModuleShortName(decoded)
-	if !FileTabSupportedModules[module] {
+	if module == "file" {
+		// Only a link has content worth showing (its target's); other
+		// states make directories or touch files.
+		if fileState(decoded) != "link" {
+			return "", false, false
+		}
+	} else if !FileTabSupportedModules[module] {
 		return "", false, false
 	}
 	switch module {
@@ -787,6 +793,22 @@ func filePathOf(decoded map[string]interface{}) (path string, supported bool, lo
 	}
 	local = module == "fetch" || DelegatedToLocalhost(decoded)
 	return path, path != "", local
+}
+
+// fileState is the "state" of an ansible.builtin.file result: as reported
+// at the top level, else as given in the module arguments.
+func fileState(decoded map[string]interface{}) string {
+	if v, ok := decoded["state"].(string); ok && v != "" {
+		return v
+	}
+	if inv, ok := decoded["invocation"].(map[string]interface{}); ok {
+		if args, ok := inv["module_args"].(map[string]interface{}); ok {
+			if v, ok := args["state"].(string); ok {
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 // MaxLoopFiles is how many distinct files of a looped task the File tab
