@@ -303,7 +303,11 @@ else
 	DL_BASE="$REPO_BASE/releases/download/$TAG"
 
 	TMP=$(mktemp -d "${TMPDIR:-/tmp}/tangsible-install.XXXXXX")
-	trap 'rm -rf "$TMP"' EXIT INT TERM
+	# INT/TERM must exit: a trap that only cleans up lets the script go on
+	# to the next prompt. The EXIT trap then removes $TMP.
+	trap 'rm -rf "$TMP"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
 
 	say ""
 	say "Downloading tangsible $VER ($OS/$ARCH)..."
