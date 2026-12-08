@@ -115,10 +115,23 @@ func waitProc(t *testing.T, root int, prefix string, timeout time.Duration) int 
 	}
 }
 
+// procZombie reports whether pid is a zombie: dead, but not reaped by its
+// parent. In a CI container without an init process nobody reaps an orphan,
+// so kill(pid, 0) succeeds for it forever. False without /proc.
+func procZombie(pid int) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return false
+	}
+	// "pid (comm) S ...": the state follows the last ")" (comm may hold one).
+	i := strings.LastIndexByte(string(b), ')')
+	return i >= 0 && i+2 < len(b) && b[i+2] == 'Z'
+}
+
 func waitGone(t *testing.T, pid int, timeout time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
-	for syscall.Kill(pid, 0) == nil {
+	for syscall.Kill(pid, 0) == nil && !procZombie(pid) {
 		if time.Now().After(deadline) {
 			t.Fatalf("process %d (%s) still alive after %s", pid, strings.Join(procNames(pid), " "), timeout)
 		}
