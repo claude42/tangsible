@@ -13,7 +13,10 @@
 // limitations under the License.
 package uikit
 
-import "github.com/rivo/tview"
+import (
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
+)
 
 // NewBar returns a one-line bar (a header or footer) in the chrome style, with
 // dynamic colors, showing text.
@@ -27,6 +30,7 @@ func NewBar(text string) *tview.TextView {
 // tabs, and the bottom bar that shows a hint and turns into the in-tab search
 // prompt (design-docs/Search.md).
 type TabPage struct {
+	app    *tview.Application
 	Root   tview.Primitive
 	Header *tview.TextView
 	Tabs   *TabbedPane
@@ -37,11 +41,51 @@ type TabPage struct {
 // header starts empty (the caller sets its text). Keyboard focus belongs on
 // Tabs.Primitive().
 func NewTabPage(app *tview.Application, tabs *TabbedPane, hint string) *TabPage {
-	p := &TabPage{Header: NewBar(""), Tabs: tabs}
+	p := &TabPage{app: app, Header: NewBar(""), Tabs: tabs}
 	p.Search = NewTabSearchBar(app, tabs, hint, tabs.Primitive())
 	p.Root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(p.Header, 1, 0, false).
 		AddItem(tabs.Primitive(), 0, 1, true).
 		AddItem(p.Search.Primitive(), 1, 0, false)
 	return p
+}
+
+// HandleComposing gives a key to the search prompt when one is being typed in
+// and reports whether it did. It comes before the navigation aliases: a typed
+// j or b must stay text.
+func (p *TabPage) HandleComposing(event *tcell.EventKey) bool {
+	if !p.Search.IsComposing() {
+		return false
+	}
+	p.Search.HandleComposingKey(event)
+	return true
+}
+
+// HandleKey handles the keys every tabbed detail page has and reports whether it
+// used the key: Esc clears an active search; Tab and Shift-Tab switch tabs; /
+// opens the search; n and N step through matches while a search is active; y
+// copies the tab. A key it does not know (n and N without a search, Esc, the
+// arrows) is the verb's. The verb's own keys for a tab come first.
+func (p *TabPage) HandleKey(event *tcell.EventKey) bool {
+	switch {
+	case event.Key() == tcell.KeyEscape && p.Search.HasActive():
+		p.Search.Clear()
+	case event.Key() == tcell.KeyTab:
+		p.Tabs.Next()
+		p.app.SetFocus(p.Tabs.Primitive())
+	case event.Key() == tcell.KeyBacktab:
+		p.Tabs.Prev()
+		p.app.SetFocus(p.Tabs.Primitive())
+	case event.Rune() == '/':
+		p.Search.Open()
+	case event.Rune() == 'n' && p.Search.HasActive():
+		p.Search.Next()
+	case event.Rune() == 'N' && p.Search.HasActive():
+		p.Search.Prev()
+	case event.Rune() == 'y':
+		p.Search.ShowMessage(CopyActiveTabStatus(p.Tabs))
+	default:
+		return false
+	}
+	return true
 }

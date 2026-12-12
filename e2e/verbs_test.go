@@ -19,6 +19,7 @@ package e2e
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -170,5 +171,58 @@ func TestE2E_Inventory_TreeExpandsAndOpensAHost(t *testing.T) {
 	s.waitFor("Plays", 30*time.Second)
 	s.send("Escape")
 	s.waitForAbsence("Plays", 5*time.Second)
+	s.quitWithStatus(0)
+}
+
+// resizeTmux changes the width of the test's tmux window.
+func resizeTmux(t *testing.T, s *tmuxSession, width int) {
+	t.Helper()
+	if out, err := exec.Command("tmux", "resize-window", "-t", s.target(), "-x", fmt.Sprint(width), "-y", "45").CombinedOutput(); err != nil {
+		t.Fatalf("tmux resize-window: %v\n%s", err, out)
+	}
+}
+
+// TestE2E_Hosts_SplitHopAndResize: the host page opens beside the list on a wide
+// terminal, n/N move to the next host, a narrow terminal shows the page alone,
+// and Esc goes back to the list.
+func TestE2E_Hosts_SplitHopAndResize(t *testing.T) {
+	requireE2ETools(t)
+	s := startVerbSession(t, map[string]string{}, "hosts -i inventory.ini")
+	s.waitFor("host2", 30*time.Second)
+	s.send("Enter")
+	split := s.waitFor("Host: host1", 30*time.Second)
+	if line := lineContaining(split, "Host: host1"); !strings.Contains(line, "2 hosts") {
+		t.Errorf("the page is not beside the list:\n%s", split)
+	}
+	s.send("n")
+	s.waitFor("Host: host2", 30*time.Second)
+
+	resizeTmux(t, s, 100)
+	s.waitForAbsence("2 hosts", 5*time.Second)
+	if narrow := s.capture(); !strings.Contains(narrow, "Host: host2") {
+		t.Errorf("the page is not showing on a narrow terminal:\n%s", narrow)
+	}
+	s.send("Escape")
+	s.waitFor("2 hosts", 5*time.Second)
+	s.quitWithStatus(0)
+}
+
+// TestE2E_Inventory_SplitHopAndResize is the same for the inventory tree.
+func TestE2E_Inventory_SplitHopAndResize(t *testing.T) {
+	requireE2ETools(t)
+	s := startVerbSession(t, map[string]string{}, "inventory -i inventory.ini")
+	s.waitFor("web", 30*time.Second)
+	s.send("E", "G", "Enter")
+	split := s.waitFor("Host: host", 30*time.Second)
+	if line := lineContaining(split, "Host: host"); !strings.Contains(line, "groups") {
+		t.Errorf("the page is not beside the tree:\n%s", split)
+	}
+	s.send("N")
+	s.waitFor("Host: host", 30*time.Second)
+
+	resizeTmux(t, s, 100)
+	s.waitForAbsence("groups,", 5*time.Second)
+	s.send("Escape")
+	s.waitFor("groups,", 5*time.Second)
 	s.quitWithStatus(0)
 }
