@@ -529,25 +529,6 @@ func DecodeTaskHostResult(task *playbook.TaskNode, host string) (map[string]inte
 	return decoded, true
 }
 
-// FetchDocsSync fetches ansible-doc's own text for action synchronously -
-// design-docs/Diff.md's Docs tab is "left as is" (shown once, undiffed),
-// but diff mode's own drill-down doesn't have a live session to hang the
-// main tree's async fetch-then-redraw-plus-cache machinery
-// (NewLiveTUI's docsCache/resolveCache) off of, and this view is opened
-// rare enough, relative to the live tree's own constant back-and-forth,
-// that a brief synchronous ansible-doc invocation is an acceptable
-// simplification rather than replicating that whole apparatus here too.
-func FetchDocsSync(action string) uikit.ResolvedRender {
-	if action == "" {
-		return uikit.ResolvedRender{}
-	}
-	text, err := ansibledoc.FetchAnsibleDoc(action)
-	if err != nil {
-		return uikit.ResolvedRender{Err: err.Error()}
-	}
-	return uikit.ResolvedRender{Text: text}
-}
-
 // DiffTwoTexts unified-diffs a's vs b's own plain text (after StripTags) -
 // "" if they're identical, same "nothing to show for this tab" convention
 // BuildOutputTabs' own add() already uses.
@@ -637,7 +618,7 @@ func BuildDiffOutputTabs(a TaskAlignment, host string, newSourceIndex, oldSource
 	} else if a.OldTask != nil {
 		action = uikit.TaskAction(a.OldTask, host)
 	}
-	docs := FetchDocsSync(action)
+	docs := ansibledoc.FetchRender(action) // synchronous: this view has no live session to cache and redraw for it
 
 	switch {
 	case a.NewTask == nil:

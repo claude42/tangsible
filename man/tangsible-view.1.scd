@@ -34,7 +34,8 @@ only read when one of them is given.
 	The task's source from its file; click a key in it for what it means.
 
 *Docs*
-	*ansible-doc*(1) for the task's action.
+	*ansible-doc*(1) for the task's action, under a link to the module's page on
+	docs.ansible.com in terminals that support hyperlinks.
 
 Standard *ansible-playbook*(1) arguments can be given; they are kept for
 *r*. *--ee* and *--no-ee* work as for *tangsible-run*(1).

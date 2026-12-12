@@ -246,15 +246,11 @@ func runLintTUI(cwd string, named []string) {
 		}
 		docsCache[action] = uikit.ResolvedRender{Pending: true}
 		go func() {
-			text, err := ansibledoc.FetchAnsibleDoc(action)
+			r := ansibledoc.FetchRender(action)
 			if quitting.Load() {
 				return
 			}
 			app.QueueUpdateDraw(func() {
-				r := uikit.ResolvedRender{Text: text}
-				if err != nil {
-					r = uikit.ResolvedRender{Err: err.Error()}
-				}
 				docsCache[action] = r
 				if viewing && detail != nil {
 					detail.updateDocs()

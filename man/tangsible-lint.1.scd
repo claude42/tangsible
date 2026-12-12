@@ -38,8 +38,9 @@ on a narrow one, with up to three tabs:
 
 *Docs*
 	The *ansible-doc*(1) text of the module of the task the selected finding is
-	in, as in *tangsible-run*(1). The tab is there only for a finding inside a
-	task, and shows when the text has been fetched.
+	in, as in *tangsible-run*(1), under a link to the module's page on
+	docs.ansible.com in terminals that support hyperlinks. The tab is there only
+	for a finding inside a task, and shows when the text has been fetched.
 
 *ansible-lint* runs with *--offline* and uses the project's own configuration
 (_.ansible-lint_). It runs on the host, not in an execution environment.

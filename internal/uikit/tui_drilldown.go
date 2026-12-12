@@ -1597,14 +1597,46 @@ func DocsTabHidden(docs ResolvedRender) bool {
 	return docs.Text == "" && docs.Err == ""
 }
 
-// BuildDocsTab renders the Docs tab's own content - ansible-doc -s's own
-// output verbatim (design-docs/Ideas.md's "ansible-doc -s" entry), never
-// called with docs.Pending true, same reasoning as buildResolvedTab.
+// docsHeaderRE reads the first line of ansible-doc's text: "> MODULE
+// ansible.builtin.shell (/path)" (older releases: "> ANSIBLE.BUILTIN.SHELL
+// (/path)").
+var docsHeaderRE = regexp.MustCompile(`^> (?:[A-Za-z]+ )?([A-Za-z0-9_]+\.[A-Za-z0-9_.]+)\b`)
+
+// DocsURL returns the address of the web documentation of a module and its full
+// name, from the ansible-doc text for it (which names the module), or "" when
+// there is none to give: the text is not ansible-doc's, or the module is not in
+// a collection that docs.ansible.com documents (ansible.legacy, a module
+// without a collection). The pages follow one pattern:
+// .../collections/<namespace>/<collection>/<module>_module.html. For a
+// collection that is not part of the Ansible package the page may not exist.
+func DocsURL(docText string) (url, name string) {
+	first, _, _ := strings.Cut(docText, "\n")
+	m := docsHeaderRE.FindStringSubmatch(strings.TrimSpace(first))
+	if m == nil {
+		return "", ""
+	}
+	name = strings.ToLower(m[1])
+	parts := strings.Split(name, ".")
+	if len(parts) < 3 || parts[0] == "ansible" && parts[1] == "legacy" {
+		return "", ""
+	}
+	return fmt.Sprintf("https://docs.ansible.com/ansible/latest/collections/%s/%s/%s_module.html", parts[0], parts[1], parts[len(parts)-1]), name
+}
+
+// BuildDocsTab renders the Docs tab's own content - ansible-doc's own output
+// verbatim (design-docs/Ideas.md's "ansible-doc -s" entry), preceded by a link
+// (OSC 8) to the module's page on docs.ansible.com when one can be named. Never
+// called with docs.Pending true, same reasoning as buildResolvedTab. Every
+// Docs tab (run, role, debug, view, diff, lint) is built here.
 func BuildDocsTab(docs ResolvedRender) string {
 	if docs.Err != "" {
 		return "Could not fetch ansible-doc: " + tview.Escape(docs.Err)
 	}
-	return tview.Escape(docs.Text)
+	text := tview.Escape(docs.Text)
+	if url, name := DocsURL(docs.Text); url != "" {
+		return fmt.Sprintf("[%s]Online:[-] [:::%s]%s on docs.ansible.com[:::-]\n\n", AnnotationColor, url, tview.Escape(name)) + text
+	}
+	return text
 }
 
 // FileTabHidden is buildOutputTabs' "omit the File tab" decision, factored

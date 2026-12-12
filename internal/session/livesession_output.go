@@ -212,13 +212,7 @@ func (s *liveSession) showOutputWithOrigin(task *playbook.TaskNode, host string,
 		docs = uikit.ResolvedRender{Pending: true}
 		s.docsCache[action] = docs
 		go func() {
-			text, err := ansibledoc.FetchAnsibleDoc(action)
-			result := uikit.ResolvedRender{}
-			if err != nil {
-				result.Err = err.Error()
-			} else {
-				result.Text = text
-			}
+			result := ansibledoc.FetchRender(action)
 			s.app.QueueUpdateDraw(func() {
 				s.docsCache[action] = result
 				if s.outputTask != task || s.outputHost != host || !s.viewingOutput {

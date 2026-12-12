@@ -29,6 +29,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/runner"
+	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
 // ansiCSI matches an ANSI CSI escape sequence (ESC "[" ... final byte) -
@@ -50,6 +51,20 @@ var ansiCSI = regexp.MustCompile("\x1b\\[[0-9;]*[A-Za-z]")
 // needing the real ansible-doc binary on PATH just to exercise it.
 func stripANSI(s string) string {
 	return ansiCSI.ReplaceAllString(s, "")
+}
+
+// FetchRender is FetchAnsibleDoc's result in the shape the Docs tab takes: the
+// text, or the error; the zero value (no tab) for an empty action. Every Docs
+// tab fetches through it.
+func FetchRender(action string) uikit.ResolvedRender {
+	if action == "" {
+		return uikit.ResolvedRender{}
+	}
+	text, err := FetchAnsibleDoc(action)
+	if err != nil {
+		return uikit.ResolvedRender{Err: err.Error()}
+	}
+	return uikit.ResolvedRender{Text: text}
 }
 
 // FetchAnsibleDoc runs `ansible-doc <action>` and returns its stdout, ANSI

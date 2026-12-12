@@ -181,13 +181,7 @@ func (s *liveSession) showViewTask(task *playbook.TaskNode) {
 		if _, cached := s.docsCache[action]; !cached {
 			s.docsCache[action] = uikit.ResolvedRender{Pending: true}
 			go func() {
-				text, err := ansibledoc.FetchAnsibleDoc(action)
-				result := uikit.ResolvedRender{}
-				if err != nil {
-					result.Err = err.Error()
-				} else {
-					result.Text = text
-				}
+				result := ansibledoc.FetchRender(action)
 				s.app.QueueUpdateDraw(func() {
 					s.docsCache[action] = result
 					if s.outputTask == task && s.viewingOutput && !uikit.DocsTabHidden(result) {

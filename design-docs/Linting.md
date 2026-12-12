@@ -60,7 +60,13 @@ Enter or a click on a file opens its tabs:
    opens a pop-up (`uikit.InfoPopup`) with the findings of that line: rule,
    severity, categories and message. Esc or a click outside closes it.
 3. **Docs:** the `ansible-doc` text of the module of the task the selected
-   finding is in, as in `run` and `view`. The tab follows the selection: it
+   finding is in, built by the same `uikit.BuildDocsTab` and fetched by the
+   same `ansibledoc.FetchRender` as in `run` and `view`. Its first line is
+   `Online: <module> on docs.ansible.com`: a link (OSC 8) to the module's page, built from the
+   module's full name in ansible-doc's first line
+   (`.../collections/<namespace>/<collection>/<module>_module.html`, `latest`;
+   no link for `ansible.legacy`; a collection outside the Ansible package may
+   have no page). The tab follows the selection: it
    is there for a finding inside a task (a play-level key, a vars file or a
    block line has none) and shows once the text has arrived, so the tab list
    is rebuilt when the selection moves or a fetch finishes. The module is

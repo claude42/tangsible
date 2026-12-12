@@ -564,7 +564,9 @@ concern (it was a single 2,700-line `host.go`):
 ## internal/ansibledoc
 
 - **ansibledoc.go** - `FetchAnsibleDoc`: shells out to `ansible-doc`
-  for the drill-down's "Docs" tab.
+  for the drill-down's "Docs" tab; `FetchRender` is its result as a
+  `uikit.ResolvedRender`, which every Docs tab (run, view, diff, lint) uses.
+  The tab's text and its docs.ansible.com link are `uikit.BuildDocsTab`.
 - **contexthelp.go** (+ `_test.go`) - `FetchModuleDoc`/`FetchKeywordDocs`:
   `ansible-doc -j` parsed into the few fields the click pop-up shows
   (`ModuleDoc`/`OptionDoc`/`KeywordDoc`), `StripMarkup` for ansible-doc's
