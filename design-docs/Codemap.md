@@ -156,8 +156,10 @@ the findings in a file tree.
   `ExpandDefaults`, `RowText` (the `✗` marker column), `Status` (top bar).
 - **screen.go** - `RunLintVerb`: the tview screen (tree, top bar with
   spinner, `w`, expand/collapse); the run goes on in the background.
-- **detail.go** - `detailView`: a file's page (Findings and File tabs;
-  `popupAt` maps a click to a line).
+- **detail.go** - `detailView`: a file's page (Findings, File and Docs tabs;
+  `popupAt` maps a click to a line, `updateDocs` shows the Docs tab).
+- **task.go** - `TaskRanges`/`ActionAt`/`taskAction`: the module of the task
+  that contains a line (the Docs tab).
 - **render.go** - `FindingRowText`, `FileText`, `MergeFile` (a one-file
   re-lint into the result).
 - **helptables.go** - bottom bar and help table.
@@ -310,6 +312,7 @@ Execution-environment command builder (`design-docs/ExecutionEnvironments.md`)
   `ListTaskLocations` walks the same tree for `TaskLocation` (file/line/
   indent, not text) - debug mode's breakpoint locations
   (`design-docs/DebugHooks.md`), not used by the drill-down itself.
+  `TasksOfFile` indexes one file (`lint`'s Docs tab).
 
 ## internal/debughooks
 

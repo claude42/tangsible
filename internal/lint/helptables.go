@@ -64,7 +64,7 @@ var lintDetailHelp = uikit.HelpScreen{
 	Title: "lint: file",
 	Sections: []uikit.HelpSection{
 		{Title: "Tabs", Entries: []uikit.HelpEntry{
-			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab (Findings, File)"},
+			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab (Findings, File, Docs)"},
 			{Keys: "↑ / ↓, PgUp / PgDn, Home / End", Desc: "Findings: select a finding (the File tab shows its line). File: scroll"},
 		}},
 		{Title: "Files", Entries: []uikit.HelpEntry{

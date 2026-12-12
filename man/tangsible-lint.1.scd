@@ -23,7 +23,7 @@ severity. The number in parentheses is the count of findings. A grey name is a
 file that *ansible-lint* did not look at.
 
 *Enter* on a file opens it, beside the tree on a wide terminal and full screen
-on a narrow one, with up to two tabs:
+on a narrow one, with up to three tabs:
 
 *Findings*
 	Two lines per finding: line and column, severity, rule and categories, then
@@ -35,6 +35,11 @@ on a narrow one, with up to two tabs:
 	a finding scrolls the tab to its line. A click on a line with a finding
 	opens a pop-up with the rule, severity, categories and message; *Esc* or a
 	click elsewhere closes it.
+
+*Docs*
+	The *ansible-doc*(1) text of the module of the task the selected finding is
+	in, as in *tangsible-run*(1). The tab is there only for a finding inside a
+	task, and shows when the text has been fetched.
 
 *ansible-lint* runs with *--offline* and uses the project's own configuration
 (_.ansible-lint_). It runs on the host, not in an execution environment.

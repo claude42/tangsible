@@ -680,6 +680,17 @@ func sortedSet(set map[string]bool) []string {
 	return out
 }
 
+// TasksOfFile indexes the tasks of one file - a playbook, or a task list such as
+// a role's tasks/main.yml - the way BuildTaskSourceIndex does for a whole
+// project: "<path>:<line>" of each task (block wrappers included) to its source
+// text. A file that is not YAML, or has neither plays nor tasks (vars, meta),
+// gives an empty index.
+func TasksOfFile(path string) TaskSourceIndex {
+	index := TaskSourceIndex{}
+	indexFile(path, index, map[string]bool{}, map[string]bool{}, nil)
+	return index
+}
+
 // indexFile parses one YAML file, indexes every task it can find in it,
 // and adds every literal tags: value and task name: value it encounters
 // (at any task/block/play level, for tags; per-task, for names) to

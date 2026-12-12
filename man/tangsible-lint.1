@@ -30,7 +30,7 @@ severity.\& The number in parentheses is the count of findings.\& A grey name is
 file that \fBansible-lint\fR did not look at.\&
 .PP
 \fBEnter\fR on a file opens it, beside the tree on a wide terminal and full screen
-on a narrow one, with up to two tabs:
+on a narrow one, with up to three tabs:
 .PP
 \fBFindings\fR
 .RS 4
@@ -45,6 +45,13 @@ The file with line numbers and a \fB✗\fR on each line with a finding.\& Select
 a finding scrolls the tab to its line.\& A click on a line with a finding
 opens a pop-up with the rule, severity, categories and message; \fBEsc\fR or a
 click elsewhere closes it.\&
+.PP
+.RE
+\fBDocs\fR
+.RS 4
+The \fBansible-doc\fR(1) text of the module of the task the selected finding is
+in, as in \fBtangsible-run\fR(1).\& The tab is there only for a finding inside a
+task, and shows when the text has been fetched.\&
 .PP
 .RE
 \fBansible-lint\fR runs with \fB--offline\fR and uses the project'\&s own configuration

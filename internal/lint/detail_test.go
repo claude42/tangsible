@@ -42,7 +42,7 @@ func TestDetailPopupAtAndDraw(t *testing.T) {
 	defer screen.Fini()
 	screen.SetSize(100, 24)
 
-	d := newDetail(tview.NewApplication(), dir, "site.yml", findings, "bar")
+	d := newDetail(tview.NewApplication(), dir, "site.yml", findings, "bar", nil)
 	if line, found := d.popupAt(5, 5); line != 0 || found != nil {
 		t.Errorf("popup on the Findings tab: %d %v", line, found)
 	}
@@ -98,5 +98,53 @@ func TestDetailPopupAtAndDraw(t *testing.T) {
 	}
 	if !p.Contains(ix+3, row(5)+1) || p.Contains(0, 0) {
 		t.Error("Contains is wrong")
+	}
+}
+
+func TestDetailDocsTabFollowsTheSelection(t *testing.T) {
+	dir := t.TempDir()
+	body := "---\n- name: Demo\n  hosts: all\n  vars:\n    x: 1\n  tasks:\n    - shell: echo hi\n    - name: Ok\n      ansible.builtin.debug:\n        msg: x\n"
+	if err := os.WriteFile(filepath.Join(dir, "site.yml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	findings := []Finding{
+		{Rule: "play", Line: 5},      // play-level: no task
+		{Rule: "in-shell", Line: 7},  // in the shell task
+		{Rule: "in-debug", Line: 10}, // in the debug task
+	}
+	asked := map[string]int{}
+	pending := true
+	lookup := func(action string) uikit.ResolvedRender {
+		asked[action]++
+		if pending {
+			return uikit.ResolvedRender{Pending: true}
+		}
+		return uikit.ResolvedRender{Text: "docs of " + action}
+	}
+	d := newDetail(tview.NewApplication(), dir, "site.yml", findings, "bar", lookup)
+	has := func() bool { return d.tabs.SetActiveByName(tabDocs) }
+	if got := d.actions; len(got) != 3 || got[0] != "" || got[1] != "shell" || got[2] != "ansible.builtin.debug" {
+		t.Fatalf("actions = %v", got)
+	}
+
+	d.selectFinding(1, true)
+	if d.hasDocs || has() {
+		t.Error("the Docs tab shows while the documentation is pending")
+	}
+	pending = false
+	d.updateDocs() // the fetch finished
+	if !d.hasDocs || !has() || d.docs.GetText(true) != "docs of shell" {
+		t.Errorf("Docs tab for shell: hasDocs=%v text=%q", d.hasDocs, d.docs.GetText(true))
+	}
+	d.selectFinding(2, true)
+	if !d.hasDocs || d.docs.GetText(true) != "docs of ansible.builtin.debug" {
+		t.Errorf("Docs tab for debug: text=%q", d.docs.GetText(true))
+	}
+	d.selectFinding(0, false) // a finding outside any task
+	if d.hasDocs || has() {
+		t.Error("the Docs tab shows for a finding that is not in a task")
+	}
+	if asked[""] != 0 {
+		t.Error("asked for the documentation of no module")
 	}
 }

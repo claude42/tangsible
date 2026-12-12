@@ -59,6 +59,17 @@ Enter or a click on a file opens its tabs:
    a line by its row); `✗` on lines with a finding. A click on such a line
    opens a pop-up (`uikit.InfoPopup`) with the findings of that line: rule,
    severity, categories and message. Esc or a click outside closes it.
+3. **Docs:** the `ansible-doc` text of the module of the task the selected
+   finding is in, as in `run` and `view`. The tab follows the selection: it
+   is there for a finding inside a task (a play-level key, a vars file or a
+   block line has none) and shows once the text has arrived, so the tab list
+   is rebuilt when the selection moves or a fetch finishes. The module is
+   found by matching the finding's line to the tasks of the file
+   (`source.TasksOfFile`: playbooks and task lists, nested blocks, the
+   innermost task wins) and taking the key of the task that is not a task
+   keyword (`taskKeywords`, `action:`/`local_action:` handled). The tab a
+   user chose (`preferTab`) is kept, so Docs is selected again when its text
+   arrives.
 
 `e`, Enter or a double click on a finding (Findings tab) opens the editor on the file, at the selected finding's line for vi, vim,
 nvim, nano and emacs (`+LINE`), at the top for any other editor. After the

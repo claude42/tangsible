@@ -314,3 +314,28 @@ func TestE2E_Lint_NextFileKeepsTheFindingsTab(t *testing.T) {
 		t.Errorf("site2.yml did not open on the Findings tab:\n%s", page)
 	}
 }
+
+// TestE2E_Lint_DocsTabFollowsTheFinding: a finding in a task adds a Docs tab with
+// the documentation of the task's module.
+func TestE2E_Lint_DocsTabFollowsTheFinding(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	if _, err := exec.LookPath("ansible-doc"); err != nil {
+		t.Skip("ansible-doc not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s lint", shellQuote(project), shellQuote(bin)), "Enter")
+	s.waitFor("lint: 5 findings in 1 file", 60*time.Second)
+	s.send("Down", "Down", "Down", "Enter")
+	// The tab appears once ansible-doc has answered.
+	s.waitFor("Findings    File    Docs", 30*time.Second)
+	s.send("Tab", "Tab")
+	docs := s.waitFor("ansible.builtin.shell", 5*time.Second)
+	if !strings.Contains(docs, "MODULE") {
+		t.Errorf("Docs tab does not show the module's documentation:\n%s", docs)
+	}
+}

@@ -26,6 +26,7 @@ import (
 const (
 	tabFindings = "Findings"
 	tabFile     = "File"
+	tabDocs     = "Docs"
 
 	// maxFileBytes caps what the File tab reads.
 	maxFileBytes = 1 << 20
@@ -47,10 +48,26 @@ type detailView struct {
 
 	sel        int  // the selected finding
 	rebuilding bool // guards the list's change events while rows are re-added
+
+	// The Docs tab: the documentation of the module of the task the selected
+	// finding is in. docs says what is known about a module's documentation (it
+	// starts fetching it on the first call); the tab is there once it is known.
+	app        *tview.Application
+	docs       *tview.TextView
+	docsLookup func(action string) uikit.ResolvedRender
+	actions    []string // per finding: the module of its task, "" when not in a task
+	hasDocs    bool     // the Docs tab is part of the tabs
+	docsAction string   // whose documentation the tab shows
 }
 
-func newDetail(app *tview.Application, cwd, path string, findings []Finding, hint string) *detailView {
-	d := &detailView{path: path, findings: findings}
+func newDetail(app *tview.Application, cwd, path string, findings []Finding, hint string, docsLookup func(action string) uikit.ResolvedRender) *detailView {
+	d := &detailView{path: path, findings: findings, app: app, docsLookup: docsLookup}
+	ranges := TaskRanges(filepath.Join(cwd, path))
+	for _, f := range findings {
+		d.actions = append(d.actions, ActionAt(ranges, f.Line))
+	}
+	d.docs = tview.NewTextView().SetDynamicColors(true)
+	d.docs.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 
 	d.header = tview.NewTextView().SetDynamicColors(true)
 	d.header.SetTextStyle(uikit.BarStyle)
@@ -81,6 +98,7 @@ func newDetail(app *tview.Application, cwd, path string, findings []Finding, hin
 
 	d.tabs = uikit.NewTabbedPane()
 	d.tabs.SetTabs(names, content)
+	d.updateDocs()
 	d.search = uikit.NewTabSearchBar(app, d.tabs, hint, d.tabs.Primitive())
 	d.root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(d.header, 1, 0, false).
@@ -134,6 +152,50 @@ func (d *detailView) refresh(down bool) {
 	if line := d.findings[d.sel].Line; line > 0 {
 		d.file.ScrollTo(max(0, line-4), 0)
 	}
+	d.updateDocs()
+}
+
+// tabSet is the tabs the page has now.
+func (d *detailView) tabSet() (names []string, content []tview.Primitive) {
+	if d.list != nil {
+		names, content = append(names, tabFindings), append(content, d.list)
+	}
+	names, content = append(names, tabFile), append(content, d.file)
+	if d.hasDocs {
+		names, content = append(names, tabDocs), append(content, d.docs)
+	}
+	return names, content
+}
+
+// updateDocs shows the Docs tab when the selected finding is in a task whose
+// module's documentation is known, and hides it otherwise. It runs on every
+// change of the selection and when a fetch has finished.
+func (d *detailView) updateDocs() {
+	if d.tabs == nil {
+		return // the page is still being built
+	}
+	action := ""
+	if d.list != nil && d.sel < len(d.actions) {
+		action = d.actions[d.sel]
+	}
+	want := false
+	if action != "" && d.docsLookup != nil {
+		if r := d.docsLookup(action); !uikit.DocsTabHidden(r) {
+			want = true
+			if action != d.docsAction || !d.hasDocs {
+				d.docs.SetText(uikit.BuildDocsTab(r))
+				d.docs.ScrollToBeginning()
+				d.docsAction = action
+			}
+		}
+	}
+	if want == d.hasDocs {
+		return
+	}
+	d.hasDocs = want
+	names, content := d.tabSet()
+	d.tabs.SetTabs(names, content)
+	d.app.SetFocus(d.tabs.Primitive())
 }
 
 // move selects the finding delta places on (clamped); a page is as many

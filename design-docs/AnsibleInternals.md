@@ -256,6 +256,11 @@ Two packages decide, from the YAML text, what a "task" is:
   breakpoint; a wrongly detected one produces a playbook ansible rejects
   (shown as the error of the first `--list-tasks`).
 
+`internal/lint` (`lint`'s Docs tab) uses `source.TasksOfFile` to find the task
+at a finding's line, and `taskKeywords` (a literal list of task keywords) to
+pick the module out of the task's keys; a keyword missing from the list would
+be read as the module and `ansible-doc` would report it as unknown.
+
 `staticplay` is the exception: it asks ansible (#5) instead of scanning, and
 is the better base for anything new.
 

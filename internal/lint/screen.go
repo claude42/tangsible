@@ -28,6 +28,7 @@ import (
 	"syscall"
 	"time"
 
+	"code.aw.net/claude/tangsible/internal/ansibledoc"
 	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
@@ -236,12 +237,42 @@ func runLintTUI(cwd string, named []string) {
 		}
 	})
 
+	// docsFor answers for the Docs tab: the documentation of a module, fetched
+	// once per module in the background (the tab shows when it is there).
+	docsCache := map[string]uikit.ResolvedRender{}
+	docsFor := func(action string) uikit.ResolvedRender {
+		if r, ok := docsCache[action]; ok {
+			return r
+		}
+		docsCache[action] = uikit.ResolvedRender{Pending: true}
+		go func() {
+			text, err := ansibledoc.FetchAnsibleDoc(action)
+			if quitting.Load() {
+				return
+			}
+			app.QueueUpdateDraw(func() {
+				r := uikit.ResolvedRender{Text: text}
+				if err != nil {
+					r = uikit.ResolvedRender{Err: err.Error()}
+				}
+				docsCache[action] = r
+				if viewing && detail != nil {
+					detail.updateDocs()
+					if preferTab == tabDocs { // the user was on Docs when this page opened
+						detail.tabs.SetActiveByName(tabDocs)
+					}
+				}
+			})
+		}()
+		return docsCache[action]
+	}
+
 	openDetail = func(path, tab string, sel int) {
 		popup.Close()
 		if detail != nil {
 			detail.tabs.Clear()
 		}
-		d := newDetail(app, cwd, path, findingsOf(path), lintDetailBar)
+		d := newDetail(app, cwd, path, findingsOf(path), lintDetailBar, docsFor)
 		d.selectFinding(sel, true)
 		if tab != "" {
 			d.tabs.SetActiveByName(tab)
