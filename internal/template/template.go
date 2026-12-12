@@ -1052,8 +1052,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		if help.HandleKey(event) {
 			return nil
 		}
-		if searchBar.IsComposing() {
-			searchBar.HandleComposingKey(event)
+		if page.HandleComposing(event) {
 			return nil
 		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G
@@ -1071,9 +1070,6 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		// event` at the bottom, which tview.TextView (sourceView/
 		// renderedView) with no SetDoneFunc of its own just no-ops on -
 		// not a dead binding, just genuinely inert.
-		case event.Key() == tcell.KeyEscape && searchBar.HasActive():
-			searchBar.Clear()
-			return nil
 		case event.Key() == tcell.KeyCtrlC:
 			searchBar.CloseComposing()
 			app.Stop()
@@ -1081,31 +1077,11 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		case event.Rune() == 'q':
 			app.Stop()
 			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == 'N':
-			searchBar.Prev()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == 'n':
-			searchBar.Next()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == '/':
-			searchBar.Open()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == 'y':
-			searchBar.ShowMessage(uikit.CopyActiveTabStatus(tabs))
-			return nil
-		case event.Key() == tcell.KeyTab:
-			// design-docs/Tabbed UI.md: Tab/Backtab are tview.TextView's
-			// own default "done key" set (they'd otherwise back out of
-			// this view entirely, the same incidental behavior the
-			// drill-down view's own SetDoneFunc already documents as
-			// harmless there - it isn't harmless here, since these two
-			// keys are now this view's own deliberate tab-switching
-			// gesture instead), so they're intercepted here before ever
-			// reaching either TextView.
-			tabs.Next()
-			return nil
-		case event.Key() == tcell.KeyBacktab:
-			tabs.Prev()
+		case page.HandleKey(event):
+			// Esc with a search, Tab/Shift-Tab (tview.TextView's own "done
+			// keys", which would otherwise back out of this view: they are
+			// this view's tab-switching gesture, design-docs/Tabbed UI.md),
+			// /, n/N while a search is active, y.
 			return nil
 		case event.Rune() == 'e':
 			// Suspend hands the real terminal to the editor as a normal

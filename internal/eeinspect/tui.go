@@ -123,8 +123,7 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 		if help.HandleKey(event) {
 			return nil
 		}
-		if searchBar.IsComposing() {
-			searchBar.HandleComposingKey(event)
+		if page.HandleComposing(event) {
 			return nil
 		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok {
@@ -134,29 +133,10 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 		case uikit.IsHelpKey(event):
 			help.Open(inspectHelp, nil)
 			return nil
-		case event.Key() == tcell.KeyEscape && searchBar.HasActive():
-			searchBar.Clear()
+		case page.HandleKey(event): // Esc with a search, Tab, /, n/N, y
 			return nil
 		case event.Rune() == 'q':
 			app.Stop()
-			return nil
-		case event.Key() == tcell.KeyTab:
-			tabs.Next()
-			return nil
-		case event.Key() == tcell.KeyBacktab:
-			tabs.Prev()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == 'N':
-			searchBar.Prev()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == 'n':
-			searchBar.Next()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == '/':
-			searchBar.Open()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == 'y':
-			searchBar.ShowMessage(uikit.CopyActiveTabStatus(tabs))
 			return nil
 		}
 		return event

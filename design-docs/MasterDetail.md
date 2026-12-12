@@ -1,6 +1,10 @@
 # Master/detail screens
 
-Status: **proposal, nothing built** (2026-12-12).
+Status: **built** (2026-12-12). `uikit.MasterDetail`, `TabPage.HandleKey` and
+`EveryTick` are in `internal/uikit`; `hosts`, `inventory` and `lint` use the
+frame, and `host`, `template`, `ee inspect` and `lint` the page keys. The
+session's own two-pane code is unchanged. Not done: the session's tickers
+(heartbeat) and `ee inspect`'s General tab spinner still run their own loops.
 
 ## Problem
 
@@ -103,7 +107,10 @@ The live session's tree and drill-down (`internal/session/tui.go`) has its own
 two-pane code. It is a different shape (the drill-down is part of a running
 session) and is left as it is.
 
-## Open
+## Decided
 
-* Is the name `MasterDetail` right, or should it say `SplitScreen`?
-* Should the footer text be allowed to differ per layout, or is one text enough?
+* The name stays `MasterDetail`.
+* The footer text may differ per layout: the verb builds the detail page, so
+  `hosts` and `inventory` still pick it by the width when they open a host. It
+  is fixed when the page is built, so a resize while a page is open keeps the
+  text of the layout it was opened in.

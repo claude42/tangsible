@@ -46,8 +46,15 @@ subprocesses.
 - **tui_style.go** - palette/style constants (colors, indents,
   bottom-bar text).
 - **tabpage.go** - `NewTabPage` (header, tabs and search bar of every tabbed
-  detail view: `host`, `template`, `ee inspect`, `lint`) and `NewBar` (a
-  one-line header or footer in the chrome style).
+  detail view: `host`, `template`, `ee inspect`, `lint`) with the keys they
+  share (`HandleComposing`, `HandleKey`: Tab, `/`, `n`/`N`, `y`, Esc, and a
+  `Pre` hook for a tab's own keys), and `NewBar` (a one-line header or
+  footer in the chrome style).
+- **masterdetail.go** - `MasterDetail`: the frame of a list-and-detail screen
+  (`hosts`, `inventory`, `lint`): the pages, the divider and its drag,
+  `ChooseLayout` (list, detail or split by width), the resize check and the
+  mouse prelude (`design-docs/MasterDetail.md`); `EveryTick`: a function run
+  on the event loop every `SpinnerInterval`.
 - **infopopup.go** - `InfoPopup`: the click pop-up (labelled rows, optional buttons, painted from the after-draw hook) of the live session's Task definition tab and `lint`'s File tab, with its placement and text helpers.
 - **tui_placeholder.go** - `AnimatePlaceholders`: busy-spinner placeholder text for `TextView`s still waiting on async content (host tabs, template renders).
 - **tui_layout.go** - row-text rendering: `TaskLabel`/`HostLabel`/
