@@ -38,10 +38,11 @@ type detailView struct {
 	path     string
 	findings []Finding
 
-	root   tview.Primitive
-	tabs   *uikit.TabbedPane
-	header *tview.TextView
-	search *uikit.TabSearchBar
+	tabPage *uikit.TabPage
+	root    tview.Primitive
+	tabs    *uikit.TabbedPane
+	header  *tview.TextView
+	search  *uikit.TabSearchBar
 
 	list *uikit.TreeList // two rows per finding
 	file *tview.TextView
@@ -96,7 +97,7 @@ func newDetail(app *tview.Application, cwd, path string, findings []Finding, hin
 	d.tabs.SetTabs(names, content)
 	d.updateDocs()
 	page := uikit.NewTabPage(app, d.tabs, hint)
-	d.header, d.search, d.root = page.Header, page.Search, page.Root
+	d.tabPage, d.header, d.search, d.root = page, page.Header, page.Search, page.Root
 	d.setHeader("")
 	return d
 }

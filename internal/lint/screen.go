@@ -86,17 +86,15 @@ func runLintTUI(cwd string, named []string) {
 	app.EnableMouse(true)
 
 	list := uikit.NewTreeList()
-	pages := tview.NewPages()
 	header := uikit.NewBar("")
 	footer := uikit.NewBar(lintBar)
 	body := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(header, 1, 0, false).
 		AddItem(list, 0, 1, true).
 		AddItem(footer, 1, 0, false)
-	pages.AddPage("list", body, true, true)
-	help := uikit.NewHelpOverlay(app, pages)
-	// The divider of the two-pane layout (design-docs/TwoPanedLayout.md).
-	divider := tview.NewBox().SetBackgroundColor(tcell.ColorNavy)
+	md := uikit.NewMasterDetail(app, body, list, header, footer)
+	help := uikit.NewHelpOverlay(app, md.Pages)
+	md.Hold = help.IsOpen
 	// The click popup of the File tab: the findings of the clicked line.
 	var popup uikit.InfoPopup
 	app.SetAfterDrawFunc(popup.Draw)
@@ -118,9 +116,6 @@ func runLintTUI(cwd string, named []string) {
 		detail       *detailView
 		viewing      bool   // the detail page is showing
 		preferTab    string // the tab the user last chose; a file without findings has no Findings tab, which must not change it
-		splitMode    bool   // tree and detail side by side (meaningful while viewing)
-		lastWidth    int
-		dividerDrag  uikit.DividerDrag
 
 		quitting  atomic.Bool
 		busy      atomic.Bool // the spinner is needed
@@ -167,7 +162,6 @@ func runLintTUI(cwd string, named []string) {
 
 	var rebuildRows func()
 	var openDetail func(path, tab string, sel int)
-	var layout func()
 	var paintBusy func()
 	rebuildRows = func() {
 		rebuilding = true
@@ -229,7 +223,7 @@ func runLintTUI(cwd string, named []string) {
 		selectedPath = n.Path
 		rebuildRows()
 		// Side by side, the detail follows the tree's cursor.
-		if splitMode && viewing && !n.Dir && n.Path != detail.path {
+		if md.Split() && viewing && !n.Dir && n.Path != detail.path {
 			openDetail(n.Path, preferTab, 0)
 		}
 	})
@@ -271,9 +265,7 @@ func runLintTUI(cwd string, named []string) {
 			d.tabs.SetActiveByName(tab)
 		}
 		detail, viewing = d, true
-		pages.RemovePage("detail")
-		pages.AddPage("detail", d.root, true, true)
-		layout()
+		md.Open(d.root, d.tabs.Primitive(), d.header, d.search.Primitive())
 		status()
 	}
 	closeDetail := func() {
@@ -282,39 +274,8 @@ func runLintTUI(cwd string, named []string) {
 			detail.tabs.Clear() // else the next dialog loses its keystrokes
 		}
 		detail, viewing = nil, false
-		pages.RemovePage("detail")
-		layout()
+		md.Close()
 	}
-	// layout arranges the pages: the tree alone, the detail full screen, or
-	// (wide enough) both side by side. It runs after every change of what is
-	// open and when the terminal is resized.
-	layout = func() {
-		_, _, width, _ := pages.GetInnerRect()
-		lastWidth = width
-		if !viewing {
-			splitMode = false
-			pages.RemovePage("split")
-			pages.SwitchToPage("list")
-			app.SetFocus(list)
-			return
-		}
-		splitMode = width >= uikit.SplitMinTotalWidth
-		if !splitMode {
-			pages.RemovePage("split")
-			pages.SwitchToPage("detail")
-			app.SetFocus(detail.tabs.Primitive())
-			return
-		}
-		split := tview.NewFlex().SetDirection(tview.FlexColumn).
-			AddItem(body, dividerDrag.TreeWidth(width), 0, false).
-			AddItem(divider, uikit.SplitDividerWidth, 0, false).
-			AddItem(detail.root, 0, 1, true)
-		pages.RemovePage("split")
-		pages.AddPage("split", split, true, true)
-		pages.SwitchToPage("split")
-		app.SetFocus(detail.tabs.Primitive())
-	}
-
 	// hopFile moves to the next (delta 1) or previous file of the shown tree
 	// from the open file, or from the cursor row when no file is open (a
 	// directory counts by its place in the tree). It opens the directories
@@ -490,8 +451,7 @@ func runLintTUI(cwd string, named []string) {
 			}
 			return nil
 		}
-		if viewing && detail.search.IsComposing() {
-			detail.search.HandleComposingKey(event)
+		if viewing && detail.tabPage.HandleComposing(event) {
 			return nil
 		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok {
@@ -513,9 +473,7 @@ func runLintTUI(cwd string, named []string) {
 		}
 		if viewing {
 			switch {
-			case event.Key() == tcell.KeyEscape && detail.search.HasActive():
-				detail.search.Clear()
-			case event.Key() == tcell.KeyEscape:
+			case event.Key() == tcell.KeyEscape && !detail.search.HasActive():
 				closeDetail()
 			case event.Key() == tcell.KeyRight || (event.Rune() == 'n' && !detail.search.HasActive()):
 				hopFile(1, true)
@@ -533,32 +491,21 @@ func runLintTUI(cwd string, named []string) {
 				detail.selectFinding(0, false)
 			case detail.onFindings() && event.Key() == tcell.KeyEnd:
 				detail.selectFinding(len(detail.findings)-1, true)
-			case event.Key() == tcell.KeyTab:
-				detail.tabs.Next()
-				preferTab = detail.tabs.ActiveName()
-				app.SetFocus(detail.tabs.Primitive())
-			case event.Key() == tcell.KeyBacktab:
-				detail.tabs.Prev()
-				preferTab = detail.tabs.ActiveName()
-				app.SetFocus(detail.tabs.Primitive())
-			case event.Rune() == '/':
-				if detail.onFindings() {
-					detail.search.ShowMessage(" search works in the File tab ")
-				} else {
-					detail.search.Open()
-				}
-			case event.Rune() == 'n' && detail.search.HasActive():
-				detail.search.Next()
-			case event.Rune() == 'N' && detail.search.HasActive():
-				detail.search.Prev()
-			case event.Rune() == 'y':
+			case event.Rune() == '/' && detail.onFindings():
+				detail.search.ShowMessage(" search works in the File tab ")
+			case event.Rune() == 'y' && detail.onFindings():
 				detail.search.ShowMessage(detail.copyStatus())
 			case event.Rune() == 'e' || (event.Key() == tcell.KeyEnter && detail.onFindings()):
 				editFile(detail.path, detail.line())
-			case splitMode && (event.Rune() == 'w' || event.Rune() == 'E' || event.Rune() == 'C'):
+			case md.Split() && (event.Rune() == 'w' || event.Rune() == 'E' || event.Rune() == 'C'):
 				return handleTreeKey(event)
 			default:
-				return event
+				if !detail.tabPage.HandleKey(event) {
+					return event
+				}
+				if k := event.Key(); k == tcell.KeyTab || k == tcell.KeyBacktab {
+					preferTab = detail.tabs.ActiveName() // the user's own choice
+				}
 			}
 			return nil
 		}
@@ -599,19 +546,10 @@ func runLintTUI(cwd string, named []string) {
 				return nil, tview.MouseConsumed
 			}
 		}
-		if splitMode {
-			_, _, width, _ := pages.GetInnerRect()
-			if ev, handled := dividerDrag.HandleMouse(event, action, divider, 0, width, layout); handled {
-				return ev, action
-			}
-		}
-		if (!viewing || splitMode) && (uikit.InRect(x, y, header) || uikit.InRect(x, y, footer)) {
-			return nil, action
+		if ev, act, handled := md.HandleMouse(event, action); handled {
+			return ev, act
 		}
 		if viewing {
-			if uikit.InRect(x, y, detail.header) || uikit.InRect(x, y, detail.search.Primitive()) {
-				return nil, action
-			}
 			if action == tview.MouseLeftClick && detail.tabs.HandleClick(x, y) {
 				preferTab = detail.tabs.ActiveName()
 				app.SetFocus(detail.tabs.Primitive())
@@ -671,40 +609,18 @@ func runLintTUI(cwd string, named []string) {
 		})
 	}()
 
-	// The spinner, while a run is going.
-	go func() {
-		t := time.NewTicker(uikit.SpinnerInterval)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if quitting.Load() {
-					return
-				}
-				if busy.Load() {
-					app.QueueUpdateDraw(paintBusy)
-				}
-				// A resize changes whether the two panes fit side by side.
-				app.QueueUpdate(func() { // not ...Draw: no redraw when nothing changed
-					_, _, width, _ := pages.GetInnerRect()
-					if width == lastWidth {
-						return
-					}
-					if !viewing || help.IsOpen() {
-						lastWidth = width
-						return
-					}
-					layout()
-					app.ForceDraw()
-				})
-			}
+	// The spinner, while a run is going; the check for a resize.
+	uikit.EveryTick(app, quitting.Load, func() bool {
+		if !busy.Load() {
+			return false
 		}
-	}()
+		paintBusy()
+		return true
+	})
+	md.WatchResize(quitting.Load)
 
 	status()
-	app.SetRoot(pages, true).SetFocus(list)
+	app.SetRoot(md.Pages, true).SetFocus(list)
 	if err := app.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
 	}
