@@ -17,6 +17,8 @@ package session
 import (
 	"encoding/json"
 	"strings"
+
+	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
 // Variable pop-up (design-docs/DebugMode.md, "Mouse support"): a click on a
@@ -44,15 +46,15 @@ func (s *liveSession) openVarPopup(word string, x, y int) bool {
 	if res.kind != watchResolved {
 		return s.openCompositePopup(word, snapshot, x, y)
 	}
-	rows := []popupRow{{"Name:", word}, {"Value:", truncateRunes(varPopupValueText(res.value), popupMaxText)}}
+	rows := []popupRow{{Label: "Name:", Text: word}, {Label: "Value:", Text: uikit.TruncateRunes(varPopupValueText(res.value), uikit.PopupMaxText)}}
 	if origin := s.watchOriginLabel(word); origin != "" {
-		rows = append(rows, popupRow{"Defined:", truncateRunesLeft(origin, popupMaxText)})
+		rows = append(rows, popupRow{Label: "Defined:", Text: uikit.TruncateRunesLeft(origin, uikit.PopupMaxText)})
 	}
 	var buttons []popupButton
 	if s.debug.mode {
-		buttons = append(buttons, popupButton{" Watch ", func() { s.watchAdd(word) }})
+		buttons = append(buttons, popupButton{Label: " Watch ", On: func() { s.watchAdd(word) }})
 	}
-	s.showPopup(infoPopup{title: " Variable ", rows: rows, buttons: buttons}, x, y)
+	s.showPopup(infoPopup{Title: " Variable ", Rows: rows, Buttons: buttons}, x, y)
 	return true
 }
 
@@ -89,18 +91,18 @@ func (s *liveSession) showCompositePopup(word string, snapshot json.RawMessage, 
 	if !ok {
 		return false
 	}
-	rows := []popupRow{{"Name:", word}, {"Value:", text}}
+	rows := []popupRow{{Label: "Name:", Text: word}, {Label: "Value:", Text: text}}
 	if origin := s.watchOriginLabel(word); origin != "" {
-		rows = append(rows, popupRow{"Defined:", truncateRunesLeft(origin, popupMaxText)})
+		rows = append(rows, popupRow{Label: "Defined:", Text: uikit.TruncateRunesLeft(origin, uikit.PopupMaxText)})
 	}
 	var buttons []popupButton
 	if withWatch {
-		buttons = append(buttons, popupButton{" Watch ", func() { s.watchAdd(word) }})
+		buttons = append(buttons, popupButton{Label: " Watch ", On: func() { s.watchAdd(word) }})
 	}
 	if _, found := s.variablesTabPosition(word); found {
-		buttons = append(buttons, popupButton{" Show in Variables ", func() { s.showInVariablesTab(word) }})
+		buttons = append(buttons, popupButton{Label: " Show in Variables ", On: func() { s.showInVariablesTab(word) }})
 	}
-	s.showPopup(infoPopup{title: " Variable ", rows: rows, buttons: buttons}, x, y)
+	s.showPopup(infoPopup{Title: " Variable ", Rows: rows, Buttons: buttons}, x, y)
 	return true
 }
 

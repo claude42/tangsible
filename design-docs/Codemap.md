@@ -45,7 +45,7 @@ subprocesses.
   two-pane layouts (`run` family, `hosts`, `inventory`).
 - **tui_style.go** - palette/style constants (colors, indents,
   bottom-bar text).
-- **infopopup.go** - `InfoPopup`: the click pop-up for screens outside `session` (`lint`); `session` has an older copy with buttons (`livesession_popup.go`) that could move onto it.
+- **infopopup.go** - `InfoPopup`: the click pop-up (labelled rows, optional buttons, painted from the after-draw hook) of the live session's Task definition tab and `lint`'s File tab, with its placement and text helpers.
 - **tui_placeholder.go** - `AnimatePlaceholders`: busy-spinner placeholder text for `TextView`s still waiting on async content (host tabs, template renders).
 - **tui_layout.go** - row-text rendering: `TaskLabel`/`HostLabel`/
   `PlayRowText`/`ColorTag`/host-column layout.
@@ -763,10 +763,8 @@ thin constructor/wiring shell.
   the Python assignment target `internal/debugrun.Session.Set` writes
   into the live debugger's `task_vars`.
 - **livesession_popup.go** (+ `_test.go`) - the click pop-up of the Task
-  definition tab: `infoPopup` (labelled rows, optional buttons), painted from
-  the application's after-draw hook (no tview page, so no focus handling),
-  its key/mouse handling, and the text helpers (`wordSpan`, `wrapText`,
-  `truncateRunes`).
+  definition tab: the session's key/mouse handling around `uikit.InfoPopup`
+  (`infoPopup` is an alias), and the word helpers (`wordSpan`, `wordAround`).
 - **livesession_varpopup.go** (+ `_test.go`) - the debug-mode variable
   pop-up (design-docs/DebugMode.md, "Mouse support"): looks the clicked word
   up like a watch expression (vaulted values masked) and shows name, value and

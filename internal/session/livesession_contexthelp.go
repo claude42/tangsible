@@ -137,44 +137,44 @@ func (s *liveSession) openKeyHelp(c taskDefClick, x, y int) bool {
 // optionPopup is the pop-up for a module option: name, type, required,
 // default, choices, then the first paragraph of its description.
 func optionPopup(name string, o *ansibledoc.OptionDoc) infoPopup {
-	rows := []popupRow{{"Name:", name}, {"Type:", o.Type}}
+	rows := []popupRow{{Label: "Name:", Text: name}, {Label: "Type:", Text: o.Type}}
 	if o.Required {
-		rows = append(rows, popupRow{"Required:", "yes"})
+		rows = append(rows, popupRow{Label: "Required:", Text: "yes"})
 	}
 	if o.HasDefault {
-		rows = append(rows, popupRow{"Default:", truncateRunes(o.Default, popupMaxText)})
+		rows = append(rows, popupRow{Label: "Default:", Text: uikit.TruncateRunes(o.Default, uikit.PopupMaxText)})
 	}
 	if len(o.Choices) > 0 {
-		rows = append(rows, popupRow{"Choices:", truncateRunes(strings.Join(o.Choices, ", "), popupMaxText)})
+		rows = append(rows, popupRow{Label: "Choices:", Text: uikit.TruncateRunes(strings.Join(o.Choices, ", "), uikit.PopupMaxText)})
 	}
 	if o.Description != "" {
-		rows = append(rows, popupRow{"About:", wrapText(o.Description, popupMaxText, popupDescLines)})
+		rows = append(rows, popupRow{Label: "About:", Text: uikit.WrapPopupText(o.Description, uikit.PopupMaxText, popupDescLines)})
 	}
-	return infoPopup{title: " Option ", rows: rows}
+	return infoPopup{Title: " Option ", Rows: rows}
 }
 
 // keywordPopup is the pop-up for a task keyword (ansible-doc has no default,
 // choices or required for these).
 func keywordPopup(name string, k ansibledoc.KeywordDoc) infoPopup {
-	rows := []popupRow{{"Name:", name}}
+	rows := []popupRow{{Label: "Name:", Text: name}}
 	if k.Type != "" {
-		rows = append(rows, popupRow{"Type:", k.Type})
+		rows = append(rows, popupRow{Label: "Type:", Text: k.Type})
 	}
 	if len(k.AppliesTo) > 0 {
-		rows = append(rows, popupRow{"Applies to:", strings.Join(k.AppliesTo, ", ")})
+		rows = append(rows, popupRow{Label: "Applies to:", Text: strings.Join(k.AppliesTo, ", ")})
 	}
 	if k.Description != "" {
-		rows = append(rows, popupRow{"About:", wrapText(k.Description, popupMaxText, popupDescLines)})
+		rows = append(rows, popupRow{Label: "About:", Text: uikit.WrapPopupText(k.Description, uikit.PopupMaxText, popupDescLines)})
 	}
-	return infoPopup{title: " Keyword ", rows: rows}
+	return infoPopup{Title: " Keyword ", Rows: rows}
 }
 
 // modulePopup is the pop-up for the module's own key: name and short
 // description.
 func modulePopup(m *ansibledoc.ModuleDoc) infoPopup {
-	rows := []popupRow{{"Module:", m.Name}}
+	rows := []popupRow{{Label: "Module:", Text: m.Name}}
 	if m.ShortDescription != "" {
-		rows = append(rows, popupRow{"About:", wrapText(m.ShortDescription, popupMaxText, popupDescLines)})
+		rows = append(rows, popupRow{Label: "About:", Text: uikit.WrapPopupText(m.ShortDescription, uikit.PopupMaxText, popupDescLines)})
 	}
-	return infoPopup{title: " Module ", rows: rows}
+	return infoPopup{Title: " Module ", Rows: rows}
 }

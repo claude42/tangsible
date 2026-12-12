@@ -28,33 +28,33 @@ func TestOptionPopupRows(t *testing.T) {
 	}
 	p := optionPopup("follow_redirects", o)
 	var labels []string
-	for _, r := range p.rows {
-		labels = append(labels, r.label)
+	for _, r := range p.Rows {
+		labels = append(labels, r.Label)
 	}
 	if got := strings.Join(labels, " "); got != "Name: Type: Required: Default: Choices: About:" {
 		t.Errorf("rows: %s", got)
 	}
-	about := p.rows[len(p.rows)-1].text
+	about := p.Rows[len(p.Rows)-1].Text
 	if n := strings.Count(about, "\n") + 1; n != popupDescLines || !strings.HasSuffix(about, "…") {
 		t.Errorf("description not capped to %d lines with an ellipsis: %q", popupDescLines, about)
 	}
-	if len(p.buttons) != 0 {
+	if len(p.Buttons) != 0 {
 		t.Error("context help has no button")
 	}
 
 	bare := optionPopup("x", &ansibledoc.OptionDoc{Type: "int"})
-	if len(bare.rows) != 2 {
-		t.Errorf("an option with nothing else shows name and type only: %+v", bare.rows)
+	if len(bare.Rows) != 2 {
+		t.Errorf("an option with nothing else shows name and type only: %+v", bare.Rows)
 	}
 }
 
 func TestKeywordAndModulePopupRows(t *testing.T) {
 	k := keywordPopup("when", ansibledoc.KeywordDoc{Description: "Conditional.", Type: "string", AppliesTo: []string{"Block", "Task"}})
-	if len(k.rows) != 4 || k.rows[2].text != "Block, Task" {
-		t.Errorf("keyword: %+v", k.rows)
+	if len(k.Rows) != 4 || k.Rows[2].Text != "Block, Task" {
+		t.Errorf("keyword: %+v", k.Rows)
 	}
 	m := modulePopup(&ansibledoc.ModuleDoc{Name: "ansible.builtin.copy", ShortDescription: "Copy files to remote locations"})
-	if len(m.rows) != 2 || m.rows[0].text != "ansible.builtin.copy" || m.title != " Module " {
+	if len(m.Rows) != 2 || m.Rows[0].Text != "ansible.builtin.copy" || m.Title != " Module " {
 		t.Errorf("module: %+v", m)
 	}
 }

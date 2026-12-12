@@ -224,7 +224,7 @@ func (w *watchPanel) render(evaluate func(string) watchResult, origin func(strin
 				if width <= 0 {
 					valueText += "  (" + tview.Escape(label) + ")"
 				} else if avail >= watchMinOriginWidth {
-					valueText += "  (" + tview.Escape(truncateRunesLeft(label, avail)) + ")"
+					valueText += "  (" + tview.Escape(uikit.TruncateRunesLeft(label, avail)) + ")"
 				}
 			}
 			fmt.Fprintf(&b, "[%s::-]%s = %s[-::-]\n", color, line, valueText)
@@ -250,7 +250,7 @@ func formatWatchValue(res watchResult, maxWidth int) string {
 	}
 	text := formatWatchAny(res.value)
 	if maxWidth > 0 && isWatchComposite(res.value) {
-		text = truncateRunes(text, maxWidth)
+		text = uikit.TruncateRunes(text, maxWidth)
 	}
 	return tview.Escape(text)
 }
@@ -402,7 +402,7 @@ func (s *liveSession) watchCandidates() []string {
 		}
 		value := formatWatchAny(v)
 		if isWatchComposite(v) {
-			value = truncateRunes(value, watchCandidateValueWidth)
+			value = uikit.TruncateRunes(value, watchCandidateValueWidth)
 		}
 		names = append(names, name+" = "+value)
 	}

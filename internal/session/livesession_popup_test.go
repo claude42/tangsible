@@ -44,44 +44,6 @@ func TestWordAround(t *testing.T) {
 	}
 }
 
-func TestVarPopupPlace(t *testing.T) {
-	cases := []struct {
-		name                 string
-		ax, ay, w, h, sw, sh int
-		wantX, wantY         int
-	}{
-		{"below the click", 10, 5, 20, 6, 80, 24, 10, 6},
-		{"shifted left at the right edge", 70, 5, 20, 6, 80, 24, 60, 6},
-		{"flipped above at the bottom", 10, 22, 20, 6, 80, 24, 10, 16},
-		{"wider than the screen", 3, 5, 100, 6, 80, 24, 0, 6},
-		{"taller than the room either way", 10, 2, 20, 30, 80, 24, 10, 0},
-	}
-	for _, c := range cases {
-		x, y := popupPlace(c.ax, c.ay, c.w, c.h, c.sw, c.sh)
-		if x != c.wantX || y != c.wantY {
-			t.Errorf("%s: got (%d,%d), want (%d,%d)", c.name, x, y, c.wantX, c.wantY)
-		}
-	}
-}
-
-func TestTruncateRunes(t *testing.T) {
-	if got := truncateRunes("abc", 5); got != "abc" {
-		t.Errorf("short: %q", got)
-	}
-	if got := truncateRunes("äbcdef", 4); got != "äbc…" {
-		t.Errorf("long: %q", got)
-	}
-}
-
-func TestTruncateRunesLeft(t *testing.T) {
-	if got := truncateRunesLeft("a/b.yml:5", 20); got != "a/b.yml:5" {
-		t.Errorf("short: %q", got)
-	}
-	if got := truncateRunesLeft("/long/dir/vars.yml:5", 12); got != "…/vars.yml:5" {
-		t.Errorf("long: %q", got)
-	}
-}
-
 func TestWordSpan(t *testing.T) {
 	line := []rune("  src: a.txt.")
 	for col, want := range map[int][2]int{2: {2, 4}, 4: {2, 4}, 7: {7, 11}, 11: {7, 11}} {
@@ -94,23 +56,5 @@ func TestWordSpan(t *testing.T) {
 		if _, _, ok := wordSpan(line, col); ok {
 			t.Errorf("col %d should not be a word", col)
 		}
-	}
-}
-
-func TestWrapText(t *testing.T) {
-	if got := wrapText("one two three four", 9, 4); got != "one two\nthree\nfour" {
-		t.Errorf("wrap: %q", got)
-	}
-	if got := wrapText("aa bb cc dd ee ff", 5, 2); got != "aa bb\ncc d…" {
-		t.Errorf("cap: %q", got)
-	}
-	if got := wrapText("aaaaa bbbbb", 5, 1); got != "aaaa…" {
-		t.Errorf("cap at full width: %q", got)
-	}
-	if got := wrapText("supercalifragilistic", 8, 4); got != "superca…" {
-		t.Errorf("long word: %q", got)
-	}
-	if got := wrapText("  ", 8, 4); got != "" {
-		t.Errorf("blank: %q", got)
 	}
 }

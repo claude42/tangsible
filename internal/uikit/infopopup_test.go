@@ -55,3 +55,56 @@ func TestInfoPopupShowClose(t *testing.T) {
 		t.Errorf("after Close: %+v", p)
 	}
 }
+
+func TestPopupPlaceEdges(t *testing.T) {
+	cases := []struct {
+		name                 string
+		ax, ay, w, h, sw, sh int
+		wantX, wantY         int
+	}{
+		{"below the click", 10, 5, 20, 6, 80, 24, 10, 6},
+		{"shifted left at the right edge", 70, 5, 20, 6, 80, 24, 60, 6},
+		{"flipped above at the bottom", 10, 22, 20, 6, 80, 24, 10, 16},
+		{"wider than the screen", 3, 5, 100, 6, 80, 24, 0, 6},
+		{"taller than the room either way", 10, 2, 20, 30, 80, 24, 10, 0},
+	}
+	for _, c := range cases {
+		x, y := PopupPlace(c.ax, c.ay, c.w, c.h, c.sw, c.sh)
+		if x != c.wantX || y != c.wantY {
+			t.Errorf("%s: got (%d,%d), want (%d,%d)", c.name, x, y, c.wantX, c.wantY)
+		}
+	}
+}
+
+func TestTruncateRunesLeft(t *testing.T) {
+	if got := TruncateRunes("abc", 5); got != "abc" {
+		t.Errorf("short: %q", got)
+	}
+	if got := TruncateRunes("äbcdef", 4); got != "äbc…" {
+		t.Errorf("long: %q", got)
+	}
+	if got := TruncateRunesLeft("a/b.yml:5", 20); got != "a/b.yml:5" {
+		t.Errorf("left, short: %q", got)
+	}
+	if got := TruncateRunesLeft("/long/dir/vars.yml:5", 12); got != "…/vars.yml:5" {
+		t.Errorf("left, long: %q", got)
+	}
+}
+
+func TestWrapPopupTextCases(t *testing.T) {
+	if got := WrapPopupText("one two three four", 9, 4); got != "one two\nthree\nfour" {
+		t.Errorf("wrap: %q", got)
+	}
+	if got := WrapPopupText("aa bb cc dd ee ff", 5, 2); got != "aa bb\ncc d…" {
+		t.Errorf("cap: %q", got)
+	}
+	if got := WrapPopupText("aaaaa bbbbb", 5, 1); got != "aaaa…" {
+		t.Errorf("cap at full width: %q", got)
+	}
+	if got := WrapPopupText("supercalifragilistic", 8, 4); got != "superca…" {
+		t.Errorf("long word: %q", got)
+	}
+	if got := WrapPopupText("  ", 8, 4); got != "" {
+		t.Errorf("blank: %q", got)
+	}
+}

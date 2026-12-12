@@ -20,21 +20,34 @@ import (
 	"github.com/rivo/tview"
 )
 
-// InfoPopup is a small box with labelled rows, painted at a clicked cell: the
-// click pop-up of the Task definition tab, for screens outside the live
-// session (internal/session has its own, older copy with buttons). It is
-// painted from the application's after-draw hook, so it never takes tview
-// focus: wire Draw with app.SetAfterDrawFunc, and let the screen's own key
-// and mouse capture close it (Close; Contains says whether a click was inside).
-// The zero value is closed.
+// InfoPopup is a small box at a clicked cell with labelled rows and optional
+// buttons: the click pop-up of the live session's Task definition tab
+// (variables, context help) and of lint's File tab. It is painted from the
+// application's after-draw hook, so it never takes tview focus: wire Draw with
+// app.SetAfterDrawFunc, and let the screen's own key and mouse capture drive
+// it (Close; Contains and ButtonAt say what a click hit). The zero value is
+// closed.
 type InfoPopup struct {
-	Open   bool
-	Title  string
-	Rows   []PopupRow
-	anchor [2]int // the clicked cell
+	Open    bool
+	Title   string
+	Rows    []PopupRow
+	Buttons []PopupButton // none = just text
+	anchor  [2]int        // the clicked cell
 
-	boxX, boxY, boxW, boxH int // last painted rect, for hit-testing
+	// Last painted rects (screen coordinates), for mouse hit-testing.
+	boxX, boxY, boxW, boxH int
+	btnY                   int
+	btnX                   []int // per button
 }
+
+// PopupButton is one button of the bottom row.
+type PopupButton struct {
+	Label string
+	On    func()
+}
+
+// popupButtonGap is the number of columns between two buttons.
+const popupButtonGap = 2
 
 // PopupRow is one labelled row; Text may hold several lines ("\n").
 type PopupRow struct {
@@ -45,9 +58,29 @@ type PopupRow struct {
 // PopupMaxText is the widest text column; longer lines are cut.
 const PopupMaxText = 56
 
-// Show opens the popup for a click at screen cell (x, y).
+// Show opens a text-only popup for a click at screen cell (x, y).
 func (p *InfoPopup) Show(title string, rows []PopupRow, x, y int) {
-	*p = InfoPopup{Open: true, Title: title, Rows: rows, anchor: [2]int{x, y}}
+	*p = InfoPopup{Title: title, Rows: rows}
+	p.Anchor(x, y)
+}
+
+// Anchor opens a popup that has its Title, Rows and Buttons set, for a click at
+// screen cell (x, y).
+func (p *InfoPopup) Anchor(x, y int) {
+	p.Open, p.anchor = true, [2]int{x, y}
+}
+
+// ButtonAt returns the button under screen cell (x, y), or -1.
+func (p *InfoPopup) ButtonAt(x, y int) int {
+	if y != p.btnY {
+		return -1
+	}
+	for i, b := range p.Buttons {
+		if i < len(p.btnX) && x >= p.btnX[i] && x < p.btnX[i]+len([]rune(b.Label)) {
+			return i
+		}
+	}
+	return -1
 }
 
 // Close closes it.
@@ -82,6 +115,19 @@ func TruncateRunes(s string, n int) string {
 		return string(r[:n])
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// TruncateRunesLeft is TruncateRunes cutting the start instead, for a path
+// whose tail (file and line) is the informative part.
+func TruncateRunesLeft(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	if n <= 1 {
+		return string(r[len(r)-n:])
+	}
+	return "…" + string(r[len(r)-n+1:])
 }
 
 // WrapPopupText word-wraps s to width columns and keeps at most maxLines lines,
@@ -140,9 +186,19 @@ func (p *InfoPopup) Draw(screen tcell.Screen) {
 			nLines++
 		}
 	}
-	inner := max(labelW+textW, len([]rune(p.Title)))
+	btnW := 0
+	for i, b := range p.Buttons {
+		if i > 0 {
+			btnW += popupButtonGap
+		}
+		btnW += len([]rune(b.Label))
+	}
+	inner := max(labelW+textW, btnW, len(p.Title))
 	w := min(inner+4, sw) // border + one column of padding each side
 	h := nLines + 2       // border, rows, border
+	if len(p.Buttons) > 0 {
+		h += 2 // blank, button row
+	}
 	x, y := PopupPlace(p.anchor[0], p.anchor[1], w, h, sw, sh)
 	p.boxX, p.boxY, p.boxW, p.boxH = x, y, w, h
 
@@ -179,6 +235,23 @@ func (p *InfoPopup) Draw(screen tcell.Screen) {
 			}
 			tview.Print(screen, tview.Escape(TruncateRunes(l, PopupMaxText)), x+2+labelW, row, w-4-labelW, tview.AlignLeft, text)
 			row++
+		}
+	}
+
+	if len(p.Buttons) > 0 {
+		p.btnY = y + h - 2
+		p.btnX = p.btnX[:0]
+		btn := tcell.StyleDefault.
+			Foreground(tcell.GetColor(ControlTextColor)).
+			Background(tcell.GetColor(ControlBackgroundColor))
+		bx := x + 2
+		for _, b := range p.Buttons {
+			p.btnX = append(p.btnX, bx)
+			for _, r := range b.Label {
+				screen.SetContent(bx, p.btnY, r, nil, btn)
+				bx++
+			}
+			bx += popupButtonGap
 		}
 	}
 }
