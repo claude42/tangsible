@@ -34,8 +34,9 @@ on a narrow one, with up to two tabs:
 .PP
 \fBFindings\fR
 .RS 4
-Per finding the line and column, the severity, the rule and its
-description; below the list the full description and the rule'\&s URL.\&
+Two lines per finding: line and column, severity and rule, then the
+description.\& The rule links to its documentation in terminals that support
+hyperlinks.\&
 .PP
 .RE
 \fBFile\fR
@@ -63,6 +64,12 @@ file selects the parent.\& \fBEnter\fR on a file opens it.\&
 \fBE / C\fR
 .RS 4
 Expand / collapse all directories.\&
+.PP
+.RE
+\fBn / N\fR
+.RS 4
+Move to the next / previous file (with \fBw\fR on, the next file with
+findings).\&
 .PP
 .RE
 \fBw\fR
@@ -105,7 +112,7 @@ Copy the rule'\&s URL (Findings) or the tab (File).\&
 .RE
 \fBn / N, Right/Left\fR
 .RS 4
-Open the next / previous file (with \fBw\fR on, the next file with findings).\&
+Open the next / previous file.\&
 .PP
 .RE
 \fBEsc, q\fR

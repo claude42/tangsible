@@ -42,8 +42,7 @@ type detailView struct {
 	header *tview.TextView
 	search *uikit.TabSearchBar
 
-	list *uikit.TreeList
-	info *tview.TextView
+	list *uikit.TreeList // two rows per finding
 	file *tview.TextView
 
 	sel        int  // the selected finding
@@ -65,21 +64,18 @@ func newDetail(app *tview.Application, cwd, path string, findings []Finding, hin
 	content := []tview.Primitive{d.file}
 	if len(findings) > 0 {
 		d.list = uikit.NewTreeList()
-		d.info = tview.NewTextView().SetDynamicColors(true).SetWrap(true)
-		d.info.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+		// A click on a row (either line of a finding) selects that finding;
+		// the keys are handled by move, which skips the second line.
 		d.list.SetChangedFunc(func(index int) {
-			if d.rebuilding || index < 0 || index >= len(d.findings) {
+			if d.rebuilding || index < 0 || index/2 >= len(d.findings) || index/2 == d.sel {
 				return
 			}
-			d.sel = index
-			d.refresh()
+			d.sel = index / 2
+			d.refresh(false)
 		})
-		findingsTab := tview.NewFlex().SetDirection(tview.FlexRow).
-			AddItem(d.list, 0, 1, true).
-			AddItem(d.info, 3, 0, false)
 		names = []string{tabFindings, tabFile}
-		content = []tview.Primitive{findingsTab, d.file}
-		d.refresh()
+		content = []tview.Primitive{d.list, d.file}
+		d.refresh(true)
 	}
 
 	d.tabs = uikit.NewTabbedPane()
@@ -114,32 +110,65 @@ func (d *detailView) setHeader(extra string) {
 	d.header.SetText(s + " ")
 }
 
-// refresh redraws the findings list and the text under it for the selection
-// and brings the selected finding's line into view in the File tab.
-func (d *detailView) refresh() {
+// refresh redraws the findings list for the selection and brings the selected
+// finding's line into view in the File tab. down says which row of the
+// finding the cursor takes (the second when moving down, so both stay in view).
+func (d *detailView) refresh(down bool) {
 	if d.list == nil {
 		return
 	}
 	d.rebuilding = true
 	d.list.Clear()
 	for i, f := range d.findings {
-		d.list.AddItem(FindingRowText(f, i == d.sel), nil)
+		first, second := FindingLines(f, i == d.sel)
+		d.list.AddItem(first, nil)
+		d.list.AddItem(second, nil)
 	}
-	d.list.SetCurrentItem(d.sel)
+	cur := 2 * d.sel
+	if down {
+		cur++
+	}
+	d.list.SetCurrentItem(cur)
 	d.rebuilding = false
-	d.info.SetText(FindingInfoText(d.findings[d.sel]))
 	if line := d.findings[d.sel].Line; line > 0 {
 		d.file.ScrollTo(max(0, line-4), 0)
 	}
 }
 
-// selectFinding moves the selection (used to restore it after a re-lint).
-func (d *detailView) selectFinding(i int) {
+// move selects the finding delta places on (clamped); a page is as many
+// findings as fit.
+func (d *detailView) move(delta int) {
+	if d.list == nil {
+		return
+	}
+	d.selectFinding(d.sel+delta, delta >= 0)
+}
+
+// page is how many findings one PgUp/PgDn moves.
+func (d *detailView) page() int {
+	_, _, _, h := d.list.GetInnerRect()
+	return max(1, h/2-1)
+}
+
+// selectFinding selects finding i (clamped).
+func (d *detailView) selectFinding(i int, down bool) {
 	if d.list == nil {
 		return
 	}
 	d.sel = max(0, min(i, len(d.findings)-1))
-	d.refresh()
+	d.refresh(down)
+}
+
+// setBusy replaces the page's content with a busy line (while the file is
+// linted again); the page is rebuilt when the result is in.
+func (d *detailView) setBusy(text string) {
+	d.file.SetText(text)
+	if d.list != nil {
+		d.rebuilding = true
+		d.list.Clear()
+		d.list.AddItem(text, nil)
+		d.rebuilding = false
+	}
 }
 
 // selected returns the selected finding, if the file has any.

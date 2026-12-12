@@ -22,9 +22,11 @@ import (
 	"github.com/rivo/tview"
 )
 
-// FindingRowText renders one finding of the Findings tab: the ✗ in its
-// severity's color, then line[:column], severity, rule and description.
-func FindingRowText(f Finding, selected bool) string {
+// FindingLines renders one finding of the Findings tab as two lines. The first
+// has the ✗ in its severity's color, then line[:column], severity and the rule,
+// which links to the rule's documentation (OSC 8) when ansible-lint gave a URL.
+// The second line is the description.
+func FindingLines(f Finding, selected bool) (first, second string) {
 	loc := "-"
 	if f.Line > 0 {
 		loc = strconv.Itoa(f.Line)
@@ -32,22 +34,20 @@ func FindingRowText(f Finding, selected bool) string {
 			loc += ":" + strconv.Itoa(f.Column)
 		}
 	}
-	plain := tview.Escape(fmt.Sprintf("%-7s %-8s %s  %s", loc, f.Severity, f.Rule, f.Description))
-	marker := fmt.Sprintf("[%s]✗[-] ", markerColor(f.Severity))
-	if selected {
-		return marker + fmt.Sprintf("[%s:%s:b]%s[-:-:-]", uikit.SelectedRowTextColor, uikit.SelectedRowBackgroundColor, plain)
-	}
-	return marker + fmt.Sprintf("[%s]%s[-]", uikit.StandardTextColor, plain)
-}
-
-// FindingInfoText is the text under the list: the full description and the
-// rule's URL.
-func FindingInfoText(f Finding) string {
-	s := tview.Escape(f.Description)
+	rule := tview.Escape(f.Rule)
 	if f.URL != "" {
-		s += fmt.Sprintf("\n[%s]%s[-]", uikit.AnnotationColor, tview.Escape(f.URL))
+		rule = fmt.Sprintf("[:::%s]%s[:::-]", f.URL, rule)
 	}
-	return s
+	style := func(text string) string {
+		if selected {
+			return fmt.Sprintf("[%s:%s:b]%s[-:-:-]", uikit.SelectedRowTextColor, uikit.SelectedRowBackgroundColor, text)
+		}
+		return fmt.Sprintf("[%s]%s[-]", uikit.StandardTextColor, text)
+	}
+	marker := fmt.Sprintf("[%s]✗[-] ", markerColor(f.Severity))
+	first = marker + style(tview.Escape(fmt.Sprintf("%-7s %-8s ", loc, f.Severity))+rule)
+	second = "  " + style(tview.Escape(f.Description))
+	return first, second
 }
 
 // FileText renders a file with line numbers; a line with findings gets a ✗ in

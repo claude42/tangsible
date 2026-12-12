@@ -126,7 +126,12 @@ func runLintTUI(cwd string, named []string) {
 		spinStart = time.Now()
 	)
 
-	spinner := func() string { return string(uikit.SpinnerAt(time.Since(spinStart))) }
+	// busyLine is the spinner and what is running, for the content area
+	// (before the text, as in the other verbs).
+	busyText := "Linting..."
+	busyLine := func() string {
+		return fmt.Sprintf("%c %s", uikit.SpinnerAt(time.Since(spinStart)), busyText)
+	}
 	setHeader := func(s string) { header.SetText(" " + tview.Escape(s) + " ") }
 	status := func() {
 		busy.Store((root == nil && runErr == nil) || relinting)
@@ -136,25 +141,15 @@ func runLintTUI(cwd string, named []string) {
 		case runErr != nil:
 			header.SetText(fmt.Sprintf(" [%s]%s[-] ", uikit.OutcomeFailedColor, tview.Escape("lint: "+runErr.Error())))
 		case root == nil:
-			setHeader("lint: running... " + spinner())
+			setHeader("lint")
 		case notice != "":
 			header.SetText(fmt.Sprintf(" [%s]%s[-] ", uikit.OutcomeFailedColor, tview.Escape(notice)))
 		default:
 			s := Status(root)
-			if relinting {
-				s = "lint: running... " + spinner()
-			}
 			if onlyFindings {
 				s += "  (only files with findings)"
 			}
 			setHeader(s)
-		}
-		if detail != nil {
-			if relinting {
-				detail.setHeader("re-linting " + spinner())
-			} else {
-				detail.setHeader("")
-			}
 		}
 	}
 
@@ -171,11 +166,18 @@ func runLintTUI(cwd string, named []string) {
 	var rebuildRows func()
 	var openDetail func(path, tab string, sel int)
 	var layout func()
+	var paintBusy func()
 	rebuildRows = func() {
 		rebuilding = true
 		defer func() { rebuilding = false }()
 		list.Clear()
 		rows = nil
+		if root == nil || (relinting && !viewing) {
+			if runErr == nil {
+				list.AddItem("  "+tview.Escape(busyLine()), func() {})
+			}
+			return
+		}
 		if root != nil {
 			tree := root
 			if onlyFindings {
@@ -235,7 +237,7 @@ func runLintTUI(cwd string, named []string) {
 			detail.tabs.Clear()
 		}
 		d := newDetail(app, cwd, path, findingsOf(path), lintDetailBar)
-		d.selectFinding(sel)
+		d.selectFinding(sel, true)
 		if tab != "" {
 			d.tabs.SetActiveByName(tab)
 		}
@@ -283,10 +285,13 @@ func runLintTUI(cwd string, named []string) {
 		app.SetFocus(detail.tabs.Primitive())
 	}
 
-	// hopFile opens the next (delta 1) or previous file of the shown tree,
-	// opening the directories above it; the tree's cursor follows.
-	hopFile := func(delta int) {
-		if root == nil || detail == nil {
+	// hopFile moves to the next (delta 1) or previous file of the shown tree
+	// from the open file, or from the cursor row when no file is open (a
+	// directory counts by its place in the tree). It opens the directories
+	// above the target and moves the tree's cursor; with open it also opens the
+	// file's page.
+	hopFile := func(delta int, open bool) {
+		if root == nil {
 			return
 		}
 		tree := root
@@ -295,29 +300,47 @@ func runLintTUI(cwd string, named []string) {
 		}
 		all := map[string]bool{}
 		SetAllExpanded(tree, all, true)
-		var fileRows []Row
-		for _, r := range Flatten(tree, all) {
-			if !r.Node.Dir {
-				fileRows = append(fileRows, r)
-			}
+		order := Flatten(tree, all)
+		from := selectedPath
+		if viewing && detail != nil {
+			from = detail.path
 		}
-		at := -1
-		for i, r := range fileRows {
-			if r.Node.Path == detail.path {
-				at = i
-			}
-		}
-		next := at + delta
-		if at < 0 || next < 0 || next >= len(fileRows) {
+		at := rowIndex(order, from)
+		if at < 0 {
 			return
 		}
-		path := fileRows[next].Node.Path
+		target := -1
+		if delta > 0 {
+			for i := at + 1; i < len(order); i++ {
+				if !order[i].Node.Dir {
+					target = i
+					break
+				}
+			}
+		} else {
+			for i := at - 1; i >= 0; i-- {
+				if !order[i].Node.Dir {
+					target = i
+					break
+				}
+			}
+		}
+		if target < 0 {
+			return
+		}
+		path := order[target].Node.Path
 		for p := parentPath(path); p != ""; p = parentPath(p) {
 			expanded[p] = true
 		}
 		selectedPath = path
 		rebuildRows()
-		openDetail(path, detail.tabs.ActiveName(), 0)
+		if open {
+			tab := ""
+			if detail != nil {
+				tab = detail.tabs.ActiveName()
+			}
+			openDetail(path, tab, 0)
+		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -328,11 +351,25 @@ func runLintTUI(cwd string, named []string) {
 		app.Stop()
 	}
 
+	// paintBusy shows the busy line where the user is looking: in the tree
+	// while it has no result yet (or is not beside a page), on the page
+	// while the open file is linted again.
+	paintBusy = func() {
+		switch {
+		case viewing && relinting && detail != nil:
+			detail.setBusy(busyLine())
+		case root == nil || (relinting && !viewing):
+			rebuildRows()
+		}
+	}
+
 	// relint lints one file again after it was edited and puts the result
 	// into the tree and, when it is open, the file's page.
 	relint := func(path string) {
 		relinting, notice = true, ""
+		busyText = "Linting " + path + "..."
 		status()
+		paintBusy()
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -398,6 +435,12 @@ func runLintTUI(cwd string, named []string) {
 			onlyFindings = !onlyFindings
 			status()
 			rebuildRows()
+			return nil
+		case event.Rune() == 'n':
+			hopFile(1, false)
+			return nil
+		case event.Rune() == 'N':
+			hopFile(-1, false)
 			return nil
 		case event.Rune() == 'e':
 			if r, ok := current(); ok && !r.Node.Dir {
@@ -476,9 +519,21 @@ func runLintTUI(cwd string, named []string) {
 			case event.Key() == tcell.KeyEscape:
 				closeDetail()
 			case event.Key() == tcell.KeyRight || (event.Rune() == 'n' && !detail.search.HasActive()):
-				hopFile(1)
+				hopFile(1, true)
 			case event.Key() == tcell.KeyLeft || (event.Rune() == 'N' && !detail.search.HasActive()):
-				hopFile(-1)
+				hopFile(-1, true)
+			case detail.onFindings() && event.Key() == tcell.KeyDown:
+				detail.move(1)
+			case detail.onFindings() && event.Key() == tcell.KeyUp:
+				detail.move(-1)
+			case detail.onFindings() && event.Key() == tcell.KeyPgDn:
+				detail.move(detail.page())
+			case detail.onFindings() && event.Key() == tcell.KeyPgUp:
+				detail.move(-detail.page())
+			case detail.onFindings() && event.Key() == tcell.KeyHome:
+				detail.selectFinding(0, false)
+			case detail.onFindings() && event.Key() == tcell.KeyEnd:
+				detail.selectFinding(len(detail.findings)-1, true)
 			case event.Key() == tcell.KeyTab:
 				detail.tabs.Next()
 				app.SetFocus(detail.tabs.Primitive())
@@ -600,7 +655,7 @@ func runLintTUI(cwd string, named []string) {
 					return
 				}
 				if busy.Load() {
-					app.QueueUpdateDraw(status)
+					app.QueueUpdateDraw(paintBusy)
 				}
 				// A resize changes whether the two panes fit side by side.
 				app.QueueUpdate(func() { // not ...Draw: no redraw when nothing changed

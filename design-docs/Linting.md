@@ -44,14 +44,16 @@ the divider can be dragged). The terminal is checked on every tick, so a
 resize switches layouts. Beside the tree, the page follows the tree's cursor
 when it moves onto a file, and `n`/`N` (or `→`/`←`) open the next or previous
 file, opening the directories above it; with `w` on, that is the next file
-with findings. Esc or `q` closes the page.
+with findings. In the tree alone, `n`/`N` move the cursor the same way.
+Esc or `q` closes the page.
 
 ### Tabs of a file
 
 Enter or a click on a file opens its tabs:
 
-1. **Findings:** per finding the rule (`name[casing]`), the description, the
-   line and the rule's URL (copyable). The cursor sits on one finding.
+1. **Findings:** two lines per finding: the line and column, the severity and
+   the rule (`name[casing]`), then the description. The rule is a link to its
+   documentation (OSC 8, `y` copies the URL). The cursor sits on one finding.
 2. **File:** the contents with line numbers; `✗` on lines with a finding.
 
 `e` opens the editor on the file, at the selected finding's line for vi, vim,
@@ -61,9 +63,12 @@ file changed.
 
 ### Top bar
 
-`lint: running...` with a spinner, `lint: 12 findings in 7 files`,
-`lint: clean`, `lint: ansible-lint not found`. One ansible-lint process
-reports no progress, so there is no bar.
+`lint: 12 findings in 7 files`, `lint: clean`, `lint: ansible-lint not found`.
+
+While ansible-lint runs, the content area shows `⠋ Linting...` (the tree
+before the first result, the open page or the tree while a file is linted
+again), as the other verbs do for their tabs. The top bar has no spinner. One
+ansible-lint process reports no progress, so there is no bar.
 
 ## What ansible-lint gives us
 

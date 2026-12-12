@@ -127,7 +127,8 @@ nothing. `q`/Ctrl-C quit.
 The YAML files of the current directory as a tree (`Linting.md`). Up/Down/
 PgUp/PgDn/Home/End as in the run tree. `Enter` or a click, `→` and `←`
 expand and collapse a directory (`←` on a collapsed directory or a file
-selects its parent), `E`/`C` expand/collapse all, `w` toggles all files and
+selects its parent), `E`/`C` expand/collapse all, `n`/`N` move to the
+next/previous file, `w` toggles all files and
 only files with findings, `e` edits the file (at its first finding), `?`/F1
 help, `q`/Ctrl-C quit. `Enter` on a file opens its page: Tab/Shift-Tab switch
 Findings and File (beside the tree on a wide terminal), `n`/`N` or `→`/`←` the

@@ -18,7 +18,7 @@ import "code.aw.net/claude/tangsible/internal/uikit"
 // The screen's bottom bar and its help table (design-docs/Help.md): change a
 // binding in both, and in design-docs/Keyboard-shortcuts.md.
 
-const lintBar = " ?: help  enter: open  e: edit  w: only files with findings  →/←: expand/collapse  q: quit "
+const lintBar = " ?: help  enter: open  n/N: next/prev file  e: edit  w: only findings  q: quit "
 
 const lintDetailBar = " ?: help  tab: tab  n/N: next/prev file  e: edit  /: search  y: copy  esc: back "
 
@@ -43,6 +43,7 @@ var lintHelp = uikit.HelpScreen{
 			{Keys: "E / C", Desc: "Expand / collapse all directories"},
 		}},
 		{Title: "Files", Entries: []uikit.HelpEntry{
+			{Keys: "n / N", Desc: "Move to the next / previous file (only files with findings after w)"},
 			{Keys: "e", Desc: "Edit the file in $VISUAL / $EDITOR; it is linted again when it changed"},
 		}},
 		{Title: "Showing", Entries: []uikit.HelpEntry{
@@ -64,7 +65,7 @@ var lintDetailHelp = uikit.HelpScreen{
 	Sections: []uikit.HelpSection{
 		{Title: "Tabs", Entries: []uikit.HelpEntry{
 			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab (Findings, File)"},
-			{Keys: "↑ / ↓, j / k", Desc: "Findings: select a finding (the File tab shows its line). File: scroll"},
+			{Keys: "↑ / ↓, PgUp / PgDn, Home / End", Desc: "Findings: select a finding (the File tab shows its line). File: scroll"},
 		}},
 		{Title: "Files", Entries: []uikit.HelpEntry{
 			{Keys: "n / N, → / ←", Desc: "Next / previous file in the tree (only files with findings after w); the page follows"},

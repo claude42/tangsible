@@ -119,7 +119,7 @@ func TestE2E_Lint_FileTabsAndEdit(t *testing.T) {
 	// roles/, vars/, clean.yml, site.yml
 	s.send("Down", "Down", "Down", "Enter")
 	findings := s.waitFor("File: site.yml   5 findings", 5*time.Second)
-	for _, want := range []string{"Findings", "command-instead-of-shell", "name[missing]", "jinja[spacing]", "https://ansible.readthedocs.io/projects/lint/rules/"} {
+	for _, want := range []string{"Findings", "command-instead-of-shell", "name[missing]", "jinja[spacing]", "All tasks should be named."} {
 		if !strings.Contains(findings, want) {
 			t.Errorf("Findings tab lacks %q:\n%s", want, findings)
 		}
@@ -185,5 +185,40 @@ func TestE2E_Lint_SplitLayout(t *testing.T) {
 	s.send("Escape")
 	if tree := s.waitFor("lint: 5 findings in 1 file", 5*time.Second); strings.Contains(tree, "File: clean.yml") {
 		t.Errorf("the page is still showing:\n%s", tree)
+	}
+}
+
+// TestE2E_Lint_NextFileInTheTree: n and N move the tree's cursor from file to
+// file, opening directories on the way, without opening a page.
+func TestE2E_Lint_NextFileInTheTree(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s lint", shellQuote(project), shellQuote(bin)), "Enter")
+	s.waitFor("lint: 5 findings in 1 file", 60*time.Second)
+
+	// From the top: roles/ is a directory, so n lands on its first file,
+	// which opens roles/web/tasks.
+	s.send("n")
+	tree := s.waitFor("main.yaml", 5*time.Second)
+	if strings.Contains(tree, "File:") {
+		t.Errorf("n opened a page:\n%s", tree)
+	}
+	s.send("N")
+	// Before main.yaml there is no file: the cursor stays.
+	s.send("n", "n")
+	tree = s.waitFor("x.yml", 5*time.Second)
+	if !strings.Contains(tree, "vars/") {
+		t.Errorf("tree after n n:\n%s", tree)
+	}
+	// w: only files with findings, so n from the top goes to site.yml.
+	s.send("w", "Home", "n")
+	only := s.waitFor("(only files with findings)", 5*time.Second)
+	if strings.Contains(only, "clean.yml") || !strings.Contains(only, "site.yml") {
+		t.Errorf("filtered tree:\n%s", only)
 	}
 }

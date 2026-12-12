@@ -26,8 +26,9 @@ file that *ansible-lint* did not look at.
 on a narrow one, with up to two tabs:
 
 *Findings*
-	Per finding the line and column, the severity, the rule and its
-	description; below the list the full description and the rule's URL.
+	Two lines per finding: line and column, severity and rule, then the
+	description. The rule links to its documentation in terminals that support
+	hyperlinks.
 
 *File*
 	The file with line numbers and a *✗* on each line with a finding. Selecting
@@ -47,6 +48,10 @@ on a narrow one, with up to two tabs:
 
 *E / C*
 	Expand / collapse all directories.
+
+*n / N*
+	Move to the next / previous file (with *w* on, the next file with
+	findings).
 
 *w*
 	Show all files, or only files with findings.
@@ -73,7 +78,7 @@ In a file's tabs:
 	Copy the rule's URL (Findings) or the tab (File).
 
 *n / N, Right/Left*
-	Open the next / previous file (with *w* on, the next file with findings).
+	Open the next / previous file.
 
 *Esc, q*
 	Back to the tree.

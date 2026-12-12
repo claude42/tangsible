@@ -185,19 +185,25 @@ func TestFileText(t *testing.T) {
 	}
 }
 
-func TestFindingRowText(t *testing.T) {
-	f := Finding{Rule: "name[missing]", Description: "All tasks [should] be named.", Line: 5, Column: 7, Severity: SevMajor}
-	got := FindingRowText(f, false)
-	for _, want := range []string{"[" + uikit.OutcomeFailedColor + "]✗[-] ", "5:7", "major", "name[missing[]", "[should[]"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("row lacks %q: %q", want, got)
+func TestFindingLines(t *testing.T) {
+	f := Finding{Rule: "name[missing]", Description: "All tasks [should] be named.", Line: 5, Column: 7, Severity: SevMajor,
+		URL: "https://ansible.readthedocs.io/projects/lint/rules/name/"}
+	first, second := FindingLines(f, false)
+	for _, want := range []string{"[" + uikit.OutcomeFailedColor + "]✗[-] ", "5:7", "major", "[:::https://ansible.readthedocs.io/projects/lint/rules/name/]name[missing[][:::-]"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("first line lacks %q: %q", want, first)
 		}
 	}
-	if sel := FindingRowText(Finding{Rule: "r", Severity: SevMinor}, true); !strings.Contains(sel, uikit.SelectedRowBackgroundColor) || !strings.Contains(sel, "["+uikit.WarningColor+"]✗") {
-		t.Errorf("selected minor row = %q", sel)
+	if !strings.HasPrefix(second, "  ") || !strings.Contains(second, "All tasks [should[] be named.") || strings.Contains(second, "✗") {
+		t.Errorf("second line = %q", second)
 	}
-	if info := FindingInfoText(Finding{Description: "d", URL: "https://x"}); !strings.Contains(info, "d\n[") || !strings.Contains(info, "https://x") {
-		t.Errorf("info = %q", info)
+	// No URL: no link. Selected: both lines in the selection colors.
+	first, second = FindingLines(Finding{Rule: "r", Description: "d", Severity: SevMinor}, true)
+	if strings.Contains(first, "[:::") || !strings.Contains(first, uikit.SelectedRowBackgroundColor) || !strings.Contains(second, uikit.SelectedRowBackgroundColor) {
+		t.Errorf("selected lines = %q / %q", first, second)
+	}
+	if !strings.Contains(first, "["+uikit.WarningColor+"]✗") {
+		t.Errorf("minor marker color: %q", first)
 	}
 }
 
