@@ -14,17 +14,21 @@
 package lint
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -96,36 +100,71 @@ func runLintTUI(cwd string, named []string) {
 
 	// Everything below runs on tview's event loop.
 	var (
-		root         *Node // nil until the run has finished
+		result       Result
+		files        []string // the files of the tree
+		opts         = Options{Named: len(named) > 0}
+		root         *Node // nil until the first run has finished
 		runErr       error
+		notice       string // a problem to show in the top bar
+		relinting    bool
 		onlyFindings bool
 		expanded     = map[string]bool{}
 		selectedPath string
 		rows         []Row
 		rebuilding   bool
-		quitting     atomic.Bool
-		spinStart    = time.Now()
+		detail       *detailView
+		viewing      bool // the detail page is showing
+
+		quitting  atomic.Bool
+		busy      atomic.Bool // the spinner is needed
+		wg        sync.WaitGroup
+		spinStart = time.Now()
 	)
 
+	spinner := func() string { return string(uikit.SpinnerAt(time.Since(spinStart))) }
 	setHeader := func(s string) { header.SetText(" " + tview.Escape(s) + " ") }
 	status := func() {
+		busy.Store((root == nil && runErr == nil) || relinting)
 		switch {
 		case runErr != nil && errors.Is(runErr, ErrNotFound):
 			header.SetText(fmt.Sprintf(" [%s]lint: ansible-lint not found[-] ", uikit.OutcomeFailedColor))
 		case runErr != nil:
 			header.SetText(fmt.Sprintf(" [%s]%s[-] ", uikit.OutcomeFailedColor, tview.Escape("lint: "+runErr.Error())))
 		case root == nil:
-			setHeader(fmt.Sprintf("lint: running... %c", uikit.SpinnerAt(time.Since(spinStart))))
+			setHeader("lint: running... " + spinner())
+		case notice != "":
+			header.SetText(fmt.Sprintf(" [%s]%s[-] ", uikit.OutcomeFailedColor, tview.Escape(notice)))
 		default:
 			s := Status(root)
+			if relinting {
+				s = "lint: running... " + spinner()
+			}
 			if onlyFindings {
 				s += "  (only files with findings)"
 			}
 			setHeader(s)
 		}
+		if detail != nil {
+			if relinting {
+				detail.setHeader("re-linting " + spinner())
+			} else {
+				detail.setHeader("")
+			}
+		}
+	}
+
+	findingsOf := func(path string) []Finding {
+		var out []Finding
+		for _, f := range result.Findings {
+			if f.Path == path {
+				out = append(out, f)
+			}
+		}
+		return out
 	}
 
 	var rebuildRows func()
+	var openDetail func(path, tab string, sel int)
 	rebuildRows = func() {
 		rebuilding = true
 		defer func() { rebuilding = false }()
@@ -164,8 +203,10 @@ func runLintTUI(cwd string, named []string) {
 				selectedPath = n.Path
 				if n.Dir {
 					expanded[n.Path] = !expanded[n.Path]
+					rebuildRows()
+					return
 				}
-				rebuildRows()
+				openDetail(n.Path, "", 0)
 			})
 		}
 		list.SetCurrentItem(idx)
@@ -178,14 +219,32 @@ func runLintTUI(cwd string, named []string) {
 		rebuildRows()
 	})
 
-	// current returns the row under the cursor, if any.
-	current := func() (Row, bool) {
-		i := list.GetCurrentItem()
-		if i < 0 || i >= len(rows) {
-			return Row{}, false
+	openDetail = func(path, tab string, sel int) {
+		if detail != nil {
+			detail.tabs.Clear()
 		}
-		return rows[i], true
+		d := newDetail(app, cwd, path, findingsOf(path), lintDetailBar)
+		d.selectFinding(sel)
+		if tab != "" {
+			d.tabs.SetActiveByName(tab)
+		}
+		detail, viewing = d, true
+		pages.RemovePage("detail")
+		pages.AddPage("detail", d.root, true, true)
+		pages.SwitchToPage("detail")
+		app.SetFocus(d.tabs.Primitive())
+		status()
 	}
+	closeDetail := func() {
+		if detail != nil {
+			detail.tabs.Clear() // else the next dialog loses its keystrokes
+		}
+		detail, viewing = nil, false
+		pages.SwitchToPage("list")
+		pages.RemovePage("detail")
+		app.SetFocus(list)
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stop := func() {
@@ -194,28 +253,146 @@ func runLintTUI(cwd string, named []string) {
 		app.Stop()
 	}
 
+	// relint lints one file again after it was edited and puts the result
+	// into the tree and, when it is open, the file's page.
+	relint := func(path string) {
+		relinting, notice = true, ""
+		status()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r, err := Run(ctx, cwd, []string{path})
+			if quitting.Load() {
+				return
+			}
+			app.QueueUpdateDraw(func() {
+				relinting = false
+				if err != nil {
+					notice = "lint: re-lint failed: " + err.Error()
+				} else {
+					result = MergeFile(result, path, r)
+					root = BuildTree(files, result, opts)
+					ExpandDefaults(root, expanded)
+				}
+				status()
+				rebuildRows()
+				if viewing && detail != nil && detail.path == path {
+					openDetail(path, detail.tabs.ActiveName(), detail.sel)
+				}
+			})
+		}()
+	}
+
+	// editFile opens path at line in the editor; when the file changed it is
+	// linted again.
+	editFile := func(path string, line int) {
+		if relinting {
+			notice = "lint: wait for the running lint to finish"
+			status()
+			return
+		}
+		full := filepath.Join(cwd, path)
+		before, _ := os.ReadFile(full)
+		app.Suspend(func() {
+			prog := editor.Preferred()
+			cmd := exec.Command(prog, editor.ArgsAt(prog, path, line)...)
+			cmd.Dir = cwd
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			_ = cmd.Run()
+		})
+		after, err := os.ReadFile(full)
+		if err == nil && bytes.Equal(before, after) {
+			return
+		}
+		relint(path)
+	}
+
+	// current returns the row under the cursor, if any.
+	current := func() (Row, bool) {
+		i := list.GetCurrentItem()
+		if i < 0 || i >= len(rows) {
+			return Row{}, false
+		}
+		return rows[i], true
+	}
+
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyCtrlC {
+			if viewing {
+				detail.search.CloseComposing()
+			}
 			stop()
 			return nil
 		}
 		if help.HandleKey(event) {
 			return nil
 		}
+		if viewing && detail.search.IsComposing() {
+			detail.search.HandleComposingKey(event)
+			return nil
+		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok {
 			return translated
 		}
 		switch {
+		case uikit.IsHelpKey(event) && viewing:
+			help.Open(lintDetailHelp, nil)
+			return nil
 		case uikit.IsHelpKey(event):
 			help.Open(lintHelp, nil)
+			return nil
+		case event.Rune() == 'q' && viewing:
+			closeDetail()
 			return nil
 		case event.Rune() == 'q':
 			stop()
 			return nil
+		}
+		if viewing {
+			switch {
+			case event.Key() == tcell.KeyEscape && detail.search.HasActive():
+				detail.search.Clear()
+			case event.Key() == tcell.KeyEscape:
+				closeDetail()
+			case event.Key() == tcell.KeyTab:
+				detail.tabs.Next()
+				app.SetFocus(detail.tabs.Primitive())
+			case event.Key() == tcell.KeyBacktab:
+				detail.tabs.Prev()
+				app.SetFocus(detail.tabs.Primitive())
+			case event.Rune() == '/':
+				if detail.onFindings() {
+					detail.search.ShowMessage(" search works in the File tab ")
+				} else {
+					detail.search.Open()
+				}
+			case event.Rune() == 'n' && detail.search.HasActive():
+				detail.search.Next()
+			case event.Rune() == 'N' && detail.search.HasActive():
+				detail.search.Prev()
+			case event.Rune() == 'y':
+				detail.search.ShowMessage(detail.copyStatus())
+			case event.Rune() == 'e':
+				editFile(detail.path, detail.line())
+			default:
+				return event
+			}
+			return nil
+		}
+		switch {
 		case event.Rune() == 'w':
 			onlyFindings = !onlyFindings
 			status()
 			rebuildRows()
+			return nil
+		case event.Rune() == 'e':
+			if r, ok := current(); ok && !r.Node.Dir {
+				line := 0
+				if len(r.Node.Findings) > 0 {
+					line = r.Node.Findings[0].Line
+				}
+				editFile(r.Node.Path, line)
+			}
 			return nil
 		case event.Rune() == 'E' && root != nil:
 			SetAllExpanded(root, expanded, true)
@@ -252,7 +429,18 @@ func runLintTUI(cwd string, named []string) {
 		if ev, act, handled := help.HandleMouse(event, action); handled {
 			return ev, act
 		}
-		if x, y := event.Position(); uikit.InRect(x, y, header) || uikit.InRect(x, y, footer) {
+		x, y := event.Position()
+		if viewing {
+			if uikit.InRect(x, y, detail.header) || uikit.InRect(x, y, detail.search.Primitive()) {
+				return nil, action
+			}
+			if action == tview.MouseLeftClick && detail.tabs.HandleClick(x, y) {
+				app.SetFocus(detail.tabs.Primitive())
+				return nil, action
+			}
+			return event, action
+		}
+		if uikit.InRect(x, y, header) || uikit.InRect(x, y, footer) {
 			return nil, action
 		}
 		return event, action
@@ -276,18 +464,18 @@ func runLintTUI(cwd string, named []string) {
 		}
 	}()
 
-	// The run, in the background.
-	done := make(chan struct{})
+	// The first run, in the background.
+	wg.Add(1)
 	go func() {
-		defer close(done)
-		var files []string
+		defer wg.Done()
+		var found []string
 		var res Result
 		var err error
 		if len(named) > 0 {
-			files = named
+			found = named
 			res, err = Run(ctx, cwd, named)
 		} else {
-			if files, err = Discover(cwd); err == nil {
+			if found, err = Discover(cwd); err == nil {
 				res, err = Run(ctx, cwd, nil)
 			}
 		}
@@ -300,32 +488,29 @@ func runLintTUI(cwd string, named []string) {
 				status()
 				return
 			}
-			root = BuildTree(files, res, Options{Named: len(named) > 0})
+			files, result = found, res
+			root = BuildTree(files, result, opts)
 			ExpandDefaults(root, expanded)
 			status()
 			rebuildRows()
 		})
 	}()
 
-	// The spinner, until the run has finished.
+	// The spinner, while a run is going.
 	go func() {
 		t := time.NewTicker(uikit.SpinnerInterval)
 		defer t.Stop()
 		for {
 			select {
-			case <-done:
-				return
 			case <-ctx.Done():
 				return
 			case <-t.C:
 				if quitting.Load() {
 					return
 				}
-				app.QueueUpdateDraw(func() {
-					if root == nil && runErr == nil {
-						status()
-					}
-				})
+				if busy.Load() {
+					app.QueueUpdateDraw(status)
+				}
 			}
 		}
 	}()
@@ -336,8 +521,10 @@ func runLintTUI(cwd string, named []string) {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
 	}
 	cancel()
+	waited := make(chan struct{})
+	go func() { wg.Wait(); close(waited) }()
 	select { // let Run remove what ansible-lint left behind
-	case <-done:
+	case <-waited:
 	case <-time.After(5 * time.Second):
 	}
 }

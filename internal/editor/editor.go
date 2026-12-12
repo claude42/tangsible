@@ -25,7 +25,11 @@
 // should have to import another verb's package for it.
 package editor
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+)
 
 // Preferred implements the standard Unix convention: $VISUAL, then $EDITOR,
 // then a bare "vi" as the last-resort default.
@@ -37,4 +41,17 @@ func Preferred() string {
 		return v
 	}
 	return "vi"
+}
+
+// ArgsAt returns the arguments that open path at line (1-based) in program, for
+// the editors that take +LINE (vi, vim, nvim, nano, emacs); any other editor,
+// or a line of 0, gets the plain path.
+func ArgsAt(program, path string, line int) []string {
+	if line > 0 {
+		switch filepath.Base(program) {
+		case "vi", "vim", "nvim", "nano", "emacs":
+			return []string{"+" + strconv.Itoa(line), path}
+		}
+	}
+	return []string{path}
 }

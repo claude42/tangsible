@@ -29,6 +29,20 @@ findings below it: red for severity major and above, yellow for lower
 severity.\& The number in parentheses is the count of findings.\& A grey name is a
 file that \fBansible-lint\fR did not look at.\&
 .PP
+\fBEnter\fR on a file opens it with up to two tabs:
+.PP
+\fBFindings\fR
+.RS 4
+Per finding the line and column, the severity, the rule and its
+description; below the list the full description and the rule'\&s URL.\&
+.PP
+.RE
+\fBFile\fR
+.RS 4
+The file with line numbers and a \fB✗\fR on each line with a finding.\& Selecting
+a finding scrolls the tab to its line.\&
+.PP
+.RE
 \fBansible-lint\fR runs with \fB--offline\fR and uses the project'\&s own configuration
 (\fI.\&ansible-lint\fR).\& It runs on the host, not in an execution environment.\&
 .PP
@@ -41,8 +55,8 @@ Move the selection.\&
 .RE
 \fBEnter, Right/Left\fR
 .RS 4
-Expand or collapse a directory.\& \fBLeft\fR on a collapsed directory or a file
-selects the parent.\&
+On a directory: expand or collapse it.\& \fBLeft\fR on a collapsed directory or a
+file selects the parent.\& \fBEnter\fR on a file opens it.\&
 .PP
 .RE
 \fBE / C\fR
@@ -58,6 +72,39 @@ Show all files, or only files with findings.\&
 \fBq / Ctrl-C\fR
 .RS 4
 Quit.\&
+.PP
+.RE
+\fBe\fR
+.RS 4
+Open the file in \fB$VISUAL\fR / \fB$EDITOR\fR, at the selected finding'\&s line for
+vi, vim, nvim, nano and emacs.\& When the file changed, it is linted again.\&
+.PP
+.RE
+In a file'\&s tabs:
+.PP
+\fBTab / Shift-Tab\fR
+.RS 4
+Switch tabs.\&
+.PP
+.RE
+\fBUp/Down\fR
+.RS 4
+Findings: select a finding.\& File: scroll.\&
+.PP
+.RE
+\fB/\fR
+.RS 4
+Search the File tab.\&
+.PP
+.RE
+\fBy\fR
+.RS 4
+Copy the rule'\&s URL (Findings) or the tab (File).\&
+.PP
+.RE
+\fBEsc, q\fR
+.RS 4
+Back to the tree.\&
 .PP
 .RE
 .SH EXIT STATUS

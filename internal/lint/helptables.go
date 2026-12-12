@@ -18,7 +18,9 @@ import "code.aw.net/claude/tangsible/internal/uikit"
 // The screen's bottom bar and its help table (design-docs/Help.md): change a
 // binding in both, and in design-docs/Keyboard-shortcuts.md.
 
-const lintBar = " ?: help  w: only files with findings  →/←: expand/collapse  E/C: all  q: quit "
+const lintBar = " ?: help  enter: open  e: edit  w: only files with findings  →/←: expand/collapse  q: quit "
+
+const lintDetailBar = " ?: help  tab: next tab  e: edit  /: search  y: copy  esc: back "
 
 var lintHelp = uikit.HelpScreen{
 	Title: "lint",
@@ -35,10 +37,13 @@ var lintHelp = uikit.HelpScreen{
 			{Keys: "Home / End", Desc: "First / last row - also Ctrl-A / Ctrl-E, < / > and G"},
 		}},
 		{Title: "Directories", Entries: []uikit.HelpEntry{
-			{Keys: "Enter", Desc: "Expand or collapse a directory"},
+			{Keys: "Enter", Desc: "Expand or collapse a directory, or open a file"},
 			{Keys: "→", Desc: "Expand a directory"},
 			{Keys: "←", Desc: "Collapse a directory, or go to its parent"},
 			{Keys: "E / C", Desc: "Expand / collapse all directories"},
+		}},
+		{Title: "Files", Entries: []uikit.HelpEntry{
+			{Keys: "e", Desc: "Edit the file in $VISUAL / $EDITOR; it is linted again when it changed"},
 		}},
 		{Title: "Showing", Entries: []uikit.HelpEntry{
 			{Keys: "w", Desc: "Toggle between all files and only files with findings"},
@@ -50,6 +55,26 @@ var lintHelp = uikit.HelpScreen{
 		{Title: "Mouse", Entries: []uikit.HelpEntry{
 			{Keys: "Wheel", Desc: "Scroll"},
 			{Keys: "Click", Desc: "Same as Enter on that row"},
+		}},
+	},
+}
+
+var lintDetailHelp = uikit.HelpScreen{
+	Title: "lint: file",
+	Sections: []uikit.HelpSection{
+		{Title: "Tabs", Entries: []uikit.HelpEntry{
+			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab (Findings, File)"},
+			{Keys: "↑ / ↓, j / k", Desc: "Findings: select a finding (the File tab shows its line). File: scroll"},
+		}},
+		{Title: "Actions", Entries: []uikit.HelpEntry{
+			{Keys: "e", Desc: "Edit the file at the selected finding's line (vi, vim, nvim, nano, emacs); it is linted again when it changed"},
+			{Keys: "/", Desc: "Search the File tab; n / N step through matches"},
+			{Keys: "y", Desc: "Copy the rule's URL (Findings) or the tab (File)"},
+		}},
+		{Title: "General", Entries: []uikit.HelpEntry{
+			{Keys: "Esc / q", Desc: "Back to the tree"},
+			{Keys: "? / F1", Desc: "This help"},
+			{Keys: "Ctrl-C", Desc: "Quit"},
 		}},
 	},
 }

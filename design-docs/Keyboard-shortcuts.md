@@ -128,7 +128,11 @@ The YAML files of the current directory as a tree (`Linting.md`). Up/Down/
 PgUp/PgDn/Home/End as in the run tree. `Enter` or a click, `→` and `←`
 expand and collapse a directory (`←` on a collapsed directory or a file
 selects its parent), `E`/`C` expand/collapse all, `w` toggles all files and
-only files with findings, `?`/F1 help, `q`/Ctrl-C quit.
+only files with findings, `e` edits the file (at its first finding), `?`/F1
+help, `q`/Ctrl-C quit. `Enter` on a file opens its page: Tab/Shift-Tab switch
+Findings and File, Up/Down select a finding (Findings) or scroll (File), `/`
+searches the File tab, `y` copies the rule's URL (Findings) or the tab, `e`
+edits at the selected finding's line, Esc/`q` go back.
 
 ## `ee inspect`
 

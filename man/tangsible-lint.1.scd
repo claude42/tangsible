@@ -22,6 +22,16 @@ findings below it: red for severity major and above, yellow for lower
 severity. The number in parentheses is the count of findings. A grey name is a
 file that *ansible-lint* did not look at.
 
+*Enter* on a file opens it with up to two tabs:
+
+*Findings*
+	Per finding the line and column, the severity, the rule and its
+	description; below the list the full description and the rule's URL.
+
+*File*
+	The file with line numbers and a *✗* on each line with a finding. Selecting
+	a finding scrolls the tab to its line.
+
 *ansible-lint* runs with *--offline* and uses the project's own configuration
 (_.ansible-lint_). It runs on the host, not in an execution environment.
 
@@ -31,8 +41,8 @@ file that *ansible-lint* did not look at.
 	Move the selection.
 
 *Enter, Right/Left*
-	Expand or collapse a directory. *Left* on a collapsed directory or a file
-	selects the parent.
+	On a directory: expand or collapse it. *Left* on a collapsed directory or a
+	file selects the parent. *Enter* on a file opens it.
 
 *E / C*
 	Expand / collapse all directories.
@@ -42,6 +52,27 @@ file that *ansible-lint* did not look at.
 
 *q / Ctrl-C*
 	Quit.
+
+*e*
+	Open the file in *$VISUAL* / *$EDITOR*, at the selected finding's line for
+	vi, vim, nvim, nano and emacs. When the file changed, it is linted again.
+
+In a file's tabs:
+
+*Tab / Shift-Tab*
+	Switch tabs.
+
+*Up/Down*
+	Findings: select a finding. File: scroll.
+
+*/*
+	Search the File tab.
+
+*y*
+	Copy the rule's URL (Findings) or the tab (File).
+
+*Esc, q*
+	Back to the tree.
 
 # EXIT STATUS
 

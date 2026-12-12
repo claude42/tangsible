@@ -1,6 +1,6 @@
 # Linting
 
-Status: **the tree screen is built** (verb, tree, markers, `w`, top bar). The file tabs, `e` and re-linting are not.
+Status: **built** (tree, file tabs, `e`, re-lint after an edit). Not built: a split layout beside the tree, `n`/`N` to the next file with findings.
 
 ## Idea
 

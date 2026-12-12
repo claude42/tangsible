@@ -55,6 +55,23 @@ func ParseSeverity(s string) Severity {
 	return SevMajor
 }
 
+// String is ansible-lint's name for the severity.
+func (s Severity) String() string {
+	switch s {
+	case SevInfo:
+		return "info"
+	case SevMinor:
+		return "minor"
+	case SevMajor:
+		return "major"
+	case SevCritical:
+		return "critical"
+	case SevBlocker:
+		return "blocker"
+	}
+	return "unknown"
+}
+
 // Major reports whether the severity is major or above (the failure color).
 func (s Severity) Major() bool { return s >= SevMajor }
 

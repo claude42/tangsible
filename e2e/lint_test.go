@@ -28,14 +28,9 @@ import (
 	"time"
 )
 
-// TestE2E_Lint_TreeMarkersAndFilter lints a copy of testdata/lint: the tree
-// shows the finding marker, w filters, and no .ansible directory is left.
-func TestE2E_Lint_TreeMarkersAndFilter(t *testing.T) {
-	requireE2ETools(t)
-	if _, err := exec.LookPath("ansible-lint"); err != nil {
-		t.Skip("ansible-lint not installed")
-	}
-	bin := buildE2EBinary(t)
+// copyLintProject copies testdata/lint into a fresh directory.
+func copyLintProject(t *testing.T) string {
+	t.Helper()
 	project := t.TempDir()
 	src := filepath.Join(repoRoot(t), "testdata", "lint")
 	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
@@ -56,6 +51,18 @@ func TestE2E_Lint_TreeMarkersAndFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return project
+}
+
+// TestE2E_Lint_TreeMarkersAndFilter lints a copy of testdata/lint: the tree
+// shows the finding marker, w filters, and no .ansible directory is left.
+func TestE2E_Lint_TreeMarkersAndFilter(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
 
 	s := startTmuxSession(t)
 	s.send(fmt.Sprintf("cd %s && %s lint", shellQuote(project), shellQuote(bin)), "Enter")
@@ -84,5 +91,58 @@ func TestE2E_Lint_TreeMarkersAndFilter(t *testing.T) {
 	s.waitFor("$", 5*time.Second)
 	if _, err := os.Lstat(filepath.Join(project, ".ansible")); err == nil {
 		t.Error("lint left a .ansible directory behind")
+	}
+}
+
+// TestE2E_Lint_FileTabsAndEdit opens a file, looks at both tabs, and edits it
+// with a fake vim that fixes the task: the editor gets +LINE, and the file is
+// linted again afterwards.
+func TestE2E_Lint_FileTabsAndEdit(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
+	tools := t.TempDir()
+	argsFile := filepath.Join(tools, "args")
+	script := "#!/bin/sh\necho \"$@\" > " + shellQuote(argsFile) + "\n" +
+		"sed -i 's/^    - shell: echo hi$/    - name: Say hi\\n      ansible.builtin.command: echo hi\\n      changed_when: false/' site.yml\n"
+	if err := os.WriteFile(filepath.Join(tools, "vim"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && EDITOR=%s VISUAL= %s lint", shellQuote(project), shellQuote(filepath.Join(tools, "vim")), shellQuote(bin)), "Enter")
+	s.waitFor("lint: 5 findings in 1 file", 60*time.Second)
+
+	// roles/, vars/, clean.yml, site.yml
+	s.send("Down", "Down", "Down", "Enter")
+	findings := s.waitFor("File: site.yml   5 findings", 5*time.Second)
+	for _, want := range []string{"Findings", "command-instead-of-shell", "name[missing]", "jinja[spacing]", "https://ansible.readthedocs.io/projects/lint/rules/"} {
+		if !strings.Contains(findings, want) {
+			t.Errorf("Findings tab lacks %q:\n%s", want, findings)
+		}
+	}
+	s.send("Tab")
+	file := s.waitFor("tasks:", 5*time.Second)
+	if line := lineContaining(file, "- shell: echo hi"); !strings.Contains(line, "✗") {
+		t.Errorf("the finding's line has no marker: %q\n%s", line, file)
+	}
+
+	s.send("e")
+	s.waitFor("File: site.yml   1 finding", 60*time.Second)
+	args, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(args)); got != "+5 site.yml" {
+		t.Errorf("editor arguments = %q, want %q", got, "+5 site.yml")
+	}
+
+	s.send("Escape")
+	tree := s.waitFor("lint: 1 finding in 1 file", 5*time.Second)
+	if !strings.Contains(tree, "site.yml (1)") {
+		t.Errorf("tree not updated:\n%s", tree)
 	}
 }

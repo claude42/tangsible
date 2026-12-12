@@ -160,3 +160,62 @@ func TestNamedFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestFileText(t *testing.T) {
+	findings := []Finding{finding("a.yml", 2, SevMinor), finding("a.yml", 2, SevMajor), finding("a.yml", 9, SevMajor)}
+	got := FileText("a: 1\nb: [x]\r\n", findings)
+	lines := strings.Split(strings.TrimSuffix(got, "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("got %d lines: %q", len(lines), got)
+	}
+	if strings.Contains(lines[0], "✗") || !strings.Contains(lines[0], "a: 1") {
+		t.Errorf("line 1 = %q", lines[0])
+	}
+	// The worst finding of the line sets the color; brackets are escaped.
+	if !strings.HasPrefix(lines[1], "["+uikit.OutcomeFailedColor+"]✗[-] ") || !strings.Contains(lines[1], "b: [x[]") {
+		t.Errorf("line 2 = %q", lines[1])
+	}
+	if strings.Contains(got, "\r") {
+		t.Error("CR kept")
+	}
+	// The gutter is as wide as the last line number.
+	wide := strings.Repeat("x\n", 10)
+	if first := strings.Split(FileText(wide, nil), "\n")[0]; !strings.Contains(first, "] 1[-]  x") {
+		t.Errorf("gutter not padded: %q", first)
+	}
+}
+
+func TestFindingRowText(t *testing.T) {
+	f := Finding{Rule: "name[missing]", Description: "All tasks [should] be named.", Line: 5, Column: 7, Severity: SevMajor}
+	got := FindingRowText(f, false)
+	for _, want := range []string{"[" + uikit.OutcomeFailedColor + "]✗[-] ", "5:7", "major", "name[missing[]", "[should[]"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("row lacks %q: %q", want, got)
+		}
+	}
+	if sel := FindingRowText(Finding{Rule: "r", Severity: SevMinor}, true); !strings.Contains(sel, uikit.SelectedRowBackgroundColor) || !strings.Contains(sel, "["+uikit.WarningColor+"]✗") {
+		t.Errorf("selected minor row = %q", sel)
+	}
+	if info := FindingInfoText(Finding{Description: "d", URL: "https://x"}); !strings.Contains(info, "d\n[") || !strings.Contains(info, "https://x") {
+		t.Errorf("info = %q", info)
+	}
+}
+
+func TestMergeFile(t *testing.T) {
+	res := Result{
+		Findings: []Finding{finding("a.yml", 1, SevMajor), finding("b.yml", 2, SevMinor)},
+		Log:      Log{Examined: []string{"b.yml"}, Excluded: []string{"x"}},
+	}
+	run := Result{Findings: []Finding{finding("a.yml", 4, SevInfo), finding("other.yml", 1, SevMajor)}}
+	got := MergeFile(res, "a.yml", run)
+	want := []Finding{finding("b.yml", 2, SevMinor), finding("a.yml", 4, SevInfo)}
+	if !reflect.DeepEqual(got.Findings, want) {
+		t.Errorf("findings = %v, want %v", got.Findings, want)
+	}
+	if !reflect.DeepEqual(got.Log.Examined, []string{"b.yml", "a.yml"}) || len(res.Log.Examined) != 1 {
+		t.Errorf("examined = %v (original %v)", got.Log.Examined, res.Log.Examined)
+	}
+	if cleaned := MergeFile(got, "a.yml", Result{}); len(cleaned.Findings) != 1 || len(cleaned.Log.Examined) != 2 {
+		t.Errorf("clean re-run: %+v", cleaned)
+	}
+}

@@ -131,8 +131,9 @@ package reads.
 Two tiny helpers that used to live inside a verb's package, so that
 unrelated packages imported it only for them.
 
-- **editor/editor.go** - `Preferred`: `$VISUAL`, then `$EDITOR`, then `vi`.
-  Used by `template`, `vault`, `variables` and `session`.
+- **editor/editor.go** - `Preferred`: `$VISUAL`, then `$EDITOR`, then `vi`;
+  `ArgsAt`: the arguments to open a file at a line (`+LINE`). Used by
+  `template`, `vault`, `variables`, `session` and `lint`.
 - **shebang/shebang.go** - `InterpreterOf`: the interpreter named on a
   tool's first line (how the embedded Python helpers find the Python that
   has ansible installed). Used by `staticplay` and `varscrawl`.
@@ -154,6 +155,9 @@ the findings in a file tree.
   `ExpandDefaults`, `RowText` (the `✗` marker column), `Status` (top bar).
 - **screen.go** - `RunLintVerb`: the tview screen (tree, top bar with
   spinner, `w`, expand/collapse); the run goes on in the background.
+- **detail.go** - `detailView`: a file's page (Findings and File tabs).
+- **render.go** - `FindingRowText`, `FileText`, `MergeFile` (a one-file
+  re-lint into the result).
 - **helptables.go** - bottom bar and help table.
 
 ## internal/eeinit
