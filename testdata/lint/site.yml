@@ -1,0 +1,8 @@
+---
+- name: Demo
+  hosts: all
+  tasks:
+    - shell: echo hi
+    - name: Ok task
+      ansible.builtin.debug:
+        msg: "{{foo}}"

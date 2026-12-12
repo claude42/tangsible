@@ -1,0 +1,12 @@
+DEBUG    Logging initialized to level 10
+INFO     Identified /project as project root due config file /project/.ansible-lint.
+DEBUG    Excluded: .ansible
+DEBUG    Excluded: skipme
+DEBUG    Added role: roles/web (role)
+INFO     Executing syntax check on playbook clean.yml (0.48s)
+DEBUG    Examining .ansible-lint of type ansible-lint-config
+DEBUG    Examining roles/web of type role
+DEBUG    Examining site.yml of type playbook
+DEBUG    Examining vars/x.yml of type vars
+DEBUG    Examining roles/web/tasks/main.yaml of type tasks
+DEBUG    Examining clean.yml of type playbook

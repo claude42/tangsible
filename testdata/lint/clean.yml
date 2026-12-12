@@ -1,0 +1,7 @@
+---
+- name: Clean
+  hosts: all
+  tasks:
+    - name: Say hi
+      ansible.builtin.debug:
+        msg: hi

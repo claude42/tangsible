@@ -137,6 +137,19 @@ unrelated packages imported it only for them.
   tool's first line (how the embedded Python helpers find the Python that
   has ansible installed). Used by `staticplay` and `varscrawl`.
 
+## internal/lint
+
+`tangsible lint` (`design-docs/Linting.md`): runs ansible-lint, no UI.
+
+- **parse.go** - `Finding`, `Severity`; `ParseFindings` (`-f json`),
+  `ParseLog` (the `Examining`/`Excluded` debug lines of `-vv`).
+- **discover.go** - `Discover`: the `*.yml`/`*.yaml` files below a
+  directory (`git ls-files` inside a work tree, else a walk).
+- **run.go** - `Run`: `ansible-lint --offline -f json -vv`; removes the
+  `.ansible` directory it creates.
+- **tree.go** - `BuildTree`: the file tree with states, counts and worst
+  severity; `OnlyFindings` (the `w` toggle), `Totals`.
+
 ## internal/eeinit
 
 `tangsible ee init` (`design-docs/EEInit.md`): drafts an

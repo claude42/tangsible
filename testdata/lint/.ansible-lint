@@ -1,0 +1,3 @@
+# Excluded paths for the lint fixtures.
+exclude_paths:
+  - skipme/

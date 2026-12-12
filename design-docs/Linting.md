@@ -1,0 +1,110 @@
+# Linting
+
+Status: **design, nothing built.**
+
+## Idea
+
+A new verb: `tangsible lint [<file> ...]`. It runs ansible-lint over the YAML
+files of the current directory (or only the named files) and shows the
+results in a file tree. Other linters may follow in v2.
+
+ansible-lint lints more than playbooks and task files (vars, templates,
+roles, collections), so the screen is organized by file, not by play or task.
+
+v1 does not use `--fix`.
+
+## Screen
+
+### Tree
+
+* The root is the current directory. Directories expand and collapse.
+* Skipped: `.git`, `.ansible`, `.tangsible`, paths ignored by `.gitignore`
+  (inside a git work tree the file list comes from `git ls-files`), and the
+  paths ansible-lint reports as excluded (its `exclude_paths`).
+* With files named on the command line, only those files and their
+  directories are shown.
+* Column 1 holds a marker:
+  * `✗` in the failure red: the worst finding is severity major or above.
+  * `✗` in the warning color: the worst finding is minor or info.
+  * none: linted, no findings.
+  * the file name in grey (`nothing_reported`): ansible-lint did not look at
+    the file (only in a plain `tangsible lint`; named files are always
+    linted).
+* A directory carries the marker of the worst finding below it, also while
+  collapsed.
+* `w` toggles between all files and only files with findings. Directories
+  with no findings below them are hidden then.
+* Enter or a click on a directory expands or collapses it only.
+
+### Tabs of a file
+
+Enter or a click on a file opens its tabs:
+
+1. **Findings:** per finding the rule (`name[casing]`), the description, the
+   line and the rule's URL (copyable). The cursor sits on one finding.
+2. **File:** the contents with line numbers; `✗` on lines with a finding.
+
+`e` opens the editor on the file, at the selected finding's line for vi, vim,
+nvim, nano and emacs (`+LINE`), at the top for any other editor. After the
+editor closes, tangsible lints the file again and refreshes both tabs if the
+file changed.
+
+### Top bar
+
+`lint: running...` with a spinner, `lint: 12 findings in 7 files`,
+`lint: clean`, `lint: ansible-lint not found`. One ansible-lint process
+reports no progress, so there is no bar.
+
+## What ansible-lint gives us
+
+`ansible-lint -f json` (code-climate format): per finding the rule, a
+severity (`info`/`minor`/`major`/`critical`/`blocker`), a description, the
+rule's URL, and a location: a path relative to the project with `lines.begin`
+or `positions.begin.{line,column}`. Only findings are listed, so a clean file
+and a file that was not linted look the same in the output.
+
+With `-vv`, ansible-lint also prints one stderr line per file it examined,
+clean ones included, and one per excluded path:
+
+```
+DEBUG    Excluded: skipme
+DEBUG    Examining vars/x.yml of type vars
+```
+
+tangsible reads the `Examining <path>` lines (color codes stripped). A file
+of the tree with no such line is grey. This is a debug log, not a documented
+interface: if no `Examining` line can be read, nothing is grey and the tree
+shows the markers only. `AnsibleInternals.md` gets a row. Passing the files
+explicitly instead does not work: ansible-lint lints a named file even when
+`exclude_paths` lists it, so tangsible would have to apply `exclude_paths`
+itself.
+
+* The whole tree is linted in one run, then grouped by path.
+* Run with `--offline`: no installation of `requirements.yml`, no schema
+  refresh, no network.
+* The project's own `.ansible-lint` is found by ansible-lint itself.
+* After an edit only that file is linted again. Its findings replace the
+  old ones.
+
+## Implementation notes
+
+* `TreeList` is a flat list of text rows. The tree needs a depth field on
+  `uikit.Row` (indentation, collapsing) and expand state keyed by path, not
+  by `*TaskNode`. `FlattenRows` stays as it is; a file-tree builder produces
+  the rows for this verb.
+* A new verb: `ParseVerb`, `completions/`, `README.md`, the man page,
+  `Codemap.md`, `Keyboard-shortcuts.md` and the help tables.
+
+## Problems
+
+* **ansible-lint litters.** It creates `.ansible/` (empty `roles`,
+  `collections`, `modules`, `.lock`) in the project directory it detects: the
+  cwd, the playbook's directory or the git root. tangsible notes which of
+  those exist before the run and afterwards removes a new one with plain
+  `rmdir`/`unlink` of the four known entries only (never recursively: a
+  `.ansible` with anything else in it stays). `AnsibleInternals.md`.
+* **Execution environments.** ansible-lint runs on the host (an EE rarely
+  has it), so its ansible-core can differ from the one a run uses.
+* **Noise.** ansible-lint is chatty (casing, FQCN, formatting). Its own
+  config (`.ansible-lint`: profile, `skip_list`, `warn_list`) is the knob;
+  tangsible adds none.
