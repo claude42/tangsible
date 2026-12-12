@@ -60,6 +60,7 @@ Working with Ansible often means juggling commands, scrolling through output, ad
 - **Test roles in isolation** without having to create a temporary playbook.
 - **Render and debug Jinja2 templates** using Ansible's own templating system and the variables of an actual inventory host. Edit the template and render it again interactively.
 - **Manage encrypted variables.** Add, edit, remove or rekey individual Ansible Vault-encrypted variables without manually handling encrypted strings.
+- **Lint a project.** Browse the YAML files of a project in a tree marked with `ansible-lint` findings, edit a file and lint it again.
 
 ### Work with execution environments
 
@@ -177,6 +178,7 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible host` / `hosts` | Inspect one host or browse available hosts |
 | `tangsible inventory` | Explore the inventory as a tree |
 | `tangsible vault` | Edit individual encrypted variables |
+| `tangsible lint` | Lint a project's YAML files with ansible-lint and browse the findings |
 | `tangsible ee init` | Generate an execution-environment definition from a playbook |
 | `tangsible ee verify` | Build and check an EE definition against a playbook |
 | `tangsible ee build` | Build an execution-environment image |
@@ -303,6 +305,16 @@ Tangsible renders the template through Ansible's own templating system, using th
 For templates in a conventional role template directory, the role's variables are made available automatically. Press `e` to edit the template in `$VISUAL` or `$EDITOR`; Tangsible renders it again after you save.
 
 A variable that is undefined doesn't stop the render: the rest of the template is shown, and each unresolved `{{ expression }}` appears as its own text, underlined (the host's tab name is colored too). Only expressions can be shown this way - an undefined variable in a `{% if %}` or `{% for %}`, or in an included file, still shows ansible's error.
+
+### Lint a project
+
+```sh
+tangsible lint [<file> ...]
+```
+
+Shows the YAML files of the current directory in a tree. A `✗` marks a file, or a directory with files, that has `ansible-lint` findings. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
+
+`ansible-lint` must be installed. It runs on the host with the project's own `.ansible-lint` configuration.
 
 ### Edit individual Vault-encrypted variables
 

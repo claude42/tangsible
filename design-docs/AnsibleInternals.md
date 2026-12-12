@@ -60,6 +60,7 @@ out (the Variables tab, #21; debug's variable views, #3/#23) or has its own mini
 | 22 | Rendering a template whose variables are undefined: the wording of ansible's error, and `default()` on an undefined expression | C/D | `internal/template/template.go`, `internal/jinjawrap` | no tolerant render: the tab shows ansible's own error, as before |
 | 21 | The variable sources, one at a time: `PlaybookCLI._play_prereqs`, `get_vars_from_path`, `Group`/`Host`/`Role` variable methods, `VARIABLE_PRECEDENCE` | A | `internal/varscrawl/loader.py` | the host views' Variables tab shows the error; or the order is wrong (the check against ansible's own answer marks it) |
 | 23 | Debug hooks: `StrategyBase._queue_task`/`_process_pending_results`/`_execute_meta` (names, parameters), the result object shapes, `PlayIterator._host_states`/`set_state_for_host`, `_play._removed_hosts`, `_tqm._failed_hosts`/`_unreachable_hosts`/`_stats`, `_blocked_hosts`, `TemplateEngine`, `Task.load_data`/`post_validate`/`_validate_register`, `task._parent`/`statically_loaded`/`get_path()` | A | `internal/debughooks/launcher.py` | the launcher reports `unsupported` (exit 125) at start-up and tangsible falls back to the REPL backend; an instance attribute that moved fails the one command (an error reply), not the run |
+| 24 | `ansible-lint`: the `-f json` (code-climate) fields, the debug lines `Examining <path> of type ...` and `Excluded: <path>` of `-vv`, exit codes 0 and 2, the `.ansible/` directory it creates | B/C/D | `internal/lint` | JSON that does not parse: `lint` shows the error; no `Examining` line: no file is shown as not linted; the `.ansible/` cleanup finds nothing to remove |
 
 ## 1. The callback plugin: hooks and objects (class B, A)
 
@@ -552,3 +553,31 @@ fixed below, then all three suites green):
   affected, and now decodes `b64encode`'s output; tangsible's own handling of
   vaulted values is unaffected. (Worth knowing for #3: the marker survives
   direct use of the value, not a filter's result.)
+
+## 24. ansible-lint (class B/C/D) - `tangsible lint`
+
+`internal/lint` runs `ansible-lint --offline -f json -vv` over the project
+directory (`Linting.md`). Developed against ansible-lint 25.6.1.
+
+* **The JSON (class B).** `-f json` is the code-climate format: per finding
+  `check_name`, `description`, `severity`, `url`, `categories` and a
+  `location` with `path` and `lines.begin` (a number, or an object with
+  `line`) or `positions.begin.{line,column}`. `ParseFindings` takes all of
+  these; an unknown severity counts as major. A clean run prints `[]`.
+* **The debug log (class C).** `-vv` prints one stderr line per file it
+  examined, clean ones included (`DEBUG    Examining vars/x.yml of type
+  vars`), and one per excluded path (`DEBUG    Excluded: skipme`).
+  `ParseLog` reads them (colors stripped). A file of the tree with no
+  `Examining` line is shown as not linted; a path under an `Excluded` line is
+  left out of the tree. Without any `Examining` line nothing is marked.
+  Passing the files explicitly instead does not work: a named file is linted
+  even when `exclude_paths` lists it.
+* **Exit codes (class D).** 0 (clean) and 2 (findings) are normal; anything
+  else is an error with the tail of stderr.
+* **The `.ansible/` directory (class D).** ansible-lint creates it (`roles`,
+  `collections`, `modules`, `.lock`) in the project directory it finds: the
+  working directory or the git root. `lint.Run` notes which of the two did
+  not exist and afterwards removes the four known entries and the directory
+  with plain `remove` calls, never recursively.
+* **Runs on the host.** Not in an execution environment (an EE rarely has
+  ansible-lint), so its ansible-core can differ from the one a run uses.
