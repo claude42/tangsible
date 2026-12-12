@@ -22,7 +22,8 @@ findings below it: red for severity major and above, yellow for lower
 severity. The number in parentheses is the count of findings. A grey name is a
 file that *ansible-lint* did not look at.
 
-*Enter* on a file opens it with up to two tabs:
+*Enter* on a file opens it, beside the tree on a wide terminal and full screen
+on a narrow one, with up to two tabs:
 
 *Findings*
 	Per finding the line and column, the severity, the rule and its
@@ -70,6 +71,9 @@ In a file's tabs:
 
 *y*
 	Copy the rule's URL (Findings) or the tab (File).
+
+*n / N, Right/Left*
+	Open the next / previous file (with *w* on, the next file with findings).
 
 *Esc, q*
 	Back to the tree.

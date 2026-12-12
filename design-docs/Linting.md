@@ -1,6 +1,6 @@
 # Linting
 
-Status: **built** (tree, file tabs, `e`, re-lint after an edit). Not built: a split layout beside the tree, `n`/`N` to the next file with findings.
+Status: **built** (tree, file page, split layout, `e`, re-lint after an edit).
 
 ## Idea
 
@@ -35,6 +35,16 @@ v1 does not use `--fix`.
 * `w` toggles between all files and only files with findings. Directories
   with no findings below them are hidden then.
 * Enter or a click on a directory expands or collapses it only.
+
+### Layout
+
+As in `hosts` (`TwoPanedLayout.md`): a file opens as a full-screen page on a
+narrow terminal, and beside the tree on a wide one (`uikit.SplitMinTotalWidth`,
+the divider can be dragged). The terminal is checked on every tick, so a
+resize switches layouts. Beside the tree, the page follows the tree's cursor
+when it moves onto a file, and `n`/`N` (or `→`/`←`) open the next or previous
+file, opening the directories above it; with `w` on, that is the next file
+with findings. Esc or `q` closes the page.
 
 ### Tabs of a file
 

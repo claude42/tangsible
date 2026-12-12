@@ -146,3 +146,44 @@ func TestE2E_Lint_FileTabsAndEdit(t *testing.T) {
 		t.Errorf("tree not updated:\n%s", tree)
 	}
 }
+
+// TestE2E_Lint_SplitLayout: on a wide terminal the tree and the file page
+// show side by side and n/N hop between files; on a narrow one the page
+// takes the whole screen.
+func TestE2E_Lint_SplitLayout(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s lint", shellQuote(project), shellQuote(bin)), "Enter")
+	s.waitFor("lint: 5 findings in 1 file", 60*time.Second)
+
+	s.send("Down", "Down", "Down", "Enter")
+	split := s.waitFor("File: site.yml   5 findings", 5*time.Second)
+	if line := lineContaining(split, "File: site.yml"); !strings.Contains(line, "lint: 5 findings") {
+		t.Errorf("tree and page are not side by side:\n%s", split)
+	}
+
+	// N goes to the file before site.yml, and the tree's cursor follows.
+	s.send("N")
+	clean := s.waitFor("File: clean.yml   0 findings", 5*time.Second)
+	if strings.Contains(clean, "Findings    File") || !strings.Contains(clean, "site.yml (5)") {
+		t.Errorf("after N:\n%s", clean)
+	}
+
+	// Narrow: the page alone.
+	if out, err := exec.Command("tmux", "resize-window", "-t", s.target(), "-x", "100", "-y", "45").CombinedOutput(); err != nil {
+		t.Fatalf("tmux resize-window: %v\n%s", err, out)
+	}
+	s.waitForAbsence("lint: 5 findings", 5*time.Second)
+	if narrow := s.capture(); !strings.Contains(narrow, "File: clean.yml") {
+		t.Errorf("the page is not showing:\n%s", narrow)
+	}
+	s.send("Escape")
+	if tree := s.waitFor("lint: 5 findings in 1 file", 5*time.Second); strings.Contains(tree, "File: clean.yml") {
+		t.Errorf("the page is still showing:\n%s", tree)
+	}
+}

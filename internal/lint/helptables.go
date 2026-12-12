@@ -20,7 +20,7 @@ import "code.aw.net/claude/tangsible/internal/uikit"
 
 const lintBar = " ?: help  enter: open  e: edit  w: only files with findings  →/←: expand/collapse  q: quit "
 
-const lintDetailBar = " ?: help  tab: next tab  e: edit  /: search  y: copy  esc: back "
+const lintDetailBar = " ?: help  tab: tab  n/N: next/prev file  e: edit  /: search  y: copy  esc: back "
 
 var lintHelp = uikit.HelpScreen{
 	Title: "lint",
@@ -66,9 +66,12 @@ var lintDetailHelp = uikit.HelpScreen{
 			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab (Findings, File)"},
 			{Keys: "↑ / ↓, j / k", Desc: "Findings: select a finding (the File tab shows its line). File: scroll"},
 		}},
+		{Title: "Files", Entries: []uikit.HelpEntry{
+			{Keys: "n / N, → / ←", Desc: "Next / previous file in the tree (only files with findings after w); the page follows"},
+		}},
 		{Title: "Actions", Entries: []uikit.HelpEntry{
 			{Keys: "e", Desc: "Edit the file at the selected finding's line (vi, vim, nvim, nano, emacs); it is linted again when it changed"},
-			{Keys: "/", Desc: "Search the File tab; n / N step through matches"},
+			{Keys: "/", Desc: "Search the File tab; n / N then step through matches"},
 			{Keys: "y", Desc: "Copy the rule's URL (Findings) or the tab (File)"},
 		}},
 		{Title: "General", Entries: []uikit.HelpEntry{

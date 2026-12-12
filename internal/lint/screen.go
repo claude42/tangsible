@@ -97,6 +97,8 @@ func runLintTUI(cwd string, named []string) {
 		AddItem(footer, 1, 0, false)
 	pages.AddPage("list", body, true, true)
 	help := uikit.NewHelpOverlay(app, pages)
+	// The divider of the two-pane layout (design-docs/TwoPanedLayout.md).
+	divider := tview.NewBox().SetBackgroundColor(tcell.ColorNavy)
 
 	// Everything below runs on tview's event loop.
 	var (
@@ -114,6 +116,9 @@ func runLintTUI(cwd string, named []string) {
 		rebuilding   bool
 		detail       *detailView
 		viewing      bool // the detail page is showing
+		splitMode    bool // tree and detail side by side (meaningful while viewing)
+		lastWidth    int
+		dividerDrag  uikit.DividerDrag
 
 		quitting  atomic.Bool
 		busy      atomic.Bool // the spinner is needed
@@ -165,6 +170,7 @@ func runLintTUI(cwd string, named []string) {
 
 	var rebuildRows func()
 	var openDetail func(path, tab string, sel int)
+	var layout func()
 	rebuildRows = func() {
 		rebuilding = true
 		defer func() { rebuilding = false }()
@@ -215,8 +221,13 @@ func runLintTUI(cwd string, named []string) {
 		if rebuilding || index < 0 || index >= len(rows) {
 			return
 		}
-		selectedPath = rows[index].Node.Path
+		n := rows[index].Node
+		selectedPath = n.Path
 		rebuildRows()
+		// Side by side, the detail follows the tree's cursor.
+		if splitMode && viewing && !n.Dir && n.Path != detail.path {
+			openDetail(n.Path, detail.tabs.ActiveName(), 0)
+		}
 	})
 
 	openDetail = func(path, tab string, sel int) {
@@ -231,8 +242,7 @@ func runLintTUI(cwd string, named []string) {
 		detail, viewing = d, true
 		pages.RemovePage("detail")
 		pages.AddPage("detail", d.root, true, true)
-		pages.SwitchToPage("detail")
-		app.SetFocus(d.tabs.Primitive())
+		layout()
 		status()
 	}
 	closeDetail := func() {
@@ -240,9 +250,74 @@ func runLintTUI(cwd string, named []string) {
 			detail.tabs.Clear() // else the next dialog loses its keystrokes
 		}
 		detail, viewing = nil, false
-		pages.SwitchToPage("list")
 		pages.RemovePage("detail")
-		app.SetFocus(list)
+		layout()
+	}
+	// layout arranges the pages: the tree alone, the detail full screen, or
+	// (wide enough) both side by side. It runs after every change of what is
+	// open and when the terminal is resized.
+	layout = func() {
+		_, _, width, _ := pages.GetInnerRect()
+		lastWidth = width
+		if !viewing {
+			splitMode = false
+			pages.RemovePage("split")
+			pages.SwitchToPage("list")
+			app.SetFocus(list)
+			return
+		}
+		splitMode = width >= uikit.SplitMinTotalWidth
+		if !splitMode {
+			pages.RemovePage("split")
+			pages.SwitchToPage("detail")
+			app.SetFocus(detail.tabs.Primitive())
+			return
+		}
+		split := tview.NewFlex().SetDirection(tview.FlexColumn).
+			AddItem(body, dividerDrag.TreeWidth(width), 0, false).
+			AddItem(divider, uikit.SplitDividerWidth, 0, false).
+			AddItem(detail.root, 0, 1, true)
+		pages.RemovePage("split")
+		pages.AddPage("split", split, true, true)
+		pages.SwitchToPage("split")
+		app.SetFocus(detail.tabs.Primitive())
+	}
+
+	// hopFile opens the next (delta 1) or previous file of the shown tree,
+	// opening the directories above it; the tree's cursor follows.
+	hopFile := func(delta int) {
+		if root == nil || detail == nil {
+			return
+		}
+		tree := root
+		if onlyFindings {
+			tree = root.OnlyFindings()
+		}
+		all := map[string]bool{}
+		SetAllExpanded(tree, all, true)
+		var fileRows []Row
+		for _, r := range Flatten(tree, all) {
+			if !r.Node.Dir {
+				fileRows = append(fileRows, r)
+			}
+		}
+		at := -1
+		for i, r := range fileRows {
+			if r.Node.Path == detail.path {
+				at = i
+			}
+		}
+		next := at + delta
+		if at < 0 || next < 0 || next >= len(fileRows) {
+			return
+		}
+		path := fileRows[next].Node.Path
+		for p := parentPath(path); p != ""; p = parentPath(p) {
+			expanded[p] = true
+		}
+		selectedPath = path
+		rebuildRows()
+		openDetail(path, detail.tabs.ActiveName(), 0)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -316,69 +391,8 @@ func runLintTUI(cwd string, named []string) {
 		return rows[i], true
 	}
 
-	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyCtrlC {
-			if viewing {
-				detail.search.CloseComposing()
-			}
-			stop()
-			return nil
-		}
-		if help.HandleKey(event) {
-			return nil
-		}
-		if viewing && detail.search.IsComposing() {
-			detail.search.HandleComposingKey(event)
-			return nil
-		}
-		if translated, ok := uikit.TranslateNavAlias(event); ok {
-			return translated
-		}
-		switch {
-		case uikit.IsHelpKey(event) && viewing:
-			help.Open(lintDetailHelp, nil)
-			return nil
-		case uikit.IsHelpKey(event):
-			help.Open(lintHelp, nil)
-			return nil
-		case event.Rune() == 'q' && viewing:
-			closeDetail()
-			return nil
-		case event.Rune() == 'q':
-			stop()
-			return nil
-		}
-		if viewing {
-			switch {
-			case event.Key() == tcell.KeyEscape && detail.search.HasActive():
-				detail.search.Clear()
-			case event.Key() == tcell.KeyEscape:
-				closeDetail()
-			case event.Key() == tcell.KeyTab:
-				detail.tabs.Next()
-				app.SetFocus(detail.tabs.Primitive())
-			case event.Key() == tcell.KeyBacktab:
-				detail.tabs.Prev()
-				app.SetFocus(detail.tabs.Primitive())
-			case event.Rune() == '/':
-				if detail.onFindings() {
-					detail.search.ShowMessage(" search works in the File tab ")
-				} else {
-					detail.search.Open()
-				}
-			case event.Rune() == 'n' && detail.search.HasActive():
-				detail.search.Next()
-			case event.Rune() == 'N' && detail.search.HasActive():
-				detail.search.Prev()
-			case event.Rune() == 'y':
-				detail.search.ShowMessage(detail.copyStatus())
-			case event.Rune() == 'e':
-				editFile(detail.path, detail.line())
-			default:
-				return event
-			}
-			return nil
-		}
+	// handleTreeKey is the tree's own keys.
+	handleTreeKey := func(event *tcell.EventKey) *tcell.EventKey {
 		switch {
 		case event.Rune() == 'w':
 			onlyFindings = !onlyFindings
@@ -421,6 +435,78 @@ func runLintTUI(cwd string, named []string) {
 			return nil
 		}
 		return event
+	}
+
+	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyCtrlC {
+			if viewing {
+				detail.search.CloseComposing()
+			}
+			stop()
+			return nil
+		}
+		if help.HandleKey(event) {
+			return nil
+		}
+		if viewing && detail.search.IsComposing() {
+			detail.search.HandleComposingKey(event)
+			return nil
+		}
+		if translated, ok := uikit.TranslateNavAlias(event); ok {
+			return translated
+		}
+		switch {
+		case uikit.IsHelpKey(event) && viewing:
+			help.Open(lintDetailHelp, nil)
+			return nil
+		case uikit.IsHelpKey(event):
+			help.Open(lintHelp, nil)
+			return nil
+		case event.Rune() == 'q' && viewing:
+			closeDetail()
+			return nil
+		case event.Rune() == 'q':
+			stop()
+			return nil
+		}
+		if viewing {
+			switch {
+			case event.Key() == tcell.KeyEscape && detail.search.HasActive():
+				detail.search.Clear()
+			case event.Key() == tcell.KeyEscape:
+				closeDetail()
+			case event.Key() == tcell.KeyRight || (event.Rune() == 'n' && !detail.search.HasActive()):
+				hopFile(1)
+			case event.Key() == tcell.KeyLeft || (event.Rune() == 'N' && !detail.search.HasActive()):
+				hopFile(-1)
+			case event.Key() == tcell.KeyTab:
+				detail.tabs.Next()
+				app.SetFocus(detail.tabs.Primitive())
+			case event.Key() == tcell.KeyBacktab:
+				detail.tabs.Prev()
+				app.SetFocus(detail.tabs.Primitive())
+			case event.Rune() == '/':
+				if detail.onFindings() {
+					detail.search.ShowMessage(" search works in the File tab ")
+				} else {
+					detail.search.Open()
+				}
+			case event.Rune() == 'n' && detail.search.HasActive():
+				detail.search.Next()
+			case event.Rune() == 'N' && detail.search.HasActive():
+				detail.search.Prev()
+			case event.Rune() == 'y':
+				detail.search.ShowMessage(detail.copyStatus())
+			case event.Rune() == 'e':
+				editFile(detail.path, detail.line())
+			case splitMode && (event.Rune() == 'w' || event.Rune() == 'E' || event.Rune() == 'C'):
+				return handleTreeKey(event)
+			default:
+				return event
+			}
+			return nil
+		}
+		return handleTreeKey(event)
 	})
 	app.SetMouseCapture(func(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
 		if event == nil {
@@ -430,6 +516,15 @@ func runLintTUI(cwd string, named []string) {
 			return ev, act
 		}
 		x, y := event.Position()
+		if splitMode {
+			_, _, width, _ := pages.GetInnerRect()
+			if ev, handled := dividerDrag.HandleMouse(event, action, divider, 0, width, layout); handled {
+				return ev, action
+			}
+		}
+		if (!viewing || splitMode) && (uikit.InRect(x, y, header) || uikit.InRect(x, y, footer)) {
+			return nil, action
+		}
 		if viewing {
 			if uikit.InRect(x, y, detail.header) || uikit.InRect(x, y, detail.search.Primitive()) {
 				return nil, action
@@ -438,10 +533,6 @@ func runLintTUI(cwd string, named []string) {
 				app.SetFocus(detail.tabs.Primitive())
 				return nil, action
 			}
-			return event, action
-		}
-		if uikit.InRect(x, y, header) || uikit.InRect(x, y, footer) {
-			return nil, action
 		}
 		return event, action
 	})
@@ -511,6 +602,19 @@ func runLintTUI(cwd string, named []string) {
 				if busy.Load() {
 					app.QueueUpdateDraw(status)
 				}
+				// A resize changes whether the two panes fit side by side.
+				app.QueueUpdate(func() { // not ...Draw: no redraw when nothing changed
+					_, _, width, _ := pages.GetInnerRect()
+					if width == lastWidth {
+						return
+					}
+					if !viewing || help.IsOpen() {
+						lastWidth = width
+						return
+					}
+					layout()
+					app.ForceDraw()
+				})
 			}
 		}
 	}()
