@@ -13,14 +13,14 @@ design choices. `README.md` is the user-facing tour; `design-docs/Codemap.md`
 maps packages/files (verify against `grep`, it can drift);
 `design-docs/Keyboard-shortcuts.md` is the full key reference.
 
-One Go binary, thirteen verbs (`internal/config/resolve.go`'s `ParseVerb`;
+One Go binary, fourteen verbs (`internal/config/resolve.go`'s `ParseVerb`;
 the verb is optional for `run`: no arguments, a first argument starting
 with `-` or ending `.yml`/`.yaml` is an implicit `run`, bare `tangsible`
 opens its dialog first - `design-docs/ImplicitRun.md`):
 `run`, `rerun`, `role`, `revisit`, `debug`, `view` share the live tree/TUI
 machinery (`internal/session`) - `debug` (`design-docs/DebugMode.md`)
 adds breakpoint/pause state on top, not a second TUI of its own;
-`template`, `host`/`hosts`/`inventory`, `vault`, `ee init`/`ee verify`/`ee build`/`ee push`/`ee inspect`, `version` are standalone
+`template`, `host`/`hosts`/`inventory`, `lint`, `vault`, `ee init`/`ee verify`/`ee build`/`ee push`/`ee inspect`, `version` are standalone
 programs that never build the live tree. Requires `ansible-playbook` and
 a real TTY. Targets ansible-core 2.19+ (the oldest maintained release is 2.20; Debian 13 ships 2.19): that is what the tests run against; older ones are not blocked, but the Variables tab is not offered before 2.19 and `debug` needs 2.16+ and shows no variables (no Variables/Resolved tab, no watch values: vaulted values cannot be told apart) before 2.19 (`debugShowsVariables`). Root `main.go` just calls `session.Main`.
 

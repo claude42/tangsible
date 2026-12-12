@@ -25,7 +25,7 @@
 # chased further" heuristic tangsible's own source uses for similar
 # judgment calls.
 
-_tangsible_verbs="run rerun role template host hosts inventory revisit vault ee debug view version help"
+_tangsible_verbs="run rerun role template host hosts inventory revisit vault ee debug view lint version help"
 
 # Every long/short flag ansible-playbook accepts, verbatim from its own
 # --help - tangsible interprets none of these itself, it just forwards

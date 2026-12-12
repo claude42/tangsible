@@ -1,0 +1,361 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+package lint
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"code.aw.net/claude/tangsible/internal/uikit"
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
+)
+
+// RunLintVerb implements "tangsible lint [file ...]": the YAML files of the
+// current directory (or only the named ones) in a tree, marked with what
+// ansible-lint found (design-docs/Linting.md). It returns the exit code.
+func RunLintVerb(args []string) int {
+	cwd, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		return 1
+	}
+	named, err := namedFiles(cwd, args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\nusage: tangsible lint [file ...]\n", err)
+		return 2
+	}
+	runLintTUI(cwd, named)
+	return 0
+}
+
+// namedFiles turns the file arguments into slash-separated paths relative to
+// cwd. An option, a directory, a missing file or a file outside cwd is an error.
+func namedFiles(cwd string, args []string) ([]string, error) {
+	var out []string
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") {
+			return nil, fmt.Errorf("unknown option %q", a)
+		}
+		abs := a
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(cwd, a)
+		}
+		fi, err := os.Stat(abs)
+		if err != nil {
+			return nil, fmt.Errorf("%s: no such file", a)
+		}
+		if fi.IsDir() {
+			return nil, fmt.Errorf("%s: is a directory (name files)", a)
+		}
+		rel, err := filepath.Rel(cwd, abs)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return nil, fmt.Errorf("%s: outside the current directory", a)
+		}
+		out = append(out, filepath.ToSlash(rel))
+	}
+	return out, nil
+}
+
+// runLintTUI shows the tree while ansible-lint runs in the background.
+func runLintTUI(cwd string, named []string) {
+	app := tview.NewApplication()
+	app.EnableMouse(true)
+
+	list := uikit.NewTreeList()
+	pages := tview.NewPages()
+	header := tview.NewTextView().SetDynamicColors(true)
+	header.SetTextStyle(uikit.BarStyle)
+	footer := tview.NewTextView().SetDynamicColors(true).SetText(lintBar)
+	footer.SetTextStyle(uikit.BarStyle)
+	body := tview.NewFlex().SetDirection(tview.FlexRow).
+		AddItem(header, 1, 0, false).
+		AddItem(list, 0, 1, true).
+		AddItem(footer, 1, 0, false)
+	pages.AddPage("list", body, true, true)
+	help := uikit.NewHelpOverlay(app, pages)
+
+	// Everything below runs on tview's event loop.
+	var (
+		root         *Node // nil until the run has finished
+		runErr       error
+		onlyFindings bool
+		expanded     = map[string]bool{}
+		selectedPath string
+		rows         []Row
+		rebuilding   bool
+		quitting     atomic.Bool
+		spinStart    = time.Now()
+	)
+
+	setHeader := func(s string) { header.SetText(" " + tview.Escape(s) + " ") }
+	status := func() {
+		switch {
+		case runErr != nil && errors.Is(runErr, ErrNotFound):
+			header.SetText(fmt.Sprintf(" [%s]lint: ansible-lint not found[-] ", uikit.OutcomeFailedColor))
+		case runErr != nil:
+			header.SetText(fmt.Sprintf(" [%s]%s[-] ", uikit.OutcomeFailedColor, tview.Escape("lint: "+runErr.Error())))
+		case root == nil:
+			setHeader(fmt.Sprintf("lint: running... %c", uikit.SpinnerAt(time.Since(spinStart))))
+		default:
+			s := Status(root)
+			if onlyFindings {
+				s += "  (only files with findings)"
+			}
+			setHeader(s)
+		}
+	}
+
+	var rebuildRows func()
+	rebuildRows = func() {
+		rebuilding = true
+		defer func() { rebuilding = false }()
+		list.Clear()
+		rows = nil
+		if root != nil {
+			tree := root
+			if onlyFindings {
+				tree = root.OnlyFindings()
+			}
+			rows = Flatten(tree, expanded)
+		}
+		if len(rows) == 0 {
+			if root != nil {
+				msg := "No YAML files found"
+				if onlyFindings {
+					msg = "No files with findings"
+				}
+				list.AddItem(fmt.Sprintf("  [%s]%s[-]", uikit.NothingReportedColor, msg), func() {})
+			}
+			return
+		}
+		// The selection falls back to the nearest visible ancestor when its
+		// row is gone (a collapsed directory, the w filter).
+		idx := 0
+		for p := selectedPath; p != ""; p = parentPath(p) {
+			if i := rowIndex(rows, p); i >= 0 {
+				idx = i
+				break
+			}
+		}
+		selectedPath = rows[idx].Node.Path
+		for _, r := range rows {
+			n := r.Node
+			list.AddItem(RowText(r, n.Path == selectedPath), func() {
+				selectedPath = n.Path
+				if n.Dir {
+					expanded[n.Path] = !expanded[n.Path]
+				}
+				rebuildRows()
+			})
+		}
+		list.SetCurrentItem(idx)
+	}
+	list.SetChangedFunc(func(index int) {
+		if rebuilding || index < 0 || index >= len(rows) {
+			return
+		}
+		selectedPath = rows[index].Node.Path
+		rebuildRows()
+	})
+
+	// current returns the row under the cursor, if any.
+	current := func() (Row, bool) {
+		i := list.GetCurrentItem()
+		if i < 0 || i >= len(rows) {
+			return Row{}, false
+		}
+		return rows[i], true
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stop := func() {
+		quitting.Store(true)
+		cancel()
+		app.Stop()
+	}
+
+	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyCtrlC {
+			stop()
+			return nil
+		}
+		if help.HandleKey(event) {
+			return nil
+		}
+		if translated, ok := uikit.TranslateNavAlias(event); ok {
+			return translated
+		}
+		switch {
+		case uikit.IsHelpKey(event):
+			help.Open(lintHelp, nil)
+			return nil
+		case event.Rune() == 'q':
+			stop()
+			return nil
+		case event.Rune() == 'w':
+			onlyFindings = !onlyFindings
+			status()
+			rebuildRows()
+			return nil
+		case event.Rune() == 'E' && root != nil:
+			SetAllExpanded(root, expanded, true)
+			rebuildRows()
+			return nil
+		case event.Rune() == 'C' && root != nil:
+			SetAllExpanded(root, expanded, false)
+			rebuildRows()
+			return nil
+		case event.Key() == tcell.KeyRight:
+			if r, ok := current(); ok && r.Node.Dir && !expanded[r.Node.Path] {
+				expanded[r.Node.Path] = true
+				rebuildRows()
+			}
+			return nil
+		case event.Key() == tcell.KeyLeft:
+			if r, ok := current(); ok {
+				if r.Node.Dir && expanded[r.Node.Path] {
+					expanded[r.Node.Path] = false
+					rebuildRows()
+				} else if p := parentPath(r.Node.Path); p != "" {
+					selectedPath = p
+					rebuildRows()
+				}
+			}
+			return nil
+		}
+		return event
+	})
+	app.SetMouseCapture(func(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
+		if event == nil {
+			return nil, action
+		}
+		if ev, act, handled := help.HandleMouse(event, action); handled {
+			return ev, act
+		}
+		if x, y := event.Position(); uikit.InRect(x, y, header) || uikit.InRect(x, y, footer) {
+			return nil, action
+		}
+		return event, action
+	})
+
+	// SIGTERM/SIGHUP quit like q: the run is cancelled so ansible-lint's
+	// .ansible litter is cleaned up before the process ends.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sig)
+	go func() {
+		select {
+		case <-sig:
+			quitting.Store(true)
+			cancel()
+			for i := 0; i < 50; i++ { // a Stop before Run is a no-op
+				app.Stop()
+				time.Sleep(20 * time.Millisecond)
+			}
+		case <-ctx.Done():
+		}
+	}()
+
+	// The run, in the background.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var files []string
+		var res Result
+		var err error
+		if len(named) > 0 {
+			files = named
+			res, err = Run(ctx, cwd, named)
+		} else {
+			if files, err = Discover(cwd); err == nil {
+				res, err = Run(ctx, cwd, nil)
+			}
+		}
+		if quitting.Load() {
+			return
+		}
+		app.QueueUpdateDraw(func() {
+			if err != nil {
+				runErr = err
+				status()
+				return
+			}
+			root = BuildTree(files, res, Options{Named: len(named) > 0})
+			ExpandDefaults(root, expanded)
+			status()
+			rebuildRows()
+		})
+	}()
+
+	// The spinner, until the run has finished.
+	go func() {
+		t := time.NewTicker(uikit.SpinnerInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if quitting.Load() {
+					return
+				}
+				app.QueueUpdateDraw(func() {
+					if root == nil && runErr == nil {
+						status()
+					}
+				})
+			}
+		}
+	}()
+
+	status()
+	app.SetRoot(pages, true).SetFocus(list)
+	if err := app.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+	}
+	cancel()
+	select { // let Run remove what ansible-lint left behind
+	case <-done:
+	case <-time.After(5 * time.Second):
+	}
+}
+
+// parentPath is the directory path above path ("" for the top level).
+func parentPath(path string) string {
+	if i := strings.LastIndex(path, "/"); i >= 0 {
+		return path[:i]
+	}
+	return ""
+}
+
+// rowIndex is the index of the row for path, or -1.
+func rowIndex(rows []Row, path string) int {
+	for i, r := range rows {
+		if r.Node.Path == path {
+			return i
+		}
+	}
+	return -1
+}

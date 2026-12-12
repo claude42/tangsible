@@ -1,6 +1,6 @@
 # Linting
 
-Status: **design, nothing built.**
+Status: **the tree screen is built** (verb, tree, markers, `w`, top bar). The file tabs, `e` and re-linting are not.
 
 ## Idea
 

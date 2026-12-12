@@ -122,6 +122,14 @@ the playbook when the editor returns), `R` reloads it, Esc goes back. `r` opens 
 session becomes a normal run. `f` (filter), `o`, `s`, `d`, `E`, `C` do
 nothing. `q`/Ctrl-C quit.
 
+## Lint (`tangsible lint`)
+
+The YAML files of the current directory as a tree (`Linting.md`). Up/Down/
+PgUp/PgDn/Home/End as in the run tree. `Enter` or a click, `→` and `←`
+expand and collapse a directory (`←` on a collapsed directory or a file
+selects its parent), `E`/`C` expand/collapse all, `w` toggles all files and
+only files with findings, `?`/F1 help, `q`/Ctrl-C quit.
+
 ## `ee inspect`
 
 Four tabs (General, Ansible, Python, System packages; a fifth, Playbook, when a playbook is given or found) of a text view each:

@@ -139,7 +139,8 @@ unrelated packages imported it only for them.
 
 ## internal/lint
 
-`tangsible lint` (`design-docs/Linting.md`): runs ansible-lint, no UI.
+`tangsible lint` (`design-docs/Linting.md`): runs ansible-lint and shows
+the findings in a file tree.
 
 - **parse.go** - `Finding`, `Severity`; `ParseFindings` (`-f json`),
   `ParseLog` (the `Examining`/`Excluded` debug lines of `-vv`).
@@ -149,6 +150,11 @@ unrelated packages imported it only for them.
   `.ansible` directory it creates.
 - **tree.go** - `BuildTree`: the file tree with states, counts and worst
   severity; `OnlyFindings` (the `w` toggle), `Totals`.
+- **rows.go** - `Flatten` (visible rows from the expand state),
+  `ExpandDefaults`, `RowText` (the `✗` marker column), `Status` (top bar).
+- **screen.go** - `RunLintVerb`: the tview screen (tree, top bar with
+  spinner, `w`, expand/collapse); the run goes on in the background.
+- **helptables.go** - bottom bar and help table.
 
 ## internal/eeinit
 

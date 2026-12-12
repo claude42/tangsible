@@ -12,8 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // Package lint runs ansible-lint over a directory tree and turns its output
-// into a file tree with findings (design-docs/Linting.md). Pure parsing and
-// tree building live here with no UI; the screen is in internal/session.
+// into a file tree with findings (design-docs/Linting.md). Parsing and
+// tree building are pure; the screen (screen.go) is a standalone verb's own,
+// like internal/host's.
 package lint
 
 import (

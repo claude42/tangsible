@@ -40,6 +40,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/herdr"
 	"code.aw.net/claude/tangsible/internal/host"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/lint"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/revisit"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -82,12 +83,12 @@ func Main(build BuildInfo) {
 		os.Exit(0)
 	}
 
-	// Every verb below except revisit/vault/version ends up asking
+	// Every verb below except revisit/vault/version/lint ends up asking
 	// ansible-config (roles path, callbacks_enabled) before its first frame
 	// - start that now, so its ~250 ms overlaps the work in between instead
 	// of adding to it (internal/ansibleconfig).
 	switch v {
-	case config.VerbRevisit, config.VerbVault, config.VerbVersion:
+	case config.VerbRevisit, config.VerbVault, config.VerbVersion, config.VerbLint:
 	default:
 		ansibleconfig.Prefetch()
 	}
@@ -242,6 +243,12 @@ func Main(build BuildInfo) {
 		// never rerun, and the engine pulls on demand).
 		runner.SetExecutionEnvironment(config.ResolveEE(config.MergedSettingsConfig(), config.EEOverride{}))
 		code := revisit.RunRevisitVerb(args, NewLiveTUI)
+		printStartupWarnings()
+		os.Exit(code)
+	}
+	if v == config.VerbLint {
+		applyColors()
+		code := lint.RunLintVerb(args)
 		printStartupWarnings()
 		os.Exit(code)
 	}

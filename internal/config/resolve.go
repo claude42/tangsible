@@ -424,6 +424,7 @@ const (
 	VerbVersion   Verb = "version"
 	VerbDebug     Verb = "debug"
 	VerbView      Verb = "view"
+	VerbLint      Verb = "lint"
 	VerbHelp      Verb = "help"
 )
 
@@ -438,7 +439,7 @@ func ParseVerb(args []string) (v Verb, rest []string, ok bool) {
 		return VerbRun, nil, true
 	}
 	switch Verb(args[0]) {
-	case VerbRun, VerbRerun, VerbRole, VerbTemplate, VerbHost, VerbHosts, VerbInventory, VerbRevisit, VerbVault, VerbEE, VerbVersion, VerbDebug, VerbView, VerbHelp:
+	case VerbRun, VerbRerun, VerbRole, VerbTemplate, VerbHost, VerbHosts, VerbInventory, VerbRevisit, VerbVault, VerbEE, VerbVersion, VerbDebug, VerbView, VerbLint, VerbHelp:
 		return Verb(args[0]), args[1:], true
 	}
 	if args[0] == "--version" || args[0] == "-V" {
