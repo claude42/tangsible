@@ -101,8 +101,6 @@ not so wild
 
 Bugs
 
-* tangsible revisit -> total runtime is 00:00
-
 * Knoten im Tree öffnen, der auf letzter Zeile ist --> sollte runter
   scrollen, damit Inhalt sichtbar ist
 
@@ -110,7 +108,6 @@ Bugs
 
 Promote
 
-* https://search.brave.com/ask?q=How+to+promote+an+open+source+project&source=llmSuggest&conversation=09b901abb579898038d8f714856c761d67ff
 * esp. ProductHunt
 * https://dev.to/wasp/how-i-promoted-my-open-source-repo-to-6k-stars-in-6-months-3li9
 * https://saascity.io/where-to-promote-open-source-projects
