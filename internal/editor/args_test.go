@@ -14,7 +14,10 @@
 package editor
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -36,5 +39,29 @@ func TestArgsAt(t *testing.T) {
 		if got := ArgsAt(c.program, "f.yml", c.line); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("ArgsAt(%q, %d) = %v, want %v", c.program, c.line, got, c.want)
 		}
+	}
+}
+
+func TestEditRunsTheEditorWithTheLine(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "log")
+	script := filepath.Join(dir, "vim")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho \"$PWD $@\" > "+log+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VISUAL", script)
+	var suspended bool
+	Edit(func(f func()) bool { suspended = true; f(); return true }, "a.yml", 7, dir)
+	if !suspended {
+		t.Error("the terminal was not handed over")
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, _ := filepath.EvalSymlinks(dir)
+	got := strings.TrimSpace(string(data))
+	if got != real+" +7 a.yml" && got != dir+" +7 a.yml" {
+		t.Errorf("editor ran as %q", got)
 	}
 }

@@ -23,7 +23,6 @@ package variables
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -412,11 +411,7 @@ func (p *Pane) edit() string {
 	if d.Path == "" {
 		return "this definition is not in a file (" + locationLabel(d, p.base) + ")"
 	}
-	p.app.Suspend(func() {
-		cmd := exec.Command(editor.Preferred(), d.Path)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		_ = cmd.Run()
-	})
+	editor.Edit(p.app.Suspend, d.Path, 0, "")
 	p.reload()
 	return ""
 }

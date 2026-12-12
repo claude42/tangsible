@@ -462,12 +462,8 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 	pages := tview.NewPages()
 
 	groupCount, hostCount := countInventoryNodes(root)
-	listHeader := tview.NewTextView().SetDynamicColors(true).
-		SetText(fmt.Sprintf(" %d groups, %d hosts ", groupCount, hostCount))
-	listHeader.SetTextStyle(uikit.BarStyle)
-	listFooter := tview.NewTextView().SetDynamicColors(true).
-		SetText(inventoryTreeBar)
-	listFooter.SetTextStyle(uikit.BarStyle)
+	listHeader := uikit.NewBar(fmt.Sprintf(" %d groups, %d hosts ", groupCount, hostCount))
+	listFooter := uikit.NewBar(inventoryTreeBar)
 
 	listFlex := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(listHeader, 1, 0, false).

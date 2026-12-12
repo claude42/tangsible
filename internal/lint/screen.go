@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -88,10 +87,8 @@ func runLintTUI(cwd string, named []string) {
 
 	list := uikit.NewTreeList()
 	pages := tview.NewPages()
-	header := tview.NewTextView().SetDynamicColors(true)
-	header.SetTextStyle(uikit.BarStyle)
-	footer := tview.NewTextView().SetDynamicColors(true).SetText(lintBar)
-	footer.SetTextStyle(uikit.BarStyle)
+	header := uikit.NewBar("")
+	footer := uikit.NewBar(lintBar)
 	body := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(header, 1, 0, false).
 		AddItem(list, 0, 1, true).
@@ -407,13 +404,7 @@ func runLintTUI(cwd string, named []string) {
 		}
 		full := filepath.Join(cwd, path)
 		before, _ := os.ReadFile(full)
-		app.Suspend(func() {
-			prog := editor.Preferred()
-			cmd := exec.Command(prog, editor.ArgsAt(prog, path, line)...)
-			cmd.Dir = cwd
-			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-			_ = cmd.Run()
-		})
+		editor.Edit(app.Suspend, path, line, cwd)
 		after, err := os.ReadFile(full)
 		if err == nil && bytes.Equal(before, after) {
 			return

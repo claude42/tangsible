@@ -1,0 +1,47 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+package uikit
+
+import "github.com/rivo/tview"
+
+// NewBar returns a one-line bar (a header or footer) in the chrome style, with
+// dynamic colors, showing text.
+func NewBar(text string) *tview.TextView {
+	bar := tview.NewTextView().SetDynamicColors(true).SetText(text)
+	bar.SetTextStyle(BarStyle)
+	return bar
+}
+
+// TabPage is the page every tabbed detail view is made of: a header line, the
+// tabs, and the bottom bar that shows a hint and turns into the in-tab search
+// prompt (design-docs/Search.md).
+type TabPage struct {
+	Root   tview.Primitive
+	Header *tview.TextView
+	Tabs   *TabbedPane
+	Search *TabSearchBar
+}
+
+// NewTabPage builds the page around tabs. hint is the bottom bar's text; the
+// header starts empty (the caller sets its text). Keyboard focus belongs on
+// Tabs.Primitive().
+func NewTabPage(app *tview.Application, tabs *TabbedPane, hint string) *TabPage {
+	p := &TabPage{Header: NewBar(""), Tabs: tabs}
+	p.Search = NewTabSearchBar(app, tabs, hint, tabs.Primitive())
+	p.Root = tview.NewFlex().SetDirection(tview.FlexRow).
+		AddItem(p.Header, 1, 0, false).
+		AddItem(tabs.Primitive(), 0, 1, true).
+		AddItem(p.Search.Primitive(), 1, 0, false)
+	return p
+}

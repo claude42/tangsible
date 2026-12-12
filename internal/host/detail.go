@@ -204,13 +204,10 @@ func NewHostDetailCache() *HostDetailCache {
 // own result once done. nil disables caching entirely (RunHostDetailStandalone's
 // own call, which only ever shows one host once).
 func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbook string, rest []string, footerText string, pingKnown, pingOK bool, cache *HostDetailCache) (tview.Primitive, *uikit.TabbedPane, *tview.TextView, *uikit.TabSearchBar, *variables.Pane) {
-	header := tview.NewTextView().SetDynamicColors(true)
-	header.SetTextStyle(uikit.BarStyle)
 	playbookLabel := playbook
 	if playbookLabel == "" {
 		playbookLabel = "(none)"
 	}
-	header.SetText(fmt.Sprintf(" Host: %s   Playbook: %s ", tview.Escape(hostname), tview.Escape(playbookLabel)))
 
 	summaryView := tview.NewTextView().SetDynamicColors(true)
 	factsView := tview.NewTextView().SetDynamicColors(true)
@@ -254,12 +251,9 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 	// match-status states internally, see its own doc comment (uikit).
 	// focus falls back to tabs.Primitive() once a search prompt closes,
 	// matching this view's own initial SetFocus (both callers below).
-	searchBar := uikit.NewTabSearchBar(app, tabs, footerText, tabs.Primitive())
-
-	flex := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(header, 1, 0, false).
-		AddItem(tabs.Primitive(), 0, 1, true).
-		AddItem(searchBar.Primitive(), 1, 0, false)
+	page := uikit.NewTabPage(app, tabs, footerText)
+	header, searchBar, flex := page.Header, page.Search, page.Root
+	header.SetText(fmt.Sprintf(" Host: %s   Playbook: %s ", tview.Escape(hostname), tview.Escape(playbookLabel)))
 
 	// fetch runs do in the background and renders its result, same as
 	// before, unless cached already has this host's own text from an

@@ -31,9 +31,6 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 	app := tview.NewApplication()
 	app.EnableMouse(true)
 
-	header := tview.NewTextView().SetDynamicColors(true)
-	header.SetTextStyle(uikit.BarStyle)
-
 	names := TabNamesFor(res)
 	views := make([]*tview.TextView, len(names))
 	prims := make([]tview.Primitive, len(names))
@@ -44,13 +41,9 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 	}
 	tabs := uikit.NewTabbedPane()
 	tabs.SetTabs(names, prims)
-	searchBar := uikit.NewTabSearchBar(app, tabs, inspectBar, tabs.Primitive())
-
-	flex := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(header, 1, 0, false).
-		AddItem(tabs.Primitive(), 0, 1, true).
-		AddItem(searchBar.Primitive(), 1, 0, false)
-	pages := tview.NewPages().AddPage("main", flex, true, true)
+	page := uikit.NewTabPage(app, tabs, inspectBar)
+	header, searchBar := page.Header, page.Search
+	pages := tview.NewPages().AddPage("main", page.Root, true, true)
 	help := uikit.NewHelpOverlay(app, pages)
 
 	// The tabs that need the container probe say so until it is back.

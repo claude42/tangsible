@@ -378,11 +378,9 @@ func RunRevisitListTUI(entries []RevisitEntry, initialRunID, purpose string, all
 	headerText := func(note string) string {
 		return fmt.Sprintf(" %d previous run(s) - %s%s ", len(entries), purpose, note)
 	}
-	header := tview.NewTextView().SetDynamicColors(true).SetText(headerText(""))
-	header.SetTextStyle(uikit.BarStyle)
+	header := uikit.NewBar(headerText(""))
 	helpScreen, hide := runListHelp, runListHelpHidden(allowRerun, nested)
-	footer := tview.NewTextView().SetDynamicColors(true).SetText(runListBar(allowRerun, nested))
-	footer.SetTextStyle(uikit.BarStyle)
+	footer := uikit.NewBar(runListBar(allowRerun, nested))
 
 	flex := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(header, 1, 0, false).

@@ -16,7 +16,6 @@ package session
 
 import (
 	"os"
-	"os/exec"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/diff"
@@ -478,11 +477,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		// fact.
 		if s.outputTask != nil {
 			if file := uikit.TaskSourceFile(s.outputTask.Path); file != "" {
-				s.app.Suspend(func() {
-					cmd := exec.Command(editor.Preferred(), file)
-					cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-					_ = cmd.Run()
-				})
+				editor.Edit(s.app.Suspend, file, 0, "")
 				s.viewReload() // no-op outside a view session
 			}
 		}

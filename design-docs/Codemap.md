@@ -45,6 +45,9 @@ subprocesses.
   two-pane layouts (`run` family, `hosts`, `inventory`).
 - **tui_style.go** - palette/style constants (colors, indents,
   bottom-bar text).
+- **tabpage.go** - `NewTabPage` (header, tabs and search bar of every tabbed
+  detail view: `host`, `template`, `ee inspect`, `lint`) and `NewBar` (a
+  one-line header or footer in the chrome style).
 - **infopopup.go** - `InfoPopup`: the click pop-up (labelled rows, optional buttons, painted from the after-draw hook) of the live session's Task definition tab and `lint`'s File tab, with its placement and text helpers.
 - **tui_placeholder.go** - `AnimatePlaceholders`: busy-spinner placeholder text for `TextView`s still waiting on async content (host tabs, template renders).
 - **tui_layout.go** - row-text rendering: `TaskLabel`/`HostLabel`/
@@ -133,8 +136,10 @@ Two tiny helpers that used to live inside a verb's package, so that
 unrelated packages imported it only for them.
 
 - **editor/editor.go** - `Preferred`: `$VISUAL`, then `$EDITOR`, then `vi`;
-  `ArgsAt`: the arguments to open a file at a line (`+LINE`). Used by
-  `template`, `vault`, `variables`, `session` and `lint`.
+  `ArgsAt`: the arguments to open a file at a line (`+LINE`); `Edit`: the
+  whole round trip (suspend the screen, run the editor, return), used by
+  `template`, `variables`, `session` and `lint`. `vault` has no screen and
+  runs the editor itself.
 - **shebang/shebang.go** - `InterpreterOf`: the interpreter named on a
   tool's first line (how the embedded Python helpers find the Python that
   has ansible installed). Used by `staticplay` and `varscrawl`.

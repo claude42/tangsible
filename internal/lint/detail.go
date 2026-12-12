@@ -69,10 +69,6 @@ func newDetail(app *tview.Application, cwd, path string, findings []Finding, hin
 	d.docs = tview.NewTextView().SetDynamicColors(true)
 	d.docs.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 
-	d.header = tview.NewTextView().SetDynamicColors(true)
-	d.header.SetTextStyle(uikit.BarStyle)
-	d.setHeader("")
-
 	// No wrapping: a click then maps to a line by its row (popupAt).
 	d.file = tview.NewTextView().SetDynamicColors(true).SetWrap(false)
 	d.file.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
@@ -99,11 +95,9 @@ func newDetail(app *tview.Application, cwd, path string, findings []Finding, hin
 	d.tabs = uikit.NewTabbedPane()
 	d.tabs.SetTabs(names, content)
 	d.updateDocs()
-	d.search = uikit.NewTabSearchBar(app, d.tabs, hint, d.tabs.Primitive())
-	d.root = tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(d.header, 1, 0, false).
-		AddItem(d.tabs.Primitive(), 0, 1, true).
-		AddItem(d.search.Primitive(), 1, 0, false)
+	page := uikit.NewTabPage(app, d.tabs, hint)
+	d.header, d.search, d.root = page.Header, page.Search, page.Root
+	d.setHeader("")
 	return d
 }
 

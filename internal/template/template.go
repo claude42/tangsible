@@ -669,9 +669,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 	app := tview.NewApplication()
 	app.EnableMouse(true)
 
-	header := tview.NewTextView().SetDynamicColors(true)
-	header.SetTextStyle(uikit.BarStyle)
-	header.SetText(fmt.Sprintf(" Template: %s ", tview.Escape(templatePath)))
+	headerText := fmt.Sprintf(" Template: %s ", tview.Escape(templatePath))
 
 	// hosts is this session's own mutable list of open host tabs (renamed
 	// in place by the 'h' dialog - see applyHostChange); renderedViews is
@@ -729,9 +727,9 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 	// host.go's identical use of it for the full story; this view shares
 	// the same "long-lived TextViews, content arrives via SetText" shape
 	// host.go's detail view does, unlike tui.go/diff.go's own drill-downs.
-	searchBar := uikit.NewTabSearchBar(app, tabs,
-		templateBar,
-		tabs.Primitive())
+	page := uikit.NewTabPage(app, tabs, templateBar)
+	header, searchBar := page.Header, page.Search
+	header.SetText(headerText)
 
 	// lastActiveHostIndex is which host tab the 'h' dialog targets -
 	// updated reactively below whenever the active tab is a host tab
@@ -754,12 +752,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		}
 	})
 
-	flex := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(header, 1, 0, false).
-		AddItem(tabs.Primitive(), 0, 1, true).
-		AddItem(searchBar.Primitive(), 1, 0, false)
-
-	pages := tview.NewPages().AddPage("main", flex, true, true)
+	pages := tview.NewPages().AddPage("main", page.Root, true, true)
 	help := uikit.NewHelpOverlay(app, pages)
 
 	// refreshSource re-reads the template file itself into the Source
@@ -1123,11 +1116,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 			// work" (CLAUDE.md). Always reprocesses once the editor exits,
 			// whether or not anything was actually saved - simplest, and
 			// matches how e.g. git commit/crontab -e behave.
-			app.Suspend(func() {
-				cmd := exec.Command(editor.Preferred(), templatePath)
-				cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-				_ = cmd.Run()
-			})
+			editor.Edit(app.Suspend, templatePath, 0, "")
 			refreshSource()
 			renderAll() // every open host tab, not just the active one -
 			// the template file just changed, so every tab's own rendered

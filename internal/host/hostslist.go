@@ -90,12 +90,8 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 	list := uikit.NewTreeList()
 	pages := tview.NewPages()
 
-	listHeader := tview.NewTextView().SetDynamicColors(true).
-		SetText(fmt.Sprintf(" %d hosts ", len(hosts)))
-	listHeader.SetTextStyle(uikit.BarStyle)
-	listFooter := tview.NewTextView().SetDynamicColors(true).
-		SetText(hostsListBar)
-	listFooter.SetTextStyle(uikit.BarStyle)
+	listHeader := uikit.NewBar(fmt.Sprintf(" %d hosts ", len(hosts)))
+	listFooter := uikit.NewBar(hostsListBar)
 
 	listFlex := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(listHeader, 1, 0, false).

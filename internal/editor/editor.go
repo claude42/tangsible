@@ -27,6 +27,7 @@ package editor
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 )
@@ -54,4 +55,20 @@ func ArgsAt(program, path string, line int) []string {
 		}
 	}
 	return []string{path}
+}
+
+// Edit opens path in the user's editor (Preferred), at line when the editor
+// takes +LINE (see ArgsAt; 0 for none), and returns when it exits. suspend
+// hands the terminal to it: pass the tview application's Suspend. dir is the
+// editor's working directory, "" for the current one. An editor that fails to
+// start or exits with an error is not an error here: the caller re-reads the
+// file either way.
+func Edit(suspend func(func()) bool, path string, line int, dir string) {
+	suspend(func() {
+		prog := Preferred()
+		cmd := exec.Command(prog, ArgsAt(prog, path, line)...)
+		cmd.Dir = dir
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		_ = cmd.Run()
+	})
 }
