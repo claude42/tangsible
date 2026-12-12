@@ -134,7 +134,8 @@ help, `q`/Ctrl-C quit. `Enter` on a file opens its page: Tab/Shift-Tab switch
 Findings and File (beside the tree on a wide terminal), `n`/`N` or `→`/`←` the
 next/previous file, Up/Down select a finding (Findings) or scroll (File), `/`
 searches the File tab, `y` copies the rule's URL (Findings) or the tab, `e`
-edits at the selected finding's line, Esc/`q` go back.
+edits at the selected finding's line (Enter does the same on Findings), a click
+on a line with a finding in File opens a pop-up with it, Esc/`q` go back.
 
 ## `ee inspect`
 

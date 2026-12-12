@@ -51,12 +51,16 @@ Esc or `q` closes the page.
 
 Enter or a click on a file opens its tabs:
 
-1. **Findings:** two lines per finding: the line and column, the severity and
-   the rule (`name[casing]`), then the description. The rule is a link to its
-   documentation (OSC 8, `y` copies the URL). The cursor sits on one finding.
-2. **File:** the contents with line numbers; `✗` on lines with a finding.
+1. **Findings:** two lines per finding: `Line:` and `Col:`, the severity, the
+   rule (`name[casing]`) and its categories (`idiom`, `formatting`, ...), then
+   the description. The rule is a link to its documentation (OSC 8, `y`
+   copies the URL). The cursor sits on one finding.
+2. **File:** the contents with line numbers (not wrapped, so a click maps to
+   a line by its row); `✗` on lines with a finding. A click on such a line
+   opens a pop-up (`uikit.InfoPopup`) with the findings of that line: rule,
+   severity, categories and message. Esc or a click outside closes it.
 
-`e` opens the editor on the file, at the selected finding's line for vi, vim,
+`e`, or Enter on the Findings tab, opens the editor on the file, at the selected finding's line for vi, vim,
 nvim, nano and emacs (`+LINE`), at the top for any other editor. After the
 editor closes, tangsible lints the file again and refreshes both tabs if the
 file changed.

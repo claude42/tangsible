@@ -26,13 +26,15 @@ file that *ansible-lint* did not look at.
 on a narrow one, with up to two tabs:
 
 *Findings*
-	Two lines per finding: line and column, severity and rule, then the
-	description. The rule links to its documentation in terminals that support
-	hyperlinks.
+	Two lines per finding: line and column, severity, rule and categories, then
+	the description. The rule links to its documentation in terminals that
+	support hyperlinks.
 
 *File*
 	The file with line numbers and a *✗* on each line with a finding. Selecting
-	a finding scrolls the tab to its line.
+	a finding scrolls the tab to its line. A click on a line with a finding
+	opens a pop-up with the rule, severity, categories and message; *Esc* or a
+	click elsewhere closes it.
 
 *ansible-lint* runs with *--offline* and uses the project's own configuration
 (_.ansible-lint_). It runs on the host, not in an execution environment.
@@ -59,7 +61,7 @@ on a narrow one, with up to two tabs:
 *q / Ctrl-C*
 	Quit.
 
-*e*
+*e*, *Enter* (Findings tab)
 	Open the file in *$VISUAL* / *$EDITOR*, at the selected finding's line for
 	vi, vim, nvim, nano and emacs. When the file changed, it is linted again.
 

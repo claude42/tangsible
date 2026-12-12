@@ -80,17 +80,19 @@ type Finding struct {
 	Rule        string // e.g. "name[casing]"
 	Description string
 	URL         string
-	Path        string // relative to the project directory, slash separated
-	Line        int    // 1-based, 0 when ansible-lint gave none
-	Column      int    // 1-based, 0 when ansible-lint gave none
+	Categories  []string // e.g. ["idiom", "command-shell"]
+	Path        string   // relative to the project directory, slash separated
+	Line        int      // 1-based, 0 when ansible-lint gave none
+	Column      int      // 1-based, 0 when ansible-lint gave none
 	Severity    Severity
 }
 
 type rawFinding struct {
-	CheckName   string `json:"check_name"`
-	Description string `json:"description"`
-	URL         string `json:"url"`
-	Severity    string `json:"severity"`
+	CheckName   string   `json:"check_name"`
+	Description string   `json:"description"`
+	URL         string   `json:"url"`
+	Categories  []string `json:"categories"`
+	Severity    string   `json:"severity"`
 	Location    struct {
 		Path  string `json:"path"`
 		Lines struct {
@@ -125,6 +127,7 @@ func ParseFindings(data []byte) ([]Finding, error) {
 			Rule:        r.CheckName,
 			Description: r.Description,
 			URL:         r.URL,
+			Categories:  r.Categories,
 			Path:        filepath.ToSlash(filepath.Clean(r.Location.Path)),
 			Line:        line,
 			Column:      col,

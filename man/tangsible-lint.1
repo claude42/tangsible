@@ -34,15 +34,17 @@ on a narrow one, with up to two tabs:
 .PP
 \fBFindings\fR
 .RS 4
-Two lines per finding: line and column, severity and rule, then the
-description.\& The rule links to its documentation in terminals that support
-hyperlinks.\&
+Two lines per finding: line and column, severity, rule and categories, then
+the description.\& The rule links to its documentation in terminals that
+support hyperlinks.\&
 .PP
 .RE
 \fBFile\fR
 .RS 4
 The file with line numbers and a \fB✗\fR on each line with a finding.\& Selecting
-a finding scrolls the tab to its line.\&
+a finding scrolls the tab to its line.\& A click on a line with a finding
+opens a pop-up with the rule, severity, categories and message; \fBEsc\fR or a
+click elsewhere closes it.\&
 .PP
 .RE
 \fBansible-lint\fR runs with \fB--offline\fR and uses the project'\&s own configuration
@@ -82,7 +84,7 @@ Show all files, or only files with findings.\&
 Quit.\&
 .PP
 .RE
-\fBe\fR
+\fBe\fR, \fBEnter\fR (Findings tab)
 .RS 4
 Open the file in \fB$VISUAL\fR / \fB$EDITOR\fR, at the selected finding'\&s line for
 vi, vim, nvim, nano and emacs.\& When the file changed, it is linted again.\&

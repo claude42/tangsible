@@ -45,6 +45,7 @@ subprocesses.
   two-pane layouts (`run` family, `hosts`, `inventory`).
 - **tui_style.go** - palette/style constants (colors, indents,
   bottom-bar text).
+- **infopopup.go** - `InfoPopup`: the click pop-up for screens outside `session` (`lint`); `session` has an older copy with buttons (`livesession_popup.go`) that could move onto it.
 - **tui_placeholder.go** - `AnimatePlaceholders`: busy-spinner placeholder text for `TextView`s still waiting on async content (host tabs, template renders).
 - **tui_layout.go** - row-text rendering: `TaskLabel`/`HostLabel`/
   `PlayRowText`/`ColorTag`/host-column layout.
@@ -155,7 +156,8 @@ the findings in a file tree.
   `ExpandDefaults`, `RowText` (the `✗` marker column), `Status` (top bar).
 - **screen.go** - `RunLintVerb`: the tview screen (tree, top bar with
   spinner, `w`, expand/collapse); the run goes on in the background.
-- **detail.go** - `detailView`: a file's page (Findings and File tabs).
+- **detail.go** - `detailView`: a file's page (Findings and File tabs;
+  `popupAt` maps a click to a line).
 - **render.go** - `FindingRowText`, `FileText`, `MergeFile` (a one-file
   re-lint into the result).
 - **helptables.go** - bottom bar and help table.

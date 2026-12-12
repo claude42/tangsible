@@ -56,7 +56,8 @@ func newDetail(app *tview.Application, cwd, path string, findings []Finding, hin
 	d.header.SetTextStyle(uikit.BarStyle)
 	d.setHeader("")
 
-	d.file = tview.NewTextView().SetDynamicColors(true)
+	// No wrapping: a click then maps to a line by its row (popupAt).
+	d.file = tview.NewTextView().SetDynamicColors(true).SetWrap(false)
 	d.file.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 	d.file.SetText(readFileText(filepath.Join(cwd, path), findings))
 
@@ -203,4 +204,27 @@ func (d *detailView) copyStatus() string {
 		return " copied the rule's URL to clipboard "
 	}
 	return uikit.CopyActiveTabStatus(d.tabs)
+}
+
+// onFile reports whether the File tab is showing.
+func (d *detailView) onFile() bool { return d.tabs.ActiveName() == tabFile }
+
+// popupAt returns the findings on the file line shown at screen cell (x, y) of
+// the File tab, with the line number; none when the cell is not on such a line.
+func (d *detailView) popupAt(x, y int) (line int, findings []Finding) {
+	if !d.onFile() {
+		return 0, nil
+	}
+	ix, iy, iw, ih := d.file.GetInnerRect()
+	if x < ix || x >= ix+iw || y < iy || y >= iy+ih {
+		return 0, nil
+	}
+	top, _ := d.file.GetScrollOffset()
+	line = top + (y - iy) + 1
+	for _, f := range d.findings {
+		if f.Line == line {
+			findings = append(findings, f)
+		}
+	}
+	return line, findings
 }

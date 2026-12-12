@@ -130,7 +130,20 @@ func TestE2E_Lint_FileTabsAndEdit(t *testing.T) {
 		t.Errorf("the finding's line has no marker: %q\n%s", line, file)
 	}
 
-	s.send("e")
+	// A click on the line with findings opens a pop-up with their details;
+	// Esc closes it. (Row 7 is line 5 of the file: header, tabs, 4 lines.)
+	s.send("-l", "\x1b[<0;150;7M\x1b[<0;150;7m")
+	popup := s.waitFor("Categories:", 5*time.Second)
+	for _, want := range []string{"Rule:", "command-instead-of-shell", "Severity:", "Message:"} {
+		if !strings.Contains(popup, want) {
+			t.Errorf("pop-up lacks %q:\n%s", want, popup)
+		}
+	}
+	s.send("Escape")
+	s.waitForAbsence("Categories:", 5*time.Second)
+
+	// Enter on the Findings tab edits, like e.
+	s.send("BTab", "Enter")
 	s.waitFor("File: site.yml   1 finding", 60*time.Second)
 	args, err := os.ReadFile(argsFile)
 	if err != nil {

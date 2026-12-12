@@ -56,6 +56,9 @@ func TestParseFindings(t *testing.T) {
 			jinja = f
 		}
 	}
+	if !reflect.DeepEqual(first.Categories, []string{"command-shell", "idiom"}) {
+		t.Errorf("categories = %v", first.Categories)
+	}
 	if fqcn.Line != 5 || fqcn.Column != 7 {
 		t.Errorf("fqcn position = %d:%d, want 5:7", fqcn.Line, fqcn.Column)
 	}

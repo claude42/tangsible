@@ -1,0 +1,87 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//	http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+package lint
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"code.aw.net/claude/tangsible/internal/uikit"
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
+)
+
+func TestDetailPopupAtAndDraw(t *testing.T) {
+	dir := t.TempDir()
+	body := "---\n- name: Demo\n  hosts: all\n  tasks:\n    - shell: echo hi\n    - name: Ok\n"
+	if err := os.WriteFile(filepath.Join(dir, "site.yml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	findings := []Finding{
+		{Rule: "name[missing]", Severity: SevMajor, Description: "All tasks should be named.", Line: 5, Categories: []string{"idiom"}},
+		{Rule: "no-changed-when", Severity: SevMajor, Description: "Commands should not change things.", Line: 5},
+		{Rule: "x", Severity: SevMinor, Description: "elsewhere", Line: 2},
+	}
+	screen := tcell.NewSimulationScreen("")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	screen.SetSize(100, 24)
+
+	d := newDetail(tview.NewApplication(), dir, "site.yml", findings, "bar")
+	if line, found := d.popupAt(5, 5); line != 0 || found != nil {
+		t.Errorf("popup on the Findings tab: %d %v", line, found)
+	}
+	d.tabs.SetActiveByName(tabFile)
+	d.root.SetRect(0, 0, 100, 24)
+	d.root.Draw(screen)
+
+	ix, iy, _, _ := d.file.GetInnerRect()
+	top, _ := d.file.GetScrollOffset()
+	row := func(line int) int { return iy + line - 1 - top } // screen row of a file line
+	line, found := d.popupAt(ix+3, row(5))
+	if line != 5 || len(found) != 2 {
+		t.Fatalf("line 5: got line %d with %d findings", line, len(found))
+	}
+	if _, none := d.popupAt(ix+3, row(3)); len(none) != 0 {
+		t.Errorf("line 3 has findings: %v", none)
+	}
+	if _, outside := d.popupAt(ix-1, row(5)); len(outside) != 0 {
+		t.Errorf("a cell outside the text matched")
+	}
+
+	var p uikit.InfoPopup
+	p.Show("Line 5", PopupRows(found), ix+3, row(5))
+	p.Draw(screen)
+	screen.Show()
+	cells, w, h := screen.GetContents()
+	var all strings.Builder
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			all.WriteString(string(cells[y*w+x].Runes))
+		}
+		all.WriteString("\n")
+	}
+	for _, want := range []string{"Line 5", "Rule:", "name[missing]", "Categories:", "no-changed-when", "Message:"} {
+		if !strings.Contains(all.String(), want) {
+			t.Errorf("popup lacks %q", want)
+		}
+	}
+	if !p.Contains(ix+3, row(5)+1) || p.Contains(0, 0) {
+		t.Error("Contains is wrong")
+	}
+}

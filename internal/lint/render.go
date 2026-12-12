@@ -23,16 +23,16 @@ import (
 )
 
 // FindingLines renders one finding of the Findings tab as two lines. The first
-// has the ✗ in its severity's color, then line[:column], severity and the rule,
-// which links to the rule's documentation (OSC 8) when ansible-lint gave a URL.
-// The second line is the description.
+// has the ✗ in its severity's color, then the line (and column), the severity,
+// the rule and its categories; the rule links to its documentation (OSC 8)
+// when ansible-lint gave a URL. The second line is the description.
 func FindingLines(f Finding, selected bool) (first, second string) {
-	loc := "-"
+	line, col := "-", ""
 	if f.Line > 0 {
-		loc = strconv.Itoa(f.Line)
-		if f.Column > 0 {
-			loc += ":" + strconv.Itoa(f.Column)
-		}
+		line = strconv.Itoa(f.Line)
+	}
+	if f.Column > 0 {
+		col = "Col: " + strconv.Itoa(f.Column)
 	}
 	rule := tview.Escape(f.Rule)
 	if f.URL != "" {
@@ -45,9 +45,30 @@ func FindingLines(f Finding, selected bool) (first, second string) {
 		return fmt.Sprintf("[%s]%s[-]", uikit.StandardTextColor, text)
 	}
 	marker := fmt.Sprintf("[%s]✗[-] ", markerColor(f.Severity))
-	first = marker + style(tview.Escape(fmt.Sprintf("%-7s %-8s ", loc, f.Severity))+rule)
+	first = marker + style(tview.Escape(fmt.Sprintf("Line: %-6s%-9s%-9s", line, col, f.Severity))+rule)
+	if len(f.Categories) > 0 {
+		first += fmt.Sprintf("  [%s]%s[-]", uikit.AnnotationColor, tview.Escape(strings.Join(f.Categories, ", ")))
+	}
 	second = "  " + style(tview.Escape(f.Description))
 	return first, second
+}
+
+// PopupRows is the content of the File tab's popup for the findings on one
+// line: per finding the rule, severity, categories and the description,
+// separated by an empty row.
+func PopupRows(findings []Finding) []uikit.PopupRow {
+	var rows []uikit.PopupRow
+	for i, f := range findings {
+		if i > 0 {
+			rows = append(rows, uikit.PopupRow{})
+		}
+		rows = append(rows, uikit.PopupRow{Label: "Rule:", Text: f.Rule}, uikit.PopupRow{Label: "Severity:", Text: f.Severity.String()})
+		if len(f.Categories) > 0 {
+			rows = append(rows, uikit.PopupRow{Label: "Categories:", Text: strings.Join(f.Categories, ", ")})
+		}
+		rows = append(rows, uikit.PopupRow{Label: "Message:", Text: uikit.WrapPopupText(f.Description, uikit.PopupMaxText-12, 6)})
+	}
+	return rows
 }
 
 // FileText renders a file with line numbers; a line with findings gets a ✗ in

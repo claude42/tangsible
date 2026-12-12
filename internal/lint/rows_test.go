@@ -187,9 +187,9 @@ func TestFileText(t *testing.T) {
 
 func TestFindingLines(t *testing.T) {
 	f := Finding{Rule: "name[missing]", Description: "All tasks [should] be named.", Line: 5, Column: 7, Severity: SevMajor,
-		URL: "https://ansible.readthedocs.io/projects/lint/rules/name/"}
+		URL: "https://ansible.readthedocs.io/projects/lint/rules/name/", Categories: []string{"idiom", "command-shell"}}
 	first, second := FindingLines(f, false)
-	for _, want := range []string{"[" + uikit.OutcomeFailedColor + "]✗[-] ", "5:7", "major", "[:::https://ansible.readthedocs.io/projects/lint/rules/name/]name[missing[][:::-]"} {
+	for _, want := range []string{"[" + uikit.OutcomeFailedColor + "]✗[-] ", "Line: 5", "Col: 7", "major", "idiom, command-shell", "[:::https://ansible.readthedocs.io/projects/lint/rules/name/]name[missing[][:::-]"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("first line lacks %q: %q", want, first)
 		}
@@ -223,5 +223,26 @@ func TestMergeFile(t *testing.T) {
 	}
 	if cleaned := MergeFile(got, "a.yml", Result{}); len(cleaned.Findings) != 1 || len(cleaned.Log.Examined) != 2 {
 		t.Errorf("clean re-run: %+v", cleaned)
+	}
+}
+
+func TestPopupRows(t *testing.T) {
+	rows := PopupRows([]Finding{
+		{Rule: "a", Severity: SevMajor, Categories: []string{"idiom"}, Description: "first"},
+		{Rule: "b", Severity: SevMinor, Description: strings.Repeat("word ", 40)},
+	})
+	var labels []string
+	for _, r := range rows {
+		labels = append(labels, r.Label)
+	}
+	want := []string{"Rule:", "Severity:", "Categories:", "Message:", "", "Rule:", "Severity:", "Message:"}
+	if !reflect.DeepEqual(labels, want) {
+		t.Fatalf("labels = %v, want %v", labels, want)
+	}
+	if rows[2].Text != "idiom" || rows[3].Text != "first" {
+		t.Errorf("rows = %+v", rows[:4])
+	}
+	if n := strings.Count(rows[7].Text, "\n"); n > 5 {
+		t.Errorf("message has %d lines, want at most 6", n+1)
 	}
 }

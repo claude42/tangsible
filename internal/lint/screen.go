@@ -99,6 +99,9 @@ func runLintTUI(cwd string, named []string) {
 	help := uikit.NewHelpOverlay(app, pages)
 	// The divider of the two-pane layout (design-docs/TwoPanedLayout.md).
 	divider := tview.NewBox().SetBackgroundColor(tcell.ColorNavy)
+	// The click popup of the File tab: the findings of the clicked line.
+	var popup uikit.InfoPopup
+	app.SetAfterDrawFunc(popup.Draw)
 
 	// Everything below runs on tview's event loop.
 	var (
@@ -233,6 +236,7 @@ func runLintTUI(cwd string, named []string) {
 	})
 
 	openDetail = func(path, tab string, sel int) {
+		popup.Close()
 		if detail != nil {
 			detail.tabs.Clear()
 		}
@@ -248,6 +252,7 @@ func runLintTUI(cwd string, named []string) {
 		status()
 	}
 	closeDetail := func() {
+		popup.Close()
 		if detail != nil {
 			detail.tabs.Clear() // else the next dialog loses its keystrokes
 		}
@@ -491,6 +496,12 @@ func runLintTUI(cwd string, named []string) {
 		if help.HandleKey(event) {
 			return nil
 		}
+		if popup.Open { // Esc or Enter closes it; other keys are ignored
+			if event.Key() == tcell.KeyEscape || event.Key() == tcell.KeyEnter {
+				popup.Close()
+			}
+			return nil
+		}
 		if viewing && detail.search.IsComposing() {
 			detail.search.HandleComposingKey(event)
 			return nil
@@ -552,7 +563,7 @@ func runLintTUI(cwd string, named []string) {
 				detail.search.Prev()
 			case event.Rune() == 'y':
 				detail.search.ShowMessage(detail.copyStatus())
-			case event.Rune() == 'e':
+			case event.Rune() == 'e' || (event.Key() == tcell.KeyEnter && detail.onFindings()):
 				editFile(detail.path, detail.line())
 			case splitMode && (event.Rune() == 'w' || event.Rune() == 'E' || event.Rune() == 'C'):
 				return handleTreeKey(event)
@@ -571,6 +582,25 @@ func runLintTUI(cwd string, named []string) {
 			return ev, act
 		}
 		x, y := event.Position()
+		if popup.Open {
+			if action == tview.MouseScrollUp || action == tview.MouseScrollDown {
+				popup.Close() // the text moves under it; let the scroll through
+				return event, action
+			}
+			if action != tview.MouseLeftClick { // tview builds a click from the moves
+				return event, action
+			}
+			if !popup.Contains(x, y) {
+				popup.Close()
+			}
+			return nil, tview.MouseConsumed
+		}
+		if viewing && action == tview.MouseLeftClick {
+			if line, found := detail.popupAt(x, y); len(found) > 0 {
+				popup.Show(fmt.Sprintf("Line %d", line), PopupRows(found), x, y)
+				return nil, tview.MouseConsumed
+			}
+		}
 		if splitMode {
 			_, _, width, _ := pages.GetInnerRect()
 			if ev, handled := dividerDrag.HandleMouse(event, action, divider, 0, width, layout); handled {
