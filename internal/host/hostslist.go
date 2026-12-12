@@ -18,10 +18,8 @@ import (
 	"fmt"
 	"os"
 	"sync/atomic"
-	"time"
 
 	"code.aw.net/claude/tangsible/internal/uikit"
-	"code.aw.net/claude/tangsible/internal/variables"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 )
@@ -58,7 +56,7 @@ func HostRowText(hostname string, selected bool, pingKnown, pingOK bool) string 
 // ansible.builtin.ping connectivity dot (design-docs/HostVerb.md's own
 // "New ideas", hostPingStubYAML/FetchHostPing) once that host's own ping
 // has come back. On a wide enough terminal, list and detail show side by
-// side (splitMode below) with the detail pane live-syncing to whichever
+// side (uikit.MasterDetail) with the detail pane live-syncing to whichever
 // host the list's own cursor sits on, no Enter needed; on a narrower
 // terminal, Enter opens the identical five-tab detail view "tangsible
 // host <name>" would show for that host (buildHostDetailPrimitive), Esc
@@ -80,7 +78,7 @@ func HostRowText(hostname string, selected bool, pingKnown, pingOK bool) string 
 // never asked for cross-host caching, and a fresh five-way concurrent
 // fetch per selection is cheap enough at this project's own ~10-host
 // target scale; "split"'s own outer wrapper Flex, in contrast, is
-// rebuilt on every layout() call regardless of whether the host changed -
+// rebuilt on every MasterDetail.Layout call regardless of whether the host changed -
 // cheap, since it only ever re-arranges already-built primitives, never
 // re-fetches anything.
 func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, pingStubPath string) {
@@ -88,7 +86,6 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 	app.EnableMouse(true)
 
 	list := uikit.NewTreeList()
-	pages := tview.NewPages()
 
 	listHeader := uikit.NewBar(fmt.Sprintf(" %d hosts ", len(hosts)))
 	listFooter := uikit.NewBar(hostsListBar)
@@ -97,28 +94,14 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		AddItem(listHeader, 1, 0, false).
 		AddItem(list, 0, 1, true).
 		AddItem(listFooter, 1, 0, false)
-	pages.AddPage("list", listFlex, true, true)
-
-	// splitDivider is design-docs/TwoPanedLayout.md's own one-column
-	// vertical rule, reused unchanged here for this "New ideas" two-pane
-	// hosts layout - a bare Box whose Draw() fills its own rect with this
-	// color, no content needed for a solid separator line. tcell.ColorNavy
-	// matches uikit.BarStyle's own background, the same chrome color
-	// listHeader/listFooter/the detail header already use.
-	splitDivider := tview.NewBox().SetBackgroundColor(tcell.ColorNavy)
+	// The frame (design-docs/MasterDetail.md): the pages, the divider, the
+	// layout for the terminal's width, the resize check and the mouse prelude.
+	md := uikit.NewMasterDetail(app, listFlex, list, listHeader, listFooter)
 
 	var (
-		viewingDetail   bool // a detail view (either layout) is showing at all
-		splitMode       bool // meaningful only while viewingDetail: side-by-side vs full-screen
-		detailTabs      *uikit.TabbedPane
-		detailHeader    *tview.TextView
-		detailSearch    *uikit.TabSearchBar
-		detailVars      *variables.Pane
-		detailPrimitive tview.Primitive
+		detailPage      *uikit.TabPage // the open host's page
 		currentHostname string
-		lastTotalWidth  int
 		quitting        atomic.Bool
-		dividerDrag     uikit.DividerDrag
 	)
 
 	detailFooterText := hostsDetailBar
@@ -131,11 +114,11 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 	// resize (layout, below) later switches which layout is actually
 	// showing it.
 	splitDetailFooterText := hostsSplitDetailBar
-	help := uikit.NewHelpOverlay(app, pages)
+	help := uikit.NewHelpOverlay(app, md.Pages)
+	md.Hold = help.IsOpen
 	detailCache := NewHostDetailCache()
 
 	var showDetail func(hostname string)
-	var layout func()
 
 	// pingKnown/pingOK back each row's own connectivity dot (HostRowText) -
 	// populated lazily, one goroutine per host, kicked off below.
@@ -205,79 +188,25 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		if newIdx < 0 || newIdx >= len(hosts) {
 			return
 		}
-		activeTabName := detailTabs.ActiveName()
+		activeTabName := detailPage.Tabs.ActiveName()
 		selectedIdx = newIdx
 		rebuildRows()
 		showDetail(hosts[newIdx])
 		for i := 0; i < TabIndexByName(HostDetailTabNames(), activeTabName); i++ {
-			detailTabs.Next()
+			detailPage.Tabs.Next()
 		}
 	}
 
 	showDetail = func(hostname string) {
-		_, _, totalWidth, _ := pages.GetInnerRect()
+		_, _, totalWidth, _ := md.Pages.GetInnerRect()
 		footer := detailFooterText
 		if totalWidth >= uikit.SplitMinTotalWidth {
 			footer = splitDetailFooterText
 		}
-		detail, tabs, hdr, bar, vars := BuildHostDetailPrimitive(app, stubPath, hostname, playbook, rest, footer, pingKnown[hostname], pingOK[hostname], detailCache)
-		pages.RemovePage("detail")
-		pages.AddPage("detail", detail, true, true)
-		detailTabs, detailHeader, detailSearch, detailPrimitive, detailVars = tabs, hdr, bar, detail, vars
+		page, _ := BuildHostDetailPrimitive(app, stubPath, hostname, playbook, rest, footer, pingKnown[hostname], pingOK[hostname], detailCache)
+		detailPage = page
 		currentHostname = hostname
-		viewingDetail = true
-		layout()
-	}
-
-	// layout decides, on every call, whether the terminal is currently
-	// wide enough for the side-by-side two-pane view (design-docs/
-	// HostVerb.md's "New ideas") and arranges pages accordingly - called
-	// after every host selection (showDetail) and, since nothing else in
-	// this standalone view already re-evaluates this on a timer, by a
-	// dedicated resize-watcher goroutine below (mirroring tui.go's own
-	// startResizeWatcher, needed for the identical reason: nothing else
-	// notices a bare terminal resize with no other event to piggyback
-	// on).
-	layout = func() {
-		_, _, totalWidth, _ := pages.GetInnerRect()
-		lastTotalWidth = totalWidth
-		if !viewingDetail {
-			// Nothing opened yet - full-width list regardless of terminal
-			// width, matching the live run tree's own rule (design-docs/
-			// TwoPanedLayout.md): a split pane only ever exists once a
-			// drill-down is actually open, never just because the
-			// terminal happens to be wide enough. splitMode itself is
-			// meaningless until then.
-			splitMode = false
-			pages.SwitchToPage("list")
-			app.SetFocus(list)
-			return
-		}
-		splitMode = totalWidth >= uikit.SplitMinTotalWidth
-		if splitMode {
-			splitFlex := tview.NewFlex().SetDirection(tview.FlexColumn).
-				AddItem(listFlex, dividerDrag.TreeWidth(totalWidth), 0, false).
-				AddItem(splitDivider, uikit.SplitDividerWidth, 0, false).
-				AddItem(detailPrimitive, 0, 1, true)
-			pages.RemovePage("split")
-			pages.AddPage("split", splitFlex, true, true)
-			pages.SwitchToPage("split")
-			// detailTabs, not list - the same real focus target as the
-			// full-screen "detail" page just below, so ↑/↓ scroll the
-			// active tab's own content in split mode too, matching how it
-			// already works in full-screen mode. A real, reported bug
-			// otherwise: with focus left on list, ↑/↓ only ever moved the
-			// host cursor, and there was no way to scroll a tab's own
-			// content at all. Host-to-host navigation while split still
-			// works via n/N/←/→ (handleKey intercepts those regardless of
-			// real focus) and via a mouse click/wheel on the list pane
-			// itself (TreeList's own MouseHandler moves real focus back
-			// onto list when clicked, same as any other widget).
-			app.SetFocus(detailTabs.Primitive())
-			return
-		}
-		pages.SwitchToPage("detail")
-		app.SetFocus(detailTabs.Primitive())
+		md.Open(page.Root, page.Tabs.Primitive(), page.Header, page.Search.Primitive())
 	}
 
 	list.SetChangedFunc(func(index int) {
@@ -286,7 +215,7 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		}
 		selectedIdx = index
 		rebuildRows()
-		if splitMode {
+		if md.Split() {
 			// Live-sync (design-docs/HostVerb.md's own "New ideas"): in
 			// split mode, moving the list's own cursor is what opens/
 			// retargets the detail pane, no Enter needed. Deliberately no
@@ -322,8 +251,8 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyCtrlC {
-			if viewingDetail {
-				detailSearch.CloseComposing()
+			if md.Viewing() {
+				detailPage.Search.CloseComposing()
 			}
 			quitting.Store(true)
 			app.Stop()
@@ -335,15 +264,14 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		if help.HandleKey(event) {
 			return nil
 		}
-		if viewingDetail && detailSearch.IsComposing() {
-			detailSearch.HandleComposingKey(event)
+		if md.Viewing() && detailPage.HandleComposing(event) {
 			return nil
 		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G
 			return translated
 		}
 		switch {
-		case uikit.IsHelpKey(event) && viewingDetail:
+		case uikit.IsHelpKey(event) && md.Viewing():
 			help.Open(hostDetailHelp, hostDetailHidden(true))
 			return nil
 		case uikit.IsHelpKey(event):
@@ -355,9 +283,8 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		// switch below, so it closes unconditionally even with an active
 		// search (same precedence as handleOutputViewQuit, which also
 		// bypasses Escape's own "clear the search first" nuance).
-		case event.Rune() == 'q' && viewingDetail:
-			viewingDetail = false
-			layout()
+		case event.Rune() == 'q' && md.Viewing():
+			md.Close()
 			return nil
 		case event.Rune() == 'q':
 			quitting.Store(true)
@@ -365,67 +292,31 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 			return nil
 		}
 		// Detail-specific bindings apply whenever a detail view exists at
-		// all - both the full-screen "detail" page and the split-mode
-		// "split" page show one, unlike the old onList-only gate this
-		// replaced, which only ever had to distinguish two pages, not
-		// three.
-		if viewingDetail {
+		// all - both the full-screen page and the split-mode one show one.
+		if md.Viewing() {
+			// Esc with a search, the Variables tab's keys, Tab/Shift-Tab, /,
+			// n/N while a search is active, y (uikit.TabPage.HandleKey).
+			if detailPage.HandleKey(event) {
+				return nil
+			}
 			switch {
-			case event.Key() == tcell.KeyEscape && detailSearch.HasActive():
-				detailSearch.Clear()
-				return nil
-			case variablesKey(detailTabs, detailVars, detailSearch, event):
-				return nil
 			case event.Key() == tcell.KeyEscape:
-				// Closes the detail view in split mode too now, matching
-				// the live run tree's own drill-down (design-docs/
-				// TwoPanedLayout.md) - no longer gated on !splitMode.
-				viewingDetail = false
-				layout()
+				// Closes the detail view in split mode too, matching the live
+				// run tree's own drill-down (design-docs/TwoPanedLayout.md).
+				md.Close()
 				return nil
-			case event.Key() == tcell.KeyTab:
-				detailTabs.Next()
-				return nil
-			case event.Key() == tcell.KeyBacktab:
-				detailTabs.Prev()
-				return nil
-			// Left/Right are a plain alias for n/N here - hosts has only
-			// one dimension to hop along (unlike the live run tree's own
-			// drill-down, where Left/Right hop hosts and n/N hop tasks),
-			// so both keys do the identical navigateHostDetail call; kept
-			// as an addition, not a replacement, since n/N already worked
-			// this way before Left/Right did too.
-			case event.Key() == tcell.KeyLeft:
+			// Left/Right are a plain alias for n/N here - hosts has only one
+			// dimension to hop along (unlike the live run tree's own
+			// drill-down, where Left/Right hop hosts and n/N hop tasks), so
+			// both keys do the identical navigateHostDetail call. n/N are
+			// match navigation while a search is active (HandleKey above),
+			// host hops otherwise - design-docs/Search.md's discussion of this
+			// exact collision.
+			case event.Key() == tcell.KeyLeft || event.Rune() == 'N':
 				navigateHostDetail(-1)
 				return nil
-			case event.Key() == tcell.KeyRight:
+			case event.Key() == tcell.KeyRight || event.Rune() == 'n':
 				navigateHostDetail(1)
-				return nil
-			// n/N are context-sensitive here, the same way tui.go's own
-			// task-hop n/N become match-nav while a search is active: this
-			// view already used n/N for host-hop (navigateHostDetail)
-			// before search existed, and there's no separate key budget to
-			// give search its own - see design-docs/Search.md's own
-			// discussion of this exact collision.
-			case event.Rune() == 'n':
-				if detailSearch.HasActive() {
-					detailSearch.Next()
-				} else {
-					navigateHostDetail(1)
-				}
-				return nil
-			case event.Rune() == 'N':
-				if detailSearch.HasActive() {
-					detailSearch.Prev()
-				} else {
-					navigateHostDetail(-1)
-				}
-				return nil
-			case event.Rune() == '/':
-				detailSearch.Open()
-				return nil
-			case event.Rune() == 'y':
-				detailSearch.ShowMessage(uikit.CopyActiveTabStatus(detailTabs))
 				return nil
 			}
 		}
@@ -439,74 +330,29 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		if ev, act, handled := help.HandleMouse(event, action); handled {
 			return ev, act
 		}
-		if !viewingDetail {
-			if x, y := event.Position(); uikit.InRect(x, y, listHeader) || uikit.InRect(x, y, listFooter) {
-				return nil, action
-			}
-			return event, action
+		if ev, act, handled := md.HandleMouse(event, action); handled {
+			return ev, act
 		}
-		if splitMode {
-			_, _, totalWidth, _ := pages.GetInnerRect()
-			if ev, handled := dividerDrag.HandleMouse(event, action, splitDivider, 0, totalWidth, layout); handled {
-				return ev, action
-			}
-		}
-		if x, y := event.Position(); uikit.InRect(x, y, detailHeader) || uikit.InRect(x, y, detailSearch.Primitive()) {
-			return nil, action
-		}
-		if action == tview.MouseLeftClick {
-			if x, y := event.Position(); detailTabs.HandleClick(x, y) {
-				return nil, action
-			}
-		}
-		if splitMode {
-			// The list pane is also on screen in split mode and stays
-			// clickable/scrollable exactly as it is in full-screen list
-			// mode - list's own row-select callback (showDetail) is what
-			// live-syncs the detail pane, so clicking a row does the same
-			// thing n/N already does. Real keyboard focus defaults to
-			// detailTabs.Primitive() in split mode now (layout, above),
-			// not list - so ↑/↓ scroll the active tab's own content by
-			// default, matching full-screen mode; clicking a list row
-			// still moves real focus onto list for as long as the user
-			// keeps navigating there (TreeList.MouseHandler's own
-			// unconditional setFocus on click), reverting back to
-			// detailTabs on the next host selection (showDetail/layout).
-			if x, y := event.Position(); uikit.InRect(x, y, listHeader) || uikit.InRect(x, y, listFooter) {
+		// The list pane is also on screen in split mode and stays clickable
+		// and scrollable as in full-screen list mode: the list's own
+		// row-select callback (showDetail) live-syncs the detail, so clicking
+		// a row does what n/N do. Keyboard focus defaults to the detail's tabs
+		// in split mode, so the arrows scroll the active tab; a click on a list
+		// row moves focus onto the list (TreeList's mouse handler) until the
+		// next host selection.
+		if md.Viewing() && action == tview.MouseLeftClick {
+			if x, y := event.Position(); detailPage.Tabs.HandleClick(x, y) {
 				return nil, action
 			}
 		}
 		return event, action
 	})
 
-	// A dedicated resize-watcher goroutine, mirroring tui.go's own
-	// startResizeWatcher: this view has no other ticker at all (fully
-	// event-driven, no live jsonl stream to piggyback a periodic rebuild
-	// on), so a bare terminal resize with no other keyboard/mouse event
-	// needs its own watcher to ever notice split mode should change.
-	go func() {
-		ticker := time.NewTicker(uikit.SpinnerInterval)
-		defer ticker.Stop()
-		for range ticker.C {
-			if quitting.Load() {
-				return
-			}
-			app.QueueUpdate(func() { // NOT QueueUpdateDraw - avoid forcing
-				// a real screen redraw on every tick when nothing changed.
-				_, _, totalWidth, _ := pages.GetInnerRect()
-				if totalWidth != lastTotalWidth {
-					layout()
-					// app.Draw() would deadlock here - see tui.go's own
-					// startResizeWatcher for why ForceDraw() is the one
-					// safe way to force a redraw from inside a queued
-					// update.
-					app.ForceDraw()
-				}
-			})
-		}
-	}()
+	// The check for a terminal resize: this view has no other ticker (fully
+	// event-driven), so nothing else would notice that split mode should change.
+	md.WatchResize(quitting.Load)
 
-	app.SetRoot(pages, true).SetFocus(list)
+	app.SetRoot(md.Pages, true).SetFocus(list)
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "TUI error:", err)
 	}

@@ -30,6 +30,11 @@ func NewBar(text string) *tview.TextView {
 // tabs, and the bottom bar that shows a hint and turns into the in-tab search
 // prompt (design-docs/Search.md).
 type TabPage struct {
+	// Pre, when set, gets a key first (after Esc cleared a search): the keys of
+	// a tab that has its own (the host views' Variables tab). It reports
+	// whether it used the key.
+	Pre func(event *tcell.EventKey) bool
+
 	app    *tview.Application
 	Root   tview.Primitive
 	Header *tview.TextView
@@ -65,11 +70,13 @@ func (p *TabPage) HandleComposing(event *tcell.EventKey) bool {
 // used the key: Esc clears an active search; Tab and Shift-Tab switch tabs; /
 // opens the search; n and N step through matches while a search is active; y
 // copies the tab. A key it does not know (n and N without a search, Esc, the
-// arrows) is the verb's. The verb's own keys for a tab come first.
+// arrows) is the verb's; so are keys of its own that must come before these
+// (do them before calling, or set Pre for a tab's keys).
 func (p *TabPage) HandleKey(event *tcell.EventKey) bool {
 	switch {
 	case event.Key() == tcell.KeyEscape && p.Search.HasActive():
 		p.Search.Clear()
+	case p.Pre != nil && p.Pre(event):
 	case event.Key() == tcell.KeyTab:
 		p.Tabs.Next()
 		p.app.SetFocus(p.Tabs.Primitive())

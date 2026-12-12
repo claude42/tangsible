@@ -203,7 +203,7 @@ func NewHostDetailCache() *HostDetailCache {
 // no goroutine at all; a miss fetches exactly as before and stores its
 // own result once done. nil disables caching entirely (RunHostDetailStandalone's
 // own call, which only ever shows one host once).
-func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbook string, rest []string, footerText string, pingKnown, pingOK bool, cache *HostDetailCache) (tview.Primitive, *uikit.TabbedPane, *tview.TextView, *uikit.TabSearchBar, *variables.Pane) {
+func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbook string, rest []string, footerText string, pingKnown, pingOK bool, cache *HostDetailCache) (*uikit.TabPage, *variables.Pane) {
 	playbookLabel := playbook
 	if playbookLabel == "" {
 		playbookLabel = "(none)"
@@ -252,7 +252,7 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 	// focus falls back to tabs.Primitive() once a search prompt closes,
 	// matching this view's own initial SetFocus (both callers below).
 	page := uikit.NewTabPage(app, tabs, footerText)
-	header, searchBar, flex := page.Header, page.Search, page.Root
+	header, searchBar := page.Header, page.Search
 	header.SetText(fmt.Sprintf(" Host: %s   Playbook: %s ", tview.Escape(hostname), tview.Escape(playbookLabel)))
 
 	// fetch runs do in the background and renders its result, same as
@@ -458,7 +458,8 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 		fetch(hostVarsView, hostVarsCache, func() (string, error) { return FetchHostVars(hostname, playbook, rest) })
 	}
 
-	return flex, tabs, header, searchBar, varsPane
+	page.Pre = func(event *tcell.EventKey) bool { return variablesKey(tabs, varsPane, searchBar, event) }
+	return page, varsPane
 }
 
 // variablesKey offers event to the Variables tab (variables.Pane.HandleKey)
@@ -487,8 +488,9 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 	app := tview.NewApplication()
 	app.EnableMouse(true)
 
-	detail, tabs, header, searchBar, varsPane := BuildHostDetailPrimitive(app, stubPath, hostname, playbook, rest, hostDetailBar, false, false, nil)
-	pages := tview.NewPages().AddPage("main", detail, true, true)
+	page, _ := BuildHostDetailPrimitive(app, stubPath, hostname, playbook, rest, hostDetailBar, false, false, nil)
+	tabs, header, searchBar := page.Tabs, page.Header, page.Search
+	pages := tview.NewPages().AddPage("main", page.Root, true, true)
 	help := uikit.NewHelpOverlay(app, pages)
 
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
@@ -503,42 +505,21 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 		if help.HandleKey(event) {
 			return nil
 		}
-		if searchBar.IsComposing() {
-			searchBar.HandleComposingKey(event)
+		if page.HandleComposing(event) {
 			return nil
 		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G
 			return translated
 		}
-		switch {
-		case uikit.IsHelpKey(event):
+		if uikit.IsHelpKey(event) {
 			help.Open(hostDetailHelp, hostDetailHidden(false))
 			return nil
-		case event.Key() == tcell.KeyEscape && searchBar.HasActive():
-			searchBar.Clear()
+		}
+		if page.HandleKey(event) { // Esc with a search, the Variables tab's keys, Tab, /, n/N, y
 			return nil
-		case variablesKey(tabs, varsPane, searchBar, event):
-			return nil
-		case event.Rune() == 'q':
+		}
+		if event.Rune() == 'q' {
 			app.Stop()
-			return nil
-		case event.Key() == tcell.KeyTab:
-			tabs.Next()
-			return nil
-		case event.Key() == tcell.KeyBacktab:
-			tabs.Prev()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == 'N':
-			searchBar.Prev()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == 'n':
-			searchBar.Next()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == '/':
-			searchBar.Open()
-			return nil
-		case event.Key() == tcell.KeyRune && event.Rune() == 'y':
-			searchBar.ShowMessage(uikit.CopyActiveTabStatus(tabs))
 			return nil
 		}
 		return event

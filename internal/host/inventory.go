@@ -26,12 +26,10 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/inventory"
 	"code.aw.net/claude/tangsible/internal/uikit"
-	"code.aw.net/claude/tangsible/internal/variables"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 )
@@ -459,7 +457,6 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 	app.EnableMouse(true)
 
 	list := uikit.NewTreeList()
-	pages := tview.NewPages()
 
 	groupCount, hostCount := countInventoryNodes(root)
 	listHeader := uikit.NewBar(fmt.Sprintf(" %d groups, %d hosts ", groupCount, hostCount))
@@ -469,22 +466,15 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		AddItem(listHeader, 1, 0, false).
 		AddItem(list, 0, 1, true).
 		AddItem(listFooter, 1, 0, false)
-	pages.AddPage("list", listFlex, true, true)
 
-	splitDivider := tview.NewBox().SetBackgroundColor(tcell.ColorNavy)
+	// The frame (design-docs/MasterDetail.md): the pages, the divider, the
+	// layout for the terminal's width, the resize check and the mouse prelude.
+	md := uikit.NewMasterDetail(app, listFlex, list, listHeader, listFooter)
 
 	var (
-		viewingDetail   bool
-		splitMode       bool
-		detailTabs      *uikit.TabbedPane
-		detailHeader    *tview.TextView
-		detailSearch    *uikit.TabSearchBar
-		detailVars      *variables.Pane
-		detailPrimitive tview.Primitive
+		detailPage      *uikit.TabPage // the open host's page
 		currentHostNode *invNode
-		lastTotalWidth  int
 		quitting        atomic.Bool
-		dividerDrag     uikit.DividerDrag
 		selectedNode    *invNode
 		rebuilding      bool
 		currentNodes    []*invNode
@@ -495,14 +485,14 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 
 	detailFooterText := hostsDetailBar
 	splitDetailFooterText := hostsSplitDetailBar
-	help := uikit.NewHelpOverlay(app, pages)
+	help := uikit.NewHelpOverlay(app, md.Pages)
+	md.Hold = help.IsOpen
 	detailCache := NewHostDetailCache()
 
 	pingKnown := map[string]bool{}
 	pingOK := map[string]bool{}
 
 	var showDetail func(n *invNode)
-	var layout func()
 	var rebuildRows func()
 
 	rebuildRows = func() {
@@ -563,69 +553,26 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 			return
 		}
 		target := nodes[newIdx]
-		activeTabName := detailTabs.ActiveName()
+		activeTabName := detailPage.Tabs.ActiveName()
 		expandAncestors(target)
 		selectedNode = target
 		rebuildRows()
 		showDetail(target)
 		for i := 0; i < TabIndexByName(HostDetailTabNames(), activeTabName); i++ {
-			detailTabs.Next()
+			detailPage.Tabs.Next()
 		}
 	}
 
 	showDetail = func(n *invNode) {
-		_, _, totalWidth, _ := pages.GetInnerRect()
+		_, _, totalWidth, _ := md.Pages.GetInnerRect()
 		footer := detailFooterText
 		if totalWidth >= uikit.SplitMinTotalWidth {
 			footer = splitDetailFooterText
 		}
-		detail, tabs, hdr, bar, vars := BuildHostDetailPrimitive(app, stubPath, n.name, playbook, rest, footer, pingKnown[n.name], pingOK[n.name], detailCache)
-		pages.RemovePage("detail")
-		pages.AddPage("detail", detail, true, true)
-		detailTabs, detailHeader, detailSearch, detailPrimitive, detailVars = tabs, hdr, bar, detail, vars
+		page, _ := BuildHostDetailPrimitive(app, stubPath, n.name, playbook, rest, footer, pingKnown[n.name], pingOK[n.name], detailCache)
+		detailPage = page
 		currentHostNode = n
-		viewingDetail = true
-		layout()
-	}
-
-	layout = func() {
-		_, _, totalWidth, _ := pages.GetInnerRect()
-		lastTotalWidth = totalWidth
-		if !viewingDetail {
-			// No host opened yet - full-width tree regardless of terminal
-			// width, matching the live run tree's own rule (design-docs/
-			// TwoPanedLayout.md): a split pane only ever exists once a
-			// drill-down is actually open. splitMode itself is
-			// meaningless until then.
-			splitMode = false
-			pages.SwitchToPage("list")
-			app.SetFocus(list)
-			return
-		}
-		splitMode = totalWidth >= uikit.SplitMinTotalWidth
-		if splitMode {
-			splitFlex := tview.NewFlex().SetDirection(tview.FlexColumn).
-				AddItem(listFlex, dividerDrag.TreeWidth(totalWidth), 0, false).
-				AddItem(splitDivider, uikit.SplitDividerWidth, 0, false).
-				AddItem(detailPrimitive, 0, 1, true)
-			pages.RemovePage("split")
-			pages.AddPage("split", splitFlex, true, true)
-			pages.SwitchToPage("split")
-			// detailTabs, not list, now that a host is actually open -
-			// matching RunHostsListTUI's own choice (and the live run
-			// tree's own drill-down): ↑/↓/PgUp/PgDn/Home/End scroll the
-			// open tab's own content, and Left/Right/n/N hop to the
-			// previous/next host regardless of which widget has real
-			// focus (handleKey intercepts those centrally). A mouse
-			// click/wheel on the tree pane still moves real focus back
-			// onto list for as long as the user navigates there
-			// (TreeList's own MouseHandler), reverting to detailTabs on
-			// the next host selection (showDetail/layout).
-			app.SetFocus(detailTabs.Primitive())
-			return
-		}
-		pages.SwitchToPage("detail")
-		app.SetFocus(detailTabs.Primitive())
+		md.Open(page.Root, page.Tabs.Primitive(), page.Header, page.Search.Primitive())
 	}
 
 	handleRight := func() {
@@ -727,7 +674,7 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		n := currentNodes[index]
 		selectedNode = n
 		rebuildRows()
-		if splitMode && n.kind == invHost {
+		if md.Split() && n.kind == invHost {
 			// Live-sync, matching RunHostsListTUI's own identical
 			// decision: once a detail view is already open and split,
 			// moving the cursor onto a host immediately retargets the
@@ -756,8 +703,8 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyCtrlC {
-			if viewingDetail {
-				detailSearch.CloseComposing()
+			if md.Viewing() {
+				detailPage.Search.CloseComposing()
 			}
 			quitting.Store(true)
 			app.Stop()
@@ -766,15 +713,14 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		if help.HandleKey(event) {
 			return nil
 		}
-		if viewingDetail && detailSearch.IsComposing() {
-			detailSearch.HandleComposingKey(event)
+		if md.Viewing() && detailPage.HandleComposing(event) {
 			return nil
 		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok {
 			return translated
 		}
 		switch {
-		case uikit.IsHelpKey(event) && viewingDetail:
+		case uikit.IsHelpKey(event) && md.Viewing():
 			help.Open(hostDetailHelp, hostDetailHidden(true))
 			return nil
 		case uikit.IsHelpKey(event):
@@ -786,64 +732,34 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		// switch below, so it closes unconditionally even with an active
 		// search (same precedence as handleOutputViewQuit, which also
 		// bypasses Escape's own "clear the search first" nuance).
-		case event.Rune() == 'q' && viewingDetail:
-			viewingDetail = false
-			layout()
+		case event.Rune() == 'q' && md.Viewing():
+			md.Close()
 			return nil
 		case event.Rune() == 'q':
 			quitting.Store(true)
 			app.Stop()
 			return nil
 		}
-		if viewingDetail {
+		if md.Viewing() {
+			// Esc with a search, the Variables tab's keys, Tab/Shift-Tab, /,
+			// n/N while a search is active, y (uikit.TabPage.HandleKey).
+			if detailPage.HandleKey(event) {
+				return nil
+			}
 			switch {
-			case event.Key() == tcell.KeyEscape && detailSearch.HasActive():
-				detailSearch.Clear()
-				return nil
-			case variablesKey(detailTabs, detailVars, detailSearch, event):
-				return nil
 			case event.Key() == tcell.KeyEscape:
-				// Closes the detail view in split mode too now, matching
-				// the live run tree's own drill-down (design-docs/
-				// TwoPanedLayout.md) - no longer gated on !splitMode.
-				viewingDetail = false
-				layout()
+				// Closes the detail view in split mode too, matching the live
+				// run tree's own drill-down (design-docs/TwoPanedLayout.md).
+				md.Close()
 				return nil
-			case event.Key() == tcell.KeyTab:
-				detailTabs.Next()
-				return nil
-			case event.Key() == tcell.KeyBacktab:
-				detailTabs.Prev()
-				return nil
-			// Left/Right are a plain alias for n/N here, same as
-			// RunHostsListTUI's own identical addition - this tree has
-			// only one dimension to hop a host along, so both pairs of
-			// keys do the identical navigateHostDetail call.
-			case event.Key() == tcell.KeyLeft:
+			// Left/Right are a plain alias for n/N here, as in the hosts list:
+			// this tree has one dimension to hop a host along. n/N are match
+			// navigation while a search is active (HandleKey above).
+			case event.Key() == tcell.KeyLeft || event.Rune() == 'N':
 				navigateHostDetail(-1)
 				return nil
-			case event.Key() == tcell.KeyRight:
+			case event.Key() == tcell.KeyRight || event.Rune() == 'n':
 				navigateHostDetail(1)
-				return nil
-			case event.Rune() == 'n':
-				if detailSearch.HasActive() {
-					detailSearch.Next()
-				} else {
-					navigateHostDetail(1)
-				}
-				return nil
-			case event.Rune() == 'N':
-				if detailSearch.HasActive() {
-					detailSearch.Prev()
-				} else {
-					navigateHostDetail(-1)
-				}
-				return nil
-			case event.Rune() == '/':
-				detailSearch.Open()
-				return nil
-			case event.Rune() == 'y':
-				detailSearch.ShowMessage(uikit.CopyActiveTabStatus(detailTabs))
 				return nil
 			}
 		}
@@ -857,7 +773,7 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		// meaningful here), so they're intercepted centrally, the same
 		// way tui.go's own handleRight/handleLeft/E/C are, before ever
 		// reaching list's own InputHandler.
-		if !viewingDetail {
+		if !md.Viewing() {
 			switch {
 			case event.Key() == tcell.KeyRight:
 				handleRight()
@@ -883,52 +799,25 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		if ev, act, handled := help.HandleMouse(event, action); handled {
 			return ev, act
 		}
-		if !viewingDetail {
-			if x, y := event.Position(); uikit.InRect(x, y, listHeader) || uikit.InRect(x, y, listFooter) {
-				return nil, action
-			}
-			return event, action
+		if ev, act, handled := md.HandleMouse(event, action); handled {
+			return ev, act
 		}
-		if splitMode {
-			_, _, totalWidth, _ := pages.GetInnerRect()
-			if ev, handled := dividerDrag.HandleMouse(event, action, splitDivider, 0, totalWidth, layout); handled {
-				return ev, action
-			}
-		}
-		if x, y := event.Position(); uikit.InRect(x, y, detailHeader) || uikit.InRect(x, y, detailSearch.Primitive()) {
-			return nil, action
-		}
-		if action == tview.MouseLeftClick {
-			if x, y := event.Position(); detailTabs.HandleClick(x, y) {
-				return nil, action
-			}
-		}
-		if splitMode {
-			if x, y := event.Position(); uikit.InRect(x, y, listHeader) || uikit.InRect(x, y, listFooter) {
+		// Side by side, the tree pane stays clickable and scrollable and a
+		// click on a host row opens it (see the hosts list); a click in the
+		// detail's tab bar switches tabs.
+		if md.Viewing() && action == tview.MouseLeftClick {
+			if x, y := event.Position(); detailPage.Tabs.HandleClick(x, y) {
 				return nil, action
 			}
 		}
 		return event, action
 	})
 
-	go func() {
-		ticker := time.NewTicker(uikit.SpinnerInterval)
-		defer ticker.Stop()
-		for range ticker.C {
-			if quitting.Load() {
-				return
-			}
-			app.QueueUpdate(func() {
-				_, _, totalWidth, _ := pages.GetInnerRect()
-				if totalWidth != lastTotalWidth {
-					layout()
-					app.ForceDraw()
-				}
-			})
-		}
-	}()
+	// The check for a terminal resize, which changes whether the panes fit
+	// side by side.
+	md.WatchResize(quitting.Load)
 
-	app.SetRoot(pages, true).SetFocus(list)
+	app.SetRoot(md.Pages, true).SetFocus(list)
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "TUI error:", err)
 	}
