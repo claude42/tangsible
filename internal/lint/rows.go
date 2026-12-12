@@ -126,3 +126,26 @@ func plural(n int, word string) string {
 	}
 	return fmt.Sprintf("%d %ss", n, word)
 }
+
+// NextFile returns the path of the file after (delta 1) or before (delta -1)
+// from in tree order, or "" when there is none. With onlyFindings it skips
+// files without findings. from may be a directory, or a file that is not
+// shown (any more): its place in the whole tree counts, so a file that just
+// lost its last finding still has neighbours.
+func NextFile(root *Node, onlyFindings bool, from string, delta int) string {
+	all := map[string]bool{}
+	SetAllExpanded(root, all, true)
+	order := Flatten(root, all)
+	at := rowIndex(order, from)
+	if at < 0 || delta == 0 {
+		return ""
+	}
+	for i := at + delta; i >= 0 && i < len(order); i += delta {
+		n := order[i].Node
+		if n.Dir || (onlyFindings && n.Count == 0) {
+			continue
+		}
+		return n.Path
+	}
+	return ""
+}

@@ -60,7 +60,7 @@ Enter or a click on a file opens its tabs:
    opens a pop-up (`uikit.InfoPopup`) with the findings of that line: rule,
    severity, categories and message. Esc or a click outside closes it.
 
-`e`, or Enter on the Findings tab, opens the editor on the file, at the selected finding's line for vi, vim,
+`e`, Enter or a double click on a finding (Findings tab) opens the editor on the file, at the selected finding's line for vi, vim,
 nvim, nano and emacs (`+LINE`), at the top for any other editor. After the
 editor closes, tangsible lints the file again and refreshes both tabs if the
 file changed.

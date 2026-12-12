@@ -61,7 +61,7 @@ on a narrow one, with up to two tabs:
 *q / Ctrl-C*
 	Quit.
 
-*e*, *Enter* (Findings tab)
+*e*, *Enter* or a double click (Findings tab)
 	Open the file in *$VISUAL* / *$EDITOR*, at the selected finding's line for
 	vi, vim, nvim, nano and emacs. When the file changed, it is linted again.
 

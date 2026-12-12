@@ -235,3 +235,82 @@ func TestE2E_Lint_NextFileInTheTree(t *testing.T) {
 		t.Errorf("filtered tree:\n%s", only)
 	}
 }
+
+// TestE2E_Lint_DoubleClickEditsAtTheFinding: a double click on a finding of the
+// Findings tab opens the editor at that finding's line.
+func TestE2E_Lint_DoubleClickEditsAtTheFinding(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
+	tools := t.TempDir()
+	argsFile := filepath.Join(tools, "args")
+	if err := os.WriteFile(filepath.Join(tools, "vim"), []byte("#!/bin/sh\necho \"$@\" > "+shellQuote(argsFile)+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && EDITOR=%s VISUAL= %s lint", shellQuote(project), shellQuote(filepath.Join(tools, "vim")), shellQuote(bin)), "Enter")
+	s.waitFor("lint: 5 findings in 1 file", 60*time.Second)
+	s.send("Down", "Down", "Down", "Enter")
+	s.waitFor("File: site.yml   5 findings", 5*time.Second)
+
+	// The fifth finding (jinja[spacing], line 8) has rows 11 and 12: header,
+	// tabs, then two rows per finding.
+	click := "\x1b[<0;150;11M\x1b[<0;150;11m"
+	s.send("-l", click+click)
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if data, err := os.ReadFile(argsFile); err == nil {
+			if got := strings.TrimSpace(string(data)); got != "+8 site.yml" {
+				t.Errorf("editor arguments = %q, want %q", got, "+8 site.yml")
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the editor was not started:\n%s", s.capture())
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+}
+
+// TestE2E_Lint_NextFileKeepsTheFindingsTab: after the last finding of a file is
+// fixed (its page then has only a File tab), n opens the next file on the tab
+// the user had chosen, not on the one the last page was forced onto.
+func TestE2E_Lint_NextFileKeepsTheFindingsTab(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
+	site, err := os.ReadFile(filepath.Join(project, "site.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "site2.yml"), site, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tools := t.TempDir()
+	script := "#!/bin/sh\n" +
+		"sed -i 's/^    - shell: echo hi$/    - name: Say hi\\n      ansible.builtin.command: echo hi\\n      changed_when: false/; s/{{foo}}/{{ foo }}/' \"$1\"\n"
+	if err := os.WriteFile(filepath.Join(tools, "ed"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && EDITOR=%s VISUAL= %s lint", shellQuote(project), shellQuote(filepath.Join(tools, "ed")), shellQuote(bin)), "Enter")
+	s.waitFor("lint: 10 findings in 2 files", 60*time.Second)
+
+	s.send("w", "Enter")
+	s.waitFor("File: site.yml   5 findings", 5*time.Second)
+	s.send("e") // fixes site.yml
+	s.waitFor("File: site.yml   0 findings", 60*time.Second)
+
+	s.send("n")
+	page := s.waitFor("File: site2.yml   5 findings", 5*time.Second)
+	if !strings.Contains(page, "command-instead-of-shell") {
+		t.Errorf("site2.yml did not open on the Findings tab:\n%s", page)
+	}
+}

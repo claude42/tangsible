@@ -246,3 +246,34 @@ func TestPopupRows(t *testing.T) {
 		t.Errorf("message has %d lines, want at most 6", n+1)
 	}
 }
+
+func TestNextFile(t *testing.T) {
+	// a.yml, d/b.yml (findings), d/c.yml, e.yml (findings)
+	res := Result{Findings: []Finding{finding("d/b.yml", 1, SevMajor), finding("e.yml", 1, SevMinor)}}
+	root := BuildTree([]string{"a.yml", "d/b.yml", "d/c.yml", "e.yml"}, res, Options{})
+
+	// Tree order: d/, d/b.yml, d/c.yml, a.yml, e.yml (directories first).
+	cases := []struct {
+		only  bool
+		from  string
+		delta int
+		want  string
+	}{
+		{false, "a.yml", 1, "e.yml"},
+		{false, "e.yml", -1, "a.yml"},
+		{false, "e.yml", 1, ""},
+		{false, "d", 1, "d/b.yml"}, // a directory counts by its place
+		{false, "d", -1, ""},
+		{true, "a.yml", 1, "e.yml"},
+		{true, "d/b.yml", 1, "e.yml"}, // d/c.yml and a.yml have no findings
+		{true, "e.yml", -1, "d/b.yml"},
+		{true, "d/c.yml", 1, "e.yml"}, // from a file that is not shown
+		{true, "d/c.yml", -1, "d/b.yml"},
+		{true, "nowhere.yml", 1, ""},
+	}
+	for _, c := range cases {
+		if got := NextFile(root, c.only, c.from, c.delta); got != c.want {
+			t.Errorf("NextFile(only=%v, %q, %d) = %q, want %q", c.only, c.from, c.delta, got, c.want)
+		}
+	}
+}

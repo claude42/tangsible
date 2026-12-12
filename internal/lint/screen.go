@@ -118,8 +118,9 @@ func runLintTUI(cwd string, named []string) {
 		rows         []Row
 		rebuilding   bool
 		detail       *detailView
-		viewing      bool // the detail page is showing
-		splitMode    bool // tree and detail side by side (meaningful while viewing)
+		viewing      bool   // the detail page is showing
+		preferTab    string // the tab the user last chose; a file without findings has no Findings tab, which must not change it
+		splitMode    bool   // tree and detail side by side (meaningful while viewing)
 		lastWidth    int
 		dividerDrag  uikit.DividerDrag
 
@@ -231,7 +232,7 @@ func runLintTUI(cwd string, named []string) {
 		rebuildRows()
 		// Side by side, the detail follows the tree's cursor.
 		if splitMode && viewing && !n.Dir && n.Path != detail.path {
-			openDetail(n.Path, detail.tabs.ActiveName(), 0)
+			openDetail(n.Path, preferTab, 0)
 		}
 	})
 
@@ -299,52 +300,21 @@ func runLintTUI(cwd string, named []string) {
 		if root == nil {
 			return
 		}
-		tree := root
-		if onlyFindings {
-			tree = root.OnlyFindings()
-		}
-		all := map[string]bool{}
-		SetAllExpanded(tree, all, true)
-		order := Flatten(tree, all)
 		from := selectedPath
 		if viewing && detail != nil {
 			from = detail.path
 		}
-		at := rowIndex(order, from)
-		if at < 0 {
+		path := NextFile(root, onlyFindings, from, delta)
+		if path == "" {
 			return
 		}
-		target := -1
-		if delta > 0 {
-			for i := at + 1; i < len(order); i++ {
-				if !order[i].Node.Dir {
-					target = i
-					break
-				}
-			}
-		} else {
-			for i := at - 1; i >= 0; i-- {
-				if !order[i].Node.Dir {
-					target = i
-					break
-				}
-			}
-		}
-		if target < 0 {
-			return
-		}
-		path := order[target].Node.Path
 		for p := parentPath(path); p != ""; p = parentPath(p) {
 			expanded[p] = true
 		}
 		selectedPath = path
 		rebuildRows()
 		if open {
-			tab := ""
-			if detail != nil {
-				tab = detail.tabs.ActiveName()
-			}
-			openDetail(path, tab, 0)
+			openDetail(path, preferTab, 0)
 		}
 	}
 
@@ -394,7 +364,7 @@ func runLintTUI(cwd string, named []string) {
 				status()
 				rebuildRows()
 				if viewing && detail != nil && detail.path == path {
-					openDetail(path, detail.tabs.ActiveName(), detail.sel)
+					openDetail(path, preferTab, detail.sel)
 				}
 			})
 		}()
@@ -547,9 +517,11 @@ func runLintTUI(cwd string, named []string) {
 				detail.selectFinding(len(detail.findings)-1, true)
 			case event.Key() == tcell.KeyTab:
 				detail.tabs.Next()
+				preferTab = detail.tabs.ActiveName()
 				app.SetFocus(detail.tabs.Primitive())
 			case event.Key() == tcell.KeyBacktab:
 				detail.tabs.Prev()
+				preferTab = detail.tabs.ActiveName()
 				app.SetFocus(detail.tabs.Primitive())
 			case event.Rune() == '/':
 				if detail.onFindings() {
@@ -595,6 +567,14 @@ func runLintTUI(cwd string, named []string) {
 			}
 			return nil, tview.MouseConsumed
 		}
+		// A double click on a finding edits the file at its line, like Enter.
+		if viewing && action == tview.MouseLeftDoubleClick {
+			if i, ok := detail.findingAt(x, y); ok {
+				detail.selectFinding(i, true)
+				editFile(detail.path, detail.line())
+				return nil, tview.MouseConsumed
+			}
+		}
 		if viewing && action == tview.MouseLeftClick {
 			if line, found := detail.popupAt(x, y); len(found) > 0 {
 				popup.Show(fmt.Sprintf("Line %d", line), PopupRows(found), x, y)
@@ -615,6 +595,7 @@ func runLintTUI(cwd string, named []string) {
 				return nil, action
 			}
 			if action == tview.MouseLeftClick && detail.tabs.HandleClick(x, y) {
+				preferTab = detail.tabs.ActiveName()
 				app.SetFocus(detail.tabs.Primitive())
 				return nil, action
 			}

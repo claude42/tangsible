@@ -206,6 +206,20 @@ func (d *detailView) copyStatus() string {
 	return uikit.CopyActiveTabStatus(d.tabs)
 }
 
+// findingAt returns the finding shown at screen cell (x, y) of the Findings
+// tab (either of its two lines).
+func (d *detailView) findingAt(x, y int) (int, bool) {
+	if d.list == nil || !d.onFindings() {
+		return 0, false
+	}
+	ix, iy, iw, ih := d.list.GetInnerRect()
+	if x < ix || x >= ix+iw || y < iy || y >= iy+ih {
+		return 0, false
+	}
+	i := (d.list.GetOffset() + y - iy) / 2
+	return i, i < len(d.findings)
+}
+
 // onFile reports whether the File tab is showing.
 func (d *detailView) onFile() bool { return d.tabs.ActiveName() == tabFile }
 

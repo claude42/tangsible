@@ -64,6 +64,21 @@ func TestDetailPopupAtAndDraw(t *testing.T) {
 		t.Errorf("a cell outside the text matched")
 	}
 
+	// findingAt: two rows per finding on the Findings tab.
+	d.tabs.SetActiveByName(tabFindings)
+	d.root.Draw(screen)
+	lx, ly, _, _ := d.list.GetInnerRect()
+	for y, want := range map[int]int{ly: 0, ly + 1: 0, ly + 2: 1, ly + 5: 2} {
+		if i, ok := d.findingAt(lx+2, y); !ok || i != want {
+			t.Errorf("findingAt(row %d) = %d, %v; want %d", y-ly, i, ok, want)
+		}
+	}
+	if _, ok := d.findingAt(lx+2, ly+6); ok {
+		t.Error("a row below the last finding matched")
+	}
+	d.tabs.SetActiveByName(tabFile)
+	d.root.Draw(screen)
+
 	var p uikit.InfoPopup
 	p.Show("Line 5", PopupRows(found), ix+3, row(5))
 	p.Draw(screen)

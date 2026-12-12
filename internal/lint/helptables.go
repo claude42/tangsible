@@ -72,6 +72,7 @@ var lintDetailHelp = uikit.HelpScreen{
 		}},
 		{Title: "Actions", Entries: []uikit.HelpEntry{
 			{Keys: "e, Enter (Findings)", Desc: "Edit the file at the selected finding's line (vi, vim, nvim, nano, emacs); it is linted again when it changed"},
+			{Keys: "Double-click (Findings)", Desc: "Edit the file at that finding's line"},
 			{Keys: "Click (File)", Desc: "On a line with a finding: a pop-up with the rule, severity, categories and message"},
 			{Keys: "/", Desc: "Search the File tab; n / N then step through matches"},
 			{Keys: "y", Desc: "Copy the rule's URL (Findings) or the tab (File)"},
