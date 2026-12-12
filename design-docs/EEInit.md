@@ -136,6 +136,12 @@ Inspection failures degrade to `TODO` comments, never to guessed values.
    `dependencies.galaxy`, with their versions. Detected collections it doesn't
    list are **added** (marked as detected). Role entries in it are carried
    over as-is.
+   **`bindep.txt`**: if the project has one (next to the playbook, else in the
+   working directory), its entries are copied into `dependencies.system` in
+   file order, commented with the file's name. Detected system packages
+   follow, without those the file already lists. A project `requirements.txt`
+   is not read: it usually lists the developer's tools (ansible-lint,
+   molecule), not what the image needs.
 5. **Versions**: a `requirements.yml` version wins; otherwise the host's
    installed version (`ansible-galaxy collection list`); otherwise the newest
    compatible version on Galaxy (see "Pinning from Galaxy"); otherwise unpinned

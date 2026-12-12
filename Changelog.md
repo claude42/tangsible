@@ -22,6 +22,7 @@
 - Tangsible now targets ansible-core 2.19 and newer
 - `notify_playbook_finished` and `notify_task_failed` default to `"osc9"` (were `"off"`); set `"off"` to turn them off
 - `tangsible ee init` now takes into account additional potential binary or Python dependencies of specific modules, lookups, filters or inventory plugins
+- `tangsible ee init` now copies the entries of a project `bindep.txt` into the draft
 - `tangsible ee init --ansible-core <version>`: installs that ansible-core version on top of the base image and pins every collection to its newest version that admits it
 - `tangsible ee init`: the newest backup of the draft is now always `execution-environment.yml.1`; older ones move up
 - `tangsible debug`: vaulted values inside other strings are masked by the same rules as ansible-core 2.22 (short secrets only as whole words); `role_path` and other magic variables are never searched

@@ -146,6 +146,8 @@ execution-environment.yml. The drafting is pure; host/probe/run do the I/O.
   blocks, handlers, `action:`/`local_action:`, `collections:`), plus `Todo`s
   for what is templated, and the `command`/`shell` tasks that run on the
   controller (`Command`).
+- **bindep.go** - `FindBindep`/`ParseBindep`: the project's `bindep.txt`
+  entries for `dependencies.system`.
 - **binaries.go** - `ScanBinaries`: the binaries those commands run (a small
   shell tokenizer: segments, quotes, builtins, wrappers, heredocs).
 - **lookups.go** - `ScanLookups`/`ScanTemplate`: the lookup plugins used (in

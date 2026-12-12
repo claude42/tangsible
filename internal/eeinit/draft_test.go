@@ -1,6 +1,8 @@
 package eeinit
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -515,5 +517,47 @@ func TestCorePin(t *testing.T) {
 		if got := CorePin(in); got != want {
 			t.Errorf("CorePin(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestParseBindep(t *testing.T) {
+	got := ParseBindep([]byte("# system packages\nrsync [platform:rpm]   # for synchronize\n\n  libxml2-dev [platform:dpkg]\n"))
+	want := []string{"rsync [platform:rpm]", "libxml2-dev [platform:dpkg]"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ParseBindep = %q, want %q", got, want)
+	}
+}
+
+func TestDraftBindepFirstThenDetected(t *testing.T) {
+	got, _ := Draft(Inputs{Playbook: "site.yml", Base: "img:1", Facts: microFacts,
+		Bindep: []string{"zip", "rsync"}, BindepPath: "bindep.txt",
+		Implied: Implied{System: []StanzaEntry{{"rsync", "c1"}, {"jq", "c2"}}}})
+	var v struct {
+		Dependencies struct {
+			System []string `yaml:"system"`
+		} `yaml:"dependencies"`
+	}
+	if err := yaml.Unmarshal([]byte(got), &v); err != nil {
+		t.Fatalf("not valid: %v\n%s", err, got)
+	}
+	if want := []string{"zip", "rsync", "jq"}; !reflect.DeepEqual(v.Dependencies.System, want) {
+		t.Errorf("system = %q, want %q\n%s", v.Dependencies.System, want, got)
+	}
+	if !strings.Contains(got, "- zip   # bindep.txt") || !strings.Contains(got, "System packages from bindep.txt") {
+		t.Errorf("source not named:\n%s", got)
+	}
+}
+
+func TestFindBindep(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "bindep.txt"), []byte("rsync\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, path, err := FindBindep(dir, t.TempDir())
+	if err != nil || !reflect.DeepEqual(got, []string{"rsync"}) || path == "" {
+		t.Errorf("FindBindep = %q, %q, %v", got, path, err)
+	}
+	if got, path, _ := FindBindep(t.TempDir(), t.TempDir()); got != nil || path != "" {
+		t.Errorf("none: %q, %q", got, path)
 	}
 }

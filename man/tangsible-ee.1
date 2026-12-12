@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-ee" "1" "2026-12-06" "Tangsible" "Tangsible Manual"
+.TH "tangsible-ee" "1" "2026-12-12" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -62,6 +62,9 @@ non-pre-release version on Galaxy that admits the image'\&s ansible-core
 (marked \fBfrom Galaxy\fR), or left unpinned with a comment saying why.\& Galaxy
 is not asked when \fBGALAXY_SERVER_LIST\fR is configured, and a failed lookup
 never fails the command.\&
+.IP \(bu 4
+System packages from a \fBbindep.\&txt\fR next to the playbook or in the current
+directory, in its order, before the detected ones.\&
 .IP \(bu 4
 The base image'\&s package manager, Python and ansible-core, taken with
 \fBpodman\fR.\& The image is pulled if missing (see \fBpull_policy\fR).\&

@@ -327,6 +327,10 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	bindep, bindepPath, err := FindBindep(filepath.Dir(abs), cwd)
+	if err != nil {
+		return err
+	}
 
 	core := facts.AnsibleCore
 	if opts.AnsibleCore != "" {
@@ -344,6 +348,8 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		Todos:            todos,
 		Requirements:     req,
 		RequirementsPath: reqPath,
+		Bindep:           bindep,
+		BindepPath:       bindepPath,
 		Installed:        installed,
 		Requires:         InstalledRequires(neededNames(needed, req), installedDirs),
 		Galaxy:           galaxy,

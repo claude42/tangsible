@@ -47,6 +47,8 @@ The draft contains:
   (marked *from Galaxy*), or left unpinned with a comment saying why. Galaxy
   is not asked when *GALAXY_SERVER_LIST* is configured, and a failed lookup
   never fails the command.
+- System packages from a *bindep.txt* next to the playbook or in the current
+  directory, in its order, before the detected ones.
 - The base image's package manager, Python and ansible-core, taken with
   *podman*. The image is pulled if missing (see *pull_policy*).
 - A commented *tags* stanza (the project directory's name plus *-ee:latest*) to
