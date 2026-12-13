@@ -355,6 +355,22 @@ func TestDraftBinariesResolved(t *testing.T) {
 	assertValidYAML(t, got)
 }
 
+func TestDraftBindepAnswersBinaryTodos(t *testing.T) {
+	got, rep := Draft(Inputs{Playbook: "site.yml", Base: "img:1", Facts: microFacts, ResolvePackages: true,
+		Bindep: []string{"b", "iputils"}, BindepPath: "bindep.txt",
+		Binaries: []BinaryNeed{
+			{Name: "ip", Locs: []string{"site.yml:9"}, Packages: []string{"a", "b"}},
+			{Name: "ping", Locs: []string{"s.yml:1"}, Packages: []string{"iputils"}},
+			{Name: "yq", Locs: []string{"s.yml:2"}, Packages: []string{"c", "d"}}}})
+	if strings.Contains(got, `binary "ip"`) || strings.Contains(got, `binary "ping"`) || !strings.Contains(got, `binary "yq"`) || rep.Todos != 1 {
+		t.Errorf("only yq stays a TODO (report %+v):\n%s", rep, got)
+	}
+	if strings.Count(got, "iputils") != 1 {
+		t.Errorf("iputils listed once:\n%s", got)
+	}
+	assertValidYAML(t, got)
+}
+
 func TestDraftBinariesOnlyTodosStayComments(t *testing.T) {
 	got, rep := Draft(Inputs{Playbook: "site.yml", Base: "img:1", Facts: microFacts, ResolvePackages: true,
 		Binaries: []BinaryNeed{{Name: "ip", Locs: []string{"site.yml:9"}, Packages: []string{"a", "b"}}, {Name: "yq", Locs: []string{"s.yml:1"}}}})

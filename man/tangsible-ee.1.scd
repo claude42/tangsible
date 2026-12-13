@@ -48,7 +48,9 @@ The draft contains:
   is not asked when *GALAXY_SERVER_LIST* is configured, and a failed lookup
   never fails the command.
 - System packages from a *bindep.txt* next to the playbook or in the current
-  directory, in its order, before the detected ones.
+  directory, in its order, before the detected ones. A binary that
+  *--resolve-packages* found several packages for is no longer a *# TODO* once
+  the file lists one of them.
 - The base image's package manager, Python and ansible-core, taken with
   *podman*. The image is pulled if missing (see *pull_policy*).
 - A commented *tags* stanza (the project directory's name plus *-ee:latest*) to

@@ -40,6 +40,30 @@ func FindBindep(playbookDir, cwd string) ([]string, string, error) {
 	return nil, "", nil
 }
 
+// bindepNames is the package names of bindep entries: the first word of each,
+// without the platform selector.
+func bindepNames(bindep []string) map[string]bool {
+	names := map[string]bool{}
+	for _, b := range bindep {
+		if f := strings.Fields(b); len(f) > 0 {
+			names[f[0]] = true
+		}
+	}
+	return names
+}
+
+// providedByBindep says whether one of the packages that provide the binary
+// is among the listed names: the project has chosen, so the draft neither adds
+// it again nor asks the user to choose.
+func providedByBindep(b BinaryNeed, listed map[string]bool) bool {
+	for _, p := range b.Packages {
+		if listed[p] {
+			return true
+		}
+	}
+	return false
+}
+
 // withBindep puts the project's bindep entries (file order, commented with
 // their file) in front of the detected ones; a detected package the file
 // lists as well is not repeated.
@@ -52,8 +76,9 @@ func withBindep(bindep []string, path string, detected []StanzaEntry) []StanzaEn
 			out = append(out, StanzaEntry{b, path})
 		}
 	}
+	names := bindepNames(bindep)
 	for _, e := range detected {
-		if !have[e.Package] {
+		if f := strings.Fields(e.Package); !have[e.Package] && !(len(f) > 0 && names[f[0]]) {
 			out = append(out, e)
 		}
 	}

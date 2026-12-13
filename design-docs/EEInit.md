@@ -139,7 +139,10 @@ Inspection failures degrade to `TODO` comments, never to guessed values.
    **`bindep.txt`**: if the project has one (next to the playbook, else in the
    working directory), its entries are copied into `dependencies.system` in
    file order, commented with the file's name. Detected system packages
-   follow, without those the file already lists. A project `requirements.txt`
+   follow, without those the file already lists (by package name, so `iputils`
+   in the file and `iputils [platform:rpm]` detected are one entry). A
+   controller-side binary with several candidate packages stays a `# TODO` only
+   if none of its candidates is in the file: listing one answers the question. A project `requirements.txt`
    is not read: it usually lists the developer's tools (ansible-lint,
    molecule), not what the image needs. `--python-requirements <file>` names a
    pip requirements file explicitly (for an image that should contain

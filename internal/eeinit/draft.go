@@ -641,7 +641,11 @@ func binaryPlan(in Inputs, rep *Report) (list []string, system []StanzaEntry, to
 	case "dpkg":
 		selector = " [platform:dpkg]"
 	}
+	listed := bindepNames(in.Bindep)
 	for _, b := range in.Binaries {
+		if providedByBindep(b, listed) {
+			continue // the project's bindep.txt already names a package that provides it
+		}
 		switch len(b.Packages) {
 		case 0:
 			todos = append(todos, fmt.Sprintf("binary %q (%s): no package found", b.Name, locsText(b.Locs)))

@@ -64,7 +64,9 @@ is not asked when \fBGALAXY_SERVER_LIST\fR is configured, and a failed lookup
 never fails the command.\&
 .IP \(bu 4
 System packages from a \fBbindep.\&txt\fR next to the playbook or in the current
-directory, in its order, before the detected ones.\&
+directory, in its order, before the detected ones.\& A binary that
+\fB--resolve-packages\fR found several packages for is no longer a \fB# TODO\fR once
+the file lists one of them.\&
 .IP \(bu 4
 The base image'\&s package manager, Python and ansible-core, taken with
 \fBpodman\fR.\& The image is pulled if missing (see \fBpull_policy\fR).\&
