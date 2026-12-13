@@ -359,25 +359,7 @@ func RenderTemplate(ctx context.Context, stubPath, outputPath, hostname string, 
 	cmd.Stderr = &stderr
 	out, runErr := cmd.Output()
 
-	var raw json.RawMessage
-	scanner := bufio.NewScanner(bytes.NewReader(out))
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var ev playbook.RawEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			continue
-		}
-		switch ev.Event {
-		case "v2_runner_on_ok", "v2_runner_on_failed", "v2_runner_on_unreachable":
-			if hostRaw, ok := ev.Hosts[hostname]; ok {
-				raw = hostRaw
-			}
-		}
-	}
+	raw := playbook.LastHostResult(out, hostname)
 
 	if raw == nil {
 		msg := strings.TrimSpace(stderr.String())

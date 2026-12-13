@@ -25,7 +25,6 @@
 package session
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -297,30 +296,8 @@ func renderTaskValues(taskPath, wrapped, host string, rest []string, extraVarsFi
 	cmd.Stderr = &stderr
 	out, runErr := cmd.Output()
 
-	// Same event-scanning approach as RenderTemplate (template.go): scan
-	// every line for our one host's own result on the one task this stub
-	// ever runs, keeping only the last match (the delegated task's own
-	// completion, overwriting any earlier event for the same host - e.g.
-	// an ignored Gathering Facts unreachable).
-	var raw json.RawMessage
-	scanner := bufio.NewScanner(bytes.NewReader(out))
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var ev playbook.RawEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			continue
-		}
-		switch ev.Event {
-		case "v2_runner_on_ok", "v2_runner_on_failed", "v2_runner_on_unreachable":
-			if hostRaw, ok := ev.Hosts[host]; ok {
-				raw = hostRaw
-			}
-		}
-	}
+	// Our one host's own result on the one task this stub ever runs.
+	raw := playbook.LastHostResult(out, host)
 
 	if raw == nil {
 		msg := strings.TrimSpace(stderr.String())

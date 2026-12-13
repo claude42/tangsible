@@ -15,7 +15,6 @@
 package host
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -166,33 +165,21 @@ func runHostStubEvents(stubPath, hostname string, rest []string, extraEnv []stri
 	// points straight at the real cause instead of leaving it a mystery.
 	otherHosts := map[string]bool{}
 	eventCount := 0
-	nonJSONLines := 0
-	scanner := bufio.NewScanner(bytes.NewReader(out))
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var ev playbook.RawEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			nonJSONLines++
-			continue
-		}
+	nonJSONLines := playbook.ScanEvents(out, func(ev playbook.RawEvent) {
 		eventCount++
 		for h := range ev.Hosts {
 			if h != hostname {
 				otherHosts[h] = true
 			}
 		}
-		switch ev.Event {
-		case "v2_runner_on_ok", "v2_runner_on_failed", "v2_runner_on_unreachable":
-			if hostRaw, ok := ev.Hosts[hostname]; ok {
-				raw = hostRaw
-				events = append(events, hostRaw)
-			}
+		if !playbook.IsHostResultEvent(ev.Event) {
+			return
 		}
-	}
+		if hostRaw, ok := ev.Hosts[hostname]; ok {
+			raw = hostRaw
+			events = append(events, hostRaw)
+		}
+	})
 
 	if raw == nil {
 		msg := strings.TrimSpace(stderr.String())
