@@ -249,6 +249,106 @@ whole tree is copied, not only the YAML files.
 * The config files carry other keys a copy must keep; only `write_list` goes.
   ansible-lint may find the config by other names than the three above.
 
+## Running ansible-lint in an execution environment
+
+Status: design (2026-12-13), not built. Today `lint` runs ansible-lint on the
+host only.
+
+The host's ansible-lint is often old (Debian 13 ships 25.2.1), and its
+ansible-core and collections can differ from what a run uses. An image can
+carry a current ansible-lint and the project's collections. The stock
+community images have no ansible-lint: the user builds one
+(`tangsible ee init --python-requirements`, `ee build`).
+
+### Choosing the image
+
+* `[lint] image` names it. `--ee <image>` (also `--ee=<image>`) overrides it
+  for one run and `--no-ee` forces the host, exactly as for `run`
+  (`config.ExtractEEFlags`). Nothing else selects it: never
+  `[execution_environment] image` (the image of `run`) and no check whether
+  that one contains ansible-lint.
+* The other keys of `[execution_environment]` apply: the container is built by
+  `runner.NewToolCommand` from the same settings as every other tool run, with
+  `[lint] image` in place of `image`, so `engine`, `network`, `selinux`,
+  `run_as_root`, `pull_policy`, `pull_arguments`, `extra_mounts`, `pass_env`,
+  `set_env` and `container_options` work as there. Not applied: `ssh_agent`,
+  `ssh_known_hosts` and `ssh_dir` (lint never connects to a host, so the
+  container gets no agent or keys) and `read_only` (the copy is written by the
+  fix run).
+* With an image set, every problem is an error before the screen opens, never
+  a fall back to the host: no podman, the image cannot be pulled (under
+  `pull_policy`), ansible-lint is missing from it (`ansible-lint --version`
+  in the container is the check that `Available()` does on the host today).
+* A missing `git` in the image is a warning, once: ansible-lint then walks the
+  tree and ignores the copy's exclude file, so entries that git ignores are
+  linted.
+
+### What runs where
+
+On the host: finding the files (`git ls-files`), building the copy, and
+`ansible-config dump`. In the container: ansible-lint, nothing else: the
+lint run, the fix run and every one-file run after an edit or `F`. One
+container per ansible-lint run (about a second to start), none kept between
+runs. Quitting or Ctrl-C ends the engine process and the container as it does
+for `run`. The top bar shows `EE: image`.
+
+### Mounts
+
+* The copy, read-write, at its own path, as the container's working directory.
+  The fix run writes only there.
+* The real project directory, **read-only**, at its own path. It covers the
+  links in the copy to git-ignored files and directories (a vault password
+  file, `.venv`) and absolute paths into the project that an `ansible.cfg`
+  names. The one thing that must never happen, a fix writing through a link,
+  is then ruled out by the mount, not only by the copy's exclude file. A link
+  whose target lies outside the project is mounted read-only on its own.
+* What the configuration names outside the project (next section).
+
+### Host paths named by the configuration
+
+`run` knows its host paths from its arguments. `lint` has none, but the
+syntax check ansible-lint runs per playbook reads `ansible.cfg`, which can
+name files outside the project (`vault_password_file = ~/.vault_pass`,
+`private_key_file`, `inventory`). In the container those do not exist, and
+`~` is the container user's home, so every playbook would get an
+`internal-error` finding.
+
+The method is the one `run` uses for the fact cache and the log
+(`ExecutionEnvironments.md`, `ee.StatePaths`): ask `ansible-config dump` on the
+host, in the real project directory, for the effective settings.
+
+* A setting counts when its origin is not `default`, its type is a path (the
+  metadata of `ansible-config list --format json`, as `EE-NavigatorComparison.md`
+  item 3 describes) and it names a credential or an inventory: the vault
+  password file, the vault identity list, the private key, the inventory, and
+  `ANSIBLE_CONFIG` itself.
+* A value inside the project needs nothing (the read-only project mount).
+  A value outside it, with `~` and `$VAR` expanded and made absolute, is
+  mounted read-only at its own path **and** passed as the matching `ANSIBLE_*`
+  variable with that absolute value, because the `ansible.cfg` in the copy
+  still says `~/.vault_pass`.
+* Roles, collections, module and plugin paths are not forwarded: the image is
+  meant to provide them, and a path inside the project is in the copy.
+* A value that does not exist is left alone; ansible reports it as it would on
+  the host.
+
+### Identity
+
+As for `run`: the container runs as the user (`--userns=keep-id`, the home
+tmpfs) or as root with `run_as_root`, so the files the fix run writes into the
+copy can be read afterwards.
+
+### Open
+
+* Roles and collections paths from the host's configuration are not forwarded
+  (above), so a collection kept outside the project and outside the image is
+  not found. `extra_mounts` plus `set_env` (`ANSIBLE_COLLECTIONS_PATH`) are the
+  way to add one by hand; add an automatic forward only if that becomes a
+  chore.
+* Checked on ansible-lint 26.11.1 (ansible-core 2.22.1) on 2026-12-13: the
+  lint tests and the lint e2e tests pass unchanged. The JSON has the line under
+  `positions` where 25.x had `lines`; the parser reads both.
+
 ## Problems
 
 * **`write_list` changes files.** With the key in the project's
@@ -260,7 +360,8 @@ whole tree is copied, not only the YAML files.
   runs in the scratch copy, so the litter goes with the copy.
   `AnsibleInternals.md`.
 * **Execution environments.** ansible-lint runs on the host (an EE rarely
-  has it), so its ansible-core can differ from the one a run uses.
+  has it), so its ansible-core can differ from the one a run uses. Running it
+  in an image of the user's own is designed, not built (above).
 * **Noise.** ansible-lint is chatty (casing, FQCN, formatting). Its own
   config (`.ansible-lint`: profile, `skip_list`, `warn_list`) is the knob;
   tangsible adds none.
