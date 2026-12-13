@@ -191,6 +191,8 @@ execution-environment.yml. The drafting is pure; host/probe/run do the I/O.
   controller (`Command`).
 - **bindep.go** - `FindBindep`/`ParseBindep`: the project's `bindep.txt`
   entries for `dependencies.system`.
+- **pipreq.go** - `ReadPipRequirements`/`ParsePipRequirements`: the file named
+  by `--python-requirements`, for `dependencies.python`.
 - **binaries.go** - `ScanBinaries`: the binaries those commands run (a small
   shell tokenizer: segments, quotes, builtins, wrappers, heredocs).
 - **lookups.go** - `ScanLookups`/`ScanTemplate`: the lookup plugins used (in

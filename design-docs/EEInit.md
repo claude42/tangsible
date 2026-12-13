@@ -141,7 +141,13 @@ Inspection failures degrade to `TODO` comments, never to guessed values.
    file order, commented with the file's name. Detected system packages
    follow, without those the file already lists. A project `requirements.txt`
    is not read: it usually lists the developer's tools (ansible-lint,
-   molecule), not what the image needs.
+   molecule), not what the image needs. `--python-requirements <file>` names a
+   pip requirements file explicitly (for an image that should contain
+   ansible-lint, for `lint` in an EE): its entries go into `dependencies.python`
+   in file order, commented with the file's name, before the detected ones; a
+   detected package the file names too, in any version, is not repeated. Pip
+   option lines (`-r`, `-e`, `--index-url`) are not copied; each is reported
+   on stderr.
 5. **Versions**: a `requirements.yml` version wins; otherwise the host's
    installed version (`ansible-galaxy collection list`); otherwise the newest
    compatible version on Galaxy (see "Pinning from Galaxy"); otherwise unpinned

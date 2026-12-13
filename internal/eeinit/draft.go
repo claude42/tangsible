@@ -33,6 +33,10 @@ type Inputs struct {
 	// file); they go into dependencies.system.
 	Bindep     []string
 	BindepPath string
+	// PipRequirements are the entries of the --python-requirements file
+	// (PipPath names it); they go into dependencies.python.
+	PipRequirements []string
+	PipPath         string
 	// Installed maps a collection to its version on this host.
 	Installed map[string]string
 	// Galaxy is what Galaxy said about the collections that were asked
@@ -197,14 +201,23 @@ func Draft(in Inputs) (string, Report) {
 	// and the packages the rules table implies (it names them itself). A
 	// binary with several or no providers stays a TODO inside the system:
 	// list, so there is never a second system: key.
-	python := mergeEntries(in.Implied.Pip)
+	python := withPipRequirements(in.PipRequirements, in.PipPath, mergeEntries(in.Implied.Pip))
 	system := withBindep(in.Bindep, in.BindepPath, mergeEntries(append(binSystem, in.Implied.System...)))
 	if len(python)+len(system) > 0 {
-		if len(in.Bindep) > 0 {
+		switch {
+		case len(in.PipRequirements) > 0 && len(in.Bindep) > 0:
+			dw("  # Python packages from %s and system packages from %s, then packages that lookups,", in.PipPath, in.BindepPath)
+			dw("  # controller-side modules and binaries used by the playbook need and their collections or the base image don't provide.")
+			dw("  # Delete an entry you don't want:")
+		case len(in.PipRequirements) > 0:
+			dw("  # Python packages from %s, then packages that lookups, controller-side modules and", in.PipPath)
+			dw("  # binaries used by the playbook need and their collections or the base image don't provide.")
+			dw("  # Delete an entry you don't want:")
+		case len(in.Bindep) > 0:
 			dw("  # System packages from %s, then packages that lookups, controller-side modules and", in.BindepPath)
 			dw("  # binaries used by the playbook need and their collections or the base image don't provide.")
 			dw("  # Delete an entry you don't want:")
-		} else {
+		default:
 			dw("  # Packages that lookups, controller-side modules and binaries used by the playbook need,")
 			dw("  # which their collections or the base image don't provide. Delete an entry you don't want:")
 		}

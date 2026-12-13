@@ -42,6 +42,9 @@ type Options struct {
 	// AnsibleCore (--ansible-core) is the ansible-core version the image
 	// shall have, installed on top of the base image's.
 	AnsibleCore string
+	// PythonRequirements (--python-requirements) is a pip requirements file
+	// whose entries go into dependencies.python, before the detected ones.
+	PythonRequirements string
 	// Tags are the image names (-t/--tag, repeatable) written into the
 	// definition's options.tags instead of the commented suggestion.
 	Tags []string
@@ -49,7 +52,8 @@ type Options struct {
 
 // ParseArgs reads the arguments after "ee": the subcommand init, an
 // optional playbook, -f/--file <file>, --base <image>, --resolve-packages,
-// --no-backup, --offline, --latest, --ansible-core and -t/--tag (repeatable).
+// --no-backup, --offline, --latest, --ansible-core, --python-requirements and
+// -t/--tag (repeatable).
 func ParseArgs(args []string) (Options, error) {
 	var o Options
 	if len(args) == 0 || args[0] != "init" {
@@ -79,6 +83,16 @@ func ParseArgs(args []string) (Options, error) {
 			o.Base = strings.TrimPrefix(a, "--base=")
 		case a == "--resolve-packages":
 			o.ResolvePackages = true
+		case a == "--python-requirements":
+			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
+				return o, errors.New("--python-requirements needs a file")
+			}
+			i++
+			o.PythonRequirements = args[i]
+		case strings.HasPrefix(a, "--python-requirements="):
+			if o.PythonRequirements = strings.TrimPrefix(a, "--python-requirements="); o.PythonRequirements == "" {
+				return o, errors.New("--python-requirements needs a file")
+			}
 		case a == "--no-backup":
 			o.NoBackup = true
 		case a == "-t" || a == "--tag":
@@ -159,7 +173,7 @@ func containsBaseFlag(args []string) bool {
 }
 
 // Usage is the synopsis printed with a usage error.
-const Usage = "usage: tangsible ee init [-f file] [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core version] [-t tag ...] [playbook.yml]"
+const Usage = "usage: tangsible ee init [-f file] [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core version] [--python-requirements file] [-t tag ...] [playbook.yml]"
 
 // RunEEVerb is `tangsible ee init ...`; it returns the exit code. (ee verify
 // is internal/eeverify's.)
@@ -196,6 +210,18 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	}
 	if err := CheckOutputPath(out); err != nil {
 		return err
+	}
+	var pipReqs, pipSkipped []string
+	pipPath := ""
+	if opts.PythonRequirements != "" {
+		var err error
+		pipReqs, pipSkipped, pipPath, err = ReadPipRequirements(opts.PythonRequirements, cwd)
+		if err != nil {
+			return fmt.Errorf("--python-requirements: %v", err)
+		}
+		for _, l := range pipSkipped {
+			fmt.Fprintf(stderr, "tangsible: %s: %q is an option, not a requirement; not copied\n", pipPath, l)
+		}
 	}
 	playbook := opts.Playbook
 	if playbook == "" {
@@ -350,6 +376,8 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		RequirementsPath: reqPath,
 		Bindep:           bindep,
 		BindepPath:       bindepPath,
+		PipRequirements:  pipReqs,
+		PipPath:          pipPath,
 		Installed:        installed,
 		Requires:         InstalledRequires(neededNames(needed, req), installedDirs),
 		Galaxy:           galaxy,

@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-ee" "1" "2026-12-12" "Tangsible" "Tangsible Manual"
+.TH "tangsible-ee" "1" "2026-12-13" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -15,7 +15,7 @@ tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, b
 .PP
 \fBtangsible ee\fR <init | verify | build | push | inspect> [\fIoptions\fR .\&.\&.\&] [\fIplaybook.\&yml\fR | \fIimage\fR]
 .br
-\fBtangsible ee init\fR [-f \fIfile\fR] [--base \fIimage\fR] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core \fIversion\fR] [-t \fItag\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible ee init\fR [-f \fIfile\fR] [--base \fIimage\fR] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core \fIversion\fR] [--python-requirements \fIfile\fR] [-t \fItag\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .br
 \fBtangsible ee verify\fR [-f \fIfile\fR] [--keep] [--no-cache] [--show-output] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .br
@@ -137,6 +137,14 @@ exact version (\fIX.\&Y.\&Z\fR).\& The draft gets an \fBansible_core\fR entry th
 installs it on top of the base image'\&s, and collection versions are chosen
 to admit it.\& Without \fB--base\fR, the base is the community image of that
 series, else the newest.\& Contradicts \fB--latest\fR and \fB--offline\fR.\&
+.PP
+.RE
+\fB--python-requirements\fR \fIfile\fR
+.RS 4
+Copy the entries of the pip requirements file \fIfile\fR into
+\fBdependencies.\&python\fR, before the detected ones.\& A \fBrequirements.\&txt\fR in
+the project is never read on its own.\& Use this for tools the image should
+contain, such as \fBansible-lint\fR.\&
 .PP
 .RE
 \fB-t\fR, \fB--tag\fR \fItag\fR

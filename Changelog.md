@@ -8,6 +8,7 @@
 - `tangsible debug` no longer uses ansible-playbook's REPL debugger. Instead it hooks into ansible's strategy layer. This permits (among other things) to stop before a task runs (in contrast to only after the fact as before)
 - `tangsible debug`: the variable explorer now also shows dicts and lists (read-only)
 - `tangsible ee inspect [--base image] [image] [playbook.yml]`: inspects an existing execution-environment image - what it is, its ansible-core, collections, Python packages and system packages, what was added on top of the image.
+- `tangsible ee init` now also has a `--python-requirements` option to put the entries of a pip requirements file into the draft
 - `tangsible ee init` now also has a -f option to write the draft to another file than `execution-environment.yml`
 - `tangsible ee build` and `ee verify`: now show a progress bar while running
 - The Docs tab now links to the module's page on docs.ansible.com

@@ -7,7 +7,7 @@ tangsible-ee - draft an execution-environment.yml from a playbook, check it, bui
 # SYNOPSIS
 
 *tangsible ee* <init | verify | build | push | inspect> [_options_ ...] [_playbook.yml_ | _image_]++
-*tangsible ee init* [-f _file_] [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core _version_] [-t _tag_ ...] [_playbook.yml_]++
+*tangsible ee init* [-f _file_] [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core _version_] [--python-requirements _file_] [-t _tag_ ...] [_playbook.yml_]++
 *tangsible ee verify* [-f _file_] [--keep] [--no-cache] [--show-output] [_ansible-playbook options_ ...] [_playbook.yml_]++
 *tangsible ee build* [-f _file_] [-t _tag_ ...] [--no-cache] [--show-output]++
 *tangsible ee push* [-f _file_] [-y | --yes]++
@@ -105,6 +105,12 @@ not merged. A symlink or a directory at that name is an error.
 	installs it on top of the base image's, and collection versions are chosen
 	to admit it. Without *--base*, the base is the community image of that
 	series, else the newest. Contradicts *--latest* and *--offline*.
+
+*--python-requirements* _file_
+	Copy the entries of the pip requirements file _file_ into
+	*dependencies.python*, before the detected ones. A *requirements.txt* in
+	the project is never read on its own. Use this for tools the image should
+	contain, such as *ansible-lint*.
 
 *-t*, *--tag* _tag_
 	Write _tag_ into the definition's *options.tags* (repeatable) instead of the
