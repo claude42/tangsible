@@ -32,13 +32,13 @@ import (
 // hands the result to s.outputTabs.SetTabs - which itself preserves
 // whichever tab is currently active, by name, so repeatedly calling this
 // while browsing (Left/Right/n/N) doesn't keep resetting the user back to
-// the Task tab. s.search.clear() runs first - every one of this function's
+// the Task tab. s.search.Clear() runs first - every one of this function's
 // own call sites (below) is itself a moment the active tab's content is
 // about to change (a new host/task, a resolve/docs fetch landing, a
 // rerun), and design-docs/Search.md is explicit that a search does not
 // survive that.
 func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, resolved, docs, file uikit.ResolvedRender) {
-	s.search.clear()
+	s.search.Clear()
 	// A looped task shows one item at a time (item.go).
 	items := uikit.LoopItemsOf(task, host)
 	item := -1
@@ -111,15 +111,15 @@ func (s *liveSession) setOutputTabsWithItems(names, contents []string, items boo
 		}
 	}
 	s.outputTabs.SetTabs(names, prims)
-	if s.search.composing {
+	if s.search.IsComposing() {
 		// s.outputTabs.SetTabs rebuilds every tab's TextView from scratch
 		// (RemovePage/AddPage on its own internal tview.Pages) - confirmed
 		// live that this can silently steal application-level focus back
-		// onto whichever tab ends up active, even though s.search.input
+		// onto whichever tab ends up active, even though s.search.Input()
 		// lives in a completely separate sibling subtree of outputFlex,
 		// not inside s.outputTabs at all. SetInputCapture's own
-		// s.search.composing branch no longer depends on app-level focus
-		// to reach s.search.input (it invokes its InputHandler directly
+		// s.search.IsComposing() branch no longer depends on app-level focus
+		// to reach s.search.Input() (it invokes its InputHandler directly
 		// via tabSearchPanel.handleComposingKey - see that method's own
 		// doc comment for why), so this can't break typing anymore either
 		// way; re-asserting focus here is still worth doing so the
@@ -127,9 +127,9 @@ func (s *liveSession) setOutputTabsWithItems(names, contents []string, items boo
 		// an async Resolved/Docs fetch happens to land mid-keystroke.
 		// renderOutputTabs's other two call sites (host/task navigation)
 		// can't be composing at the same time, since navigateOutputHost/
-		// Task aren't reachable while s.search.composing gates
+		// Task aren't reachable while s.search.IsComposing() gates
 		// SetInputCapture earlier.
-		s.app.SetFocus(s.search.input)
+		s.app.SetFocus(s.search.Input())
 	}
 }
 
@@ -479,7 +479,7 @@ func (s *liveSession) navigateOutputHost(delta int) {
 // the way out.
 func (s *liveSession) closeOutput() {
 	s.closePopup()
-	s.search.clear() // leaving the drill-down entirely - nothing left to
+	s.search.Clear() // leaving the drill-down entirely - nothing left to
 	// search once its own tabs are gone.
 	s.fileCache = map[resolveKey]uikit.ResolvedRender{} // design-docs/
 	// ShowFileContents.md's own caching rule: a remote file's fetched

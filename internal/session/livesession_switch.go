@@ -136,7 +136,7 @@ func (s *liveSession) canOpenSwitchLine() bool {
 		return false
 	case s.popup.Open, s.searchDialogOpen, s.rerunDialogOpen, s.filterDialogOpen:
 		return false
-	case s.search.composing, s.stdout.search.composing:
+	case s.search.IsComposing(), s.stdout.search.IsComposing():
 		return false
 	case s.watch.open:
 		return false
