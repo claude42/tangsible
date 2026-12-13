@@ -988,7 +988,11 @@ class JsonFallbackTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location(
             "tangsible_events_under_test", os.path.join(cls.ROOT, "callback", "tangsible_events.py"))
         cls.plugin = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.plugin)
+        try:
+            spec.loader.exec_module(cls.plugin)
+        except ImportError as e:
+            # The plugin imports ansible: run these with ansible's own python.
+            raise unittest.SkipTest("ansible is not importable here (%s)" % e)
 
     class Unopenable:
         def __str__(self):
