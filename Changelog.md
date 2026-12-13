@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `tangsible lint` now reports its status to herdr and sends the finished notification
+
 ## [0.7.0] - 2026-12-13
 
 ### Added

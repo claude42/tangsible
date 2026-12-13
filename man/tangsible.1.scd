@@ -118,7 +118,7 @@ line override it for that invocation.
 
 *herdr* reports working, blocked (debug paused at a task) and idle to the herdr
 terminal multiplexer when run inside it; *"off"* disables it. Also covers
-*ee build*, *ee verify* and *ee push*.
+*lint*, *ee build*, *ee verify* and *ee push*.
 
 *template_hosts_max* is how many hosts *tangsible-template*(1) renders against
 without asking first.
@@ -207,7 +207,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 # LIMITATIONS
 
 - Interactive playbook elements (e.g. a bare *pause* task or *--step*) are not supported
-- Execution environments (podman only) apply to *run*, *rerun*, *role* and *debug*; the standalone verbs run on the host
+- Execution environments (podman only) apply to *run*, *rerun*, *role* and *debug*; the standalone verbs run on the host (*lint* can run in one, see *tangsible-lint*(1))
 - Tangsible is developed and tested against inventories on the order of ten hosts, not fleet scale.
 
 # SEE ALSO

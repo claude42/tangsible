@@ -74,5 +74,9 @@ osc9/osc777/osc99 types.
   result of a user interaction (e.g. ctrl-c or pre-flight-gate failures)
 * benign-unreachable should count as "finished"
 * Each rerun can trigger notify_playbook_finished
+* `tangsible lint` sends notify_playbook_finished's kind once, when its first
+  result (the fix check included) is complete: "lint: 5 findings in 1 file",
+  "lint: clean" or "lint failed". A re-lint after an edit or `F` is the user's
+  own action and does not notify.
 * Don't consider terminal focus for now
 * no cli override

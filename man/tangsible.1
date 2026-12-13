@@ -164,7 +164,7 @@ line override it for that invocation.\&
 .PP
 \fBherdr\fR reports working, blocked (debug paused at a task) and idle to the herdr
 terminal multiplexer when run inside it; \fB"off"\fR disables it.\& Also covers
-\fBee build\fR, \fBee verify\fR and \fBee push\fR.\&
+\fBlint\fR, \fBee build\fR, \fBee verify\fR and \fBee push\fR.\&
 .PP
 \fBtemplate_hosts_max\fR is how many hosts \fBtangsible-template\fR(1) renders against
 without asking first.\&
@@ -300,7 +300,7 @@ Tangsible was ended by \fBSIGHUP\fR or \fBSIGTERM\fR while running \fBrun\fR, \f
 .IP \(bu 4
 Interactive playbook elements (e.\&g.\& a bare \fBpause\fR task or \fB--step\fR) are not supported
 .IP \(bu 4
-Execution environments (podman only) apply to \fBrun\fR, \fBrerun\fR, \fBrole\fR and \fBdebug\fR; the standalone verbs run on the host
+Execution environments (podman only) apply to \fBrun\fR, \fBrerun\fR, \fBrole\fR and \fBdebug\fR; the standalone verbs run on the host (\fBlint\fR can run in one, see \fBtangsible-lint\fR(1))
 .IP \(bu 4
 Tangsible is developed and tested against inventories on the order of ten hosts, not fleet scale.\&
 .PD

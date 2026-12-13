@@ -18,12 +18,16 @@
 package e2e
 
 import (
+	"bufio"
+	"encoding/json"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -506,4 +510,91 @@ func TestE2E_Lint_InAnImage(t *testing.T) {
 		}
 		s.send("q", "q")
 	})
+}
+
+// TestE2E_Lint_ReportsToHerdrAndNotifies: inside herdr (a stand-in socket
+// takes its place) lint is working while ansible-lint runs and idle with the
+// outcome after, releases the pane on exit, and sends the finished
+// notification once, when the first result is complete.
+func TestE2E_Lint_ReportsToHerdrAndNotifies(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
+
+	sock := filepath.Join(t.TempDir(), "herdr.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var mu sync.Mutex
+	var calls []string // "state message" or "release", in order
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				line, _ := bufio.NewReader(c).ReadBytes('\n')
+				var req struct {
+					Method string `json:"method"`
+					Params struct {
+						State   string `json:"state"`
+						Message string `json:"message"`
+					} `json:"params"`
+				}
+				if json.Unmarshal(line, &req) == nil {
+					mu.Lock()
+					if req.Method == "pane.release_agent" {
+						calls = append(calls, "release")
+					} else {
+						calls = append(calls, strings.TrimSpace(req.Params.State+" "+req.Params.Message))
+					}
+					mu.Unlock()
+				}
+				c.Write([]byte(`{"id":"tangsible","result":{}}` + "\n"))
+			}(c)
+		}
+	}()
+	got := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), calls...)
+	}
+
+	s := startTmuxSession(t)
+	raw := filepath.Join(t.TempDir(), "raw.txt")
+	if out, err := exec.Command("tmux", "pipe-pane", "-t", s.target(), "-O", "cat > "+shellQuote(raw)).CombinedOutput(); err != nil {
+		t.Fatalf("tmux pipe-pane: %v\n%s", err, out)
+	}
+	s.send(fmt.Sprintf("cd %s && HERDR_ENV=1 HERDR_PANE_ID=p1 HERDR_SOCKET_PATH=%s %s lint", shellQuote(project), shellQuote(sock), shellQuote(bin)), "Enter")
+	s.waitFor("site.yml (5)  fix", 60*time.Second)
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if c := got(); len(c) > 0 && c[len(c)-1] == "idle 5 findings in 1 file" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if c := got(); len(c) < 2 || c[0] != "working" || c[len(c)-1] != "idle 5 findings in 1 file" {
+		t.Errorf("herdr calls = %q, want working ... idle 5 findings in 1 file", c)
+	}
+	s.send("q")
+	s.waitFor("$", 10*time.Second)
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && (len(got()) == 0 || got()[len(got())-1] != "release") {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if c := got(); c[len(c)-1] != "release" {
+		t.Errorf("the pane is not released on exit: %q", c)
+	}
+	data, _ := os.ReadFile(raw)
+	if n := strings.Count(string(data), "]9;lint: 5 findings in 1 file"); n != 1 {
+		t.Errorf("the finished notification was sent %d times, want once", n)
+	}
 }

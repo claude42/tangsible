@@ -30,6 +30,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/ansibledoc"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/editor"
+	"code.aw.net/claude/tangsible/internal/herdr"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -57,15 +58,24 @@ func RunLintVerb(args []string) int {
 	}
 	cfg := config.MergedSettingsConfig()
 	image := ChooseImage(cfg, o)
+	// herdr (design-docs/Herdr.md): working from the start, as the image pull
+	// before the screen can take a while.
+	var rep *herdr.Reporter
+	if config.HerdrEnabled(cfg) {
+		rep = herdr.Start(os.Getenv)
+	}
+	rep.Report(herdr.Working, "")
 	hasGit, err := UseImage(context.Background(), cfg, image, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: lint: %v\n", err)
+		rep.Report(herdr.Idle, "failed")
+		rep.Close(true)
 		return 1
 	}
 	if !hasGit {
 		config.QueueWarning("tangsible: lint: " + image + " has no git: ansible-lint then lints files that git ignores")
 	}
-	runLintTUI(cwd, named, cfg.Lint.Fix, image)
+	runLintTUI(cwd, named, cfg.Lint.Fix, image, rep, config.NotifyPlaybookFinishedKind(cfg))
 	return 0
 }
 
@@ -99,8 +109,11 @@ func namedFiles(cwd string, args []string) ([]string, error) {
 
 // runLintTUI shows the tree while ansible-lint runs in the background. fixSetting
 // is the [lint] fix setting (nil when unset); image is the execution
-// environment ansible-lint runs in ("" on the host).
-func runLintTUI(cwd string, named []string, fixSetting []string, image string) {
+// environment ansible-lint runs in ("" on the host); rep reports to herdr
+// (nil outside it) and notify is the notification sent once when the first
+// result, fix check included, is there.
+func runLintTUI(cwd string, named []string, fixSetting []string, image string, rep *herdr.Reporter, notify config.NotificationKind) {
+	defer rep.Close(true)
 	app := tview.NewApplication()
 	app.EnableMouse(true)
 
@@ -157,6 +170,16 @@ func runLintTUI(cwd string, named []string, fixSetting []string, image string) {
 	setHeader := func(s string) { header.SetText(" " + tview.Escape(s) + " ") }
 	status := func() {
 		busy.Store((root == nil && runErr == nil) || relinting)
+		// herdr: working while any ansible-lint runs, idle with the outcome
+		// otherwise (the editor, a page being read).
+		switch {
+		case (root == nil && runErr == nil) || relinting || fixing:
+			rep.Report(herdr.Working, "")
+		case runErr != nil:
+			rep.Report(herdr.Idle, "failed")
+		case root != nil:
+			rep.Report(herdr.Idle, strings.TrimPrefix(Status(root), "lint: "))
+		}
 		switch {
 		case runErr != nil && errors.Is(runErr, ErrNotFound):
 			header.SetText(fmt.Sprintf(" [%s]lint: ansible-lint not found[-] ", uikit.OutcomeFailedColor))
@@ -179,6 +202,21 @@ func runLintTUI(cwd string, named []string, fixSetting []string, image string) {
 			}
 			setHeader(s)
 		}
+	}
+
+	// notified: the notification goes out once, when the first result is
+	// complete. What the user starts later (an edit, F) never notifies.
+	notified := false
+	notifyFirst := func() {
+		if notified || quitting.Load() {
+			return
+		}
+		notified = true
+		body := "lint failed"
+		if runErr == nil && root != nil {
+			body = Status(root)
+		}
+		_ = uikit.SendNotification(notify, uikit.NotificationTitle, body)
 	}
 
 	findingsOf := func(path string) []Finding {
@@ -420,6 +458,7 @@ func runLintTUI(cwd string, named []string, fixSetting []string, image string) {
 					ExpandDefaults(root, expanded)
 				}
 				status()
+				notifyFirst()
 				rebuildRows()
 				if viewing && detail != nil && err == nil {
 					openDetail(detail.path, preferTab, detail.sel)
@@ -759,6 +798,7 @@ func runLintTUI(cwd string, named []string, fixSetting []string, image string) {
 			if err != nil {
 				runErr = err
 				status()
+				notifyFirst()
 				return
 			}
 			fixArg, fixOn = effectiveFix(fixSetting, m.WriteList)
@@ -768,6 +808,9 @@ func runLintTUI(cwd string, named []string, fixSetting []string, image string) {
 			status()
 			rebuildRows()
 			runFix(named, true)
+			if !fixing { // no fix check to wait for
+				notifyFirst()
+			}
 		})
 	}()
 

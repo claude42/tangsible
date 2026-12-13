@@ -24,13 +24,16 @@ default). Source `custom:tangsible`, agent `tangsible`.
 | nothing run yet (re-run dialog, debug before F5) | idle | |
 | `ee build`/`verify`/`push` running | working | |
 | `ee push` waiting for its `Proceed? [y/N]` | blocked | `waiting for confirmation` |
+| `lint`: any ansible-lint running (the first run, the fix check, a re-lint after an edit or `F`) | working | |
+| `lint`: nothing running | idle | the status (`5 findings in 1 file`, `clean`) or `failed` |
 | `ee build`/`verify`/`push` ended | idle | `built`/`verified`/`pushed` or `failed` (plus a notification, below) |
 
 "failed" is `uikit.GenuineFailure` (the same test as the status row).
 Deliberately not reported: the re-run dialog and the `o` view (the user is
 driving, nothing waits for them), `revisit`/`view` (nothing runs), the
-standalone verbs other than the three `ee` ones above (short or interactive
-by themselves; `ee inspect` has its own screen).
+standalone verbs other than `lint` and the three `ee` ones above (short or
+interactive by themselves; `ee inspect` has its own screen). `lint` is
+interactive but its first run can take a minute, in an image longer.
 
 ## Mechanism
 
@@ -56,6 +59,13 @@ old herdr, error reply - nothing is ever printed (the TUI owns the terminal).
   gets none. The alternative, `notification.show` with `sound = "done"`,
   depends on `ui.toast.delivery` (default `off`) and would double the
   announcement where the automatic one works.
+- `lint` reports from `status()` (every change of what it shows) and, as the
+  live session does, ends with `pane.release_agent`; it needs no linger, the
+  screen stays open. A failure before the screen (a bad image) is idle
+  `failed`, released. Its notification (`notify_playbook_finished`'s kind) goes
+  out once, when the first result is complete, the fix check included
+  (`lint: 5 findings in 1 file`, `lint: clean`, `lint failed`); what the user
+  starts later (an edit, `F`) never notifies.
 - They also send `notify_playbook_finished`'s own notification
   (`batchVerb`, only on a terminal) - useful outside herdr, which does not
   pass OSC 9/777/BEL on.
