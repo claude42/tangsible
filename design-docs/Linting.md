@@ -198,8 +198,14 @@ whole tree is copied, not only the YAML files.
   findings only: a run over the whole project takes as long as run 1 (18 s
   against 1.6 s on a project of 60 roles). The files that differ
   from the real ones are the previews; the findings it prints are the ones
-  left. A finding of run 1 that is not in run 2 is **fixable** and is marked so
-  in the Findings tab.
+  left. A finding of run 1 that is not in run 2 is a candidate, not yet
+  fixable: ansible-lint 26 drops a `yaml[comments]` finding from the output
+  and leaves the comment as it was, and in an image with a broken Python
+  (3.15 with 26.11.1) it reports every finding fixed and writes nothing.
+* Run 3 lints the files that run 2 changed and has a candidate in (no
+  `--fix`, no `-vv`). A finding of run 1 that is gone from run 3 is **fixable**
+  and is marked so in the Findings tab. Without a candidate in a changed file
+  there is no run 3.
 * The litter ansible-lint makes (`.ansible/`) lands in the copy, so the
   cleanup in `lint.Run` goes away.
 * After an edit in `e`, or after `F`, only that file is copied again, linted

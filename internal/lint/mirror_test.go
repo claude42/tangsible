@@ -431,3 +431,33 @@ func TestRunFixIgnoresAReformatThatFixesNothing(t *testing.T) {
 		}
 	}
 }
+
+// ansible-lint 26 drops a yaml[comments] finding from the output of a fix run
+// and leaves the comment as it was: not a fix, so no fixable marker and no
+// Fix entry (the fixed files are linted again to tell).
+func TestRunFixIgnoresAFindingTheFixerDropsWithoutFixing(t *testing.T) {
+	if !Available() {
+		t.Skip("no ansible-lint")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "p.yml"), []byte("---\n- name: Play\n  hosts: all\n  tasks:\n    - name: Do it\n      ansible.builtin.debug:\n        msg: hi\n#bad comment\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewMirror(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	ctx := context.Background()
+	res, err := Run(ctx, m, nil)
+	if err != nil || len(res.Findings) != 1 {
+		t.Fatalf("findings %v, err %v", res.Findings, err)
+	}
+	fixes, marked, err := RunFix(ctx, m, "--fix", nil, res.Findings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fixes) != 0 || marked[0].Fixable {
+		t.Errorf("fixes %v, marked %+v: the comment is not fixed", fixes, marked)
+	}
+}

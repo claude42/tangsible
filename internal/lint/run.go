@@ -84,7 +84,9 @@ func Run(ctx context.Context, m *Mirror, files []string) (Result, error) {
 // config.FixArg) in the copy over files (all with findings when empty) and returns what it
 // would change in the real files: only files with findings are ever changed,
 // and only a change that removes a finding counts.
-// The copy is then put back as the real files are. found are the findings of
+// The files a fix run changed are linted again, so that a finding counts as
+// fixable only when it is gone from the fixed file. The copy is then put back
+// as the real files are. found are the findings of
 // the lint run before it; the fixable ones are marked in the returned
 // findings.
 func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []Finding) (fixes map[string]Fix, marked []Finding, err error) {
@@ -110,6 +112,12 @@ func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []
 		return map[string]Fix{}, found, nil
 	}
 	sort.Strings(withFindings)
+	// Whatever happens, the copy is as the real files are again afterwards.
+	defer func() {
+		for _, p := range withFindings {
+			m.Sync(p)
+		}
+	}()
 	stdout, stderr, err := runLint(ctx, m, append([]string{"--offline", "-f", "json", arg}, withFindings...))
 	if err != nil {
 		return nil, nil, err
@@ -118,6 +126,11 @@ func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []
 	if perr != nil {
 		return nil, nil, fmt.Errorf("ansible-lint --fix failed: %s", tail(stderr, 5))
 	}
+	// What the fix run reports is not trusted: ansible-lint 26 drops a
+	// yaml[comments] finding from its output and leaves the comment as it
+	// was. The candidates are the findings that vanished from its output
+	// and whose file changed; the fixed files are linted again, and only a
+	// finding that is gone from that run counts.
 	fixes = map[string]Fix{}
 	seen := map[string]bool{}
 	for _, f := range found {
@@ -130,13 +143,38 @@ func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []
 		if err1 == nil && err2 == nil && !bytes.Equal(real, fixed) && len(real) <= maxFileBytes && len(fixed) <= maxFileBytes {
 			fixes[f.Path] = Fix{Original: string(real), Fixed: string(fixed)}
 		}
-		m.Sync(f.Path) // the copy is as the real file is again
 	}
 	ran := map[string]bool{}
 	for _, p := range withFindings {
 		ran[p] = true
 	}
-	marked = MarkFixable(found, remaining, ran)
+	claimed := map[string]bool{}
+	for _, f := range MarkFixable(found, remaining, ran) {
+		if _, changed := fixes[f.Path]; changed && f.Fixable {
+			claimed[f.Path] = true
+		}
+	}
+	marked = append([]Finding(nil), found...)
+	if len(claimed) > 0 {
+		var recheck []string
+		for p := range claimed {
+			recheck = append(recheck, p)
+		}
+		sort.Strings(recheck)
+		out, errb, err := runLint(ctx, m, append([]string{"--offline", "-f", "json"}, recheck...))
+		if err != nil {
+			return nil, nil, err
+		}
+		after, perr := ParseFindings(out)
+		if perr != nil {
+			return nil, nil, fmt.Errorf("ansible-lint failed: %s", tail(errb, 5))
+		}
+		checked := map[string]bool{}
+		for _, p := range recheck {
+			checked[p] = true
+		}
+		marked = MarkFixable(found, after, checked)
+	}
 	// A fix that removes no finding (ansible-lint reformats a whole file that
 	// has any finding, e.g. the quotes of a mode) is no fix for the user.
 	fixesAny := map[string]bool{}
