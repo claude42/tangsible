@@ -26,6 +26,7 @@ import (
 const (
 	tabFindings = "Findings"
 	tabFile     = "File"
+	tabFix      = "Fix"
 	tabDocs     = "Docs"
 
 	// maxFileBytes caps what the File tab reads.
@@ -44,8 +45,10 @@ type detailView struct {
 	header  *tview.TextView
 	search  *uikit.TabSearchBar
 
-	list *uikit.TreeList // two rows per finding
-	file *tview.TextView
+	list    *uikit.TreeList // two rows per finding
+	file    *tview.TextView
+	fix     *Fix            // what the fix run would change; nil for none
+	fixView *tview.TextView // its diff
 
 	sel        int  // the selected finding
 	rebuilding bool // guards the list's change events while rows are re-added
@@ -61,8 +64,8 @@ type detailView struct {
 	docsAction string   // whose documentation the tab shows
 }
 
-func newDetail(app *tview.Application, cwd, path string, findings []Finding, hint string, docsLookup func(action string) uikit.ResolvedRender) *detailView {
-	d := &detailView{path: path, findings: findings, app: app, docsLookup: docsLookup}
+func newDetail(app *tview.Application, cwd, path string, findings []Finding, fix *Fix, hint string, docsLookup func(action string) uikit.ResolvedRender) *detailView {
+	d := &detailView{path: path, findings: findings, app: app, docsLookup: docsLookup, fix: fix}
 	ranges := TaskRanges(filepath.Join(cwd, path))
 	for _, f := range findings {
 		d.actions = append(d.actions, ActionAt(ranges, f.Line))
@@ -75,8 +78,11 @@ func newDetail(app *tview.Application, cwd, path string, findings []Finding, hin
 	d.file.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 	d.file.SetText(readFileText(filepath.Join(cwd, path), findings))
 
-	names := []string{tabFile}
-	content := []tview.Primitive{d.file}
+	if fix != nil {
+		d.fixView = tview.NewTextView().SetDynamicColors(true).SetWrap(false)
+		d.fixView.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+		d.fixView.SetText(FixText(path, *fix))
+	}
 	if len(findings) > 0 {
 		d.list = uikit.NewTreeList()
 		// A click on a row (either line of a finding) selects that finding;
@@ -88,13 +94,11 @@ func newDetail(app *tview.Application, cwd, path string, findings []Finding, hin
 			d.sel = index / 2
 			d.refresh(false)
 		})
-		names = []string{tabFindings, tabFile}
-		content = []tview.Primitive{d.list, d.file}
 		d.refresh(true)
 	}
 
 	d.tabs = uikit.NewTabbedPane()
-	d.tabs.SetTabs(names, content)
+	d.tabs.SetTabs(d.tabSet())
 	d.updateDocs()
 	page := uikit.NewTabPage(app, d.tabs, hint)
 	d.tabPage, d.header, d.search, d.root = page, page.Header, page.Search, page.Root
@@ -156,6 +160,9 @@ func (d *detailView) tabSet() (names []string, content []tview.Primitive) {
 		names, content = append(names, tabFindings), append(content, d.list)
 	}
 	names, content = append(names, tabFile), append(content, d.file)
+	if d.fixView != nil {
+		names, content = append(names, tabFix), append(content, d.fixView)
+	}
 	if d.hasDocs {
 		names, content = append(names, tabDocs), append(content, d.docs)
 	}

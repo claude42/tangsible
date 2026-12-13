@@ -1,8 +1,7 @@
 # Linting
 
-Status: **built** (tree, file page, split layout, `e`, re-lint after an edit).
-The Fix tab ("Fix tab: preview and apply `--fix`") and the scratch copy it needs
-are **designed, not built**.
+Status: **built** (tree, file page, split layout, `e`, re-lint after an edit,
+the scratch copy, the Fix tab and `[lint] fix`).
 
 ## Idea
 
@@ -61,7 +60,9 @@ Enter or a click on a file opens its tabs:
    a line by its row); `✗` on lines with a finding. A click on such a line
    opens a pop-up (`uikit.InfoPopup`) with the findings of that line: rule,
    severity, categories and message. Esc or a click outside closes it.
-3. **Docs:** the `ansible-doc` text of the module of the task the selected
+3. **Fix:** see "Fix tab: preview and apply `--fix`"; there only for a file
+   the fix run would change.
+4. **Docs:** the `ansible-doc` text of the module of the task the selected
    finding is in, built by the same `uikit.BuildDocsTab` and fetched by the
    same `ansibledoc.FetchRender` as in `run` and `view`. Its first line is
    `Online: <module> on docs.ansible.com`: a link (OSC 8) to the module's page, built from the
@@ -135,7 +136,7 @@ itself.
 
 ## Fix tab: preview and apply `--fix`
 
-Designed 2026-12-13, not built.
+Built 2026-12-13.
 
 ### What ansible-lint does (checked on 25.x, in its code and by running it)
 
@@ -184,8 +185,8 @@ the user's files, and the preview must not touch them either. This is the
 shadow copy the old debugger used (`internal/debugcopy`, in git history). The
 whole tree is copied, not only the YAML files.
 
-* The copy is every file of the project (the `Discover` list for git or the
-  walk, without `.git`, `.ansible` and `.tangsible`), in a private temporary
+* The copy is every file of the project that git does not ignore (or the walk,
+  without git; never `.git`, `.ansible` and `.tangsible`), in a private temporary
   directory, removed as a whole afterwards (also on a signal). The user's
   `.ansible-lint` (or `.config/ansible-lint.yml`, `.config/ansible-lint.yaml`)
   is part of it, so `exclude_paths`, `skip_list` and the other rules apply.
@@ -193,20 +194,39 @@ whole tree is copied, not only the YAML files.
   `write_list` in the project is never what a tangsible run does.
 * Run 1, the lint run of today (`--offline -f json -vv`), reports every
   finding and changes nothing.
-* Run 2 runs `--fix=<setting> -f json` in the same copy. The files that differ
+* Run 2 runs `--fix=<setting> -f json` in the same copy, over the files with
+  findings only: a run over the whole project takes as long as run 1 (18 s
+  against 1.6 s on a project of 60 roles). The files that differ
   from the real ones are the previews; the findings it prints are the ones
   left. A finding of run 1 that is not in run 2 is **fixable** and is marked so
   in the Findings tab.
 * The litter ansible-lint makes (`.ansible/`) lands in the copy, so the
   cleanup in `lint.Run` goes away.
-* After an edit in `e` only that file is copied again and both runs are
-  repeated for the tree (ansible-lint needs the other files for context).
+* After an edit in `e`, or after `F`, only that file is copied again, linted
+  again, and looked at for a fix again (one-file runs; a rule that needs other
+  files sees the copy as it was).
+* What git ignores (a vault password file, keys, a cache) and links to
+  directories are links to the real thing in the copy: ansible-playbook's
+  syntax check, which ansible-lint runs per playbook, needs what `ansible.cfg`
+  names (without the vault password file every playbook got an
+  `internal-error` finding). The copy is a git repository whose exclude file
+  lists these entries, so ansible-lint leaves them out as it does in the real
+  tree, and no fix writes through a link. A link to a file is copied as the
+  file. Files over 10 MiB are not copied. One ansible-lint runs in the copy at
+  a time. Without git there is no ignore list: the tree is walked, links to
+  directories are not followed.
+* The fix run starts when the lint result is shown; the top bar says
+  `(checking fixes...)` meanwhile and the Fix tab, the `fix` marker and the
+  `fixable` markers appear when it is done.
 
 ### The tab
 
 * **Fix** shows a unified diff of the real file against the fixed one,
-  coloured as the diff mode does (`+`, `-`). The tab is there for a file the
-  Fix run changed, which is only ever a file with findings.
+  coloured as the diff mode does (`+`, `-`). The tab (and the `fix` marker in
+  the tree) is there only when the fix removes at least one finding of the
+  file. ansible-lint reformats a whole file that has any finding, so a file
+  whose only findings it cannot fix (a missing `mode`) would otherwise show a
+  diff of quotes that has nothing to do with them.
 * `F` on the Fix tab (or the page) applies it: the fixed text is written to
   the real file, and only if the file still has the content the preview was
   made from (a hash; else the preview is made again). Applying writes the
@@ -236,11 +256,9 @@ whole tree is copied, not only the YAML files.
   scratch copy (above) fixes that; `lint` is not released, so there is no
   stopgap.
 * **ansible-lint litters.** It creates `.ansible/` (empty `roles`,
-  `collections`, `modules`, `.lock`) in the project directory it detects: the
-  cwd, the playbook's directory or the git root. tangsible notes which of
-  those exist before the run and afterwards removes a new one with plain
-  `rmdir`/`unlink` of the four known entries only (never recursively: a
-  `.ansible` with anything else in it stays). `AnsibleInternals.md`.
+  `collections`, `modules`, `.lock`) in the project directory it detects. It
+  runs in the scratch copy, so the litter goes with the copy.
+  `AnsibleInternals.md`.
 * **Execution environments.** ansible-lint runs on the host (an EE rarely
   has it), so its ansible-core can differ from the one a run uses.
 * **Noise.** ansible-lint is chatty (casing, FQCN, formatting). Its own

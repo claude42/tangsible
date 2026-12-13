@@ -160,20 +160,24 @@ the findings in a file tree.
   `ParseLog` (the `Examining`/`Excluded` debug lines of `-vv`).
 - **discover.go** - `Discover`: the `*.yml`/`*.yaml` files below a
   directory (`git ls-files` inside a work tree, else a walk).
-- **run.go** - `Run`: `ansible-lint --offline -f json -vv`; removes the
-  `.ansible` directory it creates.
+- **mirror.go** - `Mirror`: the scratch copy of the project ansible-lint runs
+  in (`ProjectFiles`, `NewMirror`, `Sync`), its config without `write_list`
+  (`StripWriteList`, `FindConfig`).
+- **run.go** - `Run`: `ansible-lint --offline -f json -vv` in the copy;
+  `RunFix`: the fix run, `Fix` (what it would change per file) and
+  `MarkFixable`; `effectiveFix` (`[lint] fix`, else `write_list`, else all).
 - **tree.go** - `BuildTree`: the file tree with states, counts and worst
   severity; `OnlyFindings` (the `w` toggle), `Totals`.
 - **rows.go** - `Flatten` (visible rows from the expand state),
   `ExpandDefaults`, `RowText` (the `✗` marker column), `Status` (top bar).
 - **screen.go** - `RunLintVerb`: the tview screen (tree, top bar with
   spinner, `w`, expand/collapse); the run goes on in the background.
-- **detail.go** - `detailView`: a file's page (Findings, File and Docs tabs;
+- **detail.go** - `detailView`: a file's page (Findings, File, Fix and Docs tabs;
   `popupAt` maps a click to a line, `updateDocs` shows the Docs tab).
 - **task.go** - `TaskRanges`/`ActionAt`/`taskAction`: the module of the task
   that contains a line (the Docs tab).
-- **render.go** - `FindingRowText`, `FileText`, `MergeFile` (a one-file
-  re-lint into the result).
+- **render.go** - `FindingLines`, `FileText`, `FixText` (the Fix tab's diff),
+  `MergeFile` (a one-file re-lint into the result).
 - **helptables.go** - bottom bar and help table.
 
 ## internal/eeinit

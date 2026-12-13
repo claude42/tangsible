@@ -42,7 +42,7 @@ func TestDetailPopupAtAndDraw(t *testing.T) {
 	defer screen.Fini()
 	screen.SetSize(100, 24)
 
-	d := newDetail(tview.NewApplication(), dir, "site.yml", findings, "bar", nil)
+	d := newDetail(tview.NewApplication(), dir, "site.yml", findings, nil, "bar", nil)
 	if line, found := d.popupAt(5, 5); line != 0 || found != nil {
 		t.Errorf("popup on the Findings tab: %d %v", line, found)
 	}
@@ -121,7 +121,7 @@ func TestDetailDocsTabFollowsTheSelection(t *testing.T) {
 		}
 		return uikit.ResolvedRender{Text: "docs of " + action}
 	}
-	d := newDetail(tview.NewApplication(), dir, "site.yml", findings, "bar", lookup)
+	d := newDetail(tview.NewApplication(), dir, "site.yml", findings, nil, "bar", lookup)
 	has := func() bool { return d.tabs.SetActiveByName(tabDocs) }
 	if got := d.actions; len(got) != 3 || got[0] != "" || got[1] != "shell" || got[2] != "ansible.builtin.debug" {
 		t.Fatalf("actions = %v", got)

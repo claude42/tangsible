@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/ansibledoc"
+	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
@@ -48,7 +49,7 @@ func RunLintVerb(args []string) int {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\nusage: tangsible lint [file ...]\n", err)
 		return 2
 	}
-	runLintTUI(cwd, named)
+	runLintTUI(cwd, named, config.MergedSettingsConfig().Lint.Fix)
 	return 0
 }
 
@@ -80,8 +81,9 @@ func namedFiles(cwd string, args []string) ([]string, error) {
 	return out, nil
 }
 
-// runLintTUI shows the tree while ansible-lint runs in the background.
-func runLintTUI(cwd string, named []string) {
+// runLintTUI shows the tree while ansible-lint runs in the background. fixSetting
+// is the [lint] fix setting (nil when unset).
+func runLintTUI(cwd string, named []string, fixSetting []string) {
 	app := tview.NewApplication()
 	app.EnableMouse(true)
 
@@ -117,10 +119,16 @@ func runLintTUI(cwd string, named []string) {
 		viewing      bool   // the detail page is showing
 		preferTab    string // the tab the user last chose; a file without findings has no Findings tab, which must not change it
 
+		fixArg string // --fix or --fix=a,b; set with the first result
+		fixOn  bool   // fixes are looked for (not [lint] fix = "none")
+		fixing bool   // a fix run is going
+
 		quitting  atomic.Bool
 		busy      atomic.Bool // the spinner is needed
 		wg        sync.WaitGroup
 		spinStart = time.Now()
+		mirror    atomic.Pointer[Mirror] // the scratch copy ansible-lint runs in
+		runMu     sync.Mutex             // one ansible-lint at a time in the copy
 	)
 
 	// busyLine is the spinner and what is running, for the content area
@@ -146,6 +154,9 @@ func runLintTUI(cwd string, named []string) {
 			if onlyFindings {
 				s += "  (only files with findings)"
 			}
+			if fixing {
+				s += "  (checking fixes...)"
+			}
 			setHeader(s)
 		}
 	}
@@ -158,6 +169,13 @@ func runLintTUI(cwd string, named []string) {
 			}
 		}
 		return out
+	}
+
+	fixOf := func(path string) *Fix {
+		if f, ok := result.Fixes[path]; ok {
+			return &f
+		}
+		return nil
 	}
 
 	var rebuildRows func()
@@ -259,7 +277,7 @@ func runLintTUI(cwd string, named []string) {
 		if detail != nil {
 			detail.tabs.Clear()
 		}
-		d := newDetail(app, cwd, path, findingsOf(path), lintDetailBar, docsFor)
+		d := newDetail(app, cwd, path, findingsOf(path), fixOf(path), lintDetailBar, docsFor)
 		d.selectFinding(sel, true)
 		if tab != "" {
 			d.tabs.SetActiveByName(tab)
@@ -323,9 +341,81 @@ func runLintTUI(cwd string, named []string) {
 		}
 	}
 
-	// relint lints one file again after it was edited and puts the result
-	// into the tree and, when it is open, the file's page.
+	// runFix looks for fixes in the background: over paths (all files when
+	// empty; all says they are the whole tree's, else it is one file), for the findings already known. When it is done the fixable
+	// findings are marked, the tree shows which files have a fix, and an open
+	// page gets its Fix tab.
+	var runFix func(paths []string, all bool)
+	runFix = func(paths []string, all bool) {
+		m := mirror.Load()
+		if !fixOn || m == nil {
+			return
+		}
+		var found []Finding
+		for _, f := range result.Findings {
+			if all || f.Path == paths[0] {
+				found = append(found, f)
+			}
+		}
+		if len(found) == 0 {
+			return // nothing to fix
+		}
+		fixing = true
+		status()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			runMu.Lock()
+			fixes, marked, err := RunFix(ctx, m, fixArg, paths, found)
+			runMu.Unlock()
+			if quitting.Load() {
+				return
+			}
+			app.QueueUpdateDraw(func() {
+				fixing = false
+				if err != nil {
+					notice = "lint: fix check failed: " + err.Error()
+				} else {
+					next := Result{Log: result.Log, Fixes: map[string]Fix{}}
+					for p, f := range result.Fixes {
+						if !all && p != paths[0] {
+							next.Fixes[p] = f
+						}
+					}
+					for p, f := range fixes {
+						next.Fixes[p] = f
+					}
+					if all {
+						next.Findings = marked
+					} else {
+						for _, f := range result.Findings {
+							if f.Path != paths[0] {
+								next.Findings = append(next.Findings, f)
+							}
+						}
+						next.Findings = append(next.Findings, marked...)
+					}
+					result = next
+					root = BuildTree(files, result, opts)
+					ExpandDefaults(root, expanded)
+				}
+				status()
+				rebuildRows()
+				if viewing && detail != nil && err == nil {
+					openDetail(detail.path, preferTab, detail.sel)
+				}
+			})
+		}()
+	}
+
+	// relint lints one file again after it was edited or fixed and puts the
+	// result into the tree and, when it is open, the file's page; then the
+	// fix for the file is looked for again.
 	relint := func(path string) {
+		m := mirror.Load()
+		if m == nil {
+			return
+		}
 		relinting, notice = true, ""
 		busyText = "Linting " + path + "..."
 		status()
@@ -333,7 +423,10 @@ func runLintTUI(cwd string, named []string) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r, err := Run(ctx, cwd, []string{path})
+			runMu.Lock()
+			m.Sync(path)
+			r, err := Run(ctx, m, []string{path})
+			runMu.Unlock()
 			if quitting.Load() {
 				return
 			}
@@ -343,6 +436,7 @@ func runLintTUI(cwd string, named []string) {
 					notice = "lint: re-lint failed: " + err.Error()
 				} else {
 					result = MergeFile(result, path, r)
+					delete(result.Fixes, path) // the old fix does not fit the new text
 					root = BuildTree(files, result, opts)
 					ExpandDefaults(root, expanded)
 				}
@@ -351,8 +445,42 @@ func runLintTUI(cwd string, named []string) {
 				if viewing && detail != nil && detail.path == path {
 					openDetail(path, preferTab, detail.sel)
 				}
+				if err == nil {
+					runFix([]string{path}, false)
+				}
 			})
 		}()
+	}
+
+	// applyFix writes the fixed text of path into the file, when the file is
+	// still what the fix was made from; then the file is linted again.
+	applyFix := func(path string) {
+		f, ok := result.Fixes[path]
+		if !ok {
+			return
+		}
+		if relinting || fixing {
+			notice = "lint: wait for the running lint to finish"
+			status()
+			return
+		}
+		full := filepath.Join(cwd, path)
+		cur, err := os.ReadFile(full)
+		if err != nil || string(cur) != f.Original {
+			notice = "lint: " + path + " changed since the fix was made; checking it again"
+			relint(path)
+			return
+		}
+		perm := os.FileMode(0o644)
+		if fi, err := os.Stat(full); err == nil {
+			perm = fi.Mode().Perm()
+		}
+		if err := os.WriteFile(full, []byte(f.Fixed), perm); err != nil {
+			notice = "lint: " + err.Error()
+			status()
+			return
+		}
+		relint(path)
 	}
 
 	// editFile opens path at line in the editor; when the file changed it is
@@ -495,6 +623,8 @@ func runLintTUI(cwd string, named []string) {
 				detail.search.ShowMessage(" search works in the File tab ")
 			case event.Rune() == 'y' && detail.onFindings():
 				detail.search.ShowMessage(detail.copyStatus())
+			case event.Rune() == 'F' && detail.fix != nil:
+				applyFix(detail.path)
 			case event.Rune() == 'e' || (event.Key() == tcell.KeyEnter && detail.onFindings()):
 				editFile(detail.path, detail.line())
 			case md.Split() && (event.Rune() == 'w' || event.Rune() == 'E' || event.Rune() == 'C'):
@@ -559,8 +689,8 @@ func runLintTUI(cwd string, named []string) {
 		return event, action
 	})
 
-	// SIGTERM/SIGHUP quit like q: the run is cancelled so ansible-lint's
-	// .ansible litter is cleaned up before the process ends.
+	// SIGTERM/SIGHUP quit like q: the run is cancelled so the copy of the
+	// project is removed before the process ends.
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sig)
@@ -577,20 +707,27 @@ func runLintTUI(cwd string, named []string) {
 		}
 	}()
 
-	// The first run, in the background.
+	// The first run, in the background: the copy of the project, then the
+	// lint run in it, then the look for fixes.
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		var found []string
 		var res Result
 		var err error
-		if len(named) > 0 {
-			found = named
-			res, err = Run(ctx, cwd, named)
-		} else {
-			if found, err = Discover(cwd); err == nil {
-				res, err = Run(ctx, cwd, nil)
+		var m *Mirror
+		if !Available() {
+			err = ErrNotFound
+		} else if m, err = NewMirror(cwd); err == nil {
+			mirror.Store(m)
+			runMu.Lock()
+			if len(named) > 0 {
+				found = named
+				res, err = Run(ctx, m, named)
+			} else if found, err = Discover(cwd); err == nil {
+				res, err = Run(ctx, m, nil)
 			}
+			runMu.Unlock()
 		}
 		if quitting.Load() {
 			return
@@ -601,11 +738,13 @@ func runLintTUI(cwd string, named []string) {
 				status()
 				return
 			}
+			fixArg, fixOn = effectiveFix(fixSetting, m.WriteList)
 			files, result = found, res
 			root = BuildTree(files, result, opts)
 			ExpandDefaults(root, expanded)
 			status()
 			rebuildRows()
+			runFix(named, true)
 		})
 	}()
 
@@ -627,9 +766,12 @@ func runLintTUI(cwd string, named []string) {
 	cancel()
 	waited := make(chan struct{})
 	go func() { wg.Wait(); close(waited) }()
-	select { // let Run remove what ansible-lint left behind
+	select { // let a running ansible-lint end before its copy is removed
 	case <-waited:
 	case <-time.After(5 * time.Second):
+	}
+	if m := mirror.Load(); m != nil {
+		m.Close()
 	}
 }
 

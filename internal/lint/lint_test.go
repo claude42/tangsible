@@ -287,37 +287,6 @@ func TestDiscoverGitHonorsGitignore(t *testing.T) {
 	}
 }
 
-func TestLitterClean(t *testing.T) {
-	dir := t.TempDir()
-	l := newLitter(dir)
-	if len(l.created) == 0 {
-		t.Fatal("no candidate")
-	}
-	cache := filepath.Join(dir, ".ansible")
-	for _, d := range []string{"roles", "collections", "modules"} {
-		os.MkdirAll(filepath.Join(cache, d), 0o755)
-	}
-	os.WriteFile(filepath.Join(cache, ".lock"), nil, 0o644)
-	l.clean()
-	if _, err := os.Lstat(cache); err == nil {
-		t.Error(".ansible with only known empty entries was not removed")
-	}
-
-	// A directory with anything else in it, or that existed before, stays.
-	os.MkdirAll(filepath.Join(cache, "roles", "mine"), 0o755)
-	newLitter(dir).clean() // existed: nothing is created, nothing is removed
-	if _, err := os.Lstat(filepath.Join(cache, "roles", "mine")); err != nil {
-		t.Error("pre-existing .ansible was touched")
-	}
-	os.RemoveAll(cache)
-	l = newLitter(dir)
-	os.MkdirAll(filepath.Join(cache, "roles", "mine"), 0o755)
-	l.clean()
-	if _, err := os.Lstat(filepath.Join(cache, "roles", "mine")); err != nil {
-		t.Error("a directory with foreign content was removed")
-	}
-}
-
 func TestRunFixture(t *testing.T) {
 	if _, err := exec.LookPath("ansible-lint"); err != nil {
 		t.Skip("no ansible-lint")
@@ -326,7 +295,12 @@ func TestRunFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Run(context.Background(), dir, nil)
+	m, err := NewMirror(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	res, err := Run(context.Background(), m, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +329,7 @@ func TestRunFixture(t *testing.T) {
 		t.Error("excluded file was examined")
 	}
 	if _, err := os.Lstat(filepath.Join(dir, ".ansible")); err == nil {
-		t.Error("Run left .ansible behind")
+		t.Error("Run left .ansible in the real project")
 	}
 
 	files, err := Discover(dir)
@@ -370,7 +344,12 @@ func TestRunFixture(t *testing.T) {
 
 func TestRunNotFound(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	if _, err := Run(context.Background(), t.TempDir(), nil); !errors.Is(err, ErrNotFound) {
+	m, err := NewMirror(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if _, err := Run(context.Background(), m, nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }

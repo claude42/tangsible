@@ -131,7 +131,8 @@ selects its parent), `E`/`C` expand/collapse all, `n`/`N` move to the
 next/previous file, `w` toggles all files and
 only files with findings, `e` edits the file (at its first finding), `?`/F1
 help, `q`/Ctrl-C quit. `Enter` on a file opens its page: Tab/Shift-Tab switch
-Findings and File (beside the tree on a wide terminal), `n`/`N` or `→`/`←` the
+Findings, File and Fix (beside the tree on a wide terminal), `F` writes the fix of
+the Fix tab into the file, `n`/`N` or `→`/`←` the
 next/previous file, Up/Down select a finding (Findings) or scroll (File), `/`
 searches the File tab, `y` copies the rule's URL (Findings) or the tab, `e`
 edits at the selected finding's line (Enter and a double click do the same on Findings), a click

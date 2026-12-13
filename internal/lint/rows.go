@@ -81,7 +81,7 @@ func markerColor(worst Severity) string {
 // RowText renders a row: column 1 holds the ✗ marker (a directory shows the
 // worst one below it), then the indented name. A directory ends in "/", a file
 // ansible-lint did not look at is grey, and a count follows when there are
-// findings.
+// findings, then "fix" for a file the fix run would change.
 func RowText(r Row, selected bool) string {
 	n := r.Node
 	marker := "  "
@@ -108,7 +108,11 @@ func RowText(r Row, selected bool) string {
 	if n.Count > 0 {
 		count = fmt.Sprintf(" [%s](%d)[-]", uikit.AnnotationColor, n.Count)
 	}
-	return marker + strings.Repeat("  ", r.Depth) + styled + count
+	fix := ""
+	if n.HasFix {
+		fix = fmt.Sprintf("  [%s]fix[-]", uikit.DiffAddedColor)
+	}
+	return marker + strings.Repeat("  ", r.Depth) + styled + count + fix
 }
 
 // Status is the top bar's text once a run has finished.

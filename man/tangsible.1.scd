@@ -123,6 +123,11 @@ terminal multiplexer when run inside it; *"off"* disables it. Also covers
 *template_hosts_max* is how many hosts *tangsible-template*(1) renders against
 without asking first.
 
+*[lint]* has one key, *fix*: what *tangsible-lint*(1) may fix, *"all"* (the
+default), *"none"* or a list of *ansible-lint* rule ids and tags such as
+*["fqcn", "jinja"]*. Unset, the *write_list* of the project's *.ansible-lint*
+applies.
+
 *[execution_environment]* runs *run*, *rerun* and *role* inside a container
 image built for Ansible (an execution environment) instead of with the host's
 ansible-core. It needs *podman* (Linux only). *--ee* and *--no-ee* override the

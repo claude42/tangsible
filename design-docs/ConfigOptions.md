@@ -125,6 +125,16 @@ the matching sub-table; a terminal that can't be asked, or isn't a terminal
 at all, gets `"dark"` (`ColorConfig.md`, "Auto-detection"). Set `"dark"` or
 `"light"` to skip the query.
 
+## `[lint]`
+
+`fix` (`tangsible lint`, `Linting.md`): what the Fix tab previews and applies.
+A string or a list of strings: `"all"` (the default), `"none"` (no fix run, no
+Fix tab), or rule ids and tags as `ansible-lint --fix=` takes them
+(`fix = ["fqcn", "jinja"]`). Cascades project → global → system. Unset, the
+`write_list` of the project's `.ansible-lint` applies (it is removed from the
+copy ansible-lint runs in, so it never fixes by itself), else `"all"`. A fix
+also reformats the file; `yaml` in `skip_list` leaves nothing to fix.
+
 ## `[execution_environment]`
 
 Runs `run`/`rerun`/`role` (and a rerun started from `revisit`) inside an

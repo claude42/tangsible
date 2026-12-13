@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-lint" "1" "2026-12-12" "Tangsible" "Tangsible Manual"
+.TH "tangsible-lint" "1" "2026-12-13" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -30,7 +30,7 @@ severity.\& The number in parentheses is the count of findings.\& A grey name is
 file that \fBansible-lint\fR did not look at.\&
 .PP
 \fBEnter\fR on a file opens it, beside the tree on a wide terminal and full screen
-on a narrow one, with up to three tabs:
+on a narrow one, with up to four tabs:
 .PP
 \fBFindings\fR
 .RS 4
@@ -47,6 +47,15 @@ opens a pop-up with the rule, severity, categories and message; \fBEsc\fR or a
 click elsewhere closes it.\&
 .PP
 .RE
+\fBFix\fR
+.RS 4
+The diff \fBansible-lint --fix\fR would make, when it would fix a finding of the
+file.\&
+The tree marks the file \fBfix\fR and the findings it removes are marked
+\fBfixable\fR.\& The fix also reformats the file.\& \fBF\fR writes it into the file and
+lints the file again.\&
+.PP
+.RE
 \fBDocs\fR
 .RS 4
 The \fBansible-doc\fR(1) text of the module of the task the selected finding is
@@ -56,7 +65,10 @@ for a finding inside a task, and shows when the text has been fetched.\&
 .PP
 .RE
 \fBansible-lint\fR runs with \fB--offline\fR and uses the project'\&s own configuration
-(\fI.\&ansible-lint\fR).\& It runs on the host, not in an execution environment.\&
+(\fI.\&ansible-lint\fR), on the host, in a copy of the project: nothing changes until
+\fBF\fR is pressed.\& \fB[lint] fix\fR in \fBconfig.\&toml\fR (\fBtangsible\fR(1)) sets what is
+fixed: \fB"all"\fR, \fB"none"\fR or a list of rule ids and tags.\& Unset, the project'\&s
+\fBwrite_list\fR applies.\&
 .PP
 .SH KEY BINDINGS
 .PP
@@ -100,6 +112,11 @@ vi, vim, nvim, nano and emacs.\& When the file changed, it is linted again.\&
 .RE
 In a file'\&s tabs:
 .PP
+\fBF\fR
+.RS 4
+Write the fix of the Fix tab into the file.\&
+.PP
+.RE
 \fBTab / Shift-Tab\fR
 .RS 4
 Switch tabs.\&

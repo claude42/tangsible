@@ -20,7 +20,7 @@ import "code.aw.net/claude/tangsible/internal/uikit"
 
 const lintBar = " ?: help  enter: open  n/N: next/prev file  e: edit  w: only findings  q: quit "
 
-const lintDetailBar = " ?: help  tab: tab  n/N: next/prev file  e/enter: edit  /: search  y: copy  esc: back "
+const lintDetailBar = " ?: help  tab: tab  n/N: next/prev file  e/enter: edit  F: apply fix  /: search  y: copy  esc: back "
 
 var lintHelp = uikit.HelpScreen{
 	Title: "lint",
@@ -30,6 +30,7 @@ var lintHelp = uikit.HelpScreen{
 			{Keys: "✗ yellow", Desc: "Findings of lower severity"},
 			{Keys: "(N)", Desc: "Number of findings in the file or below the directory"},
 			{Keys: "grey name", Desc: "ansible-lint did not look at the file"},
+			{Keys: "fix", Desc: "ansible-lint --fix would fix a finding in the file (see the Fix tab)"},
 		}},
 		{Title: "Moving around", Entries: []uikit.HelpEntry{
 			{Keys: "↑ / ↓, j / k", Desc: "Move the cursor"},
@@ -64,7 +65,7 @@ var lintDetailHelp = uikit.HelpScreen{
 	Title: "lint: file",
 	Sections: []uikit.HelpSection{
 		{Title: "Tabs", Entries: []uikit.HelpEntry{
-			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab (Findings, File, Docs)"},
+			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab (Findings, File, Fix, Docs)"},
 			{Keys: "↑ / ↓, PgUp / PgDn, Home / End", Desc: "Findings: select a finding (the File tab shows its line). File: scroll"},
 		}},
 		{Title: "Files", Entries: []uikit.HelpEntry{
@@ -74,6 +75,7 @@ var lintDetailHelp = uikit.HelpScreen{
 			{Keys: "e, Enter (Findings)", Desc: "Edit the file at the selected finding's line (vi, vim, nvim, nano, emacs); it is linted again when it changed"},
 			{Keys: "Double-click (Findings)", Desc: "Edit the file at that finding's line"},
 			{Keys: "Click (File)", Desc: "On a line with a finding: a pop-up with the rule, severity, categories and message"},
+			{Keys: "F", Desc: "Fix tab: write the fix into the file, then lint it again"},
 			{Keys: "/", Desc: "Search the File tab; n / N then step through matches"},
 			{Keys: "y", Desc: "Copy the rule's URL (Findings) or the tab (File)"},
 		}},

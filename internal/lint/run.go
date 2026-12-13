@@ -21,7 +21,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
+
+	"code.aw.net/claude/tangsible/internal/config"
 )
 
 // ErrNotFound means there is no ansible-lint on the PATH.
@@ -31,41 +34,172 @@ var ErrNotFound = errors.New("ansible-lint not found")
 type Result struct {
 	Findings []Finding
 	Log      Log
+	// Fixes holds, per file, what the fix run would change (see RunFix).
+	Fixes map[string]Fix
 }
 
-// Run lints the project in dir: the named files, or everything ansible-lint
+// Fix is the change a fix run makes to one file: the real file's content when
+// the preview was made, and the fixed content.
+type Fix struct {
+	Original, Fixed string
+}
+
+// Available reports whether ansible-lint is on the PATH.
+func Available() bool {
+	_, err := exec.LookPath("ansible-lint")
+	return err == nil
+}
+
+// effectiveFix is the --fix argument of the fix run: the [lint] fix setting,
+// else the project's write_list, else everything. ok is false when nothing may
+// be fixed.
+func effectiveFix(setting, writeList []string) (arg string, ok bool) {
+	switch {
+	case setting != nil:
+		return config.FixArg(setting)
+	case writeList != nil:
+		return config.FixArg(writeList)
+	}
+	return "--fix", true
+}
+
+// Run lints the project copy m: the named files, or everything ansible-lint
 // finds when files is empty. It runs with --offline (no installation, no
-// schema refresh, no network) and -vv (for the list of examined files), and
-// removes the .ansible directory ansible-lint creates when there was none.
-func Run(ctx context.Context, dir string, files []string) (Result, error) {
+// schema refresh, no network) and -vv (for the list of examined files). The
+// copy's config has no write_list, so the run changes nothing.
+func Run(ctx context.Context, m *Mirror, files []string) (Result, error) {
+	stdout, stderr, err := runLint(ctx, m, append([]string{"--offline", "-f", "json", "-vv"}, files...))
+	if err != nil {
+		return Result{}, err
+	}
+	findings, perr := ParseFindings(stdout)
+	if perr != nil {
+		return Result{}, fmt.Errorf("ansible-lint failed: %s", tail(stderr, 5))
+	}
+	return Result{Findings: findings, Log: ParseLog(stderr)}, nil
+}
+
+// RunFix runs ansible-lint with fixing (arg is "--fix" or "--fix=a,b", see
+// config.FixArg) in the copy over files (all with findings when empty) and returns what it
+// would change in the real files: only files with findings are ever changed,
+// and only a change that removes a finding counts.
+// The copy is then put back as the real files are. found are the findings of
+// the lint run before it; the fixable ones are marked in the returned
+// findings.
+func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []Finding) (fixes map[string]Fix, marked []Finding, err error) {
+	// Only a file with findings is ever fixed, and a run over the whole
+	// project takes as long as the lint run did: name those files.
+	has := map[string]bool{}
+	var withFindings []string
+	for _, f := range found {
+		if !has[f.Path] {
+			has[f.Path] = true
+			withFindings = append(withFindings, f.Path)
+		}
+	}
+	if len(files) > 0 {
+		withFindings = withFindings[:0]
+		for _, p := range files {
+			if has[p] {
+				withFindings = append(withFindings, p)
+			}
+		}
+	}
+	if len(withFindings) == 0 {
+		return map[string]Fix{}, found, nil
+	}
+	sort.Strings(withFindings)
+	stdout, stderr, err := runLint(ctx, m, append([]string{"--offline", "-f", "json", arg}, withFindings...))
+	if err != nil {
+		return nil, nil, err
+	}
+	remaining, perr := ParseFindings(stdout)
+	if perr != nil {
+		return nil, nil, fmt.Errorf("ansible-lint --fix failed: %s", tail(stderr, 5))
+	}
+	fixes = map[string]Fix{}
+	seen := map[string]bool{}
+	for _, f := range found {
+		if seen[f.Path] {
+			continue
+		}
+		seen[f.Path] = true
+		real, err1 := os.ReadFile(filepath.Join(m.Root, f.Path))
+		fixed, err2 := os.ReadFile(filepath.Join(m.Dir, f.Path))
+		if err1 == nil && err2 == nil && !bytes.Equal(real, fixed) && len(real) <= maxFileBytes && len(fixed) <= maxFileBytes {
+			fixes[f.Path] = Fix{Original: string(real), Fixed: string(fixed)}
+		}
+		m.Sync(f.Path) // the copy is as the real file is again
+	}
+	ran := map[string]bool{}
+	for _, p := range withFindings {
+		ran[p] = true
+	}
+	marked = MarkFixable(found, remaining, ran)
+	// A fix that removes no finding (ansible-lint reformats a whole file that
+	// has any finding, e.g. the quotes of a mode) is no fix for the user.
+	fixesAny := map[string]bool{}
+	for _, f := range marked {
+		if f.Fixable {
+			fixesAny[f.Path] = true
+		}
+	}
+	for p := range fixes {
+		if !fixesAny[p] {
+			delete(fixes, p)
+		}
+	}
+	return fixes, marked, nil
+}
+
+// MarkFixable returns found with Fixable set on the findings of the files in
+// ran that are gone from remaining: per file, rule and message the surplus of found over remaining,
+// first in line order. (The lines of remaining are of the fixed text, so they
+// are not compared.)
+func MarkFixable(found, remaining []Finding, ran map[string]bool) []Finding {
+	key := func(f Finding) string { return f.Path + "\x00" + f.Rule + "\x00" + f.Description }
+	left := map[string]int{}
+	for _, f := range remaining {
+		left[key(f)]++
+	}
+	out := make([]Finding, len(found))
+	for i, f := range found {
+		if ran[f.Path] { // else the fix run did not look at the file
+			if k := key(f); left[k] > 0 {
+				left[k]--
+			} else {
+				f.Fixable = true
+			}
+		}
+		out[i] = f
+	}
+	return out
+}
+
+// runLint runs ansible-lint in the copy and returns its output. Exit 0 is
+// clean and 2 is "findings"; anything else is a failure.
+func runLint(ctx context.Context, m *Mirror, args []string) (stdout, stderr []byte, err error) {
 	bin, err := exec.LookPath("ansible-lint")
 	if err != nil {
-		return Result{}, ErrNotFound
+		return nil, nil, ErrNotFound
 	}
-	litter := newLitter(dir)
-	defer litter.clean()
-
-	args := append([]string{"--offline", "-f", "json", "-vv"}, files...)
 	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Dir = dir
+	cmd.Dir = m.Dir
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
 	runErr := cmd.Run()
-
-	// Exit 0 is clean and 2 is "findings"; anything else is a failure.
 	code := 0
 	var ee *exec.ExitError
 	if errors.As(runErr, &ee) {
 		code = ee.ExitCode()
 	} else if runErr != nil {
-		return Result{}, runErr
+		return nil, nil, runErr
 	}
-	findings, perr := ParseFindings(stdout.Bytes())
-	if perr != nil || (code != 0 && code != 2) {
-		return Result{}, fmt.Errorf("ansible-lint failed (exit %d): %s", code, tail(stderr.Bytes(), 5))
+	if code != 0 && code != 2 {
+		return nil, nil, fmt.Errorf("ansible-lint failed (exit %d): %s", code, tail(errb.Bytes(), 5))
 	}
-	return Result{Findings: findings, Log: ParseLog(stderr.Bytes())}, nil
+	return out.Bytes(), errb.Bytes(), nil
 }
 
 // tail returns the last n non-debug lines of ansible-lint's stderr.
@@ -81,38 +215,4 @@ func tail(stderr []byte, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "; ")
-}
-
-// litter is the set of .ansible directories ansible-lint may create (in the
-// project directory and the git root) that did not exist before the run.
-type litter struct{ created []string }
-
-func newLitter(dir string) *litter {
-	cands := []string{filepath.Join(dir, ".ansible")}
-	if out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output(); err == nil {
-		if top := strings.TrimSpace(string(out)); top != "" {
-			if p := filepath.Join(top, ".ansible"); p != cands[0] {
-				cands = append(cands, p)
-			}
-		}
-	}
-	l := &litter{}
-	for _, c := range cands {
-		if _, err := os.Lstat(c); err != nil {
-			l.created = append(l.created, c)
-		}
-	}
-	return l
-}
-
-// clean removes what ansible-lint left: the four entries it creates, then the
-// directory, each with a plain remove (never recursive: a directory with
-// anything else in it stays).
-func (l *litter) clean() {
-	for _, dir := range l.created {
-		for _, name := range []string{".lock", "roles", "collections", "modules"} {
-			os.Remove(filepath.Join(dir, name))
-		}
-		os.Remove(dir)
-	}
 }

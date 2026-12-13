@@ -33,6 +33,13 @@ color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "lig
 # see design-docs/ColorConfig.md's own addendum.
 # theme = "solarized"
 
+# What `tangsible lint` may fix (the Fix tab, design-docs/Linting.md): "all",
+# "none" (no Fix tab) or rule ids and tags, as for ansible-lint's --fix. Unset,
+# the write_list of the project's .ansible-lint applies, else "all". A fix also
+# reformats the file.
+# [lint]
+# fix = ["fqcn", "jinja"]
+
 # Run run/rerun/role inside an execution environment (podman, Linux) instead
 # of with the host's ansible-core - see design-docs/ExecutionEnvironments.md.
 # Without an image everything runs on the host; --ee <image> / --no-ee

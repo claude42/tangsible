@@ -158,6 +158,13 @@ type SettingsConfig struct {
 		CaptureVariables *bool `toml:"capture_variables"`
 	} `toml:"general"`
 
+	// Lint is the [lint] table (design-docs/Linting.md).
+	Lint struct {
+		// Fix says what `tangsible lint` may fix: rule ids or tags, "all" or
+		// "none" (see FixList). Unset: the project's own write_list, else all.
+		Fix FixList `toml:"fix"`
+	} `toml:"lint"`
+
 	// ExecutionEnvironment is the [execution_environment] table
 	// (design-docs/ExecutionEnvironments.md); see EESettings for the
 	// defaults each key gets.
@@ -637,6 +644,12 @@ func MergedSettingsConfig() SettingsConfig {
 	merged.General.TerminalProgress = firstNonEmpty(project.General.TerminalProgress, global.General.TerminalProgress, system.General.TerminalProgress)
 	merged.General.Herdr = firstNonEmpty(project.General.Herdr, global.General.Herdr, system.General.Herdr)
 	merged.General.ColorScheme = firstNonEmpty(project.General.ColorScheme, global.General.ColorScheme, system.General.ColorScheme)
+	for _, l := range [][]string{project.Lint.Fix, global.Lint.Fix, system.Lint.Fix} {
+		if l != nil {
+			merged.Lint.Fix = l
+			break
+		}
+	}
 	merged.General.CaptureVariables = firstNonNil(project.General.CaptureVariables, global.General.CaptureVariables, system.General.CaptureVariables)
 	merged.General.Theme = firstNonEmpty(project.General.Theme, global.General.Theme, system.General.Theme)
 	mergeEE(&merged, project, global, system)

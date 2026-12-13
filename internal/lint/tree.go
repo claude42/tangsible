@@ -41,6 +41,7 @@ type Node struct {
 	State    State     // files only
 	Count    int       // findings in this file, or below this directory
 	Worst    Severity  // of those findings; meaningful when Count > 0
+	HasFix   bool      // a file the fix run would change
 }
 
 // Options says what the tree is built from.
@@ -74,6 +75,7 @@ func BuildTree(files []string, res Result, opt Options) *Node {
 		seen[path] = true
 		n := root.file(path)
 		n.Findings = byPath[path]
+		_, n.HasFix = res.Fixes[path]
 		switch {
 		case len(n.Findings) > 0:
 			n.State = HasFindings

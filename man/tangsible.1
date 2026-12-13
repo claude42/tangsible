@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible" "1" "2026-12-12" "Tangsible" "Tangsible Manual"
+.TH "tangsible" "1" "2026-12-13" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -168,6 +168,11 @@ terminal multiplexer when run inside it; \fB"off"\fR disables it.\& Also covers
 .PP
 \fBtemplate_hosts_max\fR is how many hosts \fBtangsible-template\fR(1) renders against
 without asking first.\&
+.PP
+\fB[lint]\fR has one key, \fBfix\fR: what \fBtangsible-lint\fR(1) may fix, \fB"all"\fR (the
+default), \fB"none"\fR or a list of \fBansible-lint\fR rule ids and tags such as
+\fB["fqcn", "jinja"]\fR.\& Unset, the \fBwrite_list\fR of the project'\&s \fB.\&ansible-lint\fR
+applies.\&
 .PP
 \fB[execution_environment]\fR runs \fBrun\fR, \fBrerun\fR and \fBrole\fR inside a container
 image built for Ansible (an execution environment) instead of with the host'\&s

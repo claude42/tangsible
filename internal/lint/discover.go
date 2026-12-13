@@ -14,10 +14,8 @@
 package lint
 
 import (
-	"bytes"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -76,22 +74,17 @@ func Discover(root string) ([]string, error) {
 	return files, err
 }
 
-// gitFiles asks git for the non-ignored files below root; ok is false when
-// root is not in a git work tree or git is missing.
+// gitFiles is the YAML files of gitList that exist as regular files below root.
 func gitFiles(root string) ([]string, bool) {
-	cmd := exec.Command("git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-	out, err := cmd.Output()
-	if err != nil {
+	all, ok := gitList(root)
+	if !ok {
 		return nil, false
 	}
-	seen := map[string]bool{}
 	var files []string
-	for _, p := range bytes.Split(out, []byte{0}) {
-		rel := string(p)
-		if rel == "" || !isYAML(rel) || underSkipDir(rel) || seen[rel] {
+	for _, rel := range all {
+		if !isYAML(rel) || underSkipDir(rel) {
 			continue
 		}
-		seen[rel] = true
 		// A tracked file may be deleted; a link is not followed.
 		if fi, err := os.Lstat(filepath.Join(root, rel)); err != nil || !fi.Mode().IsRegular() {
 			continue

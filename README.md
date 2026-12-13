@@ -60,7 +60,7 @@ Working with Ansible often means juggling commands, scrolling through output, ad
 - **Test roles in isolation** without having to create a temporary playbook.
 - **Render and debug Jinja2 templates** using Ansible's own templating system and the variables of an actual inventory host. Edit the template and render it again interactively.
 - **Manage encrypted variables.** Add, edit, remove or rekey individual Ansible Vault-encrypted variables without manually handling encrypted strings.
-- **Lint a project.** Browse the YAML files of a project in a tree marked with `ansible-lint` findings, edit a file and lint it again.
+- **Lint a project.** Browse the YAML files of a project in a tree marked with `ansible-lint` findings, edit a file and lint it again, preview and apply fixes.
 
 ### Work with execution environments
 
@@ -313,6 +313,8 @@ tangsible lint [<file> ...]
 ```
 
 Shows the YAML files of the current directory in a tree. A `✗` marks a file, or a directory with files, that has `ansible-lint` findings. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
+
+When `ansible-lint --fix` would fix a finding in a file, the file page has a Fix tab with the diff, and `F` applies it. Nothing changes before that. `[lint] fix` in `config.toml` limits what is fixed.
 
 `ansible-lint` must be installed. It runs on the host with the project's own `.ansible-lint` configuration.
 

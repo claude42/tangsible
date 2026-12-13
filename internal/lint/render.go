@@ -49,6 +49,9 @@ func FindingLines(f Finding, selected bool) (first, second string) {
 	if len(f.Categories) > 0 {
 		first += fmt.Sprintf("  [%s]%s[-]", uikit.AnnotationColor, tview.Escape(strings.Join(f.Categories, ", ")))
 	}
+	if f.Fixable {
+		first += fmt.Sprintf("  [%s]fixable[-]", uikit.DiffAddedColor)
+	}
 	second = "  " + style(tview.Escape(f.Description))
 	return first, second
 }
@@ -98,10 +101,18 @@ func FileText(content string, findings []Finding) string {
 	return b.String()
 }
 
-// MergeFile replaces the findings of path in res with those of a run over that
-// one file, and records the file as examined.
+// MergeFile replaces the findings and the fix of path in res with those of a
+// run over that one file, and records the file as examined.
 func MergeFile(res Result, path string, run Result) Result {
-	out := Result{Log: res.Log}
+	out := Result{Log: res.Log, Fixes: map[string]Fix{}}
+	for p, f := range res.Fixes {
+		if p != path {
+			out.Fixes[p] = f
+		}
+	}
+	if f, ok := run.Fixes[path]; ok {
+		out.Fixes[path] = f
+	}
 	for _, f := range res.Findings {
 		if f.Path != path {
 			out.Findings = append(out.Findings, f)
@@ -119,4 +130,19 @@ func MergeFile(res Result, path string, run Result) Result {
 	}
 	out.Log.Examined = append(append([]string(nil), res.Log.Examined...), path)
 	return out
+}
+
+// FixText is the Fix tab: a hint and the unified diff of the file's content
+// against what the fix run made of it.
+func FixText(path string, fix Fix) string {
+	diff := uikit.ColorizedUnifiedDiff(splitLines(fix.Original), splitLines(fix.Fixed), path, path+" (fixed)")
+	return fmt.Sprintf("[%s]F: apply this fix[-]\n\n%s", uikit.AnnotationColor, diff)
+}
+
+// splitLines splits text into lines that keep their newline, as difflib wants.
+func splitLines(text string) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.SplitAfter(text, "\n")
 }

@@ -23,7 +23,7 @@ severity. The number in parentheses is the count of findings. A grey name is a
 file that *ansible-lint* did not look at.
 
 *Enter* on a file opens it, beside the tree on a wide terminal and full screen
-on a narrow one, with up to three tabs:
+on a narrow one, with up to four tabs:
 
 *Findings*
 	Two lines per finding: line and column, severity, rule and categories, then
@@ -36,6 +36,13 @@ on a narrow one, with up to three tabs:
 	opens a pop-up with the rule, severity, categories and message; *Esc* or a
 	click elsewhere closes it.
 
+*Fix*
+	The diff *ansible-lint --fix* would make, when it would fix a finding of the
+	file.
+	The tree marks the file *fix* and the findings it removes are marked
+	*fixable*. The fix also reformats the file. *F* writes it into the file and
+	lints the file again.
+
 *Docs*
 	The *ansible-doc*(1) text of the module of the task the selected finding is
 	in, as in *tangsible-run*(1), under a link to the module's page on
@@ -43,7 +50,10 @@ on a narrow one, with up to three tabs:
 	for a finding inside a task, and shows when the text has been fetched.
 
 *ansible-lint* runs with *--offline* and uses the project's own configuration
-(_.ansible-lint_). It runs on the host, not in an execution environment.
+(_.ansible-lint_), on the host, in a copy of the project: nothing changes until
+*F* is pressed. *[lint] fix* in *config.toml* (*tangsible*(1)) sets what is
+fixed: *"all"*, *"none"* or a list of rule ids and tags. Unset, the project's
+*write_list* applies.
 
 # KEY BINDINGS
 
@@ -72,6 +82,9 @@ on a narrow one, with up to three tabs:
 	vi, vim, nvim, nano and emacs. When the file changed, it is linted again.
 
 In a file's tabs:
+
+*F*
+	Write the fix of the Fix tab into the file.
 
 *Tab / Shift-Tab*
 	Switch tabs.

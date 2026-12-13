@@ -339,3 +339,95 @@ func TestE2E_Lint_DocsTabFollowsTheFinding(t *testing.T) {
 		t.Errorf("Docs tab does not show the module's documentation:\n%s", docs)
 	}
 }
+
+// TestE2E_Lint_FixTabPreviewsAndApplies: a file whose findings --fix would
+// change gets a Fix tab with the diff, the tree and the findings say so, and F
+// writes the fix into the real file.
+func TestE2E_Lint_FixTabPreviewsAndApplies(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
+	site := filepath.Join(project, "site.yml")
+	before, _ := os.ReadFile(site)
+
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s lint", shellQuote(project), shellQuote(bin)), "Enter")
+	s.waitFor("lint: 5 findings in 1 file", 60*time.Second)
+	tree := s.waitFor("site.yml (5)  fix", 60*time.Second)
+	if strings.Contains(tree, "clean.yml (") || strings.Contains(tree, "clean.yml  fix") {
+		t.Errorf("a clean file has a fix marker:\n%s", tree)
+	}
+	// Looking for fixes changes nothing in the project.
+	if now, _ := os.ReadFile(site); string(now) != string(before) {
+		t.Error("the preview changed the real file")
+	}
+
+	s.send("Down", "Down", "Down", "Enter")
+	page := s.waitFor("File: site.yml   5 findings", 5*time.Second)
+	if !strings.Contains(page, "fixable") || !strings.Contains(page, "Fix") {
+		t.Errorf("page lacks the fixable marker or the Fix tab:\n%s", page)
+	}
+	s.send("Tab", "Tab")
+	diff := s.waitFor("F: apply this fix", 5*time.Second)
+	for _, want := range []string{"-    - shell: echo hi", "+    - ansible.builtin.command: echo hi", `+        msg: "{{ foo }}"`} {
+		if !strings.Contains(diff, want) {
+			t.Errorf("diff lacks %q:\n%s", want, diff)
+		}
+	}
+
+	s.send("F")
+	s.waitFor("File: site.yml   2 findings", 60*time.Second)
+	after, _ := os.ReadFile(site)
+	if !strings.Contains(string(after), "ansible.builtin.command: echo hi") || !strings.Contains(string(after), "{{ foo }}") {
+		t.Errorf("the fix was not written:\n%s", after)
+	}
+	s.send("q", "q")
+	s.waitFor("$", 5*time.Second)
+}
+
+// TestE2E_Lint_WriteListIsNotAFix: a write_list in the project's .ansible-lint
+// must not make the lint run change files, and [lint] fix = "none" leaves
+// no Fix tab.
+func TestE2E_Lint_WriteListIsNotAFix(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := copyLintProject(t)
+	cfg := filepath.Join(project, ".ansible-lint")
+	old, _ := os.ReadFile(cfg)
+	if err := os.WriteFile(cfg, append(old, []byte("write_list:\n  - fqcn\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(project, ".tangsible"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, ".tangsible", "config.toml"), []byte("[lint]\nfix = \"none\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	site := filepath.Join(project, "site.yml")
+	before, _ := os.ReadFile(site)
+
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s lint", shellQuote(project), shellQuote(bin)), "Enter")
+	s.waitFor("lint: 5 findings in 1 file", 60*time.Second)
+	time.Sleep(3 * time.Second) // a fix run, if there were one, would be over by now
+	tree := s.capture()
+	if strings.Contains(tree, "checking fixes") || strings.Contains(tree, "site.yml (5)  fix") {
+		t.Errorf("fixes are looked for with fix = none:\n%s", tree)
+	}
+	if now, _ := os.ReadFile(site); string(now) != string(before) {
+		t.Error("the lint run changed the real file")
+	}
+	s.send("Down", "Down", "Down", "Enter")
+	page := s.waitFor("File: site.yml   5 findings", 5*time.Second)
+	if strings.Contains(page, "fixable") || strings.Contains(page, " Fix ") {
+		t.Errorf("the page offers a fix:\n%s", page)
+	}
+	s.send("q", "q")
+	s.waitFor("$", 5*time.Second)
+}

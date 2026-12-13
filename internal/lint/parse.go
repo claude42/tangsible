@@ -85,6 +85,8 @@ type Finding struct {
 	Line        int      // 1-based, 0 when ansible-lint gave none
 	Column      int      // 1-based, 0 when ansible-lint gave none
 	Severity    Severity
+	// Fixable: the fix run (RunFix) takes this finding away.
+	Fixable bool
 }
 
 type rawFinding struct {
