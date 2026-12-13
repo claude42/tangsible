@@ -733,32 +733,14 @@ func Main(build BuildInfo) {
 	all := outcomes
 	outcomesMu.Unlock()
 
-	// A 99 exit means the user asked us (via q/Ctrl-C) to interrupt that
-	// generation's run - not a failure. Suppress the stderr lines that
-	// would otherwise read like an error report for something the user
-	// deliberately did. Printed in generation order, oldest first, so a
-	// mid-session rerun doesn't erase what an earlier generation reported -
-	// that generation's own tree view is long gone by the time Tangsible
-	// finally exits (Rerun.md's re-run forgets the previous run's results),
-	// so this is the only remaining record of it - except for
-	// FilterRedundantWarnings' own [WARNING]: lines, which are dropped
-	// here specifically because that generation's own JSON events (the
-	// same data behind those [WARNING]: lines) got saved to a run log and
-	// stay reachable via "tangsible revisit" even after this session ends.
-	// Molecule's stderr is its own log, all of it in the o view: never
-	// dumped here.
+	// Every generation's stderr, oldest first: the earlier ones' trees are gone.
+	// Molecule's stderr is its own log, all of it in the o view: never dumped
+	// here.
 	tool := "ansible-playbook"
-	dumpStderr := true
 	if plan.sourceRoot != "" {
 		tool = "molecule"
-		dumpStderr = false
-	}
-	for _, o := range all {
-		if o.ExitCode != runner.AnsibleUserInterruptedExitCode && dumpStderr {
-			for _, l := range runner.FilterRedundantWarnings(o.ChildStderr) {
-				fmt.Fprintln(os.Stderr, "["+tool+" stderr]", l)
-			}
-		}
+	} else {
+		runner.PrintChildStderr(tool, all)
 	}
 
 	if plan.junit != "" && len(all) > 0 {

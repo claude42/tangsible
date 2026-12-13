@@ -20,6 +20,7 @@
 package eeinit
 
 import (
+	"code.aw.net/claude/tangsible/internal/source"
 	"fmt"
 	"regexp"
 	"strings"
@@ -134,7 +135,7 @@ func ScanYAML(path string, data []byte, own []string) FileScan {
 		return s.out
 	}
 	for _, play := range root.Content {
-		colls := append(collectionsOf(play), own...)
+		colls := append(source.CollectionsList(play), own...)
 		local := hostsLocal(value(play, "hosts")) || runsLocally(play)
 		for i := 0; i+1 < len(play.Content); i += 2 {
 			if seq := play.Content[i+1]; playTaskLists[play.Content[i].Value] && seq.Kind == yaml.SequenceNode {
@@ -159,7 +160,7 @@ func (s *scanner) tasks(seq *yaml.Node, colls []string, local bool) {
 		if item.Kind != yaml.MappingNode {
 			continue
 		}
-		colls := append(collectionsOf(item), colls...)
+		colls := append(source.CollectionsList(item), colls...)
 		local := local || runsLocally(item)
 		if value(item, "block") != nil {
 			for _, key := range []string{"block", "rescue", "always"} {
@@ -243,33 +244,6 @@ func lastPart(name string) string {
 		return name[i+1:]
 	}
 	return name
-}
-
-func collectionsOf(m *yaml.Node) []string {
-	seq := value(m, "collections")
-	if seq == nil || seq.Kind != yaml.SequenceNode {
-		return nil
-	}
-	var out []string
-	for _, c := range seq.Content {
-		if c.Kind == yaml.ScalarNode && strings.TrimSpace(c.Value) != "" {
-			out = append(out, strings.TrimSpace(c.Value))
-		}
-	}
-	return out
-}
-
-// value returns the value of key in mapping m, nil if absent.
-func value(m *yaml.Node, key string) *yaml.Node {
-	if m == nil || m.Kind != yaml.MappingNode {
-		return nil
-	}
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
-		}
-	}
-	return nil
 }
 
 // localNames are the host names that mean the controller.
@@ -364,3 +338,6 @@ func commandOf(loc string, shell bool, keyword string, val, item *yaml.Node) Com
 	fromMapping(value(item, "args"))
 	return c
 }
+
+// value returns the value of key in mapping m, nil if absent.
+var value = source.MappingValue

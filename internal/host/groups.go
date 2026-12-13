@@ -15,18 +15,15 @@
 package host
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/ansibleconfig"
-	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/inventory"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/rivo/tview"
@@ -55,17 +52,7 @@ type GroupMembership struct {
 // child→parent) - so this builds its own reverse (child→parents) index
 // first, then works outward from the host via BFS.
 func HostGroupChain(raw map[string]json.RawMessage, hostname string) []GroupMembership {
-	groups := make(map[string]inventory.AnsibleInventoryGroup, len(raw))
-	for name, data := range raw {
-		if name == "_meta" {
-			continue
-		}
-		var g inventory.AnsibleInventoryGroup
-		if err := json.Unmarshal(data, &g); err != nil {
-			continue
-		}
-		groups[name] = g
-	}
+	groups := inventory.ParseGroups(raw)
 
 	parentsOf := map[string][]string{}
 	for name, g := range groups {
@@ -124,24 +111,9 @@ func HostGroupChain(raw map[string]json.RawMessage, hostname string) []GroupMemb
 // left-aligned to the widest group name so the "(direct)"/"(via ...)"
 // annotations line up.
 func FetchHostGroups(hostname string, rest []string) (string, error) {
-	cmd := exec.Command("ansible-inventory", append([]string{"--list"}, rest...)...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	raw, err := inventory.ListInventoryRaw(rest)
 	if err != nil {
-		if msg := execerr.NotFoundMessage("ansible-inventory", err); msg != "" {
-			return "", fmt.Errorf("%s", msg)
-		}
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return "", fmt.Errorf("ansible-inventory --list failed: %s", msg)
-	}
-
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(out, &raw); err != nil {
-		return "", fmt.Errorf("ansible-inventory --list didn't produce valid JSON: %v", err)
+		return "", err
 	}
 
 	chain := HostGroupChain(raw, hostname)

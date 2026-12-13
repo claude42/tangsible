@@ -70,12 +70,7 @@ var ProjectNote string
 // comma-unsplit - SplitHostTokens (below) does that, keeping this
 // function's own job purely about syntax-level positional/flag splitting.
 func ParseTemplateArgs(args []string) (templatePath, hostSpec string, rest []string, ok bool) {
-	templatePath, remaining, found := config.SplitPlaybookArgsAmongOptions(args)
-	if !found {
-		return "", "", nil, false
-	}
-	hostSpec, remaining, _ = config.SplitPlaybookArgsAmongOptions(remaining)
-	return templatePath, hostSpec, remaining, true
+	return config.SplitTwoPositionalsAmongOptions(args)
 }
 
 // SplitHostTokens splits spec (ParseTemplateArgs' own positional

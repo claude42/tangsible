@@ -960,22 +960,10 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 		fmt.Fprintln(os.Stderr, "TUI error:", runErr)
 	}
 
-	// Same suppression main.go's own top-level printing applies: a 99
-	// exit means the user asked (via q/Ctrl-C) to interrupt a rerun
-	// triggered from this session, not a failure - nothing useful to
-	// report about that. Unlike main.go, a genuine failure here doesn't
-	// change this program's own exit status - a failed rerun while
-	// browsing history shouldn't take the whole "revisit" session down;
-	// the failure is already visible in the tree itself, and the user can
-	// navigate back to the list normally.
+	// A failed rerun while browsing history does not change the exit status:
+	// it is visible in the tree, and the user can go back to the list.
 	outcomesMu.Lock()
 	all := outcomes
 	outcomesMu.Unlock()
-	for _, o := range all {
-		if o.ExitCode != runner.AnsibleUserInterruptedExitCode {
-			for _, l := range runner.FilterRedundantWarnings(o.ChildStderr) {
-				fmt.Fprintln(os.Stderr, "[ansible-playbook stderr]", l)
-			}
-		}
-	}
+	runner.PrintChildStderr("ansible-playbook", all)
 }

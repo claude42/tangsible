@@ -1,6 +1,7 @@
 package eeinit
 
 import (
+	"code.aw.net/claude/tangsible/internal/source"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,7 +55,7 @@ func ScanLookups(path string, data []byte, own []string) (uses []LookupUse, temp
 				templated += t
 			}
 		case yaml.MappingNode:
-			colls := append(collectionsOf(n), colls...)
+			colls := append(source.CollectionsList(n), colls...)
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				key := n.Content[i]
 				if name, ok := strings.CutPrefix(key.Value, "with_"); ok && moduleName.MatchString(name) {

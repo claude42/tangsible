@@ -131,7 +131,7 @@ func wrapExpression(inner string, keep func(string) bool) string {
 	if expr == "" {
 		return "{{" + inner + "}}"
 	}
-	literal := stringLiteral(MarkStart + "{{ " + strings.Join(strings.Fields(expr), " ") + " }}" + MarkEnd)
+	literal := StringLiteral(MarkStart + "{{ " + strings.Join(strings.Fields(expr), " ") + " }}" + MarkEnd)
 	if keep != nil && keep(expr) {
 		return "{{" + left + " " + literal + " " + right + "}}"
 	}
@@ -203,8 +203,9 @@ func isRawStart(tag string) bool {
 	return strings.Trim(tag[2:len(tag)-2], "-+ \t\r\n") == "raw"
 }
 
-// stringLiteral quotes s as a Jinja double-quoted string literal.
-func stringLiteral(s string) string {
+// StringLiteral quotes s as a Jinja double-quoted string literal, backslash-
+// escaping any backslash or double quote in it.
+func StringLiteral(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
 	for _, r := range s {

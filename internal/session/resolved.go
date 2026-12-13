@@ -26,6 +26,7 @@ package session
 
 import (
 	"bytes"
+	"code.aw.net/claude/tangsible/internal/jinjawrap"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -87,7 +88,7 @@ func wrapJinjaDefaultsKeeping(source string, keep func(expr string) bool) string
 			return "{% raw %}" + match + "{% endraw %}"
 		}
 		inner := strings.TrimSuffix(strings.TrimPrefix(match, "{{"), "}}")
-		return "{{" + inner + "| default(" + jinjaStringLiteral(match) + ") }}"
+		return "{{" + inner + "| default(" + jinjawrap.StringLiteral(match) + ") }}"
 	})
 }
 
@@ -110,22 +111,6 @@ func mentionsAnyName(expr string, names map[string]bool) bool {
 		}
 	}
 	return false
-}
-
-// jinjaStringLiteral quotes s as a Jinja/Python-style double-quoted
-// string literal, backslash-escaping any backslash or double quote
-// already present in s.
-func jinjaStringLiteral(s string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, r := range s {
-		if r == '"' || r == '\\' {
-			b.WriteByte('\\')
-		}
-		b.WriteRune(r)
-	}
-	b.WriteByte('"')
-	return b.String()
 }
 
 // resolveTaskValues renders taskSource (a task's own raw YAML source,

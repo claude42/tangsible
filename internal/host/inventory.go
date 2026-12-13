@@ -92,17 +92,7 @@ type invNode struct {
 // wrong here, where the same group legitimately recurring via a
 // *different* ancestor path must still render in full.
 func buildInventoryTree(raw map[string]json.RawMessage, rootName string) *invNode {
-	groups := make(map[string]inventory.AnsibleInventoryGroup, len(raw))
-	for name, data := range raw {
-		if name == "_meta" {
-			continue
-		}
-		var g inventory.AnsibleInventoryGroup
-		if err := json.Unmarshal(data, &g); err != nil {
-			continue
-		}
-		groups[name] = g
-	}
+	groups := inventory.ParseGroups(raw)
 
 	var walk func(name string, parent *invNode, ancestors map[string]bool) *invNode
 	walk = func(name string, parent *invNode, ancestors map[string]bool) *invNode {

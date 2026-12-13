@@ -48,19 +48,7 @@ func ParsePassthroughArgs(args []string) ParsedPassthroughArgs {
 	var tags, skipTags, hosts []string
 	var rest []string
 
-	take := func(flag string, i int) (value string, consumed int, ok bool) {
-		a := args[i]
-		if a == flag {
-			if i+1 < len(args) {
-				return args[i+1], 2, true
-			}
-			return "", 0, false // dangling flag with no value - leave it in Rest untouched
-		}
-		if v, found := strings.CutPrefix(a, flag+"="); found {
-			return v, 1, true
-		}
-		return "", 0, false
-	}
+	take := func(flag string, i int) (string, int, bool) { return TakeFlag(args, i, flag) }
 
 	for i := 0; i < len(args); {
 		matched := false
@@ -324,4 +312,21 @@ func HistoryStringToArgs(s string) []string {
 	}
 	flush()
 	return args
+}
+
+// TakeFlag reads the flag at args[i] written "--flag value" or "--flag=value":
+// its value, how many arguments it used, and whether args[i] is that flag
+// (a dangling "--flag" with no value is not, and stays where it is).
+func TakeFlag(args []string, i int, flag string) (value string, consumed int, ok bool) {
+	a := args[i]
+	if a == flag {
+		if i+1 < len(args) {
+			return args[i+1], 2, true
+		}
+		return "", 0, false
+	}
+	if v, found := strings.CutPrefix(a, flag+"="); found {
+		return v, 1, true
+	}
+	return "", 0, false
 }

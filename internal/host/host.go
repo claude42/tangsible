@@ -40,12 +40,7 @@ import (
 // are found by config.SplitPlaybookArgsAmongOptions, so options may come
 // before either). ok is false if no hostname was given at all.
 func ParseHostArgs(args []string) (hostname, playbookArg string, rest []string, ok bool) {
-	hostname, remaining, ok := config.SplitPlaybookArgsAmongOptions(args)
-	if !ok {
-		return "", "", nil, false
-	}
-	playbookArg, remaining, _ = config.SplitPlaybookArgsAmongOptions(remaining)
-	return hostname, playbookArg, remaining, true
+	return config.SplitTwoPositionalsAmongOptions(args)
 }
 
 // ProjectNote is the header's words when the verb moved to the project root
