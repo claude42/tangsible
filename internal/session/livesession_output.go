@@ -105,7 +105,9 @@ func (s *liveSession) setOutputTabsWithItems(names, contents []string, items boo
 		tv.SetText(content)
 		prims[i] = tv
 		if items && uikit.LoopItemTab(names[i]) {
-			prims[i] = uikit.NewHeaderedText(s.itemPicker, tv)
+			h := uikit.NewHeaderedText(s.itemPicker, tv)
+			h.Gap = 1
+			prims[i] = h
 		}
 	}
 	s.outputTabs.SetTabs(names, prims)

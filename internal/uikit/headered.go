@@ -27,6 +27,7 @@ type HeaderedText struct {
 	*tview.Box
 	Header tview.Primitive
 	Body   *tview.TextView
+	Gap    int // empty rows between header and body
 }
 
 // NewHeaderedText wraps header and body.
@@ -42,7 +43,7 @@ func (h *HeaderedText) Draw(screen tcell.Screen) {
 	h.Box.DrawForSubclass(screen, h)
 	x, y, w, ht := h.GetInnerRect()
 	h.Header.SetRect(x, y, w, 1)
-	h.Body.SetRect(x, y+1, w, ht-1)
+	h.Body.SetRect(x, y+1+h.Gap, w, max(0, ht-1-h.Gap))
 	h.Body.Draw(screen)
 	h.Header.Draw(screen)
 }
