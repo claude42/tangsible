@@ -232,25 +232,10 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 	})
 	rebuildRows()
 
-	// Every row's own connectivity dot (design-docs/HostVerb.md) fires
-	// the instant the list itself renders - one goroutine per host, the
-	// same "kick off eagerly, populate via app.QueueUpdateDraw once done"
-	// pattern BuildHostDetailPrimitive's own fetch helper already uses for
-	// the five detail tabs, just one goroutine per row instead of one per
-	// tab. A row shows its dot the moment its own ping lands, independent
-	// of every other row's timing - no batching, no "wait for all to
-	// finish" gate.
-	for _, h := range hosts {
-		h := h
-		go func() {
-			ok := FetchHostPing(pingStubPath, h, rest)
-			app.QueueUpdateDraw(func() {
-				pingKnown[h] = true
-				pingOK[h] = ok
-				rebuildRows()
-			})
-		}()
-	}
+	startPings(app, hosts, pingStubPath, rest, func(h string, ok bool) {
+		pingKnown[h], pingOK[h] = true, ok
+		rebuildRows()
+	})
 
 	evalHost := func() string {
 		if md.Viewing() {
@@ -272,110 +257,16 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 	})
 	app.SetAfterDrawFunc(sl.Draw)
 
+	scr := &hostScreen{app: app, md: md, help: help, page: func() *uikit.TabPage { return detailPage },
+		quitting: &quitting, listHelp: hostsListHelp, hop: navigateHostDetail,
+		switchKey: sl.HandleKey, switchMouse: sl.HandleMouse}
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyCtrlC {
-			if md.Viewing() {
-				detailPage.Search.CloseComposing()
-			}
-			quitting.Store(true)
-			app.Stop()
-			return nil
-		}
-		// design-docs/Search.md, same reasoning as tui.go's identically-
-		// shaped branch: bypasses normal focus-driven dispatch, confirmed
-		// live to not reliably reach a primitive nested this deep.
-		if help.HandleKey(event) {
-			return nil
-		}
-		if sl.HandleKey(event) { // ":" - switch to another verb
-			return nil
-		}
-		if md.Viewing() && detailPage.HandleComposing(event) {
-			return nil
-		}
-		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G
-			return translated
-		}
-		switch {
-		case uikit.IsHelpKey(event) && md.Viewing():
-			help.Open(hostDetailHelp, hostDetailHidden(true))
-			return nil
-		case uikit.IsHelpKey(event):
-			help.Open(hostsListHelp, nil)
-			return nil
-		// q while a detail view is open just closes it, back to the list -
-		// matching the live run tree's own handleOutputViewQuit - rather
-		// than quitting outright. Checked here, before the viewingDetail
-		// switch below, so it closes unconditionally even with an active
-		// search (same precedence as handleOutputViewQuit, which also
-		// bypasses Escape's own "clear the search first" nuance).
-		case event.Rune() == 'q' && md.Viewing():
-			md.Close()
-			return nil
-		case event.Rune() == 'q':
-			quitting.Store(true)
-			app.Stop()
-			return nil
-		}
-		// Detail-specific bindings apply whenever a detail view exists at
-		// all - both the full-screen page and the split-mode one show one.
-		if md.Viewing() {
-			// Esc with a search, the Variables tab's keys, Tab/Shift-Tab, /,
-			// n/N while a search is active, y (uikit.TabPage.HandleKey).
-			if detailPage.HandleKey(event) {
-				return nil
-			}
-			switch {
-			case event.Key() == tcell.KeyEscape:
-				// Closes the detail view in split mode too, matching the live
-				// run tree's own drill-down (design-docs/TwoPanedLayout.md).
-				md.Close()
-				return nil
-			// Left/Right are a plain alias for n/N here - hosts has only one
-			// dimension to hop along (unlike the live run tree's own
-			// drill-down, where Left/Right hop hosts and n/N hop tasks), so
-			// both keys do the identical navigateHostDetail call. n/N are
-			// match navigation while a search is active (HandleKey above),
-			// host hops otherwise - design-docs/Search.md's discussion of this
-			// exact collision.
-			case event.Key() == tcell.KeyLeft || event.Rune() == 'N':
-				navigateHostDetail(-1)
-				return nil
-			case event.Key() == tcell.KeyRight || event.Rune() == 'n':
-				navigateHostDetail(1)
-				return nil
-			}
+		if ev, done := scr.handleKey(event); done {
+			return ev
 		}
 		return event
 	})
-
-	app.SetMouseCapture(func(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
-		if event == nil {
-			return nil, action
-		}
-		if ev, act, handled := help.HandleMouse(event, action); handled {
-			return ev, act
-		}
-		if sl.HandleMouse(event, action) {
-			return nil, action
-		}
-		if ev, act, handled := md.HandleMouse(event, action); handled {
-			return ev, act
-		}
-		// The list pane is also on screen in split mode and stays clickable
-		// and scrollable as in full-screen list mode: the list's own
-		// row-select callback (showDetail) live-syncs the detail, so clicking
-		// a row does what n/N do. Keyboard focus defaults to the detail's tabs
-		// in split mode, so the arrows scroll the active tab; a click on a list
-		// row moves focus onto the list (TreeList's mouse handler) until the
-		// next host selection.
-		if md.Viewing() && action == tview.MouseLeftClick {
-			if x, y := event.Position(); detailPage.Tabs.HandleClick(x, y) {
-				return nil, action
-			}
-		}
-		return event, action
-	})
+	app.SetMouseCapture(scr.handleMouse)
 
 	// The check for a terminal resize: this view has no other ticker (fully
 	// event-driven), so nothing else would notice that split mode should change.

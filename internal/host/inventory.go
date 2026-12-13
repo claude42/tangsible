@@ -698,17 +698,10 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 	})
 	rebuildRows()
 
-	for _, h := range collectUniqueHostnames(root) {
-		h := h
-		go func() {
-			ok := FetchHostPing(pingStubPath, h, rest)
-			app.QueueUpdateDraw(func() {
-				pingKnown[h] = true
-				pingOK[h] = ok
-				rebuildRows()
-			})
-		}()
-	}
+	startPings(app, collectUniqueHostnames(root), pingStubPath, rest, func(h string, ok bool) {
+		pingKnown[h], pingOK[h] = true, ok
+		rebuildRows()
+	})
 
 	evalHost := func() string {
 		n := selectedNode
@@ -731,70 +724,12 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 	})
 	app.SetAfterDrawFunc(sl.Draw)
 
+	scr := &hostScreen{app: app, md: md, help: help, page: func() *uikit.TabPage { return detailPage },
+		quitting: &quitting, listHelp: inventoryTreeHelp, hop: navigateHostDetail,
+		switchKey: sl.HandleKey, switchMouse: sl.HandleMouse}
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyCtrlC {
-			if md.Viewing() {
-				detailPage.Search.CloseComposing()
-			}
-			quitting.Store(true)
-			app.Stop()
-			return nil
-		}
-		if help.HandleKey(event) {
-			return nil
-		}
-		if sl.HandleKey(event) { // ":" - switch to another verb
-			return nil
-		}
-		if md.Viewing() && detailPage.HandleComposing(event) {
-			return nil
-		}
-		if translated, ok := uikit.TranslateNavAlias(event); ok {
-			return translated
-		}
-		switch {
-		case uikit.IsHelpKey(event) && md.Viewing():
-			help.Open(hostDetailHelp, hostDetailHidden(true))
-			return nil
-		case uikit.IsHelpKey(event):
-			help.Open(inventoryTreeHelp, nil)
-			return nil
-		// q while a detail view is open just closes it, back to the tree -
-		// matching the live run tree's own handleOutputViewQuit - rather
-		// than quitting outright. Checked here, before the viewingDetail
-		// switch below, so it closes unconditionally even with an active
-		// search (same precedence as handleOutputViewQuit, which also
-		// bypasses Escape's own "clear the search first" nuance).
-		case event.Rune() == 'q' && md.Viewing():
-			md.Close()
-			return nil
-		case event.Rune() == 'q':
-			quitting.Store(true)
-			app.Stop()
-			return nil
-		}
-		if md.Viewing() {
-			// Esc with a search, the Variables tab's keys, Tab/Shift-Tab, /,
-			// n/N while a search is active, y (uikit.TabPage.HandleKey).
-			if detailPage.HandleKey(event) {
-				return nil
-			}
-			switch {
-			case event.Key() == tcell.KeyEscape:
-				// Closes the detail view in split mode too, matching the live
-				// run tree's own drill-down (design-docs/TwoPanedLayout.md).
-				md.Close()
-				return nil
-			// Left/Right are a plain alias for n/N here, as in the hosts list:
-			// this tree has one dimension to hop a host along. n/N are match
-			// navigation while a search is active (HandleKey above).
-			case event.Key() == tcell.KeyLeft || event.Rune() == 'N':
-				navigateHostDetail(-1)
-				return nil
-			case event.Key() == tcell.KeyRight || event.Rune() == 'n':
-				navigateHostDetail(1)
-				return nil
-			}
+		if ev, done := scr.handleKey(event); done {
+			return ev
 		}
 		// Tree-level bindings - only while no detail view is open at all,
 		// matching the live run tree's own drill-down (no expand/collapse-
@@ -824,30 +759,7 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		}
 		return event
 	})
-
-	app.SetMouseCapture(func(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
-		if event == nil {
-			return nil, action
-		}
-		if ev, act, handled := help.HandleMouse(event, action); handled {
-			return ev, act
-		}
-		if sl.HandleMouse(event, action) {
-			return nil, action
-		}
-		if ev, act, handled := md.HandleMouse(event, action); handled {
-			return ev, act
-		}
-		// Side by side, the tree pane stays clickable and scrollable and a
-		// click on a host row opens it (see the hosts list); a click in the
-		// detail's tab bar switches tabs.
-		if md.Viewing() && action == tview.MouseLeftClick {
-			if x, y := event.Position(); detailPage.Tabs.HandleClick(x, y) {
-				return nil, action
-			}
-		}
-		return event, action
-	})
+	app.SetMouseCapture(scr.handleMouse)
 
 	// The check for a terminal resize, which changes whether the panes fit
 	// side by side.
