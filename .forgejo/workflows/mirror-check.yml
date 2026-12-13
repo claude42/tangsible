@@ -1,0 +1,77 @@
+# Forgejo Actions - check the GitHub mirror credentials without cutting a
+# release. Run it by hand: repository -> Actions -> mirror-check -> Run workflow.
+#
+# It uses the same secret, runner and gh as the last step of release.yml, so a
+# green run means that step can authenticate and write to the mirror.
+#
+# 1. Prints the sha256 of GH_MIRROR_TOKEN (Forgejo masks the secret itself in
+#    logs, not its hash). Compare it with what you expect on your machine:
+#        printf %s '<token>' | sha256sum
+#    A different hash means the secret holds another value (a trailing
+#    newline, a "GH_TOKEN=" prefix, the old token, or a copy at another level
+#    that wins: repository, owner, instance).
+# 2. Asks GitHub who the token is and when it expires.
+# 3. Creates and deletes a draft release on the mirror: a real write with the
+#    permission the upload needs (Contents: read and write). A draft is not
+#    public and creates no tag.
+
+name: mirror-check
+
+on:
+  workflow_dispatch:
+
+# No `permissions:` block - see release.yml.
+
+jobs:
+  mirror-check:
+    runs-on: docker
+    container:
+      image: code.forgejo.org/oci/node:20-bookworm
+    steps:
+      - name: Install gh
+        run: |
+          set -eu
+          GH_VERSION=2.63.2
+          curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin --strip-components=2 "gh_${GH_VERSION}_linux_amd64/bin/gh"
+          gh --version
+
+      - name: The secret
+        run: |
+          set -eu
+          if [ -z "$GH_TOKEN" ]; then
+            echo "GH_MIRROR_TOKEN is empty or not visible to this repository"
+            exit 1
+          fi
+          echo "length: ${#GH_TOKEN}"
+          printf 'sha256: '
+          printf %s "$GH_TOKEN" | sha256sum | cut -d' ' -f1
+        env:
+          GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+
+      - name: The token on GitHub
+        run: |
+          set -eu
+          # -i prints the response headers; GitHub names the expiry of a
+          # personal access token in one of them.
+          gh api -i repos/claude42/tangsible > /tmp/repo.txt
+          head -n 1 /tmp/repo.txt
+          grep -i '^github-authentication-token-expiration' /tmp/repo.txt || echo "no expiry header (a classic token without expiry, or not a personal access token)"
+          grep -i '^x-oauth-scopes' /tmp/repo.txt || true
+        env:
+          GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+          GH_HOST: github.com
+          GITHUB_TOKEN: ""   # Forgejo injects its own; keep gh off it
+
+      - name: Write to the mirror (draft release, deleted again)
+        run: |
+          set -eu
+          REPO="claude42/tangsible"
+          TAG="mirror-check-$(date +%s)"
+          gh release create "$TAG" --repo "$REPO" --draft --title "$TAG" --notes "mirror-check"
+          gh release delete "$TAG" --repo "$REPO" --yes
+          echo "created and deleted a draft release: the token can write"
+        env:
+          GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+          GH_HOST: github.com
+          GITHUB_TOKEN: ""
