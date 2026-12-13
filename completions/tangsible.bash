@@ -106,6 +106,9 @@ _tangsible_flags_for_verb()
 	view)
 		echo "$_tangsible_ap_flags $_tangsible_ee_flags"
 		;;
+	lint)
+		echo "$_tangsible_ee_flags"
+		;;
 	vault)
 		echo "$_tangsible_vault_flags"
 		;;

@@ -309,7 +309,7 @@ A variable that is undefined doesn't stop the render: the rest of the template i
 ### Lint a project
 
 ```sh
-tangsible lint [<file> ...]
+tangsible lint [--ee <image> | --no-ee] [<file> ...]
 ```
 
 Shows the YAML files of the current directory in a tree. A `✗` marks a file, or a directory with files, that has `ansible-lint` findings. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
@@ -317,6 +317,8 @@ Shows the YAML files of the current directory in a tree. A `✗` marks a file, o
 When `ansible-lint --fix` would fix a finding in a file, the file page has a Fix tab with the diff, and `F` applies it. Nothing changes before that. `[lint] fix` in `config.toml` limits what is fixed.
 
 `ansible-lint` must be installed. It runs on the host with the project's own `.ansible-lint` configuration.
+
+To run it in an execution environment instead, for a newer `ansible-lint` or the project's collections, set `image` under `[lint]` in `config.toml` or pass `--ee <image>`; `--no-ee` forces the host. The image must contain `ansible-lint` and `git`, and is not the image of `[execution_environment]`, whose other keys still apply. A vault password file or inventory that `ansible.cfg` names outside the project is made available to it.
 
 ### Edit individual Vault-encrypted variables
 

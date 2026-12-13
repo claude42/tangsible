@@ -771,7 +771,7 @@ func TestE2E_EE_FlagUsageErrors(t *testing.T) {
 	}{
 		{[]string{"run", "x.yml", "--ee"}, "--ee needs an image"},
 		{[]string{"run", "x.yml", "--ee", "img", "--no-ee"}, "cannot be combined"},
-		{[]string{"host", "h", "--ee", "img"}, "only supported for run, rerun, role, debug, and view"},
+		{[]string{"host", "h", "--ee", "img"}, "only supported for run, rerun, role, debug, view, and lint"},
 		{[]string{"debug", "x.yml", "--ee"}, "--ee needs an image"},
 	}
 	for _, c := range cases {

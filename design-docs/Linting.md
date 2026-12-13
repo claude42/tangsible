@@ -251,8 +251,8 @@ whole tree is copied, not only the YAML files.
 
 ## Running ansible-lint in an execution environment
 
-Status: design (2026-12-13), not built. Today `lint` runs ansible-lint on the
-host only.
+Status: built (2026-12-13). Without `[lint] image` or `--ee`, `lint` runs
+ansible-lint on the host as before.
 
 The host's ansible-lint is often old (Debian 13 ships 25.2.1), and its
 ansible-core and collections can differ from what a run uses. An image can
@@ -322,11 +322,12 @@ host, in the real project directory, for the effective settings.
   item 3 describes) and it names a credential or an inventory: the vault
   password file, the vault identity list, the private key, the inventory, and
   `ANSIBLE_CONFIG` itself.
-* A value inside the project needs nothing (the read-only project mount).
-  A value outside it, with `~` and `$VAR` expanded and made absolute, is
-  mounted read-only at its own path **and** passed as the matching `ANSIBLE_*`
-  variable with that absolute value, because the `ansible.cfg` in the copy
-  still says `~/.vault_pass`.
+* The value, with `~` and `$VAR` expanded and made absolute, is passed as the
+  matching `ANSIBLE_*` variable, because the `ansible.cfg` in the copy may
+  still say `~/.vault_pass`, and the file that names it may not be visible in
+  the container at all (`~/.ansible.cfg`). A value outside the project is also
+  mounted read-only at its own path; one inside it is covered by the read-only
+  project mount.
 * Roles, collections, module and plugin paths are not forwarded: the image is
   meant to provide them, and a path inside the project is in the copy.
 * A value that does not exist is left alone; ansible reports it as it would on

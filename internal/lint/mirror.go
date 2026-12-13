@@ -52,6 +52,17 @@ type Mirror struct {
 	// WriteList is the write_list of the project's own config: what ansible-lint
 	// would fix when asked to. It is removed from the copy's config.
 	WriteList []string
+
+	// Image is set when ansible-lint runs in an execution environment
+	// (UseImage); mounts are then the "SOURCE:DESTINATION:ro" mounts and env
+	// the variables it gets besides the copy.
+	Image  string
+	mounts []string
+	env    []string
+	// canon is Root with symbolic links resolved; targets are the places
+	// outside it that links in the copy point to.
+	canon   string
+	targets []string
 }
 
 // projectScan is what a project directory holds, as ansible-lint sees it.
@@ -140,7 +151,10 @@ func NewMirror(root string) (*Mirror, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Mirror{Root: root, Dir: dir}
+	m := &Mirror{Root: root, Dir: dir, canon: root}
+	if c, err := filepath.EvalSymlinks(root); err == nil {
+		m.canon = c
+	}
 	fail := func(err error) (*Mirror, error) {
 		m.Close()
 		return nil, err
@@ -193,7 +207,13 @@ func (m *Mirror) link(rel string) bool {
 	if err != nil {
 		return false
 	}
-	return os.Symlink(target, dst) == nil
+	if os.Symlink(target, dst) != nil {
+		return false
+	}
+	if !inDir(target, m.canon) {
+		m.targets = append(m.targets, target)
+	}
+	return true
 }
 
 // writeExclude lists entries (links in the copy, so no trailing slash: git

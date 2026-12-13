@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/runner"
 )
 
 // ErrNotFound means there is no ansible-lint on the PATH.
@@ -179,16 +180,21 @@ func MarkFixable(found, remaining []Finding, ran map[string]bool) []Finding {
 // runLint runs ansible-lint in the copy and returns its output. Exit 0 is
 // clean and 2 is "findings"; anything else is a failure.
 func runLint(ctx context.Context, m *Mirror, args []string) (stdout, stderr []byte, err error) {
-	bin, err := exec.LookPath("ansible-lint")
-	if err != nil {
+	opts := runner.ToolOptions{Cwd: m.Dir, Env: []string{"NO_COLOR=1"}}
+	if m.Image != "" {
+		opts.ExtraMounts = m.mounts
+		opts.Env = append(opts.Env, m.env...)
+	} else if !Available() {
 		return nil, nil, ErrNotFound
 	}
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Dir = m.Dir
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	cmd, err := runner.NewToolCommand("ansible-lint", args, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	cmd.Dir = m.Dir // the host run's directory; in a container the project is the copy
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
-	runErr := cmd.Run()
+	runErr := runWithContext(ctx, cmd) // quitting ends it: SIGINT (the engine client hands it to the container), then a kill
 	code := 0
 	var ee *exec.ExitError
 	if errors.As(runErr, &ee) {

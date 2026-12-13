@@ -163,6 +163,9 @@ type SettingsConfig struct {
 		// Fix says what `tangsible lint` may fix: rule ids or tags, "all" or
 		// "none" (see FixList). Unset: the project's own write_list, else all.
 		Fix FixList `toml:"fix"`
+		// Image is the execution-environment image ansible-lint runs in; ""
+		// runs it on the host. Never the image of [execution_environment].
+		Image string `toml:"image"`
 	} `toml:"lint"`
 
 	// ExecutionEnvironment is the [execution_environment] table
@@ -650,6 +653,7 @@ func MergedSettingsConfig() SettingsConfig {
 			break
 		}
 	}
+	merged.Lint.Image = firstNonEmpty(project.Lint.Image, global.Lint.Image, system.Lint.Image)
 	merged.General.CaptureVariables = firstNonNil(project.General.CaptureVariables, global.General.CaptureVariables, system.General.CaptureVariables)
 	merged.General.Theme = firstNonEmpty(project.General.Theme, global.General.Theme, system.General.Theme)
 	mergeEE(&merged, project, global, system)

@@ -475,6 +475,9 @@ type ToolOptions struct {
 	// reads nothing of the project: an empty directory exposes none of it.
 	// Ignored on the host.
 	Cwd string
+	// ExtraMounts are further "SOURCE:DESTINATION[:OPTIONS]" mounts for this
+	// one run, in the syntax of extra_mounts. Ignored on the host.
+	ExtraMounts []string
 }
 
 // NewToolCommand builds the command for a one-shot run of an ansible tool
@@ -513,6 +516,7 @@ func NewToolCommand(binary string, args []string, o ToolOptions) (*exec.Cmd, err
 	in.Args = args
 	in.Scratch = o.Scratch
 	in.ExtraEnv = o.Env
+	in.ExtraMounts = append(append([]string(nil), in.ExtraMounts...), o.ExtraMounts...)
 	if o.Plugin {
 		if in.PluginDir, err = ResolveCallbackPluginDir(); err != nil {
 			return nil, err

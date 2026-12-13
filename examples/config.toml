@@ -36,9 +36,12 @@ color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "lig
 # What `tangsible lint` may fix (the Fix tab, design-docs/Linting.md): "all",
 # "none" (no Fix tab) or rule ids and tags, as for ansible-lint's --fix. Unset,
 # the write_list of the project's .ansible-lint applies, else "all". A fix also
-# reformats the file.
+# reformats the file. image runs ansible-lint in an execution environment (an
+# image with ansible-lint and git) instead of on the host; --ee <image> /
+# --no-ee override it.
 # [lint]
 # fix = ["fqcn", "jinja"]
+# image = "localhost/myproject-lint:latest"
 
 # Run run/rerun/role inside an execution environment (podman, Linux) instead
 # of with the host's ansible-core - see design-docs/ExecutionEnvironments.md.

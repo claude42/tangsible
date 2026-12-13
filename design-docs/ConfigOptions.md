@@ -135,6 +135,12 @@ Fix tab), or rule ids and tags as `ansible-lint --fix=` takes them
 copy ansible-lint runs in, so it never fixes by itself), else `"all"`. A fix
 also reformats the file; `yaml` in `skip_list` leaves nothing to fix.
 
+`image` (`tangsible lint`, `Linting.md`): the execution-environment image
+ansible-lint runs in; unset runs it on the host. `--ee <image>` / `--no-ee`
+override it. Cascades project → global → system. Never `[execution_environment]
+image`; that table's other keys apply, except the SSH ones and `read_only`. The
+image needs `ansible-lint` (an error without) and `git` (a warning without).
+
 ## `[execution_environment]`
 
 Runs `run`/`rerun`/`role` (and a rerun started from `revisit`) inside an

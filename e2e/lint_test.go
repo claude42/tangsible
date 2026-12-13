@@ -431,3 +431,79 @@ func TestE2E_Lint_WriteListIsNotAFix(t *testing.T) {
 	s.send("q", "q")
 	s.waitFor("$", 5*time.Second)
 }
+
+// TestE2E_Lint_InAnImage runs ansible-lint in the image named by
+// TANGSIBLE_EE_LINT_IMAGE (one with ansible-lint and git, e.g.
+// ghcr.io/ansible/community-ansible-dev-tools:latest; skipped otherwise). The
+// project's ansible.cfg names a vault password file, which ansible needs even
+// for a syntax check: one outside the project, and one that git ignores. Missing
+// in the container, every playbook would get an internal-error finding. The Fix
+// tab works through the container as well.
+func TestE2E_Lint_InAnImage(t *testing.T) {
+	requireE2ETools(t)
+	image := os.Getenv("TANGSIBLE_EE_LINT_IMAGE")
+	if image == "" {
+		t.Skip("set TANGSIBLE_EE_LINT_IMAGE to an image with ansible-lint and git")
+	}
+	if _, err := exec.LookPath("podman"); err != nil {
+		t.Skip("podman not installed")
+	}
+	bin := buildE2EBinary(t)
+	// project returns a copy of testdata/lint whose ansible.cfg names a vault
+	// password file at vault (relative to the project or absolute).
+	project := func(t *testing.T, vault string) string {
+		dir := copyLintProject(t)
+		pass := vault
+		if !filepath.IsAbs(pass) {
+			pass = filepath.Join(dir, vault)
+		}
+		for path, content := range map[string]string{
+			pass:                              "secret\n",
+			filepath.Join(dir, "ansible.cfg"): "[defaults]\nvault_password_file = " + vault + "\n",
+			filepath.Join(dir, ".gitignore"):  ".vault_inside\n",
+		} {
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := exec.Command("git", "-C", dir, "init", "-q").Run(); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	start := func(t *testing.T, dir string) *tmuxSession {
+		s := startTmuxSession(t)
+		s.send(fmt.Sprintf("cd %s && %s lint --ee %s", shellQuote(dir), shellQuote(bin), shellQuote(image)), "Enter")
+		tree := s.waitFor("site.yml (5)  fix", 180*time.Second)
+		if !strings.Contains(tree, "EE: "+image) || !strings.Contains(tree, "5 findings in 1 file") {
+			t.Errorf("the 5 findings of site.yml are expected, and none elsewhere:\n%s", tree)
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".ansible")); err == nil {
+			t.Errorf("ansible-lint littered the real project")
+		}
+		return s
+	}
+
+	t.Run("vault password file outside the project", func(t *testing.T) {
+		s := start(t, project(t, filepath.Join(t.TempDir(), "vault_pass")))
+		s.send("q")
+	})
+	t.Run("vault password file ignored by git", func(t *testing.T) {
+		s := start(t, project(t, ".vault_inside"))
+		s.send("q")
+	})
+	t.Run("the fix is applied", func(t *testing.T) {
+		dir := project(t, ".vault_inside")
+		s := start(t, dir)
+		s.send("Down", "Down", "Down", "Enter")
+		s.waitFor("File: site.yml   5 findings", 5*time.Second)
+		s.send("Tab", "Tab")
+		s.waitFor("F: apply this fix", 5*time.Second)
+		s.send("F")
+		s.waitFor("File: site.yml   2 findings", 60*time.Second)
+		if after, _ := os.ReadFile(filepath.Join(dir, "site.yml")); !strings.Contains(string(after), "ansible.builtin.command: echo hi") {
+			t.Errorf("the fix was not written:\n%s", after)
+		}
+		s.send("q", "q")
+	})
+}

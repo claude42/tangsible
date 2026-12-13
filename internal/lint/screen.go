@@ -44,12 +44,28 @@ func RunLintVerb(args []string) int {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
 		return 1
 	}
-	named, err := namedFiles(cwd, args)
+	const usage = "usage: tangsible lint [--ee image | --no-ee] [file ...]"
+	o, args, err := config.ExtractEEFlags(args)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: %v\nusage: tangsible lint [file ...]\n", err)
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, usage)
 		return 2
 	}
-	runLintTUI(cwd, named, config.MergedSettingsConfig().Lint.Fix)
+	named, err := namedFiles(cwd, args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, usage)
+		return 2
+	}
+	cfg := config.MergedSettingsConfig()
+	image := ChooseImage(cfg, o)
+	hasGit, err := UseImage(context.Background(), cfg, image, os.Stderr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: lint: %v\n", err)
+		return 1
+	}
+	if !hasGit {
+		config.QueueWarning("tangsible: lint: " + image + " has no git: ansible-lint then lints files that git ignores")
+	}
+	runLintTUI(cwd, named, cfg.Lint.Fix, image)
 	return 0
 }
 
@@ -82,8 +98,9 @@ func namedFiles(cwd string, args []string) ([]string, error) {
 }
 
 // runLintTUI shows the tree while ansible-lint runs in the background. fixSetting
-// is the [lint] fix setting (nil when unset).
-func runLintTUI(cwd string, named []string, fixSetting []string) {
+// is the [lint] fix setting (nil when unset); image is the execution
+// environment ansible-lint runs in ("" on the host).
+func runLintTUI(cwd string, named []string, fixSetting []string, image string) {
 	app := tview.NewApplication()
 	app.EnableMouse(true)
 
@@ -156,6 +173,9 @@ func runLintTUI(cwd string, named []string, fixSetting []string) {
 			}
 			if fixing {
 				s += "  (checking fixes...)"
+			}
+			if image != "" {
+				s += "  EE: " + image
 			}
 			setHeader(s)
 		}
@@ -716,9 +736,12 @@ func runLintTUI(cwd string, named []string, fixSetting []string) {
 		var res Result
 		var err error
 		var m *Mirror
-		if !Available() {
+		if image == "" && !Available() {
 			err = ErrNotFound
 		} else if m, err = NewMirror(cwd); err == nil {
+			if image != "" {
+				m.UseImage(image)
+			}
 			mirror.Store(m)
 			runMu.Lock()
 			if len(named) > 0 {

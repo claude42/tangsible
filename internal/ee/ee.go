@@ -572,6 +572,9 @@ func ResolveSELinux(setting string, enforcing bool) string {
 	return "none"
 }
 
+// AbsPath makes p absolute against cwd and cleans it.
+func AbsPath(cwd, p string) string { return absPath(cwd, p) }
+
 func absPath(cwd, p string) string {
 	if filepath.IsAbs(p) {
 		return filepath.Clean(p)

@@ -163,9 +163,14 @@ the findings in a file tree.
 - **mirror.go** - `Mirror`: the scratch copy of the project ansible-lint runs
   in (`ProjectFiles`, `NewMirror`, `Sync`), its config without `write_list`
   (`StripWriteList`, `FindConfig`).
-- **run.go** - `Run`: `ansible-lint --offline -f json -vv` in the copy;
+- **run.go** - `Run`: `ansible-lint --offline -f json -vv` in the copy (on the
+  host or through `runner.NewToolCommand` in the image);
   `RunFix`: the fix run, `Fix` (what it would change per file) and
   `MarkFixable`; `effectiveFix` (`[lint] fix`, else `write_list`, else all).
+- **ee.go** - ansible-lint in an execution environment: `ChooseImage`
+  (`--ee`, `[lint] image`), `ImageSettings`, `UseImage` (validate, pull, ask the
+  image for ansible-lint and git), `ConfigPaths` (host files the configuration
+  names, as read-only mounts and `ANSIBLE_*` values) and `Mirror.UseImage`.
 - **tree.go** - `BuildTree`: the file tree with states, counts and worst
   severity; `OnlyFindings` (the `w` toggle), `Totals`.
 - **rows.go** - `Flatten` (visible rows from the expand state),

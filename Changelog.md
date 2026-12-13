@@ -13,6 +13,7 @@
 - `tangsible ee build` and `ee verify`: now show a progress bar while running
 - The Docs tab now links to the module's page on docs.ansible.com
 - `tangsible lint` shows a project's YAML files in a tree marked with `ansible-lint` findings and previews what `--fix` would change
+- `tangsible lint` can now run `ansible-lint` in an execution environment
 - `tangsible vault --rekey [-a | file]`: encrypts the vaulted values and whole-file vaults again with a new password
 - `tangsible host`: the Variables tab's `y` keyboard shortcut copies the value or the definition (YAML source) of the selected variable
 - `tangsible run`: now also shows the Resolved and Variables tab previously only available with `tangsible debug`

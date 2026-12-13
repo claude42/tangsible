@@ -13,7 +13,7 @@ tangsible-lint - lint a project'\&s YAML files with ansible-lint and browse the 
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible lint\fR [\fIfile\fR .\&.\&.\&]
+\fBtangsible lint\fR [--ee \fIimage\fR | --no-ee] [\fIfile\fR .\&.\&.\&]
 .PP
 .SH DESCRIPTION
 .PP
@@ -65,10 +65,34 @@ for a finding inside a task, and shows when the text has been fetched.\&
 .PP
 .RE
 \fBansible-lint\fR runs with \fB--offline\fR and uses the project'\&s own configuration
-(\fI.\&ansible-lint\fR), on the host, in a copy of the project: nothing changes until
+(\fI.\&ansible-lint\fR), on the host or in an execution environment (below), in a copy
+of the project: nothing changes until
 \fBF\fR is pressed.\& \fB[lint] fix\fR in \fBconfig.\&toml\fR (\fBtangsible\fR(1)) sets what is
 fixed: \fB"all"\fR, \fB"none"\fR or a list of rule ids and tags.\& Unset, the project'\&s
 \fBwrite_list\fR applies.\&
+.PP
+.SH EXECUTION ENVIRONMENT
+.PP
+\fB--ee\fR \fIimage\fR
+.RS 4
+Run \fBansible-lint\fR in \fIimage\fR (podman) instead of on the host.\& The image
+must contain \fBansible-lint\fR and \fBgit\fR; a missing \fBansible-lint\fR, or an
+image that cannot be pulled or started, is an error.\& Overrides \fB[lint] image\fR.\&
+.PP
+.RE
+\fB--no-ee\fR
+.RS 4
+Run on the host even if \fB[lint] image\fR is set.\&
+.PP
+.RE
+\fB[lint] image\fR in \fBconfig.\&toml\fR (\fBtangsible\fR(1)) names the image.\& It is never
+the image of \fB[execution_environment]\fR, whose other keys (\fBpull_policy\fR,
+\fBnetwork\fR, \fBselinux\fR, \fBrun_as_root\fR, \fBextra_mounts\fR, \fBpass_env\fR, \fBset_env\fR,
+\fBcontainer_options\fR) apply; the SSH keys and \fBread_only\fR do not.\& The copy of
+the project is mounted read-write, the project itself read-only.\& A vault
+password file, vault identity file, private key or inventory that the
+configuration names outside the project is mounted read-only too.\& Roles and
+collections come from the image.\&
 .PP
 .SH KEY BINDINGS
 .PP

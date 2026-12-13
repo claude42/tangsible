@@ -6,7 +6,7 @@ tangsible-lint - lint a project's YAML files with ansible-lint and browse the fi
 
 # SYNOPSIS
 
-*tangsible lint* [_file_ ...]
+*tangsible lint* [--ee _image_ | --no-ee] [_file_ ...]
 
 # DESCRIPTION
 
@@ -50,10 +50,30 @@ on a narrow one, with up to four tabs:
 	for a finding inside a task, and shows when the text has been fetched.
 
 *ansible-lint* runs with *--offline* and uses the project's own configuration
-(_.ansible-lint_), on the host, in a copy of the project: nothing changes until
+(_.ansible-lint_), on the host or in an execution environment (below), in a copy
+of the project: nothing changes until
 *F* is pressed. *[lint] fix* in *config.toml* (*tangsible*(1)) sets what is
 fixed: *"all"*, *"none"* or a list of rule ids and tags. Unset, the project's
 *write_list* applies.
+
+# EXECUTION ENVIRONMENT
+
+*--ee* _image_
+	Run *ansible-lint* in _image_ (podman) instead of on the host. The image
+	must contain *ansible-lint* and *git*; a missing *ansible-lint*, or an
+	image that cannot be pulled or started, is an error. Overrides *[lint] image*.
+
+*--no-ee*
+	Run on the host even if *[lint] image* is set.
+
+*[lint] image* in *config.toml* (*tangsible*(1)) names the image. It is never
+the image of *[execution_environment]*, whose other keys (*pull_policy*,
+*network*, *selinux*, *run_as_root*, *extra_mounts*, *pass_env*, *set_env*,
+*container_options*) apply; the SSH keys and *read_only* do not. The copy of
+the project is mounted read-write, the project itself read-only. A vault
+password file, vault identity file, private key or inventory that the
+configuration names outside the project is mounted read-only too. Roles and
+collections come from the image.
 
 # KEY BINDINGS
 

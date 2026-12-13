@@ -105,9 +105,9 @@ func Main(build BuildInfo) {
 
 	// --ee/--no-ee (design-docs/ExecutionEnvironments.md) likewise: run,
 	// rerun and role take them (setupExecutionEnvironment), debug has its
-	// own handling (debugExecutionEnvironment).
-	if v != config.VerbRun && v != config.VerbRerun && v != config.VerbRole && v != config.VerbDebug && v != config.VerbView && config.HasEEFlag(args) {
-		fmt.Fprintln(os.Stderr, "tangsible: --ee/--no-ee are only supported for run, rerun, role, debug, and view")
+	// own handling (debugExecutionEnvironment), lint reads them itself.
+	if v != config.VerbRun && v != config.VerbRerun && v != config.VerbRole && v != config.VerbDebug && v != config.VerbView && v != config.VerbLint && config.HasEEFlag(args) {
+		fmt.Fprintln(os.Stderr, "tangsible: --ee/--no-ee are only supported for run, rerun, role, debug, view, and lint")
 		os.Exit(2)
 	}
 
