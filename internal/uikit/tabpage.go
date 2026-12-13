@@ -35,6 +35,12 @@ type TabPage struct {
 	// whether it used the key.
 	Pre func(event *tcell.EventKey) bool
 
+	// SwitchKey and SwitchMouse, when set, are the verb switch line's (":",
+	// design-docs/SwitchVerb.md): it sees a key right after help, before a
+	// typed search query, and a mouse event right after help.
+	SwitchKey   func(event *tcell.EventKey) bool
+	SwitchMouse func(event *tcell.EventMouse, action tview.MouseAction) bool
+
 	app    *tview.Application
 	Root   tview.Primitive
 	Header *tview.TextView
@@ -95,4 +101,60 @@ func (p *TabPage) HandleKey(event *tcell.EventKey) bool {
 		return false
 	}
 	return true
+}
+
+// HandleStandalone is the key handling of a screen that is only this page
+// (`host <name>`, `template`, `ee inspect`): Ctrl-C and q quit, the help key
+// calls openHelp, and the keys of the page itself. It returns whether it used
+// the key; the screen's own keys come after it. Esc stays inert unless the
+// page uses it: only q and Ctrl-C quit, so browsing tabs never closes it by
+// reflex.
+func (p *TabPage) HandleStandalone(event *tcell.EventKey, help *HelpOverlay, openHelp func()) (*tcell.EventKey, bool) {
+	if event.Key() == tcell.KeyCtrlC {
+		p.Search.CloseComposing()
+		p.app.Stop()
+		return nil, true
+	}
+	if help.HandleKey(event) || p.SwitchKey != nil && p.SwitchKey(event) || p.HandleComposing(event) {
+		return nil, true
+	}
+	if translated, ok := TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G
+		return translated, true
+	}
+	switch {
+	case IsHelpKey(event):
+		openHelp()
+		return nil, true
+	case p.HandleKey(event):
+		return nil, true
+	case event.Rune() == 'q':
+		p.app.Stop()
+		return nil, true
+	}
+	return nil, false
+}
+
+// HandleMouse is the mouse capture of a screen that is only this page: help
+// first, a click on the header or the bottom bar swallowed (it would move
+// keyboard focus onto a status bar), a click on a tab label switches tabs.
+// tview calls a capture again with a nil event once an earlier call returned
+// nil, so that comes back unchanged.
+func (p *TabPage) HandleMouse(help *HelpOverlay, event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
+	if event == nil {
+		return nil, action
+	}
+	if ev, act, handled := help.HandleMouse(event, action); handled {
+		return ev, act
+	}
+	if p.SwitchMouse != nil && p.SwitchMouse(event, action) {
+		return nil, action
+	}
+	x, y := event.Position()
+	if InRect(x, y, p.Header) || InRect(x, y, p.Search.Primitive()) {
+		return nil, action
+	}
+	if action == tview.MouseLeftClick && p.Tabs.HandleClick(x, y) {
+		return nil, action
+	}
+	return event, action
 }

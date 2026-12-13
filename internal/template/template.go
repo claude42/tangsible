@@ -1048,6 +1048,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		Prefetch: prefetch,
 	})
 	app.SetAfterDrawFunc(sl.Draw)
+	page.SwitchKey, page.SwitchMouse = sl.HandleKey, sl.HandleMouse
 
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if hostDialogOpen {
@@ -1062,48 +1063,10 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 			}
 			return event
 		}
-		// design-docs/Search.md, same reasoning as tui.go's identically-
-		// shaped branch: bypasses normal focus-driven dispatch (unlike
-		// hostDialogOpen's own plain "return event" above, which is
-		// shallow enough - a direct sibling page of the root Pages - not
-		// to need it; searchBar's own prompt sits one Flex layer deeper).
-		if help.HandleKey(event) {
-			return nil
-		}
-		if sl.HandleKey(event) { // ":" - switch to another verb
-			return nil
-		}
-		if page.HandleComposing(event) {
-			return nil
-		}
-		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G
-			return translated
+		if ev, done := page.HandleStandalone(event, help, func() { help.Open(templateHelp, nil) }); done {
+			return ev
 		}
 		switch {
-		case uikit.IsHelpKey(event):
-			help.Open(templateHelp, nil)
-			return nil
-		// Esc clears an active search first (design-docs/Search.md);
-		// otherwise deliberately still no KeyEscape case here (unlike
-		// Ctrl-C) - Esc used to quit identically to q/Ctrl-C, but that's
-		// an easy accidental hit while just browsing the rendered/source
-		// tabs; only q and Ctrl-C quit now. Falls through to `return
-		// event` at the bottom, which tview.TextView (sourceView/
-		// renderedView) with no SetDoneFunc of its own just no-ops on -
-		// not a dead binding, just genuinely inert.
-		case event.Key() == tcell.KeyCtrlC:
-			searchBar.CloseComposing()
-			app.Stop()
-			return nil
-		case event.Rune() == 'q':
-			app.Stop()
-			return nil
-		case page.HandleKey(event):
-			// Esc with a search, Tab/Shift-Tab (tview.TextView's own "done
-			// keys", which would otherwise back out of this view: they are
-			// this view's tab-switching gesture, design-docs/Tabbed UI.md),
-			// /, n/N while a search is active, y.
-			return nil
 		case event.Rune() == 'e':
 			// Suspend hands the real terminal to the editor as a normal
 			// foreground process (tview.Application.Suspend already does
@@ -1173,22 +1136,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 				return event, action
 			}
 		}
-		// header/footer are plain, non-interactive TextViews - swallow a
-		// click there before it can reach TextView's own default
-		// MouseLeftDown handling, which would otherwise silently move
-		// keyboard focus onto a one-line status bar (same focus-steal
-		// issue as tui.go's topBar/bottomBar/outputTopBar/
-		// outputBottomBar - confirmed live there that Escape/Enter/arrow
-		// navigation then silently stop reaching the real content).
-		if x, y := event.Position(); uikit.InRect(x, y, header) || uikit.InRect(x, y, searchBar.Primitive()) {
-			return nil, action
-		}
-		if action == tview.MouseLeftClick {
-			if x, y := event.Position(); tabs.HandleClick(x, y) {
-				return nil, action
-			}
-		}
-		return event, action
+		return page.HandleMouse(help, event, action)
 	})
 
 	app.SetRoot(pages, true).SetFocus(tabs.Primitive())
