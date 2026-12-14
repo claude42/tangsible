@@ -6,6 +6,10 @@
 
 - `tangsible lint` now reports its status to herdr and sends the finished notification
 
+### Changed
+
+- `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
+
 ## [0.7.0] - 2026-12-13
 
 ### Added

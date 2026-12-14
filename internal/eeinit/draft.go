@@ -100,6 +100,11 @@ const maxLocs = 2
 
 // Draft renders the execution-environment.yml.
 func Draft(in Inputs) (string, Report) {
+	text, rep := draft(in)
+	return wrapComments(text, maxLineLen), rep
+}
+
+func draft(in Inputs) (string, Report) {
 	var rep Report
 	var b strings.Builder
 	w := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }

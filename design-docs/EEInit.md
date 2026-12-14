@@ -2084,3 +2084,10 @@ tangsible ee init [-f file] [playbook.yml] [--base image] ...
 - `ScanProject(playbook, cwd, skip...)` leaves the file being written out of
   the scan wherever it is (the constant name was skipped before; a different
   name could be reachable from the playbook).
+
+## Line length
+
+`Draft` wraps comments longer than 159 characters (`wrap.go`), so yamllint and
+ansible-lint accept the file. A comment line continues on lines with the same
+indentation and `# `; a comment after a list entry continues on comment lines
+below it. Lines of YAML are never changed.
