@@ -28,7 +28,31 @@ Quit the TUI cleanly, then replace the process with `tangsible <verb> <args>`
 - A new process has none of that. It also runs the verb's normal start-up path
   (pre-flight, image check, password prompts).
 - Cost: the start-up time again, one or two seconds.
-- The terminal must be restored before the exec, as on a normal exit.
+- The terminal is not restored before the exec: see "Seamless switch".
+
+## Seamless switch
+
+A normal exit leaves the terminal's alternate screen and shows the shell's
+old screen until the new process enters it again. With the verb's start-up
+(pre-flight, image check, password prompt) that gap can last a second or more.
+The switch must not show it.
+
+- The old process does not call `Fini`. It stays in the alternate screen and
+  execs directly.
+- Before the exec it draws a last frame with a status ("Starting debug...") in
+  the top bar. The screen keeps it during the new process's start-up.
+- The new process's pre-flight output (image pull, password prompt) appears as
+  plain text inside the alternate screen, not on the shell.
+- tcell saves the terminal's settings at start and restores them at exit. A
+  process that starts in raw mode would restore raw mode to the shell. The old
+  process passes its original settings to the new one (an environment
+  variable), which restores those.
+- Mouse reporting, bracketed paste and the title are set up again by tcell.
+  Test in tmux and in a plain terminal.
+
+Fallback: switch inside the same process, which shows nothing at all. It needs
+the process-wide state (EE setting, colors, herdr reporter, warnings, run
+logs) to be reset between sessions first.
 
 ## Where it applies
 
