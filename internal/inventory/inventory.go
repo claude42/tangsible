@@ -125,6 +125,21 @@ func GroupNames(raw map[string]json.RawMessage) []string {
 	return names
 }
 
+// LimitNames returns every group and host name in raw, sorted and without
+// duplicates: what ansible's --limit accepts, for autocomplete.
+func LimitNames(raw map[string]json.RawMessage) []string {
+	seen := map[string]bool{}
+	var names []string
+	for _, n := range append(GroupNames(raw), FlattenInventoryHosts(raw)...) {
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
 // ListInventoryRaw runs `ansible-inventory --list`, forwarding
 // passthroughArgs verbatim, and returns its raw, still-nested group tree -
 // FlattenInventoryHosts/GroupHosts/GroupNames/IsGroup all work from this

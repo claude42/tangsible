@@ -306,16 +306,23 @@ func (r *rerunFieldSync) matchTags(text string) []string { return matchToken(r.k
 
 // matchHosts' candidates are state.AllHosts (live, grows as the run
 // discovers hosts - read fresh on every call, not captured once) plus
-// knownGroups (static, fetched once in the background at session startup,
-// so possibly not there yet - read fresh on every call) - two disjoint
-// namespaces in practice, so no dedup between them is attempted; a literal
-// host and a group happening to share a name is an edge case that would at
-// worst just show one redundant suggestion, never a wrong one.
+// knownGroups (the inventory's groups and hosts, fetched once in the
+// background at session startup, so possibly not there yet - read fresh on
+// every call). The inventory's hosts are what the very first dialog offers,
+// before any run has reported one; a host both lists name is offered once.
 func (r *rerunFieldSync) matchHosts(text string) []string {
 	candidates := append([]string{}, r.state.AllHosts...)
 	if r.knownGroups != nil {
 		if g := r.knownGroups.Load(); g != nil {
-			candidates = append(candidates, *g...)
+			seen := map[string]bool{}
+			for _, h := range candidates {
+				seen[h] = true
+			}
+			for _, n := range *g {
+				if !seen[n] {
+					candidates = append(candidates, n)
+				}
+			}
 		}
 	}
 	return matchToken(candidates, text)

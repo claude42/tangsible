@@ -380,7 +380,7 @@ func Main(build BuildInfo) {
 	invArgs := plan.originalArgs.Rest
 	go func() {
 		if raw, err := inventory.ListInventoryRaw(invArgs); err == nil {
-			groups := inventory.GroupNames(raw)
+			groups := inventory.LimitNames(raw)
 			knownGroups.Store(&groups)
 		}
 	}()

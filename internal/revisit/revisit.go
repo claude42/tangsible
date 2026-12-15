@@ -767,7 +767,7 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 	// own doc comment.
 	var knownGroups atomic.Pointer[[]string]
 	if raw, err := inventory.ListInventoryRaw(invArgs.Rest); err == nil {
-		groups := inventory.GroupNames(raw)
+		groups := inventory.LimitNames(raw)
 		knownGroups.Store(&groups)
 	}
 

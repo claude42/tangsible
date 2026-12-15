@@ -250,6 +250,16 @@ func TestRerunFieldSyncMatchHostsIncludesGroups(t *testing.T) {
 	}
 }
 
+// Before any run, state.AllHosts is empty: the inventory's own hosts (stored
+// with its groups) are what the Limit hosts field offers, each name once.
+func TestRerunFieldSyncMatchHostsOffersInventoryHosts(t *testing.T) {
+	state := &playbook.PlaybookState{AllHosts: []string{"web1"}}
+	r := newRerunFieldSync(tview.NewForm(), state, nil, nil, groupsOf("web1", "web2", "webservers"), runner.InitialRerunDefaults{}, false, false)
+	if got := r.matchHosts("web"); !slicesEqualUnordered(got, []string{"web1", "web2", "webservers"}) {
+		t.Errorf(`matchHosts("web") = %v, want [web1 web2 webservers]`, got)
+	}
+}
+
 // slicesEqualUnordered compares two string slices ignoring order - matchHosts'
 // own candidate order (live hosts before groups) isn't a documented
 // guarantee worth pinning a test to.

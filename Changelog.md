@@ -8,6 +8,7 @@
 
 ### Changed
 
+- The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
 
 ## [0.7.0] - 2026-12-13
