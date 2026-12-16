@@ -3,6 +3,7 @@
 #
 #   scripts/test-ansible.sh 2.20          # newest 2.20.x
 #   scripts/test-ansible.sh 2.20.3        # exactly that release
+#   scripts/test-ansible.sh devel         # the development branch (below)
 #   make test-ansible VERSION=2.20
 #   make test-ansible-all                 # 2.19 - 2.22, one after the other
 #
@@ -13,6 +14,10 @@
 # those of design-docs/AnsibleInternals.md's checklist: the callback plugin's
 # Python tests, the debug hook launcher's Python tests (internal/debughooks/
 # tests), the Go unit tests, and the e2e tests (tmux, real ansible).
+#
+# "devel" installs the current head of ansible's devel branch, pinned to the
+# commit it prints, into a virtualenv that is recreated on every run (devel
+# moves). It is not part of make test-ansible-all.
 #
 # Environment:
 #   SUITES="callback hooks unit e2e"   which suites to run (default: all four)
@@ -40,11 +45,20 @@ if [ -z "$version" ] || [ "$version" = -h ] || [ "$version" = --help ]; then
 	[ -n "$version" ] && exit 0
 	exit 2
 fi
-if ! [[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?([a-z0-9.]*)?$ ]]; then
-	echo "test-ansible: '$version' is not a version like 2.20 or 2.20.3" >&2
+if [ "$version" != devel ] && ! [[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?([a-z0-9.]*)?$ ]]; then
+	echo "test-ansible: '$version' is not devel or a version like 2.20 or 2.20.3" >&2
 	exit 2
 fi
-if [[ $version =~ ^[0-9]+\.[0-9]+$ ]]; then
+if [ "$version" = devel ]; then
+	ref=devel
+	if sha=$(git ls-remote https://github.com/ansible/ansible refs/heads/devel 2>/dev/null | cut -f1) && [ -n "$sha" ]; then
+		ref=$sha
+		echo "==> ansible devel is at $sha"
+	else
+		echo "==> could not read devel's commit; installing the branch as it is"
+	fi
+	spec="https://github.com/ansible/ansible/archive/$ref.tar.gz"
+elif [[ $version =~ ^[0-9]+\.[0-9]+$ ]]; then
 	spec="ansible-core==$version.*"
 else
 	spec="ansible-core==$version"
@@ -61,7 +75,7 @@ command -v python3 >/dev/null || { echo "test-ansible: python3 not found" >&2; e
 # What the isolated run must still know after HOME changes.
 export GOCACHE=$(go env GOCACHE) GOMODCACHE=$(go env GOMODCACHE) GOFLAGS=${GOFLAGS:-}
 
-if [ "${REFRESH:-0}" = 1 ]; then
+if [ "${REFRESH:-0}" = 1 ] || [ "$version" = devel ]; then
 	rm -rf "$venv"
 fi
 if [ ! -x "$venv/bin/ansible-playbook" ]; then
@@ -112,6 +126,10 @@ if [ "${ISOLATE:-1}" = 1 ]; then
 	done
 	export HOME=$home XDG_CACHE_HOME=$home/.cache XDG_CONFIG_HOME=$home/.config XDG_DATA_HOME=$home/.local/share
 fi
+
+# devel warns on stderr in every process; tests that compare ansible's output
+# would trip over it.
+[ "$version" = devel ] && export ANSIBLE_DEVEL_WARNING=false
 
 echo "==> $(ansible-playbook --version | head -1)"
 echo "==> $(command -v ansible-playbook)"

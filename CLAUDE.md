@@ -41,7 +41,8 @@ go test -tags e2e ./...           # + tmux-driven e2e (e2e/rerun_test.go; needs 
                                   #   podman pull ghcr.io/ansible-community/community-ee-base:latest)
 make test-ansible VERSION=2.20      # all of the above against another ansible-core
                                   #   (make test-ansible-all: the supported 2.19 - 2.22, ~6 min each)
-                                  #   (scripts/test-ansible.sh: own venv, isolated HOME)
+                                  #   (scripts/test-ansible.sh: own venv, isolated HOME;
+                                  #   VERSION=devel: ansible's development branch)
 go run . run testdata/outcomes.yml -i localhost,
 go run . run testdata/multihost.yml -i testdata/multihost-inventory.ini
 ```

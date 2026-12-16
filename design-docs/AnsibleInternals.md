@@ -472,7 +472,11 @@ variables"). It assumes:
 * **When a new ansible-core series appears**, `make test-ansible VERSION=2.20`
   (`scripts/test-ansible.sh`) runs the suites below against it in a
   virtualenv of its own, with an empty HOME and no `ANSIBLE_*` variables so
-  the result is about the release and not your setup. By hand, the same, in
+  the result is about the release and not your setup. `VERSION=devel` does
+  the same for the head of ansible's development branch (pinned to the commit
+  it prints, a fresh virtualenv each run, not part of `test-ansible-all`);
+  it sets `ANSIBLE_DEVEL_WARNING=false`, since devel's warning on stderr
+  breaks the vault interop tests. By hand, the same, in
   this order:
   `python3 -m unittest discover -s callback-tests` (callback plugin and
   helpers), `go test ./...` (the flag-table test, parsers), then

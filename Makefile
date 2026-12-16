@@ -48,9 +48,10 @@ clean-man:
 # Run the callback (Python), unit and e2e tests against another ansible-core:
 # `make test-ansible VERSION=2.20` (see scripts/test-ansible.sh for the
 # SUITES / ISOLATE / REFRESH options and what it does not cover).
+# VERSION=devel tests the head of ansible's development branch.
 .PHONY: test-ansible
 test-ansible:
-	@test -n "$(VERSION)" || { echo "usage: make test-ansible VERSION=2.20"; exit 2; }
+	@test -n "$(VERSION)" || { echo "usage: make test-ansible VERSION=2.20 (or devel)"; exit 2; }
 	@scripts/test-ansible.sh $(VERSION)
 
 # The supported range (design-docs/AnsibleInternals.md): 2.19 and newer. Slow
