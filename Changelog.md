@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Shell completion for `tangsible lint` now offers files and directories
 - The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
 

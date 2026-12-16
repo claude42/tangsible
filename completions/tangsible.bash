@@ -335,6 +335,11 @@ _tangsible()
 			compopt -o filenames 2>/dev/null
 		fi
 		;;
+	lint)
+		# tangsible lint [--ee image | --no-ee] [file ...]: any number of
+		# YAML files or directories.
+		_tangsible_ymlfiles "$cur"
+		;;
 	role)
 		# tangsible role <role_name> [ansible-playbook args...]
 		if [ "$pos" -eq 0 ]; then
