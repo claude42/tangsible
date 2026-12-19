@@ -2,7 +2,7 @@ tangsible-role(1) "Tangsible" "Tangsible Manual"
 
 # NAME
 
-tangsible-role - run a single role in isolation
+tangsible-role - browse and edit a role's files, and run it
 
 # SYNOPSIS
 

@@ -33,7 +33,7 @@ The verb *run* is optional: an invocation whose first argument is not a verb is 
 	Run a previous playbook again, with hosts, tags, starting play and other parameters modified.
 
 *tangsible-role*(1)
-	Run a single role in isolation.
+	Browse and edit a role's files, and run it.
 
 *tangsible-template*(1)
 	Render a Jinja2 template through Ansible's templating engine against inventory hosts or groups.
