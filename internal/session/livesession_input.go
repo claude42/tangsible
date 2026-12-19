@@ -69,6 +69,9 @@ func (s *liveSession) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	if result, handled := s.handleWatchKey(event); handled {
 		return result
 	}
+	if s.role.active {
+		return s.handleRoleViewKey(event) // q quits here; after a run it comes back to this page
+	}
 	if s.viewingStdout {
 		// Before handleGlobalQuit (q backs out here, like the drill-
 		// down's own q) and translateKeyAlias (navigation must also stop
@@ -299,7 +302,9 @@ func (s *liveSession) handleGlobalQuit(event *tcell.EventKey) (*tcell.EventKey, 
 		s.debugSoftStop()
 		return nil, true
 	}
-	if s.processDone.Load() {
+	if s.processDone.Load() && s.role.present && !s.role.active && s.requestRerun != nil {
+		s.roleShow() // the run is over: back to the role's files (a second q quits)
+	} else if s.processDone.Load() {
 		s.quitting.Store(true) // before Stop() - see main.go's race note
 		s.app.Stop()
 	} else {

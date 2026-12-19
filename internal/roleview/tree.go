@@ -258,3 +258,17 @@ func (n *Node) InitialTabs() []string {
 	}
 	return out
 }
+
+// CopyExpanded takes the open/closed state of every directory from old, for
+// the directories both trees have.
+func (n *Node) CopyExpanded(old *Node) {
+	for _, c := range n.Children {
+		if c.Kind != Dir {
+			continue
+		}
+		if o := old.Find(c.Rel); o != nil && o.Kind == Dir {
+			c.Expanded = o.Expanded
+		}
+		c.CopyExpanded(old)
+	}
+}

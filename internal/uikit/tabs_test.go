@@ -325,3 +325,41 @@ func TestTabbedPaneClearResetsStateAndBlursStuckFocus(t *testing.T) {
 		t.Error("Primitive().HasFocus() = true after Clear(), want false - this is exactly the bug that silently hijacked keyboard input meant for whatever dialog opened next")
 	}
 }
+
+// More titles than fit: the window slides to keep the active tab on screen,
+// and only moves when it has to.
+func TestTabbedPaneVisibleTabsSlideWithTheActiveTab(t *testing.T) {
+	p := NewTabbedPane()
+	names := []string{"aaaa", "bbbb", "cccc", "dddd", "eeee"} // 6 columns each, 2 between
+	content := make([]tview.Primitive, len(names))
+	for i := range content {
+		content[i] = tview.NewBox()
+	}
+	p.SetTabs(names, content)
+
+	p.width = 0 // not drawn yet: everything
+	if f, l, o := p.visibleTabs(); f != 0 || l != 4 || o {
+		t.Errorf("undrawn: %d..%d overflow=%v, want 0..4 false", f, l, o)
+	}
+	p.width = 40 // 5*6+4*2 = 38 fits
+	if f, l, o := p.visibleTabs(); f != 0 || l != 4 || o {
+		t.Errorf("fits: %d..%d overflow=%v, want 0..4 false", f, l, o)
+	}
+	p.width = 24 // room 20: two tabs (14), three would be 22
+	if f, l, o := p.visibleTabs(); f != 0 || l != 1 || !o {
+		t.Errorf("first active: %d..%d overflow=%v, want 0..1 true", f, l, o)
+	}
+	p.SetActiveByName("cccc")
+	f, l, _ := p.visibleTabs()
+	if f > 2 || l < 2 {
+		t.Errorf("active tab 2 not visible in %d..%d", f, l)
+	}
+	p.SetActiveByName("eeee")
+	if f, l, _ := p.visibleTabs(); l != 4 || f > 4 {
+		t.Errorf("last tab not visible: %d..%d", f, l)
+	}
+	p.SetActiveByName("bbbb") // going back: the window moves only as far as needed
+	if f, _, _ := p.visibleTabs(); f > 1 {
+		t.Errorf("first = %d, want <= 1", f)
+	}
+}

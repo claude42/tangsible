@@ -557,8 +557,9 @@ func Main(build BuildInfo) {
 		PendingSpawned: plan.pending != nil,
 		RequestRerun:   requestRerun, PassthroughArgs: plan.originalArgs.Rest,
 		TargetPlaybook: targetPlaybook, TargetRole: targetRole,
-		View:  plan.view,
-		Debug: plan.debug,
+		View:    plan.view,
+		RoleDir: plan.roleDir,
+		Debug:   plan.debug,
 	})
 
 	runDone := make(chan struct{})

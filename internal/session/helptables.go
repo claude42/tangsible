@@ -298,6 +298,32 @@ var rerunHelp = uikit.HelpScreen{
 	},
 }
 
+// roleViewHelp is the role file view's help (design-docs/Tangsible role.md).
+var roleViewHelp = uikit.HelpScreen{
+	Title: "role files",
+	Sections: []uikit.HelpSection{
+		{Title: "Files", Entries: []uikit.HelpEntry{
+			{Keys: "n / N, → / ←", Desc: "Move the tree's cursor to the next / previous row (the tab does not change)"},
+			{Keys: "Enter, click", Desc: "Open the file under the cursor in a tab, or go to its tab; open or close a directory"},
+			{Keys: "E / C", Desc: "Open / close every directory"},
+			{Keys: "R", Desc: "Read the files and the tree from disk again"},
+		}},
+		{Title: "Tabs", Entries: []uikit.HelpEntry{
+			{Keys: "Tab / Shift-Tab", Desc: "Next / previous tab"},
+			{Keys: "Esc", Desc: "Close the tab (first clears a search)"},
+			{Keys: "Up / Down, PgUp / PgDn", Desc: "Scroll the file"},
+			{Keys: "/", Desc: "Search the tab (n / N step through the matches)"},
+			{Keys: "y", Desc: "Copy the tab"},
+			{Keys: "e", Desc: "Edit the file in your editor, at the first line on screen"},
+		}},
+		{Title: "Run", Entries: []uikit.HelpEntry{
+			{Keys: "r", Desc: "Run the role: opens the re-run dialog. q after the run comes back to the files"},
+			{Keys: "?", Desc: "This help"},
+			{Keys: "q / Ctrl-C", Desc: "Quit"},
+		}},
+	},
+}
+
 // rerunHelpFor is rerunHelp for the dialog of a `role` session, which has no
 // "Start with play" field and no "Resume where failed" checkbox.
 func rerunHelpFor(role bool) uikit.HelpScreen {

@@ -44,6 +44,8 @@ import (
 // needs to drive it.
 type TabbedPane struct {
 	header          *tview.TextView
+	first           int // first tab drawn when the titles do not all fit
+	width           int // header's width at the last draw; 0 before the first
 	pages           *tview.Pages
 	root            *tview.Flex
 	names           []string
@@ -86,7 +88,18 @@ func NewTabbedPane() *TabbedPane {
 		AddItem(header, 1, 0, false).
 		AddItem(pages, 0, 1, true)
 
-	return &TabbedPane{header: header, pages: pages, root: root, headerColorName: ChromeLiveColor}
+	p := &TabbedPane{header: header, pages: pages, root: root, headerColorName: ChromeLiveColor}
+	// Which tabs fit depends on the width, known only when drawn (and changing
+	// with a resize). The draw func runs before the TextView takes its lock,
+	// so setting the text here is safe.
+	header.SetDrawFunc(func(_ tcell.Screen, x, y, w, h int) (int, int, int, int) {
+		if w != p.width {
+			p.width = w
+			p.renderHeader()
+		}
+		return x, y, w, h
+	})
+	return p
 }
 
 // SetHeaderStyle updates the tab bar's own chrome to match whichever of
@@ -332,9 +345,18 @@ func (p *TabbedPane) setActive(index int) {
 // HandleClick's own hit-testing math below must stay in exact lockstep
 // with the padding/gap widths used here.
 func (p *TabbedPane) renderHeader() {
+	first, last, overflow := p.visibleTabs()
 	var b strings.Builder
-	for i, name := range p.names {
-		if i > 0 {
+	if overflow {
+		if first > 0 {
+			b.WriteString("‹ ")
+		} else {
+			b.WriteString("  ")
+		}
+	}
+	for i := first; i <= last && i < len(p.names); i++ {
+		name := p.names[i]
+		if i > first {
 			b.WriteString("  ")
 		}
 		// labelFg is the label's own text color - headerColorName (active,
@@ -366,7 +388,66 @@ func (p *TabbedPane) renderHeader() {
 			fmt.Fprintf(&b, "[%s:%s:-] %s [%s:%s:-]", labelFg, p.headerColorName, tview.Escape(name), TabTextColor, p.headerColorName)
 		}
 	}
+	if overflow && last < len(p.names)-1 {
+		b.WriteString(" ›")
+	}
 	p.header.SetText(b.String())
+}
+
+// tabMarkerWidth is the room a "‹ " or " ›" overflow marker takes.
+const tabMarkerWidth = 2
+
+// visibleTabs says which tabs the header shows, first to last, and whether
+// they are only some of them (overflow: a marker column on each side, "‹" and
+// "›" where tabs are hidden). Every tab fits until the titles are wider than
+// the header; then the window starts at the first tab that keeps the active
+// one on screen, moving only when it has to.
+func (p *TabbedPane) visibleTabs() (first, last int, overflow bool) {
+	n := len(p.names)
+	if n == 0 {
+		return 0, -1, false
+	}
+	total := 0
+	for i := range p.names {
+		total += p.tabWidth(i)
+		if i > 0 {
+			total += 2
+		}
+	}
+	if p.width <= 0 || total <= p.width {
+		return 0, n - 1, false
+	}
+	room := p.width - 2*tabMarkerWidth
+	active := p.active
+	if active < 0 || active >= n {
+		active = 0
+	}
+	first = p.first
+	if first > active {
+		first = active
+	}
+	if first >= n {
+		first = n - 1
+	}
+	span := func(from, to int) int { // columns of tabs from..to with their gaps
+		w := 0
+		for i := from; i <= to; i++ {
+			w += p.tabWidth(i)
+			if i > from {
+				w += 2
+			}
+		}
+		return w
+	}
+	for first < active && span(first, active) > room {
+		first++
+	}
+	p.first = first
+	last = first
+	for last+1 < n && span(first, last+1) <= room {
+		last++
+	}
+	return first, last, true
 }
 
 // tabWidth is the on-screen column width of tab i's own label, per
@@ -387,9 +468,13 @@ func (p *TabbedPane) HandleClick(x, y int) bool {
 	if y < hy || y >= hy+hh || x < hx || x >= hx+hw {
 		return false
 	}
+	first, last, overflow := p.visibleTabs()
 	col := hx
-	for i := range p.names {
-		if i > 0 {
+	if overflow {
+		col += tabMarkerWidth // the "‹ " or blank renderHeader writes first
+	}
+	for i := first; i <= last && i < len(p.names); i++ {
+		if i > first {
 			col += 2 // the "  " gap renderHeader writes between tabs
 		}
 		w := p.tabWidth(i)

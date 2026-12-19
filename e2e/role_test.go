@@ -88,6 +88,8 @@ func TestE2E_Role_CollectionRoleAndItsDependencyGetTaskDefinition(t *testing.T) 
 	s := startTmuxSession(t)
 	s.send(fmt.Sprintf("cd %s && ANSIBLE_COLLECTIONS_PATH=%s ANSIBLE_GATHERING=explicit %s %s role acme.tools.outer -i localhost, -c local",
 		shellQuote(workDir), shellQuote(colls), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	s.waitFor("Role: acme.tools.outer", 20*time.Second) // the file view; 'r' runs the role
+	s.rerunViaDialog()
 	got := s.waitFor("Playbook completed successfully", 20*time.Second)
 	for _, want := range []string{"greet from collection", "outer task"} {
 		if !strings.Contains(got, want) {
@@ -117,4 +119,100 @@ func TestE2E_Run_CollectionsKeywordRoleGetsTaskDefinition(t *testing.T) {
 	s.waitFor("Playbook completed successfully", 20*time.Second)
 	s.openFirstTaskDrillDown()
 	s.quitCleanly()
+}
+
+// roleFilesFixture is a project with one role that has the usual files, a
+// binary one and an encrypted one.
+func roleFilesFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeE2EFiles(t, dir, map[string]string{
+		"roles/web/tasks/main.yml":    "- name: web task\n  debug:\n    msg: \"{{ who }}\"\n",
+		"roles/web/defaults/main.yml": "who: world\n",
+		"roles/web/vars/main.yml":     "# vars\n",
+		"roles/web/templates/a.j2":    "hello [x]\n",
+		"roles/web/files/blob.bin":    "a\x00b",
+		"roles/web/vars/secret.yml":   "$ANSIBLE_VAULT;1.1;AES256\n6162\n",
+		"roles/web/.hidden":           "x",
+		"roles/web/__pycache__/x.pyc": "x",
+	})
+	return dir
+}
+
+// TestE2E_Role_FileViewTabsTreeEditAndRun is the role file view end to end:
+// the opening tabs, opening a file from the tree, the binary pop-up, the
+// editor round trip, closing a tab with Esc, and r then q coming back to the
+// same view.
+func TestE2E_Role_FileViewTabsTreeEditAndRun(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	workDir := roleFilesFixture(t)
+	editorScript := filepath.Join(t.TempDir(), "ed.sh")
+	if err := os.WriteFile(editorScript, []byte("#!/bin/sh\nfor a; do f=\"$a\"; done\necho '# edited' >> \"$f\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && VISUAL=%s EDITOR=%s ANSIBLE_GATHERING=explicit %s %s role web -i localhost, -c local",
+		shellQuote(workDir), shellQuote(editorScript), shellQuote(editorScript), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	got := s.waitFor("Role: web", 20*time.Second)
+	for _, want := range []string{"tasks/main.yml", "defaults/main.yml", "vars/main.yml", "- name: web task", "templates/", "files/"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("file view lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, ".hidden") || strings.Contains(got, "__pycache__") {
+		t.Errorf("hidden entries are shown:\n%s", got)
+	}
+	if strings.Contains(got, "handlers/main.yml") {
+		t.Errorf("a file the role does not have got a tab:\n%s", got)
+	}
+
+	// n moves the tree's cursor, Enter opens: first template (a.j2).
+	// Cursor starts on tasks/main.yml (row 1); rows: tasks/, main, defaults/, main, vars/, main, secret.yml,
+	// templates/, a.j2: seven steps down.
+	for i := 0; i < 7; i++ {
+		s.send("n")
+	}
+	s.send("Enter")
+	s.waitFor("hello [x]", 5*time.Second)
+
+	// Esc closes that tab again.
+	s.send("Escape")
+	s.waitForAbsence("hello [x]", 5*time.Second)
+
+	// e edits the shown file; the page shows the change afterwards.
+	s.send("e")
+	s.waitFor("# edited", 10*time.Second)
+
+	// r runs the role; the dialog has no "Start with play"; q comes back.
+	s.send("r")
+	dlg := s.waitFor("Re-run (enter: run, esc: cancel, F1: help)", 5*time.Second)
+	if strings.Contains(dlg, "Start with play") {
+		t.Errorf("the role's re-run dialog offers Start with play:\n%s", dlg)
+	}
+	s.send("Enter")
+	s.waitFor("Playbook completed successfully", 20*time.Second)
+	s.send("q")
+	back := s.waitFor("Role: web", 5*time.Second)
+	if !strings.Contains(back, "# edited") && !strings.Contains(back, "- name: web task") {
+		t.Errorf("the view did not come back with its tabs:\n%s", back)
+	}
+	s.send("q")
+	time.Sleep(time.Second)
+	if _, err := os.Stat(filepath.Join(workDir, ".tangsible-role-web.yml")); err == nil {
+		t.Error("the stub playbook was not removed on exit")
+	}
+}
+
+// A role that cannot be found is an error, not an empty view.
+func TestE2E_Role_NotFoundExitsWithAnError(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s role nosuchrole; echo status=$?", shellQuote(t.TempDir()), shellQuote(bin)), "Enter")
+	got := s.waitFor("status=1", 10*time.Second)
+	if !strings.Contains(got, "role nosuchrole not found") {
+		t.Errorf("missing message:\n%s", got)
+	}
 }

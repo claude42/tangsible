@@ -15,44 +15,50 @@
 package session
 
 import (
-	"fmt"
 	"os"
+	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/role"
-	"code.aw.net/claude/tangsible/internal/runner"
+	"code.aw.net/claude/tangsible/internal/rolepath"
+	"code.aw.net/claude/tangsible/internal/roleview"
 )
 
 // planRole prepares "tangsible role <role> [ansible-playbook options]"
-// (design-docs/Tangsible role.md): a stub playbook for the role is written
-// into the working directory and run like any playbook, under the role's own
-// name.
+// (design-docs/Tangsible role.md, "Role file view"): the session opens on the
+// role's files, nothing runs. 'r' opens the re-run dialog, and confirming it
+// runs the role through a stub playbook written into the working directory
+// (so a task's own source is found, see role.StartRoleSession) the way every
+// later re-run does; the invocation is recorded in the history then, not now.
 //
 // The role name is always required, positionally - unlike run's playbook
 // there is no config/env fallback for it - and is found like run's playbook
 // (SplitPlaybookArgsAmongOptions): the first argument that is neither a flag
-// nor a flag's value.
-//
-// Unless the re-run dialog is forced on (--dialog or run_dialog=always, which
-// defers the spawn to the dialog's own confirmation, through the same
-// requestRerun every later re-run uses), the invocation is recorded in the
-// history and the first generation is spawned here, through the pre-flight
-// gate; if that gate finds nothing to show, the plan is done.
+// nor a flag's value. A role that cannot be found is an error: there is
+// nothing to show.
 func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 	roleName, rest, explicit := config.SplitPlaybookArgsAmongOptions(args)
 	if !explicit {
 		return sessionPlan{}, startFailure(2, "%s", config.UsageLine(config.VerbRole))
 	}
 
-	// --dialog/--no-dialog are Tangsible's own synthetic flags, stripped here
-	// before AppendInvocation below: no real ansible-playbook flag, so never
-	// to reach a recorded history string a later bare "tangsible rerun"
-	// would replay verbatim.
-	dialogOverride, rest, dialogOK := config.ExtractDialogFlag(rest)
-	if !dialogOK {
+	// --dialog/--no-dialog are Tangsible's own synthetic flags: there is no
+	// dialog at startup any more, but they are still accepted (and stripped,
+	// so they never reach ansible-playbook or the history).
+	if _, rest2, ok := config.ExtractDialogFlag(rest); !ok {
 		return sessionPlan{}, startFailure(2, "%s\n--dialog and --no-dialog cannot be combined", config.UsageLine(config.VerbRole))
+	} else {
+		rest = rest2
 	}
-	showDialog := config.ResolveDialogVisibility(dialogOverride, env.runDialog, false)
+
+	cwd, _ := os.Getwd()
+	dir, _ := rolepath.Lookup(roleName, nil, cwd)
+	if dir == "" {
+		return sessionPlan{}, startFailure(1, "tangsible: role %s not found\nlooked in ./roles and: %s", roleName, strings.Join(rolepath.Dirs(), ", "))
+	}
+	if _, err := roleview.Build(dir); err != nil {
+		return sessionPlan{}, startFailure(1, "tangsible: cannot read role %s: %v", roleName, err)
+	}
 
 	// --ee/--no-ee, as for run.
 	rest, serr := setupExecutionEnvironment(config.VerbRole, rest)
@@ -61,35 +67,17 @@ func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 	activateCapture()
 
-	// The stub is built either way: only the spawn is what a forced dialog
-	// defers. Registered for cleanup at once - the runner calls the set
-	// itself when its pre-flight gate ends the process.
+	// The stub is built now and registered for cleanup, so a later 'r' only
+	// has to spawn: it is removed when the session ends, not between runs.
 	playbook, stubCleanup := role.StartRoleSession(roleName)
 	env.cleanup.add(stubCleanup)
 	rest = env.askPasswords(rest)
 
-	plan := sessionPlan{
+	return sessionPlan{
 		playbook:     playbook,
 		roleName:     roleName,
-		showDialog:   showDialog,
+		roleDir:      dir,
 		originalArgs: config.ParsePassthroughArgs(rest),
-	}
-	if showDialog {
-		return plan, nil
-	}
-
-	// Recorded unconditionally, before ansible-playbook is even started -
-	// the same "an invocation is an invocation" semantics as shell history.
-	// Non-fatal: losing the ability to pre-fill a future rerun is never
-	// worth aborting the run the user asked for.
-	if err := config.AppendInvocationEE(config.TangsibleStatePath, "", roleName, config.ArgsToHistoryString(rest), runner.EEHistoryValue()); err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: couldn't record invocation history in %s: %v\n", config.TangsibleStatePath, err)
-	}
-	pending, showTUI := runner.StartFirstGeneration(playbook, rest, env.procH, "", roleName, env.cleanup.run)
-	if !showTUI {
-		plan.done = true
-		return plan, nil
-	}
-	plan.pending = pending
-	return plan, nil
+		idle:         true,
+	}, nil
 }
