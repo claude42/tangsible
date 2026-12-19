@@ -181,6 +181,18 @@ func TestE2E_Role_FileViewTabsTreeEditAndRun(t *testing.T) {
 	s.send("Escape")
 	s.waitForAbsence("hello [x]", 5*time.Second)
 
+	// Closing the last tab closes the page: the tree alone, and Enter on a
+	// file brings the page back.
+	for i := 0; i < 3; i++ {
+		s.send("Escape")
+	}
+	s.waitForAbsence("- name: web task", 5*time.Second)
+	if alone := s.waitFor("Role: web", 5*time.Second); strings.Contains(alone, "No file is open") {
+		t.Errorf("the empty hint is shown after the last tab closed:\n%s", alone)
+	}
+	s.send("Enter") // the cursor is on a file row: it opens again
+	s.waitFor("Role: web", 5*time.Second)
+
 	// e edits the shown file; the page shows the change afterwards.
 	s.send("e")
 	s.waitFor("# edited", 10*time.Second)

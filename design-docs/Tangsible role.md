@@ -248,7 +248,10 @@ Notes and things to find out by trying it:
   practice.
 * **Esc closes a tab** (decided). Esc has nothing else to do on this screen
   (no page behind it), which is why it works at all. The last tab can be
-  closed; the view then shows the empty hint.
+  closed: the page then closes with it and the tree has the whole width, as
+  in `lint` and `hosts` (decided 2026-12-19; no "no file is open" hint). Up/Down
+  move the tree's cursor then, since there is no page to scroll; Enter on a
+  file brings the page back.
 * **`e` edits the active tab's file**, not the tree's cursor row, so what you
   see is what opens. Editor selection and `+line` come from `internal/editor`
   (`$VISUAL`, `$EDITOR`, `vi`), like `template`, `vault`, `variables`; the line
@@ -307,7 +310,10 @@ file looks the same everywhere:
 
 Same machinery as `lint`/`hosts`: tree on the left, page on the right, using
 the same `TreeList` and `TabbedPane`. v1 assumes a terminal wide enough for
-both. A narrow terminal (where the page stays and the tree becomes an overlay
+both. Closing the last tab closes the page: the tree alone, full width. On a
+narrow terminal that is the way back to the tree, so a user there can pick
+another file, one at a time; accepted, because this verb is meant for wide
+terminals. A narrow terminal (where the page stays and the tree becomes an overlay
 opened by a key, probably `t`; no counterpart in `lint`, whose tree is the home
 screen) is a later step; until then it only needs to not crash.
 
@@ -375,8 +381,9 @@ Where the implementation differs from the design above:
 * **The page** is `uikit.MasterDetail` inside the live session
   (`livesession_roleview.go`, state in `livesession_roleviewstate.go`; the tree
   and the opening tabs are `internal/roleview`). On a narrow terminal
-  `MasterDetail` shows only the page, and the tree cannot be seen then; `n`/`N`
-  and Enter still work. Not designed further (see "Out of scope").
+  `MasterDetail` shows only the page, and the tree cannot be seen then, until
+  the last tab is closed (Esc): the tree is then alone on the screen and Enter
+  opens a file again. Not designed further (see "Out of scope").
 * **`TabbedPane` scrolls its tab titles** when they do not fit (`‹`/`›`
   markers, the active tab kept on screen); every tabbed view gets this.
 * **The role page is added in front of the others** and the dialogs after it,

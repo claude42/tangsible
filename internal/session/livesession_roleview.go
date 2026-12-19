@@ -41,9 +41,6 @@ const roleViewHint = " ?: help  n/N: file  enter: open  esc: close tab  tab: nex
 // roleTreeHint is the tree pane's own bottom bar, short: the page beside it has the full one.
 const roleTreeHint = " n/N: move  enter: open "
 
-// roleEmptyHint fills the page when no file is open.
-const roleEmptyHint = "No file is open.\n\nMove the cursor in the tree with n/N and press Enter to open a file."
-
 // roleInit builds the page for the role in dir. A directory that cannot be
 // read leaves an empty tree: the plan checked it before the TUI started.
 func (s *liveSession) roleInit(dir, name string) {
@@ -78,7 +75,7 @@ func (s *liveSession) roleInit(dir, name string) {
 		clearSearch()
 		s.roleTabChanged()
 	})
-	r.placeholder = tview.NewTextView().SetDynamicColors(true).SetText(roleEmptyHint)
+	r.placeholder = tview.NewTextView()
 	r.placeholder.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 
 	r.md = uikit.NewMasterDetail(s.app, listPane, r.list, r.header, r.footer)
@@ -105,7 +102,18 @@ func (s *liveSession) roleShow() {
 	s.switchPage("role")
 	s.roleReload()
 	r.md.Layout()
-	s.app.SetFocus(r.page.Tabs.Primitive())
+	s.roleFocus()
+}
+
+// roleFocus gives the keyboard to the page, or to the tree when no file is
+// open (the tree then has the screen).
+func (s *liveSession) roleFocus() {
+	r := &s.role
+	if r.md.Viewing() {
+		s.app.SetFocus(r.page.Tabs.Primitive())
+		return
+	}
+	s.app.SetFocus(r.list)
 }
 
 // roleLeave hides the page: a run takes the screen.
@@ -121,9 +129,16 @@ func (s *liveSession) roleSetTabs(activeRel string) {
 	r.syncing = true
 	defer func() { r.syncing = false }()
 	if len(r.tabs) == 0 {
+		// No file open: the page goes away and the tree has the screen.
 		r.page.Tabs.SetTabs([]string{"(no file)"}, []tview.Primitive{r.placeholder})
 		r.page.Header.SetText("")
+		if r.md.Viewing() {
+			r.md.Close()
+		}
 		return
+	}
+	if !r.md.Viewing() {
+		r.md.Open(r.page.Root, r.page.Tabs.Primitive(), r.page.Header, r.page.Search.Primitive())
 	}
 	names := make([]string, len(r.tabs))
 	views := make([]tview.Primitive, len(r.tabs))
@@ -248,7 +263,7 @@ func (s *liveSession) roleOpen(rel string) {
 		s.role.page.Tabs.SetActiveByName(rel)
 	}
 	s.roleRefresh()
-	s.app.SetFocus(s.role.page.Tabs.Primitive())
+	s.roleFocus()
 }
 
 // roleCloseActive closes the shown tab.
@@ -270,7 +285,7 @@ func (s *liveSession) roleCloseActive() {
 		}
 	}
 	s.roleRefresh()
-	s.app.SetFocus(r.page.Tabs.Primitive())
+	s.roleFocus()
 }
 
 // roleRefresh redraws the tree's rows and the header lines from the state.
@@ -526,7 +541,7 @@ func (s *liveSession) handleRoleViewMouse(event *tcell.EventMouse, action tview.
 	case tview.MouseLeftClick:
 		if uikit.InRect(x, y, r.list) {
 			r.list.MouseHandler()(action, event, func(tview.Primitive) {})
-			s.app.SetFocus(r.page.Tabs.Primitive()) // the arrows keep scrolling the page
+			s.roleFocus() // the arrows keep scrolling the page
 			return nil, action
 		}
 		r.page.Tabs.HandleClick(x, y)
