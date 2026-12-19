@@ -309,7 +309,12 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   startup (source lookup walks the playbook's directory, plus referenced roles
   found via `internal/rolepath` - display only, `debug` stays in-tree) and
   removed at exit. Up/Down scroll the page; the tree's cursor moves with
-  `n`/`N` only. A role that is not found is an error.
+  `n`/`N` only. A role that is not found is an error. `session.Main`
+  `os.Chdir`s to the project root (nearest `ansible.cfg` upwards,
+  `rolepath.ProjectRoot`) *before* the config, `ansible-config` or anything
+  else reads the cwd, making relative path options absolute first
+  (`config.AbsolutizeArgs`); no name means the role you stand in
+  (`enterRoleProject`).
 - **Template** (`Tangsible template.md`): stub + output in one private scratch
   dir (removed as a whole, also on SIGTERM/SIGHUP - a late write from an
   interrupted render then fails instead of leaking); `hosts: all` + `--limit`

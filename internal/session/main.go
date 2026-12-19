@@ -83,6 +83,28 @@ func Main(build BuildInfo) {
 		os.Exit(0)
 	}
 
+	// role runs from the project root (design-docs/Tangsible role.md): move
+	// there before anything reads the working directory - the configuration,
+	// ansible-config, the history all do.
+	if v == config.VerbRole {
+		cwd, _ := os.Getwd()
+		home, _ := os.UserHomeDir()
+		newArgs, start, serr := enterRoleProject(args, cwd, home)
+		if serr != nil {
+			fmt.Fprintln(os.Stderr, serr.msg)
+			os.Exit(serr.code)
+		}
+		if start.moveTo != "" {
+			if err := os.Chdir(start.moveTo); err != nil {
+				fmt.Fprintf(os.Stderr, "tangsible: cannot change to %s: %v\n", start.moveTo, err)
+				os.Exit(1)
+			}
+			os.Setenv("PWD", start.moveTo)
+			start.note = projectNote(start.moveTo)
+		}
+		args, roleStartInfo = newArgs, start
+	}
+
 	// Every verb below except revisit/vault/version/lint ends up asking
 	// ansible-config (roles path, callbacks_enabled) before its first frame
 	// - start that now, so its ~250 ms overlaps the work in between instead
@@ -557,9 +579,10 @@ func Main(build BuildInfo) {
 		PendingSpawned: plan.pending != nil,
 		RequestRerun:   requestRerun, PassthroughArgs: plan.originalArgs.Rest,
 		TargetPlaybook: targetPlaybook, TargetRole: targetRole,
-		View:    plan.view,
-		RoleDir: plan.roleDir,
-		Debug:   plan.debug,
+		View:     plan.view,
+		RoleDir:  plan.roleDir,
+		RoleNote: plan.roleNote,
+		Debug:    plan.debug,
 	})
 
 	runDone := make(chan struct{})

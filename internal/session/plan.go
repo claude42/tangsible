@@ -111,6 +111,9 @@ type sessionPlan struct {
 	// roleDir is the directory of that role: the session opens its role file
 	// view instead of running anything (design-docs/Tangsible role.md).
 	roleDir string
+	// roleNote is the top bar's note for a role session that moved to the
+	// project root; "" when it did not.
+	roleNote string
 	// showDialog is the resolved decision whether the re-run dialog opens at
 	// startup (design-docs/RerunDialog.md), for verbs that have it.
 	showDialog bool

@@ -98,7 +98,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from run rerun hosts inventory 
 complete -c tangsible -n '__fish_seen_subcommand_from revisit; and __fish_is_nth_token 2' \
 	-a '(__fish_complete_suffix .txt)' -d 'Exported run'
 
-# role: tangsible role <role_name> [ansible-playbook args...]
+# role: tangsible role [role_name] [ansible-playbook args...]
 complete -c tangsible -n '__fish_seen_subcommand_from role; and __fish_is_nth_token 2' \
 	-a '(__tangsible_roles)' -d Role
 

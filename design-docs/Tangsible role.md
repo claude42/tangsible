@@ -119,8 +119,8 @@ each of these has been added:
     the name-as-a-path step is deliberately not done (see below).
 
 Deliberately not done: `tangsible role` keeps taking exactly one bare role
-name. No path arguments, and no special handling for running from inside the
-role's own directory.
+name. No path arguments. (Running from inside the role's own directory was
+rejected here at first; "The project root" below reverses that.)
 
 ### Suggested order
 
@@ -195,13 +195,59 @@ for the terminal, with the run one key away.
   one-line hint ("Enter on a file in the tree opens it").
 * the user opens more files from the tree, closes tabs, edits the active file
   in the editor, and starts a run with `r`
-* `tangsible role` with no role name is an error. Running from inside a role
-  directory is deliberately not supported: `ansible.cfg` and the inventory
-  live in the project root, and tangsible finds them from the current
-  directory.
+* `tangsible role` with no role name works from inside a role directory, and
+  a named role runs from the project root (see "The project root" below);
+  anywhere else, no name is an error.
 * only one role per invocation (v1)
 * opening the view is not a run: no history entry, `General.last` unchanged.
   Only a run started with `r` is recorded, exactly as `role` records it today.
+
+### The project root (decided 2026-12-19)
+
+Ansible reads `./ansible.cfg` from the current directory only; it never looks
+upwards. Tangsible's own `.tangsible/` (config, history, run logs) and the stub
+playbook are per directory too. So a run from inside `roles/foo` would miss the
+inventory and every setting. Tangsible therefore moves to the project root
+first (an `os.Chdir`, done in `session.Main` before the configuration is
+loaded and before `ansible-config` is prefetched, since both depend on the
+directory).
+
+**Project root** = the nearest directory, starting at the current one and
+going up, that holds an `ansible.cfg`. The walk stops before `$HOME` (a
+`~/.ansible.cfg` is the global one, not a project's) and before `/`.
+
+| Invocation | Result |
+|---|---|
+| `role foo`, an `ansible.cfg` here or above | move to the project root (a no-op when it is here), then look `foo` up from there as before |
+| `role foo`, none found | stay where we are: running without any `ansible.cfg` (inventory from `-i`) keeps working |
+| `role`, in a directory that looks like a role, an `ansible.cfg` above | the role is this directory, named after it; move to the project root |
+| `role`, in a directory with an `ansible.cfg` | a project, not a role: the usage error |
+| `role`, in a directory that does not look like a role | the usage error |
+| `role`, looks like a role, no `ansible.cfg` above | error: "no ansible.cfg above this role; cannot tell where the project is" (exit 1) |
+
+"Looks like a role" = holds at least one of `tasks/`, `handlers/`, `defaults/`,
+`vars/`, `meta/`. Collections are not special: a collection has no
+`ansible.cfg`, so the no-name case ends in the error above (a collection
+developer with a dev project above the checkout is served by the walk).
+
+* **Same role as seen from the root.** The stub names the role (`roles:
+  [foo]`) and ansible finds it from the project root, which may not be the
+  directory we came from (a role checked out outside `roles/` and `roles_path`).
+  After the move the name is looked up as always; if that finds nothing, or
+  another role of the same name, the nameless case stops with an error naming
+  both directories, rather than running a different role than the one shown.
+* **Relative paths in the arguments** (`-i inventory/hosts`, `-e @vars.yml`,
+  `--vault-password-file pw`, `--private-key`, `--module-path`, the file part of
+  `--vault-id`, the password-file options) are relative to where the user
+  typed them. Before the move each is made absolute if it names an existing
+  file or directory there (`config.AbsolutizeArgs`); everything else (host
+  lists like `localhost,`, `key=value`, `dev@prompt`) is left alone.
+* **The top bar** says where the run is going to happen when the directory
+  changed: `Role: foo  (project: site)` (the directory's name only: the bar is as wide
+  as the tree).
+* `.tangsible/`, history and the stub are the project's, not the role's.
+  `rerun` from inside a role directory is unchanged: it still looks for the
+  history in the current directory.
 
 ### Role not found
 
@@ -352,7 +398,9 @@ directory. Not the stub's name, which does not exist yet at this point.
 
 * Creating files from the view (`n` is taken anyway); renaming, deleting.
 * More than one role at once (e.g. following `meta/main.yml` dependencies).
-* Running from inside the role directory without a name.
+* A role inside a collection without a name (a collection has no
+  `ansible.cfg` to find, so it is the error of "The project root"); and the
+  collections path in that case.
 * A toggle for hidden files; Jinja highlighting; a Lint tab for the role.
 * Narrow terminals (tree as an overlay); editing vault-encrypted files via
   ansible-vault.

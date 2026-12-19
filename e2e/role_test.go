@@ -228,3 +228,69 @@ func TestE2E_Role_NotFoundExitsWithAnError(t *testing.T) {
 		t.Errorf("missing message:\n%s", got)
 	}
 }
+
+// roleProjectFixture is a project with an ansible.cfg, an inventory and the
+// role "web".
+func roleProjectFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeE2EFiles(t, dir, map[string]string{
+		"ansible.cfg":                 "[defaults]\n",
+		"inventory/hosts":             "localhost ansible_connection=local\n",
+		"roles/web/tasks/main.yml":    "- name: web task\n  debug:\n    msg: hi\n",
+		"roles/web/defaults/main.yml": "who: world\n",
+	})
+	return dir
+}
+
+// Standing inside the role, with or without its name, runs from the project
+// root: its ansible.cfg and history, and a relative -i from where it was typed.
+func TestE2E_Role_FromInsideTheRoleRunsFromTheProjectRoot(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	for _, name := range []string{"", " web"} {
+		proj := roleProjectFixture(t)
+		s := startTmuxSession(t)
+		s.send(fmt.Sprintf("cd %s && ANSIBLE_GATHERING=explicit %s %s role -i ../../inventory/hosts%s",
+			shellQuote(filepath.Join(proj, "roles", "web")), e2eCallbackEnv(t), shellQuote(bin), name), "Enter")
+		got := s.waitFor("Role: web", 20*time.Second)
+		if !strings.Contains(got, "(project: "+filepath.Base(proj)+")") {
+			t.Errorf("name %q: the top bar does not say where the run happens:\n%s", name, got)
+		}
+		s.send("r")
+		s.waitFor("Re-run (enter: run, esc: cancel, F1: help)", 5*time.Second)
+		s.send("Enter")
+		s.waitFor("Playbook completed successfully", 20*time.Second)
+		s.send("q")
+		s.waitFor("Role: web", 5*time.Second)
+		s.send("q")
+		time.Sleep(time.Second)
+		if _, err := os.Stat(filepath.Join(proj, ".tangsible", "state.toml")); err != nil {
+			t.Errorf("name %q: no history in the project root: %v", name, err)
+		}
+		if _, err := os.Stat(filepath.Join(proj, "roles", "web", ".tangsible")); err == nil {
+			t.Errorf("name %q: a .tangsible directory was created inside the role", name)
+		}
+	}
+}
+
+// No name is an error where there is no project to move to, and the usage
+// error where the directory is not a role.
+func TestE2E_Role_WithoutANameNeedsARoleInAProject(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	bare := t.TempDir()
+	writeE2EFiles(t, bare, map[string]string{"roles/web/tasks/main.yml": "- debug:\n    msg: hi\n"})
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s role; echo status=$?", shellQuote(filepath.Join(bare, "roles", "web")), shellQuote(bin)), "Enter")
+	got := s.waitFor("status=1", 10*time.Second)
+	if !strings.Contains(got, "no ansible.cfg above") {
+		t.Errorf("missing message:\n%s", got)
+	}
+	proj := roleProjectFixture(t)
+	s.send(fmt.Sprintf("cd %s && %s role; echo status=$?", shellQuote(proj), shellQuote(bin)), "Enter")
+	got = s.waitFor("status=2", 10*time.Second)
+	if !strings.Contains(got, "tangsible role") {
+		t.Errorf("missing usage:\n%s", got)
+	}
+}

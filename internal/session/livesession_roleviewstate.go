@@ -30,6 +30,7 @@ type roleViewState struct {
 
 	dir  string // the role's directory as found
 	name string // the role's name, for the header
+	note string // after it in the header: where the run happens when that moved
 	tree *roleview.Node
 
 	md     *uikit.MasterDetail

@@ -341,7 +341,7 @@ _tangsible()
 		_tangsible_ymlfiles "$cur"
 		;;
 	role)
-		# tangsible role <role_name> [ansible-playbook args...]
+		# tangsible role [role_name] [ansible-playbook args...]
 		if [ "$pos" -eq 0 ]; then
 			COMPREPLY=($(compgen -W "$(_tangsible_roles)" -- "$cur"))
 		else

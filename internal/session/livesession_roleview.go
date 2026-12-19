@@ -43,12 +43,12 @@ const roleTreeHint = " n/N: move  enter: open "
 
 // roleInit builds the page for the role in dir. A directory that cannot be
 // read leaves an empty tree: the plan checked it before the TUI started.
-func (s *liveSession) roleInit(dir, name string) {
+func (s *liveSession) roleInit(dir, name, note string) {
 	r := &s.role
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real // a role reached through a link: its files are where the link leads
 	}
-	r.present, r.dir, r.name = true, dir, name
+	r.present, r.dir, r.name, r.note = true, dir, name, note
 	if tree, err := roleview.Build(dir); err == nil {
 		r.tree = tree
 	} else {
@@ -315,7 +315,11 @@ func (s *liveSession) roleRefresh() {
 		r.list.SetOffset(offset)
 		r.list.SetCurrentItem(at) // reveals the cursor row; no-op callback while rebuilding
 	}
-	r.header.SetText(" " + tview.Escape("Role: "+r.name) + " ")
+	head := "Role: " + r.name
+	if r.note != "" {
+		head += "  (" + r.note + ")"
+	}
+	r.header.SetText(" " + tview.Escape(head) + " ")
 	if r.notice != "" {
 		r.footer.SetText(fmt.Sprintf(" [%s]%s[-] ", uikit.OutcomeFailedColor, tview.Escape(r.notice)))
 	} else {

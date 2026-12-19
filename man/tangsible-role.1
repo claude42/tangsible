@@ -13,7 +13,7 @@ tangsible-role - browse and edit a role'\&s files, and run it
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible role\fR [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] \fIrole_name\fR
+\fBtangsible role\fR [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIrole_name\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -23,6 +23,12 @@ tangsible-role - browse and edit a role'\&s files, and run it
 .PP
 The role is looked up as Ansible would; a role in a collection is named
 \fBnamespace.\&collection.\&role\fR.\& A role that is not found is an error.\&
+.PP
+\fBrole\fR runs from the project directory: the nearest directory, from the current
+one upwards, that has an \fBansible.\&cfg\fR.\& Without a role name, it works on the
+role whose directory you are in.\& That needs an \fBansible.\&cfg\fR above it.\&
+Relative paths in the options, such as \fB-i\fR, are taken from where you typed
+them.\&
 .PP
 \fBEnter\fR or a click on a file opens it in a tab.\& \fBn\fR/\fBN\fR move the tree'\&s cursor
 without changing the tab.\& \fBTab\fR/\fBShift-Tab\fR switch tabs, \fBEsc\fR closes one, \fBe\fR

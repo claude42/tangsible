@@ -287,7 +287,7 @@ The **Variables** tab of `tangsible host`, `hosts` and `inventory` (give the pla
 ### Work on a role
 
 ```sh
-tangsible role <role-name>
+tangsible role [role-name]
 ```
 
 Shows the role's files as a tree beside tabs; `tasks`, `handlers`, `defaults` and `vars` open at startup. `Enter` opens a file, `Esc` closes a tab, `e` edits the file in `$VISUAL` or `$EDITOR`.
@@ -295,6 +295,8 @@ Shows the role's files as a tree beside tabs; `tasks`, `handlers`, `defaults` an
 `r` runs the role through a temporary playbook (`hosts: all`). Normal Ansible options such as `-i` and `-l` select the target hosts. `q` after the run returns to the files.
 
 Roles can be found in the project's `roles` directory or on Ansible's configured roles path. Roles in collections can be specified as `namespace.collection.role`.
+
+`role` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from inside a role's directory. Without a name it uses the role you are in.
 
 ### Render and debug a Jinja2 template
 

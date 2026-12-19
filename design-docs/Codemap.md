@@ -148,6 +148,9 @@ drawn by `session/livesession_roleview.go`).
 - **rolepath.go** - ansible's effective roles path (`Dirs`, from
   `ansible-config dump`, built-in defaults as fallback), `Find` a role by
   name, `FromPath` the role a file belongs to.
+- **project.go** - `ProjectRoot` (nearest `ansible.cfg` upwards, stopping
+  before `$HOME`), `LooksLikeRole`: where `role` moves to and whether the
+  directory is a role (`Tangsible role.md`, "The project root").
 
 ## internal/editor and internal/shebang
 
@@ -744,6 +747,8 @@ thin constructor/wiring shell.
     page (`uikit.MasterDetail`: tree beside tabs) that stays alive while a
     run replaces it. `roleInit`/`roleShow`/`roleLeave`, the tabs
     (`roleOpen`, `roleCloseActive`, `roleReload`), `roleEdit`, keys and mouse.
+  - **roleproject.go** - `enterRoleProject`: where `role` runs (project root,
+    the role named after the directory you stand in); `Main` does the move.
   - **livesession_debugstate.go** - `debugState`, the debug verb's own
     fields (`s.debug.mode`, `.bps`, `.cursor`, `.sess`, the pause and cache
     fields); the zero value is every other verb's state.
@@ -903,7 +908,9 @@ here regardless of what moves around underneath them. Fixtures are the repo's
   name - both must get a Task definition tab.
 - **e2e/optionsfirst_test.go** - `//go:build e2e`; options before the
   playbook (`run -i localhost, --no-ee site.yml`, `--`) run it once; also
-  `playbookargs.go`/`_test.go` in `internal/config` (the walk and its flag table).
+  `playbookargs.go`/`_test.go` in `internal/config` (the walk and its flag table);
+  `pathargs.go` in the same package makes the path options' relative values
+  absolute (`AbsolutizeArgs`) for a run that changes directory.
 - **e2e/ee_test.go** - same tier, for execution environments; also
   needs rootless podman and `TANGSIBLE_EE_IMAGE=<pulled image>`
   (skipped otherwise).

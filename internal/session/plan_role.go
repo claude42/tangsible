@@ -16,6 +16,7 @@ package session
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -53,8 +54,14 @@ func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 
 	cwd, _ := os.Getwd()
 	dir, _ := rolepath.Lookup(roleName, nil, cwd)
+	if dir == "" && roleStartInfo.fromDir != "" {
+		return sessionPlan{}, startFailure(1, "tangsible: ansible would not find the role in %s from the project directory %s\nlooked in ./roles and: %s", roleStartInfo.fromDir, cwd, strings.Join(rolepath.Dirs(), ", "))
+	}
 	if dir == "" {
 		return sessionPlan{}, startFailure(1, "tangsible: role %s not found\nlooked in ./roles and: %s", roleName, strings.Join(rolepath.Dirs(), ", "))
+	}
+	if from := roleStartInfo.fromDir; from != "" && !sameDir(dir, from) {
+		return sessionPlan{}, startFailure(1, "tangsible: ansible would not find the role in %s from the project directory %s:\nthere the role %s is %s", from, cwd, roleName, dir)
 	}
 	if _, err := roleview.Build(dir); err != nil {
 		return sessionPlan{}, startFailure(1, "tangsible: cannot read role %s: %v", roleName, err)
@@ -77,7 +84,15 @@ func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 		playbook:     playbook,
 		roleName:     roleName,
 		roleDir:      dir,
+		roleNote:     roleStartInfo.note,
 		originalArgs: config.ParsePassthroughArgs(rest),
 		idle:         true,
 	}, nil
+}
+
+// sameDir reports whether a and b are the same directory, links followed.
+func sameDir(a, b string) bool {
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
 }
