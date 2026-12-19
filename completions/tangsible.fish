@@ -71,7 +71,7 @@ complete -c tangsible -n '__fish_is_nth_token 1' -a '(__fish_complete_suffix .ym
 
 complete -c tangsible -n '__fish_is_nth_token 1' -a run -d 'Run a playbook, streaming its output live'
 complete -c tangsible -n '__fish_is_nth_token 1' -a rerun -d 'Re-run the last (or a given) playbook/role'
-complete -c tangsible -n '__fish_is_nth_token 1' -a role -d 'Run a single role in isolation'
+complete -c tangsible -n '__fish_is_nth_token 1' -a role -d 'Browse and edit a role, and run it'
 complete -c tangsible -n '__fish_is_nth_token 1' -a template -d 'Debug a Jinja2 template against a host'
 complete -c tangsible -n '__fish_is_nth_token 1' -a host -d 'Inspect one inventory host'
 complete -c tangsible -n '__fish_is_nth_token 1' -a hosts -d 'List inventory hosts, then inspect one'

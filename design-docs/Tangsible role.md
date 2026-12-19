@@ -164,7 +164,7 @@ isn't meaningful to the user.
 
 # Role file view (new scope of `tangsible role`)
 
-Status: design, not implemented. Everything above this heading describes how
+Status: implemented (see "As built" at the end). Everything above this heading describes how
 `role` works today (stub playbook, role lookup, history); that part stays and
 moves behind the `r` key, see "Running the role".
 
@@ -324,8 +324,8 @@ directory. Not the stub's name, which does not exist yet at this point.
 * **"Start with play" is removed from the dialog for roles.** A role has one
   play, the field is meaningless; fixing it is independent of everything
   else here and can be its own first commit.
-* Confirming runs the role the way `tangsible role` does today: the stub is
-  written (lazily, on the first run) next to the cwd, the normal live tree
+* Confirming runs the role the way `tangsible role` does today: the stub
+  (written at startup, see "As built") is next to the cwd, the normal live tree
   opens, further `r` in the run view re-runs, the stub is removed when
   tangsible exits (not between runs).
 * While the run is going, `q` and Ctrl-C behave as in every run (forward to
@@ -365,3 +365,24 @@ directory. Not the stub's name, which does not exist yet at this point.
   script that appends a line (tab shows it afterwards), `r` then `q` back
   with state intact, `R` after an external change, a missing role, a missing
   role name.
+
+## As built (2026-12-19)
+
+Where the implementation differs from the design above:
+
+* **The stub is written at startup,** not on the first `r`: it is removed when
+  tangsible exits, as before. It lives in the cwd and is not part of the tree.
+* **The page** is `uikit.MasterDetail` inside the live session
+  (`livesession_roleview.go`, state in `livesession_roleviewstate.go`; the tree
+  and the opening tabs are `internal/roleview`). On a narrow terminal
+  `MasterDetail` shows only the page, and the tree cannot be seen then; `n`/`N`
+  and Enter still work. Not designed further (see "Out of scope").
+* **`TabbedPane` scrolls its tab titles** when they do not fit (`‹`/`›`
+  markers, the active tab kept on screen); every tabbed view gets this.
+* **The role page is added in front of the others** and the dialogs after it,
+  so the re-run dialog opens over it (pages draw in the order they are added).
+* **`--dialog`/`--no-dialog`** are still accepted by `role` and ignored: there
+  is no dialog at startup any more. They are no longer in its usage text.
+* **Tests:** `internal/roleview`, `uikit` (`FileText`, tab windowing),
+  `plan_role_test.go`, and `e2e/role_test.go` (tabs, tree, binary, editor
+  round trip, `r` then `q`, not-found role).

@@ -35,7 +35,7 @@ type VerbInfo struct {
 var VerbHelpTable = []VerbInfo{
 	{VerbRun, "tangsible run [--start-at-play name] [--dialog | --no-dialog] [--ee image | --no-ee] [ansible-playbook options ...] [playbook.yml]", "run a playbook with a live, navigable tree UI"},
 	{VerbRerun, "tangsible rerun [--start-at-play name] [--dialog | --no-dialog] [--ee image | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [ansible-playbook options ...] [playbook.yml or role name]", "repeat the last playbook run"},
-	{VerbRole, "tangsible role [--dialog | --no-dialog] [--ee image | --no-ee] [ansible-playbook options ...] role_name", "run a single role in isolation"},
+	{VerbRole, "tangsible role [--ee image | --no-ee] [ansible-playbook options ...] role_name", "browse and edit a role's files, and run it"},
 	{VerbTemplate, "tangsible template [ansible-playbook options ...] path [hostSpec]", "debug a Jinja2 template against real inventory hosts"},
 	{VerbHost, "tangsible host [ansible-playbook options ...] hostname [playbook.yml]", "everything Tangsible can determine about one host"},
 	{VerbHosts, "tangsible hosts [ansible-playbook options ...] [playbook.yml]", "browse every inventory host"},

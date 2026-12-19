@@ -115,7 +115,7 @@ package reads.
 ## internal/roleview
 
 The pure half of the role file view (`Tangsible role.md`, "Role file view";
-not wired into a screen yet).
+drawn by `session/livesession_roleview.go`).
 
 - **tree.go** - `Build` reads a role directory into a `Node` tree (hidden
   entries, order, which directories start open, symlinks), `Flatten` gives
@@ -739,6 +739,11 @@ thin constructor/wiring shell.
     `viewTopBarLine`; the rest is `if s.view != nil` branches in
     rebuild/input/help. `r` is the ordinary re-run dialog; confirming it
     calls `endView` and the session is a plain run.
+  - **livesession_roleviewstate.go**/**livesession_roleview.go** - the
+    `role` verb's file view (`s.role`, `design-docs/Tangsible role.md`): a
+    page (`uikit.MasterDetail`: tree beside tabs) that stays alive while a
+    run replaces it. `roleInit`/`roleShow`/`roleLeave`, the tabs
+    (`roleOpen`, `roleCloseActive`, `roleReload`), `roleEdit`, keys and mouse.
   - **livesession_debugstate.go** - `debugState`, the debug verb's own
     fields (`s.debug.mode`, `.bps`, `.cursor`, `.sess`, the pause and cache
     fields); the zero value is every other verb's state.

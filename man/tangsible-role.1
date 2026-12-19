@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-role" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible-role" "1" "2026-12-19" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,33 +13,28 @@ tangsible-role - run a single role in isolation
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible role\fR [--dialog | --no-dialog] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] \fIrole_name\fR
+\fBtangsible role\fR [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] \fIrole_name\fR
 .PP
 .SH DESCRIPTION
 .PP
-\fBrole\fR generates a stub playbook (\fBhosts: all\fR, \fBroles: [\fR\fIrole_name\fR\fB]\fR) in the
-current directory, runs it as \fBtangsible-run\fR(1) would, and removes it when
-Tangsible exits.\&
+\fBrole\fR shows the files of a role as a tree beside tabs.\& \fBtasks/main.\&yml\fR,
+\fBhandlers/main.\&yml\fR, \fBdefaults/main.\&yml\fR and \fBvars/main.\&yml\fR open as tabs
+(those the role has).\&
 .PP
-Narrow the target with \fB-i\fR/\fB-l\fR passthrough arguments.\& The role is looked up
-as Ansible would; a role in a collection is named \fBnamespace.\&collection.\&role\fR.\&
-If it isn'\&t found, a warning is printed and the run proceeds, but the Task
-definition tab is not available for it.\&
+The role is looked up as Ansible would; a role in a collection is named
+\fBnamespace.\&collection.\&role\fR.\& A role that is not found is an error.\&
 .PP
-Everything else works as in \fBtangsible-run\fR(1).\&
+\fBEnter\fR or a click on a file opens it in a tab.\& \fBn\fR/\fBN\fR move the tree'\&s cursor
+without changing the tab.\& \fBTab\fR/\fBShift-Tab\fR switch tabs, \fBEsc\fR closes one, \fBe\fR
+edits the file in \fB$VISUAL\fR or \fB$EDITOR\fR, \fBR\fR reads the files again.\&
+.PP
+\fBr\fR opens the re-run dialog (see \fBtangsible-rerun\fR(1)).\& Confirming it runs the
+role through a stub playbook (\fBhosts: all\fR) written to the current directory
+and removed when Tangsible exits.\& Narrow the target with \fB-i\fR/\fB-l\fR
+passthrough arguments.\& \fBq\fR after the run returns to the files; \fBq\fR there quits.\&
 .PP
 .SH ADDITIONAL OPTIONS
 .PP
-\fB--dialog\fR
-.RS 4
-Show the run dialog before starting (see \fBtangsible-rerun\fR(1)).\&
-.PP
-.RE
-\fB--no-dialog\fR
-.RS 4
-Skip the run dialog; overrides \fBrun_dialog\fR (\fBtangsible\fR(1)) for this invocation.\&
-.PP
-.RE
 \fB--ee\fR \fIimage\fR
 .RS 4
 Run ansible-playbook inside this execution environment image (podman), instead of on the host; overrides the \fBimage\fR in the \fB[execution_environment]\fR table of \fBconfig.\&toml\fR (\fBtangsible\fR(1)).\& The project directory, the SSH agent and \fB~/.\&ssh\fR are made available inside the container.\&

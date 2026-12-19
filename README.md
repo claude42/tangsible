@@ -57,7 +57,7 @@ Working with Ansible often means juggling commands, scrolling through output, ad
 
 ### Develop and troubleshoot
 
-- **Test roles in isolation** without having to create a temporary playbook.
+- **Work on roles.** Browse and edit all files of a role in one view, and run the role without a temporary playbook.
 - **Render and debug Jinja2 templates** using Ansible's own templating system and the variables of an actual inventory host. Edit the template and render it again interactively.
 - **Manage encrypted variables.** Add, edit, remove or rekey individual Ansible Vault-encrypted variables without manually handling encrypted strings.
 - **Lint a project.** Browse the YAML files of a project in a tree marked with `ansible-lint` findings, edit a file and lint it again, preview and apply fixes.
@@ -173,7 +173,7 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible view` | Browse a playbook's plays and tasks without running anything |
 | `tangsible rerun` | Repeat the last run after adjusting hosts, tags, … |
 | `tangsible revisit` | Browse and compare previous runs |
-| `tangsible role` | Run a role in isolation |
+| `tangsible role` | Browse, edit and run a role |
 | `tangsible template` | Render and debug a Jinja2 template |
 | `tangsible host` / `hosts` | Inspect one host or browse available hosts |
 | `tangsible inventory` | Explore the inventory as a tree |
@@ -284,13 +284,15 @@ The **Variables** tab of `tangsible host`, `hosts` and `inventory` (give the pla
 
 ## Develop and troubleshoot
 
-### Run a role in isolation
+### Work on a role
 
 ```sh
 tangsible role <role-name>
 ```
 
-Tangsible creates the temporary playbook wrapper needed to run the role against `hosts: all`. Normal Ansible options such as `-i` and `-l` can be used to select the target hosts.
+Shows the role's files as a tree beside tabs; `tasks`, `handlers`, `defaults` and `vars` open at startup. `Enter` opens a file, `Esc` closes a tab, `e` edits the file in `$VISUAL` or `$EDITOR`.
+
+`r` runs the role through a temporary playbook (`hosts: all`). Normal Ansible options such as `-i` and `-l` select the target hosts. `q` after the run returns to the files.
 
 Roles can be found in the project's `roles` directory or on Ansible's configured roles path. Roles in collections can be specified as `namespace.collection.role`.
 

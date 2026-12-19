@@ -301,9 +301,15 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
 - **Diff mode** (`Diff.md`): aligns plays/tasks by *name* (paths shift
   between edits) with difflib opcodes; runs in `app.Suspend` so the tree
   resumes afterwards.
-- **Role** (`Tangsible role.md`): stub `.tangsible-role-<role>.yml` in the
-  *cwd* (source lookup walks the playbook's directory, plus referenced
-  roles found via `internal/rolepath` - display only, `debug` stays in-tree).
+- **Role** (`Tangsible role.md`): `tangsible role <role>` opens the role file
+  view (`livesession_roleview*.go`, pure half `internal/roleview`): a page of
+  the live session, `uikit.MasterDetail` (tree beside tabs) like `lint`, kept
+  alive while a run replaces it (`q` after the run returns to it). Nothing runs
+  until `r`: the stub `.tangsible-role-<role>.yml` is written in the *cwd* at
+  startup (source lookup walks the playbook's directory, plus referenced roles
+  found via `internal/rolepath` - display only, `debug` stays in-tree) and
+  removed at exit. Up/Down scroll the page; the tree's cursor moves with
+  `n`/`N` only. A role that is not found is an error.
 - **Template** (`Tangsible template.md`): stub + output in one private scratch
   dir (removed as a whole, also on SIGTERM/SIGHUP - a late write from an
   interrupted render then fails instead of leaking); `hosts: all` + `--limit`

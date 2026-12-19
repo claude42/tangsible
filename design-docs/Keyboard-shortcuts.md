@@ -122,6 +122,22 @@ the playbook when the editor returns), `R` reloads it, Esc goes back. `r` opens 
 session becomes a normal run. `f` (filter), `o`, `s`, `d`, `E`, `C` do
 nothing. `q`/Ctrl-C quit.
 
+## Role (`tangsible role`)
+
+The role's files as a tree beside tabs (`Tangsible role.md`). `tasks`,
+`handlers`, `defaults` and `vars` `main` files open at startup. Up/Down/PgUp/
+PgDn/Home/End and `j`/`k` scroll the page; they never move the tree. `n`/`N`
+or `→`/`←` move the tree's cursor to the next/previous row without changing
+the tab. `Enter` or a click opens the file under the cursor in a tab (or goes
+to its tab) and opens/closes a directory; a binary file shows a pop-up.
+Tab/Shift-Tab switch tabs and the cursor follows; Esc closes the tab (an
+active search first). `/` searches the tab (`n`/`N` step through matches),
+`y` copies it, `e` edits the file in `$VISUAL`/`$EDITOR` at the first line on
+screen, `R` reads the files and the tree again, `E`/`C` open/close every
+directory, `?`/F1 help. `r` opens the re-run dialog (no "Start with play");
+confirming it runs the role. `q` after the run returns to the files, `q`
+there quits; Ctrl-C quits.
+
 ## Lint (`tangsible lint`)
 
 The YAML files of the current directory as a tree (`Linting.md`). Up/Down/
