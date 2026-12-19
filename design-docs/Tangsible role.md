@@ -237,9 +237,11 @@ Notes and things to find out by trying it:
 
 * **Cursor and tab are decoupled.** That is the unusual part: everywhere else
   `n`/`N`/`←`/`→` change what is shown at once, here they only move the cursor
-  and Enter commits. The cursor row and the rows of open files are marked in
-  the tree (e.g. a dot before the name of a file that has a tab), and the
-  cursor follows Tab/Shift-Tab, so the tree always shows where you are.
+  and Enter commits. The cursor row is highlighted in the tree and the
+  cursor follows Tab/Shift-Tab, so the tree always shows where you are. Open
+  files and expanded directories are not marked (no dots, no chevrons;
+  decided 2026-12-19, to look like the other trees). Rows start in the third
+  column, like `lint`.
 * **Fallback if Enter feels like a chore: preview tabs.** `n`/`N` would show
   the file in one italic *preview* tab that the next move replaces; Enter (or
   editing, or scrolling into it) makes it a real tab. Same keys as everywhere

@@ -323,19 +323,12 @@ func (s *liveSession) roleRefresh() {
 	}
 }
 
-// roleRowText is one tree row: a marker column (a dot for a file with a tab,
-// a triangle for a directory), the indented name, a link's target in grey.
+// roleRowText is one tree row: two blank columns (the same start as lint's
+// tree), the indented name, a link's target in grey. A directory is bold with a
+// trailing slash; nothing marks an open file or an expanded directory.
 func (s *liveSession) roleRowText(row roleview.Row, selected bool) string {
 	n := row.Node
-	mark := "  "
-	switch {
-	case n.Kind == roleview.Dir && n.Expanded:
-		mark = "▾ "
-	case n.Kind == roleview.Dir:
-		mark = "▸ "
-	case s.roleTabFor(n.Rel) != nil:
-		mark = fmt.Sprintf("[%s]•[-] ", uikit.AnnotationColor)
-	}
+	const mark = "  "
 	name := n.Name
 	if n.Kind == roleview.Dir {
 		name += "/"
