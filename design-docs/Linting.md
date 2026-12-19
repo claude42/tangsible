@@ -24,9 +24,10 @@ v1 does not use `--fix`; the Fix tab below adds it as a preview the user applies
   paths ansible-lint reports as excluded (its `exclude_paths`).
 * With files named on the command line, only those files and their
   directories are shown.
-* Column 1 holds a marker:
-  * `✗` in the failure red: the worst finding is severity major or above.
-  * `✗` in the warning color: the worst finding is minor or info.
+* Column 1 holds a marker. A directory shows a chevron (`▾` open, `▸` closed),
+  a file with findings a `✗`; the color is the worst finding's:
+  * failure red: severity major or above.
+  * warning color: minor or info.
   * none: linted, no findings.
   * the file name in grey (`nothing_reported`): ansible-lint did not look at
     the file (only in a plain `tangsible lint`; named files are always

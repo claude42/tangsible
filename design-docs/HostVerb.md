@@ -444,8 +444,9 @@ iteration too.
 
 Group nodes render like the run tree's play rows (white/bold) - no
 green/lightsteelblue key-value split, since a group node is just a name
-with nothing to split into key and value, and no collapsed/expanded
-chevron either (the run tree has none, so this view doesn't invent one).
+with nothing to split into key and value. A chevron in the first two
+columns (`▾` open, `▸` closed; changed 2026-12-19, to match the role and lint
+trees) shows whether a group is expanded; names start in the third column.
 A group's name is followed by its own unique host count in parentheses -
 every host anywhere beneath it, direct or via nested groups, counted
 once no matter how many branches repeat it; a group with no hosts at all

@@ -10,6 +10,7 @@
 ### Changed
 
 - `tangsible role` now exits with an error when the role is not found
+- The trees of `tangsible lint` and `tangsible inventory` now show open and closed directories with a chevron
 - Tabs that are too wide for the screen now scroll
 - Shell completion for `tangsible lint` now offers files and directories
 - The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run

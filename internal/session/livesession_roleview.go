@@ -323,12 +323,18 @@ func (s *liveSession) roleRefresh() {
 	}
 }
 
-// roleRowText is one tree row: two blank columns (the same start as lint's
-// tree), the indented name, a link's target in grey. A directory is bold with a
-// trailing slash; nothing marks an open file or an expanded directory.
+// roleRowText is one tree row: a chevron column (▾ open, ▸ closed, blank for a
+// file), the indented name, a link's target in grey. A directory is bold with a
+// trailing slash; nothing marks a file that has a tab.
 func (s *liveSession) roleRowText(row roleview.Row, selected bool) string {
 	n := row.Node
-	const mark = "  "
+	mark := "  "
+	switch {
+	case n.Kind == roleview.Dir && n.Expanded:
+		mark = "▾ "
+	case n.Kind == roleview.Dir:
+		mark = "▸ "
+	}
 	name := n.Name
 	if n.Kind == roleview.Dir {
 		name += "/"

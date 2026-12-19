@@ -314,7 +314,7 @@ A variable that is undefined doesn't stop the render: the rest of the template i
 tangsible lint [--ee <image> | --no-ee] [<file> ...]
 ```
 
-Shows the YAML files of the current directory in a tree. A `✗` marks a file, or a directory with files, that has `ansible-lint` findings. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
+Shows the YAML files of the current directory in a tree. A `✗` marks a file that has `ansible-lint` findings, and a red or yellow chevron a directory with such files. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
 
 When `ansible-lint --fix` would fix a finding in a file, the file page has a Fix tab with the diff, and `F` applies it. Nothing changes before that. `[lint] fix` in `config.toml` limits what is fixed.
 

@@ -305,8 +305,9 @@ type invRow struct {
 // (uikit.PlayTitleColor, the exact color a live run's own play rows use),
 // no key/value split at all - a group node plays the same "non-leaf,
 // nothing of its own to color differently" structural role a play row
-// does there. No collapsed/expanded chevron (the live run tree has none
-// either, and this view shouldn't invent a convention it lacks). A group
+// does there. A chevron in the first two columns (▾ open, ▸ closed) is the
+// one thing the run tree lacks; the name starts in the third column, like
+// the role and lint trees. A group
 // with no hosts anywhere beneath it (hostCount == 0, computeHostCounts)
 // renders in nothing_reported instead - the same "nothing to act on" signal
 // that color already carries elsewhere (recap.go, HostRowText's own
@@ -314,7 +315,11 @@ type invRow struct {
 // PlayTitleColor already is below, selection always wins.
 func invGroupRowText(n *invNode, depth int, selected bool) string {
 	label := fmt.Sprintf("%s (%d)", n.name, n.hostCount)
-	indent := strings.Repeat("  ", depth)
+	indent := "▸ "
+	if n.expanded {
+		indent = "▾ "
+	}
+	indent += strings.Repeat("  ", depth)
 	if selected {
 		return indent + fmt.Sprintf("[%s:%s:b]%s[-:-:-]", uikit.SelectedRowTextColor, uikit.SelectedRowBackgroundColor, tview.Escape(label))
 	}
@@ -332,7 +337,7 @@ func invGroupRowText(n *invNode, depth int, selected bool) string {
 // duplicate occurrence of the same host (buildInventoryTree's own doc
 // comment) renders the identical, shared dot.
 func invHostRowText(n *invNode, depth int, selected, pingKnown, pingOK bool) string {
-	return strings.Repeat("  ", depth) + HostRowText(n.name, selected, pingKnown, pingOK)
+	return "  " + strings.Repeat("  ", depth) + HostRowText(n.name, selected, pingKnown, pingOK)
 }
 
 // flattenInventoryRows walks root's tree into an ordered, currently-visible
