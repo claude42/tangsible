@@ -213,7 +213,7 @@ func (s *liveSession) handleRerunDialogKey(event *tcell.EventKey) (*tcell.EventK
 		if s.debug.mode {
 			s.help.Open(restartHelp, nil)
 		} else {
-			s.help.Open(rerunHelp, nil)
+			s.help.Open(rerunHelpFor(s.isRole), nil)
 		}
 	case tcell.KeyTab, tcell.KeyBacktab:
 		// Text a field already holds when focus arrives was not typed just

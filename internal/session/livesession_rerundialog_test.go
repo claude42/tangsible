@@ -387,3 +387,31 @@ func TestRerunFieldSyncEEFieldIsLastItem(t *testing.T) {
 		t.Errorf("the checkboxes must stay directly above the EE field")
 	}
 }
+
+// A role has one play: its dialog has neither "Start with play" nor the
+// "Resume where failed" checkbox that writes into it, and its help text
+// does not mention them.
+func TestRerunFieldSyncRoleOmitsPlayFieldAndResume(t *testing.T) {
+	for _, role := range []bool{false, true} {
+		r := newTestRerunFieldSync(t)
+		r.role = role
+		r.rebuild()
+		has := map[tview.FormItem]bool{}
+		for i := 0; i < r.form.GetFormItemCount(); i++ {
+			has[r.form.GetFormItem(i)] = true
+		}
+		if has[r.playField] == role || has[r.resumeCheckbox] == role {
+			t.Errorf("role=%v: play field in form = %v, resume checkbox = %v", role, has[r.playField], has[r.resumeCheckbox])
+		}
+		if !has[r.tagsField] || !has[r.hostsField] {
+			t.Errorf("role=%v: tags and hosts fields must stay", role)
+		}
+		for _, sec := range rerunHelpFor(role).Sections {
+			for _, e := range sec.Entries {
+				if role && (e.Keys == "Start with play" || e.Keys == "Resume where failed") {
+					t.Errorf("role help still lists %q", e.Keys)
+				}
+			}
+		}
+	}
+}

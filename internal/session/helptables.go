@@ -298,6 +298,26 @@ var rerunHelp = uikit.HelpScreen{
 	},
 }
 
+// rerunHelpFor is rerunHelp for the dialog of a `role` session, which has no
+// "Start with play" field and no "Resume where failed" checkbox.
+func rerunHelpFor(role bool) uikit.HelpScreen {
+	if !role {
+		return rerunHelp
+	}
+	out := uikit.HelpScreen{Title: rerunHelp.Title}
+	for _, sec := range rerunHelp.Sections {
+		kept := uikit.HelpSection{Title: sec.Title}
+		for _, e := range sec.Entries {
+			if e.Keys == "Start with play" || e.Keys == "Resume where failed" {
+				continue
+			}
+			kept.Entries = append(kept.Entries, e)
+		}
+		out.Sections = append(out.Sections, kept)
+	}
+	return out
+}
+
 // restartHelp is the restart dialog of `debug` (DebugMode.md, "Restart"):
 // the re-run dialog's fields that apply there.
 var restartHelp = uikit.HelpScreen{
