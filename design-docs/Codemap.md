@@ -28,6 +28,9 @@ subprocesses.
 - **treelist.go** - `TreeList`, a hand-rolled `tview.Primitive`
   replacing `tview.List` (needed for unbounded mouse-wheel panning and
   custom per-row coloring `tview.List` couldn't do).
+- **filetext.go** - what a file page shows of a file: `IsBinaryContent`,
+  `IsVaultContent`, `FileText` (cut at `MaxFileBytes`); shared by the File
+  tab and the role file view.
 - **help.go** - `HelpScreen`/`HelpSection`/`HelpEntry`: a screen's
   shortcut table, rendered as the `?` help dialog
   (`HelpText`/`NewHelpDialog`); `HelpOverlay`, the dialog's runtime
@@ -108,6 +111,15 @@ package reads.
 
 - **role.go** - the "role" verb: generates/removes a throwaway stub
   playbook for `roles: [name]`.
+
+## internal/roleview
+
+The pure half of the role file view (`Tangsible role.md`, "Role file view";
+not wired into a screen yet).
+
+- **tree.go** - `Build` reads a role directory into a `Node` tree (hidden
+  entries, order, which directories start open, symlinks), `Flatten` gives
+  the visible rows, `InitialTabs` the files that open as tabs.
 
 ## internal/termbg
 
