@@ -113,6 +113,26 @@ func TestEnterProjectRoot(t *testing.T) {
 			}
 		}
 	})
+	t.Run("revisit: a playbook file is a path, a role name is not", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(sub, "site.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(sub, "db"), 0o755); err != nil { // standing in roles/: a directory named like the role
+			t.Fatal(err)
+		}
+		args, to := enterProjectRoot(config.VerbRevisit, []string{"-l", "x", "site.yml"}, sub, home)
+		if want := []string{"-l", "x", filepath.Join("templates", "site.yml")}; to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("playbook: got %q, %q; want %q", args, to, want)
+		}
+		args, _ = enterProjectRoot(config.VerbRevisit, []string{"db"}, sub, home)
+		if !reflect.DeepEqual(args, []string{"db"}) {
+			t.Errorf("role name rewritten: %q", args)
+		}
+		args, _ = enterProjectRoot(config.VerbRevisit, []string{"-l", "x"}, sub, home)
+		if !reflect.DeepEqual(args, []string{"-l", "x"}) {
+			t.Errorf("no target: %q", args)
+		}
+	})
 	t.Run("no template given", func(t *testing.T) {
 		args, to := enterProjectRoot(config.VerbTemplate, []string{"-i", "../hosts"}, sub, home)
 		if to != proj || !reflect.DeepEqual(args, []string{"-i", "hosts"}) {

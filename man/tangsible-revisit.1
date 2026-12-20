@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-revisit" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible-revisit" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,15 +13,21 @@ tangsible-revisit - browse and reopen previous runs
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible revisit\fR [--tags | -t \fItags\fR] [--limit | -l \fIhosts\fR] [\fIplaybook.\&yml or role name\fR]
+\fBtangsible revisit\fR [--here] [--tags | -t \fItags\fR] [--limit | -l \fIhosts\fR] [\fIplaybook.\&yml or role name\fR]
 .br
-\fBtangsible revisit\fR \fIexported-run.\&txt\fR
+\fBtangsible revisit\fR [--here] \fIexported-run.\&txt\fR
 .PP
 .SH DESCRIPTION
 .PP
 \fBrevisit\fR lists past invocations matching the arguments.\& Selecting one replays
 its saved \fB.\&jsonl\fR event stream into the live tree of \fBtangsible-run\fR(1),
 frozen with that run'\&s final outcome, tags and hosts.\&
+.PP
+\fBrevisit\fR runs from the project directory: the nearest directory, from the
+current one upwards, that has an \fBansible.\&cfg\fR, where the history is kept.\& A
+\fIplaybook.\&yml\fR or an exported file is taken from where you typed it.\& \fB--here\fR,
+or \fBTANGSIBLE_HERE=1\fR in the environment, stays in the current directory
+instead.\&
 .PP
 With no arguments, every recorded run is shown.\& A \fIplaybook.\&yml\fR or \fIrole\fR
 narrows the list to that target; \fB--tags\fR/\fB-t\fR and \fB--limit\fR/\fB-l\fR to runs whose

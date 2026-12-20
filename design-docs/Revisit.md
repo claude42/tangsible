@@ -8,6 +8,15 @@ user can look into ansible.log but that's just painful. I would be great if
 they could simply open tangsible again to revisit an old run and have all the
 tree and drill down functionality.
 
+## Project root
+
+`revisit` runs from the project root (`ProjectRoot.md`), where `.tangsible/` is.
+Its one positional is a playbook, an export file or a role name, so it is
+treated as a path only when it names a **file** under the current directory:
+standing in `roles/`, a directory called like the role stays a role name. A
+playbook typed from a subdirectory then matches the path the run recorded (relative
+to the root). The list header adds `(project: <directory>)`. `--here` stays.
+
 ## Behavior
 
 Introduce a new verb "revisit".

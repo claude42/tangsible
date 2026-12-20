@@ -100,11 +100,8 @@ _tangsible_flags_for_verb()
 	template)
 		echo "$_tangsible_ap_flags --here"
 		;;
-	host | hosts | inventory)
+	host | hosts | inventory | revisit)
 		echo "$_tangsible_ap_flags --here"
-		;;
-	revisit)
-		echo "$_tangsible_ap_flags"
 		;;
 	debug)
 		echo "$_tangsible_ap_flags_no_step $_tangsible_ee_flags"

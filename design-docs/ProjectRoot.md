@@ -1,8 +1,9 @@
 # Finding the project root
 
-Status: being built step by step (2026-12-20). `tangsible role` and `tangsible
-template`, `vault`, `host`, `hosts` and `inventory` do this so far (`Tangsible role.md`, "The project root"; `Tangsible
-template.md`, "Project root"). Built: the shared step (`session/projectroot.go`,
+Status: being built step by step (2026-12-20). `role`, `template`, `vault`,
+`host`, `hosts`, `inventory` and `revisit` do this so far (`Tangsible role.md`,
+"The project root"; the other verbs' docs, "Project root"). Still to do: `run`,
+`rerun`, `debug`, `view`. Built: the shared step (`session/projectroot.go`,
 `projectVerbs`), paths relative to the root (`config.RebaseArgs`), the
 world-writable rule, the opt-out as `--here` and `TANGSIBLE_HERE` (5). Not
 built: the `find_project_root` setting, `role` still makes paths absolute,

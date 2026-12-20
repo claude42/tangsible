@@ -126,6 +126,7 @@ func Main(build BuildInfo) {
 		args = newArgs
 		template.ProjectNote = projectNote(root)
 		host.ProjectNote = projectNote(root)
+		revisit.ProjectNote = projectNote(root)
 	}
 
 	// Every verb below except revisit/vault/version/lint ends up asking

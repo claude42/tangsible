@@ -240,6 +240,8 @@ Previous executions can be opened with:
 tangsible revisit
 ```
 
+`revisit` runs from the nearest directory above you that has an `ansible.cfg`, where the history is kept. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead.
+
 Revisited runs can be inspected in the same way as a live run. Compare a run with an earlier execution, analyze the differences, or rerun it.
 
 Previous runs can be renamed, deleted or exported. Exported files can be re-imported with:

@@ -15,6 +15,8 @@
 package session
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -30,6 +32,7 @@ import (
 var projectVerbs = map[config.Verb]func(args []string, cwd, root string) []string{
 	config.VerbTemplate:  positionalPaths(0), // the template file; the second one is a host
 	config.VerbVault:     vault.RebaseArgs,
+	config.VerbRevisit:   filePositionals(0), // a playbook or an export file; or a role name
 	config.VerbHost:      positionalPaths(1), // the host is the first; the playbook the second
 	config.VerbHosts:     positionalPaths(0), // the playbook
 	config.VerbInventory: positionalPaths(0),
@@ -42,6 +45,26 @@ func positionalPaths(positions ...int) func(args []string, cwd, root string) []s
 		out := config.RebaseArgs(args, cwd, root)
 		for _, n := range positions {
 			if i := config.PositionalIndex(out, n); i >= 0 {
+				out[i] = config.RebaseTyped(out[i], cwd, root)
+			}
+		}
+		return out
+	}
+}
+
+// filePositionals is positionalPaths for an argument that is a path only when
+// it names a file under cwd: revisit's target is a playbook or an export file,
+// but also a role name, and standing in roles/ a directory of that name must
+// stay a name.
+func filePositionals(positions ...int) func(args []string, cwd, root string) []string {
+	return func(args []string, cwd, root string) []string {
+		out := config.RebaseArgs(args, cwd, root)
+		for _, n := range positions {
+			i := config.PositionalIndex(out, n)
+			if i < 0 || filepath.IsAbs(out[i]) {
+				continue
+			}
+			if info, err := os.Stat(filepath.Join(cwd, out[i])); err == nil && info.Mode().IsRegular() {
 				out[i] = config.RebaseTyped(out[i], cwd, root)
 			}
 		}
