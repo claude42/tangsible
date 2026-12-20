@@ -294,3 +294,38 @@ func TestE2E_Role_WithoutANameNeedsARoleInAProject(t *testing.T) {
 		t.Errorf("missing usage:\n%s", got)
 	}
 }
+
+// Inside herdr the role file view runs nothing, so herdr is told nothing but
+// idle: a "working" at startup would be followed at once by "idle", which herdr
+// announces as a finished pane. A run started with r does report.
+func TestE2E_Role_FileViewDoesNotReportWorkingToHerdr(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	proj := roleProjectFixture(t)
+	sock, got := fakeHerdr(t)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && HERDR_ENV=1 HERDR_PANE_ID=p1 HERDR_SOCKET_PATH=%s ANSIBLE_GATHERING=explicit %s %s role web -i inventory/hosts",
+		shellQuote(proj), shellQuote(sock), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	s.waitFor("Role: web", 20*time.Second)
+	time.Sleep(2 * time.Second)
+	for _, c := range got() {
+		if strings.HasPrefix(c, "working") {
+			t.Fatalf("the file view reported %q to herdr (all calls: %q)", c, got())
+		}
+	}
+	s.send("r")
+	s.waitFor("Re-run (enter: run, esc: cancel, F1: help)", 5*time.Second)
+	s.send("Enter")
+	s.waitFor("Playbook completed successfully", 20*time.Second)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if c := got(); len(c) > 0 && strings.HasPrefix(c[len(c)-1], "idle finished") {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if c := got(); len(c) == 0 || !strings.HasPrefix(c[len(c)-1], "idle finished") {
+		t.Errorf("a run started with r should end idle/finished: %q", c)
+	}
+	s.send("q", "q")
+}

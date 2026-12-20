@@ -346,10 +346,10 @@ func Main(build BuildInfo) {
 	if config.HerdrEnabled(startupSettings) {
 		if herdrReporter = herdr.Start(os.Getenv); herdrReporter != nil {
 			cleanups.add(func() { herdrReporter.Close(true) })
-			// What a verb is doing once it has its passwords: run and role
-			// start at once, rerun and debug wait for the user.
+			// What a verb is doing once it has its passwords: run starts at
+			// once; rerun, debug and role (its file view) wait for the user.
 			settled := herdr.Idle
-			if v == config.VerbRun || v == config.VerbRole {
+			if v == config.VerbRun {
 				settled = herdr.Working
 				herdrReporter.Report(settled, "")
 			}

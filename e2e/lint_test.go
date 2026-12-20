@@ -18,16 +18,12 @@
 package e2e
 
 import (
-	"bufio"
-	"encoding/json"
 	"fmt"
 	"io/fs"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -524,48 +520,7 @@ func TestE2E_Lint_ReportsToHerdrAndNotifies(t *testing.T) {
 	bin := buildE2EBinary(t)
 	project := copyLintProject(t)
 
-	sock := filepath.Join(t.TempDir(), "herdr.sock")
-	ln, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	var mu sync.Mutex
-	var calls []string // "state message" or "release", in order
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func(c net.Conn) {
-				defer c.Close()
-				line, _ := bufio.NewReader(c).ReadBytes('\n')
-				var req struct {
-					Method string `json:"method"`
-					Params struct {
-						State   string `json:"state"`
-						Message string `json:"message"`
-					} `json:"params"`
-				}
-				if json.Unmarshal(line, &req) == nil {
-					mu.Lock()
-					if req.Method == "pane.release_agent" {
-						calls = append(calls, "release")
-					} else {
-						calls = append(calls, strings.TrimSpace(req.Params.State+" "+req.Params.Message))
-					}
-					mu.Unlock()
-				}
-				c.Write([]byte(`{"id":"tangsible","result":{}}` + "\n"))
-			}(c)
-		}
-	}()
-	got := func() []string {
-		mu.Lock()
-		defer mu.Unlock()
-		return append([]string(nil), calls...)
-	}
+	sock, got := fakeHerdr(t)
 
 	s := startTmuxSession(t)
 	raw := filepath.Join(t.TempDir(), "raw.txt")
