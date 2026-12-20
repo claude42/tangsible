@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-role" "1" "2026-12-19" "Tangsible" "Tangsible Manual"
+.TH "tangsible-role" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-role - browse and edit a role'\&s files, and run it
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible role\fR [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIrole_name\fR]
+\fBtangsible role\fR [--here] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIrole_name\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -28,7 +28,8 @@ The role is looked up as Ansible would; a role in a collection is named
 one upwards, that has an \fBansible.\&cfg\fR.\& Without a role name, it works on the
 role whose directory you are in.\& That needs an \fBansible.\&cfg\fR above it.\&
 Relative paths in the options, such as \fB-i\fR, are taken from where you typed
-them.\&
+them.\& \fB--here\fR, or \fBTANGSIBLE_HERE=1\fR in the environment, stays in the current
+directory instead; the role must then be named.\&
 .PP
 \fBEnter\fR or a click on a file opens it in a tab.\& \fBn\fR/\fBN\fR move the tree'\&s cursor
 without changing the tab.\& \fBTab\fR/\fBShift-Tab\fR switch tabs, \fBEsc\fR closes one, \fBe\fR

@@ -43,9 +43,16 @@ var roleStartInfo roleStart
 // directory with an ansible.cfg above it, and then the role is that directory.
 // It returns the arguments to go on with: made absolute when the directory
 // changes, plus the role's name when it was not typed. It changes nothing
-// itself, so it can be tested.
-func enterRoleProject(args []string, cwd, home string) ([]string, roleStart, *startError) {
+// itself, so it can be tested. With here (--here) it stays where it is, and a
+// role without a name is a usage error.
+func enterRoleProject(args []string, cwd, home string, here bool) ([]string, roleStart, *startError) {
 	_, _, named := config.SplitPlaybookArgsAmongOptions(args)
+	if here { // --here: stay; the role has to be named
+		if !named {
+			return nil, roleStart{}, startFailure(2, "%s", config.UsageLine(config.VerbRole))
+		}
+		return args, roleStart{}, nil
+	}
 	root, found := rolepath.ProjectRoot(cwd, home)
 	if named {
 		if !found || root == cwd {

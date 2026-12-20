@@ -83,13 +83,23 @@ func Main(build BuildInfo) {
 		os.Exit(0)
 	}
 
+	// --here / TANGSIBLE_HERE: stay in this directory (design-docs/ProjectRoot.md).
+	here := config.HereFromEnv()
+	if rest, saw := config.ExtractHereFlag(args); saw {
+		if v != config.VerbRole && !movesToProjectRoot(v) {
+			fmt.Fprintf(os.Stderr, "tangsible: --here is only supported for %s\n", projectVerbNames())
+			os.Exit(2)
+		}
+		args, here = rest, true
+	}
+
 	// role runs from the project root (design-docs/Tangsible role.md): move
 	// there before anything reads the working directory - the configuration,
 	// ansible-config, the history all do.
 	if v == config.VerbRole {
 		cwd, _ := os.Getwd()
 		home, _ := os.UserHomeDir()
-		newArgs, start, serr := enterRoleProject(args, cwd, home)
+		newArgs, start, serr := enterRoleProject(args, cwd, home, here)
 		if serr != nil {
 			fmt.Fprintln(os.Stderr, serr.msg)
 			os.Exit(serr.code)
@@ -107,7 +117,7 @@ func Main(build BuildInfo) {
 
 	// The other verbs that run from the project root (design-docs/
 	// ProjectRoot.md) move the same way, with their own path arguments.
-	if newArgs, root := enterProjectRoot(v, args, mustGetwd(), userHome()); root != "" {
+	if newArgs, root := enterProjectRoot(v, args, mustGetwd(), userHome()); root != "" && !here {
 		if err := os.Chdir(root); err != nil {
 			fmt.Fprintf(os.Stderr, "tangsible: cannot change to %s: %v\n", root, err)
 			os.Exit(1)

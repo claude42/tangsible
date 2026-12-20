@@ -95,9 +95,12 @@ _tangsible_flags_for_verb()
 		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags $_tangsible_rerun_only_flags"
 		;;
 	role)
-		echo "$_tangsible_ap_flags $_tangsible_dialog_flags $_tangsible_ee_flags"
+		echo "$_tangsible_ap_flags $_tangsible_dialog_flags $_tangsible_ee_flags --here"
 		;;
-	template | host | hosts | inventory | revisit)
+	template)
+		echo "$_tangsible_ap_flags --here"
+		;;
+	host | hosts | inventory | revisit)
 		echo "$_tangsible_ap_flags"
 		;;
 	debug)

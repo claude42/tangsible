@@ -6,7 +6,7 @@ tangsible-role - browse and edit a role's files, and run it
 
 # SYNOPSIS
 
-*tangsible role* [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] [_role_name_]
+*tangsible role* [--here] [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] [_role_name_]
 
 # DESCRIPTION
 
@@ -21,7 +21,8 @@ The role is looked up as Ansible would; a role in a collection is named
 one upwards, that has an *ansible.cfg*. Without a role name, it works on the
 role whose directory you are in. That needs an *ansible.cfg* above it.
 Relative paths in the options, such as *-i*, are taken from where you typed
-them.
+them. *--here*, or *TANGSIBLE_HERE=1* in the environment, stays in the current
+directory instead; the role must then be named.
 
 *Enter* or a click on a file opens it in a tab. *n*/*N* move the tree's cursor
 without changing the tab. *Tab*/*Shift-Tab* switch tabs, *Esc* closes one, *e*

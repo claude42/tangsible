@@ -15,6 +15,8 @@
 package session
 
 import (
+	"strings"
+
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/rolepath"
 )
@@ -49,4 +51,23 @@ func enterProjectRoot(v config.Verb, args []string, cwd, home string) ([]string,
 		}
 	}
 	return out, root
+}
+
+// movesToProjectRoot reports whether verb v runs from the project root, so
+// --here means something to it.
+func movesToProjectRoot(v config.Verb) bool {
+	_, ok := projectVerbs[v]
+	return ok
+}
+
+// projectVerbNames lists the verbs --here is for, for its usage error: role
+// and the verbs of projectVerbs, in the order of the usage text.
+func projectVerbNames() string {
+	var names []string
+	for _, v := range []config.Verb{config.VerbRun, config.VerbRerun, config.VerbRole, config.VerbDebug, config.VerbView, config.VerbTemplate, config.VerbVault, config.VerbHost, config.VerbHosts, config.VerbInventory, config.VerbRevisit} {
+		if v == config.VerbRole || movesToProjectRoot(v) {
+			names = append(names, string(v))
+		}
+	}
+	return strings.Join(names, ", ")
 }

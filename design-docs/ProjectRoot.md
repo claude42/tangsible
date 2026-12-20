@@ -4,8 +4,9 @@ Status: being built step by step (2026-12-20). `tangsible role` and `tangsible
 template` do this so far (`Tangsible role.md`, "The project root"; `Tangsible
 template.md`, "Project root"). Built: the shared step (`session/projectroot.go`,
 `projectVerbs`), paths relative to the root (`config.RebaseArgs`), the
-world-writable rule. Not built: the opt-out (5), `role` still makes paths
-absolute, completion (6). **Do not release before the opt-out exists.**
+world-writable rule, the opt-out as `--here` and `TANGSIBLE_HERE` (5). Not
+built: the `find_project_root` setting, `role` still makes paths absolute,
+completion (6).
 
 ## Situation
 
@@ -98,7 +99,20 @@ would be exactly that. **A directory that is world-writable is never taken as th
 the walk goes on above it. Ansible tests the directory's mode only (`config/manager.py`,
 `st_mode & S_IWOTH`), so a sticky bit, as on `/tmp`, changes nothing; so does ours.
 
-### 5. The opt-out setting has the same circularity as `default_project`
+### 5. The opt-out
+
+**Decided (2026-12-20): for now only `--here` and `TANGSIBLE_HERE=1`.** `--here`
+keeps the verb in the directory it was started in, whatever is above; the
+environment variable (anything but empty, `0` and `false`) does the same for a
+shell. `--here` is stripped before passthrough, is an error for a verb that does
+not move, and is read before the search, so it needs no configuration. For
+`role` the role must then be named. The permanent setting below is postponed:
+the two-stage read is a lot of complexity for a rare need, and the flag and the
+variable cover "not this time" and "in this shell". The one case that needs the
+opt-out is an `ansible.cfg` above you that you do not want; with none above,
+nothing is found and tangsible stays anyway.
+
+#### The setting (postponed): same circularity as `default_project`
 
 `find_project_root = false` (default true, in `[general]`) has to be read
 *before* the project is known, so it cannot come from the project's own

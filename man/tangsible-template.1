@@ -13,7 +13,7 @@ tangsible-template - debug a Jinja2 template against real inventory hosts
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible template\fR [\fIansible-playbook options\fR .\&.\&.\&] \fIpath\fR [\fIhostSpec\fR]
+\fBtangsible template\fR [--here] [\fIansible-playbook options\fR .\&.\&.\&] \fIpath\fR [\fIhostSpec\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -36,7 +36,8 @@ error.\&
 .PP
 \fBtemplate\fR runs from the project directory: the nearest directory, from the
 current one upwards, that has an \fBansible.\&cfg\fR.\& Paths in the arguments are
-taken from where you typed them.\&
+taken from where you typed them.\& \fB--here\fR, or \fBTANGSIBLE_HERE=1\fR in the
+environment, stays in the current directory instead.\&
 .PP
 .SH KEY BINDINGS
 .PP

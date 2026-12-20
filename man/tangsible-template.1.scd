@@ -6,7 +6,7 @@ tangsible-template - debug a Jinja2 template against real inventory hosts
 
 # SYNOPSIS
 
-*tangsible template* [_ansible-playbook options_ ...] _path_ [_hostSpec_]
+*tangsible template* [--here] [_ansible-playbook options_ ...] _path_ [_hostSpec_]
 
 # DESCRIPTION
 
@@ -29,7 +29,8 @@ error.
 
 *template* runs from the project directory: the nearest directory, from the
 current one upwards, that has an *ansible.cfg*. Paths in the arguments are
-taken from where you typed them.
+taken from where you typed them. *--here*, or *TANGSIBLE_HERE=1* in the
+environment, stays in the current directory instead.
 
 # KEY BINDINGS
 

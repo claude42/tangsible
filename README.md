@@ -296,7 +296,7 @@ Shows the role's files as a tree beside tabs; `tasks`, `handlers`, `defaults` an
 
 Roles can be found in the project's `roles` directory or on Ansible's configured roles path. Roles in collections can be specified as `namespace.collection.role`.
 
-`role` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from inside a role's directory. Without a name it uses the role you are in.
+`role` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from inside a role's directory. Without a name it uses the role you are in. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead; the role must then be named.
 
 ### Render and debug a Jinja2 template
 
@@ -304,7 +304,7 @@ Roles can be found in the project's `roles` directory or on Ansible's configured
 tangsible template <path-to-template> [<hostspec>] [-e ...]
 ```
 
-`template` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from a subdirectory of the project.
+`template` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from a subdirectory of the project. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead.
 
 Tangsible renders the template through Ansible's own templating system, using the variable and inventory context of an actual host. Extra variables can be supplied with `-e`. If rendering fails, the Jinja error is shown.
 
