@@ -61,10 +61,44 @@ failures".
 
 ### All roles of a project or collection
 
-- Molecule runs for every role and scenario, one after the other.
-- Result: a tree plus a summary table of roles by scenarios.
-- Default filter: failures (outside `verify.yml`) and asserts.
-- Besides the TUI: plain text and JUnit output for scripts and CI.
+`tangsible test` without argument, in a directory with `roles/` (or in a role
+itself: only that role).
+
+- **Discovery:** a role is tested when it has `molecule/<scenario>/molecule.yml`.
+  Roles come from the existing role lookup (`internal/rolepath`, `roles/*` by
+  default). Roles without one are listed as `no tests`: the list shows the gaps.
+- **Scenarios:** run one after the other. A failure never stops the rest; a
+  `--fail-fast` option may come later.
+- **Tree:** role, scenario, then only the asserts. Stages are not nodes. A
+  failure in any stage (create, converge, ...) shows under its scenario, with the
+  idempotence changes, as the `Tests` filter does today.
+- **Silent scenarios:** a scenario that passes with no assertion (no or empty
+  `verify.yml`) is marked `0 assertions`, not green.
+- **Busy display:** the tree is empty during create, prepare and converge, so
+  the running scenario's row shows its stage and a spinner, and the top bar a
+  counter (`scenario 3 of 12`) with a progress bar like `run`'s. The scenario
+  count is known up front; the time per scenario is not, so the bar counts
+  scenarios, not tasks.
+- **Summary:** a table of roles by scenarios (pass, fail, `0 assertions`,
+  `no tests`) with the time of each.
+- **Skip:** a key skips the running scenario (stops it, then
+  `molecule destroy` for it) and goes on with the next.
+- **Ctrl-C:** stops the run and cleans up: `molecule destroy` for the running
+  scenario before tangsible exits, so no container is left behind. A second
+  Ctrl-C does not wait for it.
+- **Output:** the TUI on a terminal, plain text when stdout is not one (a
+  flag forces either): one line per assert, one per scenario, the table, a
+  non-zero exit code on failure. Both render the same model.
+- **Single state:** one `PlaybookState` for the whole session, with the role
+  and scenario on each play as the stage is today (the wrapper announces both),
+  so tree, filters, search and drill-down stay as they are. The loop over
+  scenarios is tangsible's, not Molecule's (`--continue-on-failure` needs
+  `--workers`, see below).
+- **History:** one entry per full run: one event stream, one saved log, so
+  `revisit` opens the whole run. `r` on a scenario's row runs just that
+  scenario again and records it as its own entry.
+- **Later:** several roles as arguments, re-run only the failed scenarios,
+  parallel runs (instance names must be unique first), JUnit.
 
 ### JUnit
 
