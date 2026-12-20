@@ -239,8 +239,9 @@ developer with a dev project above the checkout is served by the walk).
 * **Relative paths in the arguments** (`-i inventory/hosts`, `-e @vars.yml`,
   `--vault-password-file pw`, `--private-key`, `--module-path`, the file part of
   `--vault-id`, the password-file options) are relative to where the user
-  typed them. Before the move each is made absolute if it names an existing
-  file or directory there (`config.AbsolutizeArgs`); everything else (host
+  typed them. Before the move each is rewritten if it names an existing
+  file or directory there (`config.RebaseArgs`): relative to the project root
+  when it lies inside it, absolute otherwise; everything else (host
   lists like `localhost,`, `key=value`, `dev@prompt`) is left alone.
 * **The top bar** says where the run is going to happen when the directory
   changed: `Role: foo  (project: site)` (the directory's name only: the bar is as wide

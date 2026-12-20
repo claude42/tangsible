@@ -925,7 +925,8 @@ here regardless of what moves around underneath them. Fixtures are the repo's
   playbook (`run -i localhost, --no-ee site.yml`, `--`) run it once; also
   `playbookargs.go`/`_test.go` in `internal/config` (the walk and its flag table);
   `pathargs.go` in the same package makes the path options' relative values
-  absolute (`AbsolutizeArgs`) for a run that changes directory.
+  rewritten (`RebaseArgs`: relative to the new root, else absolute) for a run
+  that changes directory.
 - **e2e/ee_test.go** - same tier, for execution environments; also
   needs rootless podman and `TANGSIBLE_EE_IMAGE=<pulled image>`
   (skipped otherwise).

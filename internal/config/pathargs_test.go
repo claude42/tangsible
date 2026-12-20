@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestAbsolutizeArgs(t *testing.T) {
+func TestRebaseArgs_NoRootMakesPathsAbsolute(t *testing.T) {
 	cwd := t.TempDir()
 	for _, f := range []string{"inventory/hosts", "vars.yml", "pw", "keys/id", "mods/a", "mods/b"} {
 		p := filepath.Join(cwd, f)
@@ -47,9 +47,9 @@ func TestAbsolutizeArgs(t *testing.T) {
 	}
 	for _, c := range cases {
 		in := append([]string(nil), c.in...)
-		got := AbsolutizeArgs(in, cwd)
+		got := RebaseArgs(in, cwd, "")
 		if !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%s: AbsolutizeArgs(%q) = %q, want %q", c.name, c.in, got, c.want)
+			t.Errorf("%s: RebaseArgs(%q) = %q, want %q", c.name, c.in, got, c.want)
 		}
 		if !reflect.DeepEqual(in, c.in) {
 			t.Errorf("%s: the argument slice was modified", c.name)

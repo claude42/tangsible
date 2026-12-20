@@ -50,13 +50,13 @@ func TestEnterRoleProject(t *testing.T) {
 	bare := filepath.Join(base, "bare", "roles", "bar")
 	mk(t, filepath.Join(bare, "tasks", "main.yml"))
 
-	// A named role from inside the project: move to the root, paths made absolute.
+	// A named role from inside the project: move to the root, paths relative to it.
 	args, rs, err := enterRoleProject([]string{"-i", "../../inventory/hosts", "foo"}, role, home, false)
 	if err != nil || rs.moveTo != proj || rs.fromDir != "" {
 		t.Fatalf("named from a role directory: %v %+v %v", args, rs, err)
 	}
 	// The relative path is only rewritten when it exists relative to cwd.
-	if !reflect.DeepEqual(args, []string{"-i", filepath.Join(role, "../../inventory/hosts"), "foo"}) {
+	if !reflect.DeepEqual(args, []string{"-i", filepath.Join("inventory", "hosts"), "foo"}) {
 		t.Errorf("args = %q", args)
 	}
 	// Already at the root: nothing to do, arguments untouched.

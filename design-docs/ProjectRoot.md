@@ -6,7 +6,7 @@ Status: being built step by step (2026-12-20). `role`, `template`, `vault`,
 `rerun`, `debug` and `view`: every verb of the table except `lint` and `ee`. Built: the shared step (`session/projectroot.go`,
 `projectVerbs`), paths relative to the root (`config.RebaseArgs`), the
 world-writable rule, the opt-out as `--here` and `TANGSIBLE_HERE` (5). Not
-built: the `find_project_root` setting, `role` still makes paths absolute,
+built: the `find_project_root` setting,
 `$TANGSIBLE_PLAYBOOK` and `default_playbook` when
 relative (they are read after the move, so relative to the root).
 
@@ -60,7 +60,7 @@ there. The walk (`rolepath.ProjectRoot`) already exists.
 ### 1. Path arguments
 
 After the move, every path the user typed means something else. The options of
-ansible-playbook are covered (`config.AbsolutizeArgs`: `-i`, `-e @file`, the
+ansible-playbook are covered (`config.RebaseArgs`: `-i`, `-e @file`, the
 password-file options, `--private-key`, `--vault-id`, `-M`). The **positional**
 arguments are not, and they differ per verb:
 
@@ -83,8 +83,8 @@ History finds a run by the playbook's path. If `tangsible run ../site.yml`
 from `playbooks/` became `/abs/site.yml`, it would no longer match the entry
 recorded as `site.yml`; the display and the source lookup would show absolute
 paths too. So a path that is inside the project root becomes **relative to the
-root** (`site.yml`), and only a path outside it stays absolute. `role` makes
-every path absolute today; that should change with this.
+root** (`site.yml`), and only a path outside it stays absolute. `role` does the
+same since it uses `config.RebaseArgs` too.
 
 ### 3. A behavior change for people who work in subdirectories on purpose
 
@@ -160,7 +160,7 @@ completion.
 One step at the start of `session.Main`, for the verbs in the table: read the
 opt-out (global config, environment, flag), walk, `os.Chdir`, `os.Setenv("PWD")`,
 make the arguments relative or absolute as above, and remember the root for the
-top bar. It is the code `role` has today (`enterRoleProject`, `AbsolutizeArgs`,
+top bar. It is the code `role` has today (`enterRoleProject`, `RebaseArgs`,
 `rolepath.ProjectRoot`), generalized:
 
 1. Move the step out of `role` into a shared function with a per-verb

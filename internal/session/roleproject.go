@@ -41,8 +41,8 @@ var roleStartInfo roleStart
 // the project root (the nearest directory with an ansible.cfg, going up from
 // cwd), or from cwd when there is none; no name is allowed inside a role
 // directory with an ansible.cfg above it, and then the role is that directory.
-// It returns the arguments to go on with: made absolute when the directory
-// changes, plus the role's name when it was not typed. It changes nothing
+// It returns the arguments to go on with: the options' paths as seen from the
+// root when the directory changes (relative to it when inside it), plus the role's name when it was not typed. It changes nothing
 // itself, so it can be tested. With here (--here) it stays where it is, and a
 // role without a name is a usage error.
 func enterRoleProject(args []string, cwd, home string, here bool) ([]string, roleStart, *startError) {
@@ -58,7 +58,7 @@ func enterRoleProject(args []string, cwd, home string, here bool) ([]string, rol
 		if !found || root == cwd {
 			return args, roleStart{}, nil
 		}
-		return config.AbsolutizeArgs(args, cwd), roleStart{moveTo: root}, nil
+		return config.RebaseArgs(args, cwd, root), roleStart{moveTo: root}, nil
 	}
 	usage := startFailure(2, "%s", config.UsageLine(config.VerbRole))
 	if root == cwd && found || !rolepath.LooksLikeRole(cwd) {
@@ -67,7 +67,7 @@ func enterRoleProject(args []string, cwd, home string, here bool) ([]string, rol
 	if !found {
 		return nil, roleStart{}, startFailure(1, "tangsible: no ansible.cfg above %s: cannot tell where the project is\nGive the role's name from the project directory instead.", cwd)
 	}
-	out := config.AbsolutizeArgs(args, cwd)
+	out := config.RebaseArgs(args, cwd, root)
 	if n := len(out); n > 0 && out[n-1] == "--" {
 		out = out[:n-1]
 	}

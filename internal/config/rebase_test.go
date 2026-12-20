@@ -60,7 +60,7 @@ func TestRebasePath(t *testing.T) {
 	if got, want := RebasePath(rel, cwd, root), filepath.Join(outside, "o.j2"); got != want {
 		t.Errorf("RebasePath(%q) = %q, want %q", rel, got, want)
 	}
-	// root "": absolute, as AbsolutizeArgs
+	// root "": absolute
 	if got, want := RebasePath("a.j2", cwd, ""), filepath.Join(cwd, "a.j2"); got != want {
 		t.Errorf("RebasePath with no root = %q, want %q", got, want)
 	}

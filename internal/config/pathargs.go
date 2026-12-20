@@ -33,20 +33,14 @@ var pathOptions = map[string]pathKind{
 
 var pathShorts = map[byte]pathKind{'i': pathInv, 'e': pathExtra, 'M': pathList}
 
-// AbsolutizeArgs returns args with every relative path an option names made
-// absolute against cwd, for a run that is about to change its working
-// directory (design-docs/Tangsible role.md, "The project root"). Only a value
-// that names something existing under cwd is changed: host lists, key=value
-// pairs, "prompt" and the like stay as typed. Arguments after "--" are left
-// alone.
-func AbsolutizeArgs(args []string, cwd string) []string {
-	return RebaseArgs(args, cwd, "")
-}
-
-// RebaseArgs is AbsolutizeArgs for a run that moves to root, a directory above
-// or at cwd: a path inside root is written relative to root, which is what the
-// history and the screens show (design-docs/ProjectRoot.md, "History keys"),
-// and only one outside it stays absolute. With root "" every path is absolute.
+// RebaseArgs returns args with every relative path an option names rewritten
+// for a run that is about to change its working directory from cwd to root, a
+// directory above or at cwd (design-docs/ProjectRoot.md): a path inside root is
+// written relative to root, which is what the history and the screens show
+// ("History keys"), and one outside it becomes absolute. With root "" every
+// path is made absolute. Only a value that names something existing under cwd
+// is changed: host lists, key=value pairs, "prompt" and the like stay as typed.
+// Arguments after "--" are left alone.
 func RebaseArgs(args []string, cwd, root string) []string {
 	out := append([]string(nil), args...)
 	for i := 0; i < len(out); i++ {
