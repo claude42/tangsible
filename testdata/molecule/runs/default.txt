@@ -1,0 +1,298 @@
+INFO     default ➜ discovery: scenario test matrix: dependency, cleanup, destroy, syntax, create, prepare, converge, idempotence, side_effect, verify, cleanup, destroy
+INFO     default ➜ prerun: Performing prerun with role_name_check=0...
+WARNING  Another version of 'containers.podman' 1.17.0 was found installed in /usr/lib/python3/dist-packages/ansible_collections, only the first one will be used, 1.21.2 (/home/claude/.ansible/collections/ansible_collections).
+INFO     default ➜ dependency: Executing
+WARNING  default ➜ dependency: Missing roles requirements file: requirements.yml
+WARNING  default ➜ dependency: Missing collections requirements file: collections.yml
+WARNING  default ➜ dependency: Executed: 2 missing (Remove from test_sequence to suppress)
+INFO     default ➜ cleanup: Executing
+WARNING  default ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     default ➜ destroy: Executing
+INFO     Sanity checks: 'podman'
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.default/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/destroy.yml
+  │ 
+  │ 
+  │ PLAY [Destroy]
+  │   *****************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Destroy molecule instance(s)]
+  │   ********************************************
+  │ changed: [localhost] => (item={'image': 'localhost/debian-python:13',
+  │   'name': 'instance', 'pre_build_image': True})
+  │ 
+  │ TASK [Wait for instance(s) deletion to complete]
+  │   *******************************
+  │ changed: [localhost] => (item={'failed': False, 'started': True,
+  │   'finished': False, 'ansible_job_id': 'j203197420152.329261',
+  │   'results_file': '/home/claude/.ansible_async/j203197420152.329261',
+  │   'changed': True, 'item': {'image': 'localhost/debian-python:13', 'name':
+  │   'instance', 'pre_build_image': True}, 'ansible_loop_var': 'item'})
+  │ 
+  │ TASK [Delete podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost] => (item=instance: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=3    changed=2    unreachable=0    failed=0
+  │   skipped=1    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     default ➜ destroy: Executed: Successful
+INFO     default ➜ syntax: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.default/inventory
+  │   --skip-tags molecule-notest,notest
+  │ --syntax-check
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/de
+  │   fault/converge.yml
+  │ 
+  │ 
+  │ playbook:
+  │   /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/
+  │   default/converge.yml
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     default ➜ syntax: Executed: Successful
+INFO     default ➜ create: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.default/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/create.yml
+  │ 
+  │ 
+  │ PLAY [Create]
+  │   ******************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Log into a container registry]
+  │   *******************************************
+  │ skipping: [localhost] => (item=(censored due to no_log)) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Check presence of custom Dockerfiles]
+  │   ************************************
+  │ ok: [localhost] => (item=Dockerfile: None specified)
+  │ 
+  │ TASK [Create Dockerfiles from image names]
+  │   *************************************
+  │ skipping: [localhost] => (item="Dockerfile: None specified; Image:
+  │   localhost/debian-python:13") 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Discover local Podman images]
+  │   ********************************************
+  │ ok: [localhost] => (item=instance)
+  │ 
+  │ TASK [Build an Ansible compatible image]
+  │   ***************************************
+  │ skipping: [localhost] => (item=localhost/debian-python:13) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Determine the CMD directives]
+  │   ********************************************
+  │ ok: [localhost] => (item="instance command: None specified")
+  │ 
+  │ TASK [Discover local podman networks]
+  │   ******************************************
+  │ skipping: [localhost] => (item=instance: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Create podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Create molecule instance(s)]
+  │   *********************************************
+  │ ok: [localhost] => (item=instance)
+  │ 
+  │ TASK [Wait for instance(s) creation to complete]
+  │   *******************************
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) creation to complete
+  │   (300 retries left).
+  │ changed: [localhost] => (item=instance)
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=6    changed=1    unreachable=0    failed=0
+  │   skipped=5    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     default ➜ create: Executed: Successful
+INFO     default ➜ prepare: Executing
+WARNING  default ➜ prepare: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     default ➜ converge: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.default/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/de
+  │   fault/converge.yml
+  │ 
+  │ 
+  │ PLAY [Converge]
+  │   ****************************************************************
+  │ 
+  │ TASK [Apply role under test]
+  │   ***************************************************
+  │ included: spike.spikerole for instance
+  │ 
+  │ TASK [spike.spikerole : Write a file]
+  │   ******************************************
+  │ changed: [instance]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ instance                   : ok=2    changed=1    unreachable=0    failed=0
+  │   skipped=0    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     default ➜ converge: Executed: Successful
+INFO     default ➜ idempotence: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.default/inventory
+  │   --skip-tags molecule-notest,notest,molecule-idempotence-notest
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/de
+  │   fault/converge.yml
+  │ 
+  │ 
+  │ PLAY [Converge]
+  │   ****************************************************************
+  │ 
+  │ TASK [Apply role under test]
+  │   ***************************************************
+  │ included: spike.spikerole for instance
+  │ 
+  │ TASK [spike.spikerole : Write a file]
+  │   ******************************************
+  │ ok: [instance]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ instance                   : ok=2    changed=0    unreachable=0    failed=0
+  │   skipped=0    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     default ➜ idempotence: Executed: Successful
+INFO     default ➜ side_effect: Executing
+WARNING  default ➜ side_effect: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     default ➜ verify: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.default/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/de
+  │   fault/verify.yml
+  │ 
+  │ 
+  │ PLAY [Verify]
+  │   ******************************************************************
+  │ 
+  │ TASK [Read file]
+  │   ***************************************************************
+  │ ok: [instance]
+  │ 
+  │ TASK [File has expected content]
+  │   ***********************************************
+  │ ok: [instance] => {
+  │     "changed": false,
+  │     "msg": "content ok"
+  │ }
+  │ 
+  │ TASK [Second assert]
+  │   ***********************************************************
+  │ ok: [instance] => {
+  │     "changed": false,
+  │     "msg": "All assertions passed"
+  │ }
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ instance                   : ok=3    changed=0    unreachable=0    failed=0
+  │   skipped=0    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     default ➜ verify: Executed: Successful
+INFO     default ➜ cleanup: Executing
+WARNING  default ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     default ➜ destroy: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.default/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/destroy.yml
+  │ 
+  │ 
+  │ PLAY [Destroy]
+  │   *****************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Destroy molecule instance(s)]
+  │   ********************************************
+  │ changed: [localhost] => (item={'image': 'localhost/debian-python:13',
+  │   'name': 'instance', 'pre_build_image': True})
+  │ 
+  │ TASK [Wait for instance(s) deletion to complete]
+  │   *******************************
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) deletion to complete
+  │   (300 retries left).
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) deletion to complete
+  │   (299 retries left).
+  │ changed: [localhost] => (item={'failed': False, 'started': True,
+  │   'finished': False, 'ansible_job_id': 'j522816923000.331051',
+  │   'results_file': '/home/claude/.ansible_async/j522816923000.331051',
+  │   'changed': True, 'item': {'image': 'localhost/debian-python:13', 'name':
+  │   'instance', 'pre_build_image': True}, 'ansible_loop_var': 'item'})
+  │ 
+  │ TASK [Delete podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost] => (item=instance: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=3    changed=2    unreachable=0    failed=0
+  │   skipped=1    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     default ➜ destroy: Executed: Successful
+INFO     default ➜ scenario: Pruning extra files from scenario ephemeral directory
+WARNING  Molecule executed 1 scenario (1 missing files)
+
+DETAILS                                                                        
+default ➜ dependency: Executed: 2 missing (Remove from test_sequence to suppress)
+default ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+default ➜ destroy: Executed: Successful
+default ➜ syntax: Executed: Successful
+default ➜ create: Executed: Successful
+default ➜ prepare: Executed: Missing playbook (Remove from test_sequence to suppress)
+default ➜ converge: Executed: Successful
+default ➜ idempotence: Executed: Successful
+default ➜ side_effect: Executed: Missing playbook (Remove from test_sequence to suppress)
+default ➜ verify: Executed: Successful
+default ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+default ➜ destroy: Executed: Successful
+
+SCENARIO RECAP                                                                 
+default                   : actions=12  successful=7  disabled=0  skipped=0  missing=6  failed=0
+

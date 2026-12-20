@@ -1,0 +1,252 @@
+WARNING  default ➜ config: The scenario config file ('/tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/default/molecule.yml') has been modified since the scenario was created. If recent changes are important, reset the scenario with 'molecule destroy' to clean up created items or 'molecule reset' to clear current configuration.
+INFO     convergefail ➜ discovery: scenario test matrix: dependency, cleanup, destroy, syntax, create, prepare, converge, idempotence, side_effect, verify, cleanup, destroy
+INFO     convergefail ➜ prerun: Performing prerun with role_name_check=0...
+WARNING  Another version of 'containers.podman' 1.17.0 was found installed in /usr/lib/python3/dist-packages/ansible_collections, only the first one will be used, 1.21.2 (/home/claude/.ansible/collections/ansible_collections).
+INFO     convergefail ➜ dependency: Executing
+WARNING  convergefail ➜ dependency: Missing roles requirements file: requirements.yml
+WARNING  convergefail ➜ dependency: Missing collections requirements file: collections.yml
+WARNING  convergefail ➜ dependency: Executed: 2 missing (Remove from test_sequence to suppress)
+INFO     convergefail ➜ cleanup: Executing
+WARNING  convergefail ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     convergefail ➜ destroy: Executing
+INFO     Sanity checks: 'podman'
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.convergefail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/destroy.yml
+  │ 
+  │ 
+  │ PLAY [Destroy]
+  │   *****************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Destroy molecule instance(s)]
+  │   ********************************************
+  │ changed: [localhost] => (item={'image': 'localhost/debian-python:13',
+  │   'name': 'instance-convergefail', 'pre_build_image': True})
+  │ 
+  │ TASK [Wait for instance(s) deletion to complete]
+  │   *******************************
+  │ changed: [localhost] => (item={'failed': False, 'started': True,
+  │   'finished': False, 'ansible_job_id': 'j765337182941.348653',
+  │   'results_file': '/home/claude/.ansible_async/j765337182941.348653',
+  │   'changed': True, 'item': {'image': 'localhost/debian-python:13', 'name':
+  │   'instance-convergefail', 'pre_build_image': True}, 'ansible_loop_var':
+  │   'item'})
+  │ 
+  │ TASK [Delete podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost] => (item=instance-convergefail: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=3    changed=2    unreachable=0    failed=0
+  │   skipped=1    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     convergefail ➜ destroy: Executed: Successful
+INFO     convergefail ➜ syntax: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.convergefail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ --syntax-check
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/co
+  │   nvergefail/converge.yml
+  │ 
+  │ 
+  │ playbook:
+  │   /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/
+  │   convergefail/converge.yml
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     convergefail ➜ syntax: Executed: Successful
+INFO     convergefail ➜ create: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.convergefail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/create.yml
+  │ 
+  │ 
+  │ PLAY [Create]
+  │   ******************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Log into a container registry]
+  │   *******************************************
+  │ skipping: [localhost] => (item=(censored due to no_log)) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Check presence of custom Dockerfiles]
+  │   ************************************
+  │ ok: [localhost] => (item=Dockerfile: None specified)
+  │ 
+  │ TASK [Create Dockerfiles from image names]
+  │   *************************************
+  │ skipping: [localhost] => (item="Dockerfile: None specified; Image:
+  │   localhost/debian-python:13") 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Discover local Podman images]
+  │   ********************************************
+  │ ok: [localhost] => (item=instance-convergefail)
+  │ 
+  │ TASK [Build an Ansible compatible image]
+  │   ***************************************
+  │ skipping: [localhost] => (item=localhost/debian-python:13) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Determine the CMD directives]
+  │   ********************************************
+  │ ok: [localhost] => (item="instance-convergefail command: None specified")
+  │ 
+  │ TASK [Discover local podman networks]
+  │   ******************************************
+  │ skipping: [localhost] => (item=instance-convergefail: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Create podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Create molecule instance(s)]
+  │   *********************************************
+  │ ok: [localhost] => (item=instance-convergefail)
+  │ 
+  │ TASK [Wait for instance(s) creation to complete]
+  │   *******************************
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) creation to complete
+  │   (300 retries left).
+  │ changed: [localhost] => (item=instance-convergefail)
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=6    changed=1    unreachable=0    failed=0
+  │   skipped=5    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     convergefail ➜ create: Executed: Successful
+INFO     convergefail ➜ prepare: Executing
+WARNING  convergefail ➜ prepare: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     convergefail ➜ converge: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.convergefail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/co
+  │   nvergefail/converge.yml
+  │ 
+  │ 
+  │ PLAY [Converge]
+  │   ****************************************************************
+  │ 
+  │ TASK [Apply role under test]
+  │   ***************************************************
+  │ included: spike.spikerole for instance-convergefail
+  │ 
+  │ TASK [spike.spikerole : Write a file]
+  │   ******************************************
+  │ changed: [instance-convergefail]
+  │ 
+  │ TASK [Broken task]
+  │   *************************************************************
+  │ [ERROR]: Task failed: Module failed: Error executing command: [Errno 2] No
+  │   such file or directory: b'/nonexistent/binary'
+  │ Origin:
+  │   /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/
+  │   convergefail/converge.yml:9:7
+  │ 
+  │ 7       ansible.builtin.include_role:
+  │ 8         name: spike.spikerole
+  │ 9     - name: Broken task
+  │         ^ column 7
+  │ 
+  │ fatal: [instance-convergefail]: FAILED! => {"changed": false, "cmd":
+  │   "/nonexistent/binary", "msg": "Error executing command.", "rc": 2,
+  │   "stderr": "", "stderr_lines": [], "stdout": "", "stdout_lines": []}
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ instance-convergefail      : ok=2    changed=1    unreachable=0    failed=1
+  │   skipped=0    rescued=0    ignored=0
+  │ 
+  └─ Return code: 2 ─────────────────────────────────────────────────────────────────
+CRITICAL Ansible return code was 2, command was: ansible-playbook --inventory /home/claude/.ansible/tmp/molecule.O1NU.convergefail/inventory --skip-tags molecule-notest,notest /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/convergefail/converge.yml
+ERROR    convergefail ➜ converge: Executed: Failed
+WARNING  convergefail ➜ converge: An error occurred during the test sequence action: 'converge'. Cleaning up.
+INFO     convergefail ➜ cleanup: Executing
+WARNING  convergefail ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     convergefail ➜ destroy: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.convergefail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/destroy.yml
+  │ 
+  │ 
+  │ PLAY [Destroy]
+  │   *****************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Destroy molecule instance(s)]
+  │   ********************************************
+  │ changed: [localhost] => (item={'image': 'localhost/debian-python:13',
+  │   'name': 'instance-convergefail', 'pre_build_image': True})
+  │ 
+  │ TASK [Wait for instance(s) deletion to complete]
+  │   *******************************
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) deletion to complete
+  │   (300 retries left).
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) deletion to complete
+  │   (299 retries left).
+  │ changed: [localhost] => (item={'failed': False, 'started': True,
+  │   'finished': False, 'ansible_job_id': 'j626114665748.350447',
+  │   'results_file': '/home/claude/.ansible_async/j626114665748.350447',
+  │   'changed': True, 'item': {'image': 'localhost/debian-python:13', 'name':
+  │   'instance-convergefail', 'pre_build_image': True}, 'ansible_loop_var':
+  │   'item'})
+  │ 
+  │ TASK [Delete podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost] => (item=instance-convergefail: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=3    changed=2    unreachable=0    failed=0
+  │   skipped=1    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     convergefail ➜ destroy: Executed: Successful
+INFO     convergefail ➜ scenario: Pruning extra files from scenario ephemeral directory
+ERROR    Ansible return code was 2, command was: ansible-playbook --inventory /home/claude/.ansible/tmp/molecule.O1NU.convergefail/inventory --skip-tags molecule-notest,notest /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/convergefail/converge.yml
+ERROR    Molecule executed 1 scenario (1 failed)
+
+DETAILS                                                                        
+convergefail ➜ dependency: Executed: 2 missing (Remove from test_sequence to suppress)
+convergefail ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+convergefail ➜ destroy: Executed: Successful
+convergefail ➜ syntax: Executed: Successful
+convergefail ➜ create: Executed: Successful
+convergefail ➜ prepare: Executed: Missing playbook (Remove from test_sequence to suppress)
+convergefail ➜ converge: Executed: Failed (Ansible return code was 2, command was: ansible-playbook --inventory /home/claude/.ansible/tmp/molecule.O1NU.convergefail/inventory --skip-tags molecule-notest,notest /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/convergefail/converge.yml)
+convergefail ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+convergefail ➜ destroy: Executed: Successful
+
+SCENARIO RECAP                                                                 
+convergefail              : actions=9  successful=4  disabled=0  skipped=0  missing=5  failed=1
+

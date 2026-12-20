@@ -1,0 +1,7 @@
+---
+driver:
+  name: podman
+platforms:
+  - name: instance
+    image: localhost/debian-python:13
+    pre_build_image: true

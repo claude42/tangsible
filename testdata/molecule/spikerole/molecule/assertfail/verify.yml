@@ -1,0 +1,15 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: First assert passes
+      ansible.builtin.assert:
+        that: true
+    - name: Content is wrong
+      ansible.builtin.assert:
+        that: false
+        fail_msg: "content should have been world"
+    - name: Not reached
+      ansible.builtin.assert:
+        that: true

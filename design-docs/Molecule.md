@@ -1,0 +1,154 @@
+# Molecule
+
+Status: idea, nothing built.
+
+## Situation
+
+Running Molecule for role tests is awkward:
+
+- `ansible-playbook` prints a wall of text. The relevant information is hard
+  to find.
+- Running more than one test needs extra plumbing.
+- There is no summary (x of y tests failed).
+- Ansible's JUnit callback writes one entry per task, which is too fine-grained
+  for test reporting.
+
+The Ansible verifier lost the pass/fail summary that Testinfra's pytest output
+gave. Others have reported the same
+([forum](https://forum.ansible.com/t/molecule-end-to-end-testing-via-ansible-verifier/5583)).
+
+Existing tools do not cover this. `ansible-dev-tools` bundles Molecule.
+`tox-ansible` builds a Python/ansible-core version matrix for collection CI
+and runs Molecule scenarios as one test type. `pytest-ansible`'s Molecule
+integration is deprecated (end of life December 2026). CI wrappers such as
+`molecule-action` only run Molecule. No TUI or summary layer was found.
+
+Molecule also stops testing a role at the first error. Automated testing
+usually runs as many tests as possible in one run. See "Continuing after
+failures".
+
+## Decisions
+
+- **Event source:** tangsible's own callback plugin, as in the other verbs. No
+  Molecule-side plugin.
+- **Verifier:** playbooks only (`verify.yml`, Molecule's default since
+  version 6). Testinfra and pytest are out of scope.
+- **Driver:** podman first. Docker later.
+- **Scenarios:** several per role.
+- **Execution:** serial first. Parallel runs later.
+- **Entry points:** both
+  - `tangsible molecule` without argument: test all roles.
+  - `tangsible molecule <role>`: test one role.
+  - keyboard shortcuts in `tangsible role`.
+
+## Behavior
+
+### One role
+
+- Full `molecule test`, or only `molecule verify` (shortcut).
+- The tree is grouped by stage: create, prepare, converge, idempotence,
+  verify, destroy.
+- Default filter: failed tasks and asserts (passed and failed). The usual
+  filters apply.
+- The idempotence stage lists the tasks that reported `changed`.
+- A summary at the end.
+- Selecting a task or failure opens its source file. Edit and run again as in
+  `run`.
+- After a failure the instance can be kept (`--destroy=never`) so the debug
+  verb can work against it. To be explored.
+
+### All roles of a project or collection
+
+- Molecule runs for every role and scenario, one after the other.
+- Result: a tree plus a summary table of roles by scenarios.
+- Default filter: failures (outside `verify.yml`) and asserts.
+- Besides the TUI: plain text and JUnit output for scripts and CI.
+
+### JUnit
+
+- One test case per assert task (per host), not per task.
+- One suite per role and scenario. The stage is a property.
+- Failures carry the assert message.
+
+## Architecture
+
+- Run `molecule test`. Driving stages one by one would mean reimplementing the
+  test sequence (destroy on failure, per-scenario `test_sequence`).
+- Molecule starts one `ansible-playbook` per stage. Tangsible's callback
+  plugin receives the events of all of them.
+- **Transport:** a FIFO (`TANGSIBLE_EVENT_FILE`), not an fd. A plain file would
+  be truncated by every stage.
+- **Injection:** a wrapper named `ansible-playbook` in a directory at the front
+  of `PATH`. It sets the plugin path and event FIFO, then runs the real
+  `ansible-playbook`. Setting the environment on `molecule` is not enough.
+- **Stage:** the basename of the play's file (`create.yml`, `converge.yml`,
+  `verify.yml`, `destroy.yml`). The idempotence run is `converge.yml` started
+  with `molecule-idempotence-notest` in `--skip-tags`. The callback can read
+  the tags, the wrapper the arguments.
+- **Scenario:** `MOLECULE_SCENARIO_NAME` is in the environment of every
+  `ansible-playbook` (also `MOLECULE_PROJECT_DIRECTORY`).
+- **Idempotence failure:** Molecule decides it, not Ansible (the playbook
+  exits 0). Tangsible lists the tasks with `changed` in the idempotence run.
+- **Asserts:** the result of a task carries `action: ansible.builtin.assert`.
+- **Discovery:** Molecule has no JSON output. `molecule list --format yaml`
+  and `molecule matrix` list instances and stages. Collections can use the
+  `extensions/molecule` layout.
+- CI output needs a non-interactive mode. No verb has one today (tangsible
+  requires a TTY).
+
+## Spike results
+
+Molecule 26.12.0, ansible-core 2.19.11, podman driver, a role with scenarios
+for success, idempotence failure, assert failure and converge failure.
+
+1. **Event fd:** does not reach `ansible-playbook`. The process Molecule starts
+   has none of the inherited descriptors. A FIFO path works: 90 events from
+   one `molecule test`.
+2. **Callback plugin path:** an unchanged `ANSIBLE_CALLBACK_PLUGINS` reaches
+   `ansible-playbook`. A scenario's `ansible.env` or `provisioner.env`
+   replaces it, so a scenario that sets it would disable the plugin. The
+   `PATH` wrapper avoids this.
+3. **Machine-readable output:** none. `list --format` knows `simple`, `plain`
+   and `yaml`. Molecule's end-of-run recap (`--report`) counts stages only and
+   shows an idempotence failure as `failed=0`.
+4. **Related options:** `--all` (all scenarios), `--workers` (replaces
+   `--parallel`), `--destroy never`, `--continue-on-failure`. Without
+   `--workers`, `--all` stops after the first failed scenario, also with
+   `--continue-on-failure`: the flag only applies with `--workers`. More than
+   one worker needs a collection (`galaxy.yml`); a standalone role is
+   rejected. Not tried in a collection.
+
+Open:
+- The `PATH` wrapper only works if Molecule finds `ansible-playbook` through
+  `PATH`. It did. Executor `ansible-navigator` is not covered.
+- The podman driver's own playbooks live in `molecule_plugins`, outside the
+  project, and the events' task paths point there.
+- Role lookup needs `meta/main.yml` with a namespace, and the converge play
+  names the role `namespace.role`.
+
+## Continuing after failures
+
+Later. Molecule stops at the first error on two levels.
+
+- **Between stages.** After a converge failure, stopping is right. After an
+  idempotence failure, `verify` would still be informative. Possible: run
+  `molecule test --destroy never`, then `molecule verify` and
+  `molecule destroy` after an idempotence failure.
+- **Inside `verify.yml`.** Ansible stops a host at its first failed task, so a
+  failing assert hides the asserts after it (`testdata/molecule`, scenario
+  `assertfail`: its third assert is never reached). Test authors can use
+  `ignore_errors` or `block`/`rescue`. Alternatively the `StrategyBase` hooks
+  of debug mode (`DebugHooks.md`) might make failures in `verify` non-fatal.
+  Untested.
+- **Between scenarios and roles.** Tangsible runs scenarios and roles itself
+  one at a time, so it continues after a failure without
+  `--continue-on-failure`.
+
+## First slice
+
+- One role, one scenario, `molecule test` under the existing tree.
+- Stage headers, idempotence view, assert view, summary.
+- Runs are saved, so `revisit` works.
+
+Later: the all-roles matrix, JUnit and plain-text output, parallel runs,
+docker, `tox-ansible` integration.

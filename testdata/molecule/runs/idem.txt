@@ -1,0 +1,271 @@
+WARNING  default ➜ config: The scenario config file ('/tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/default/molecule.yml') has been modified since the scenario was created. If recent changes are important, reset the scenario with 'molecule destroy' to clean up created items or 'molecule reset' to clear current configuration.
+INFO     idem ➜ discovery: scenario test matrix: dependency, cleanup, destroy, syntax, create, prepare, converge, idempotence, side_effect, verify, cleanup, destroy
+INFO     idem ➜ prerun: Performing prerun with role_name_check=0...
+WARNING  Another version of 'containers.podman' 1.17.0 was found installed in /usr/lib/python3/dist-packages/ansible_collections, only the first one will be used, 1.21.2 (/home/claude/.ansible/collections/ansible_collections).
+INFO     idem ➜ dependency: Executing
+WARNING  idem ➜ dependency: Missing roles requirements file: requirements.yml
+WARNING  idem ➜ dependency: Missing collections requirements file: collections.yml
+WARNING  idem ➜ dependency: Executed: 2 missing (Remove from test_sequence to suppress)
+INFO     idem ➜ cleanup: Executing
+WARNING  idem ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     idem ➜ destroy: Executing
+INFO     Sanity checks: 'podman'
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.idem/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/destroy.yml
+  │ 
+  │ 
+  │ PLAY [Destroy]
+  │   *****************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Destroy molecule instance(s)]
+  │   ********************************************
+  │ changed: [localhost] => (item={'image': 'localhost/debian-python:13',
+  │   'name': 'instance-idem', 'pre_build_image': True})
+  │ 
+  │ TASK [Wait for instance(s) deletion to complete]
+  │   *******************************
+  │ changed: [localhost] => (item={'failed': False, 'started': True,
+  │   'finished': False, 'ansible_job_id': 'j758383363726.345331',
+  │   'results_file': '/home/claude/.ansible_async/j758383363726.345331',
+  │   'changed': True, 'item': {'image': 'localhost/debian-python:13', 'name':
+  │   'instance-idem', 'pre_build_image': True}, 'ansible_loop_var': 'item'})
+  │ 
+  │ TASK [Delete podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost] => (item=instance-idem: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=3    changed=2    unreachable=0    failed=0
+  │   skipped=1    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     idem ➜ destroy: Executed: Successful
+INFO     idem ➜ syntax: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.idem/inventory
+  │   --skip-tags molecule-notest,notest
+  │ --syntax-check
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/id
+  │   em/converge.yml
+  │ 
+  │ 
+  │ playbook:
+  │   /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/
+  │   idem/converge.yml
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     idem ➜ syntax: Executed: Successful
+INFO     idem ➜ create: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.idem/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/create.yml
+  │ 
+  │ 
+  │ PLAY [Create]
+  │   ******************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Log into a container registry]
+  │   *******************************************
+  │ skipping: [localhost] => (item=(censored due to no_log)) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Check presence of custom Dockerfiles]
+  │   ************************************
+  │ ok: [localhost] => (item=Dockerfile: None specified)
+  │ 
+  │ TASK [Create Dockerfiles from image names]
+  │   *************************************
+  │ skipping: [localhost] => (item="Dockerfile: None specified; Image:
+  │   localhost/debian-python:13") 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Discover local Podman images]
+  │   ********************************************
+  │ ok: [localhost] => (item=instance-idem)
+  │ 
+  │ TASK [Build an Ansible compatible image]
+  │   ***************************************
+  │ skipping: [localhost] => (item=localhost/debian-python:13) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Determine the CMD directives]
+  │   ********************************************
+  │ ok: [localhost] => (item="instance-idem command: None specified")
+  │ 
+  │ TASK [Discover local podman networks]
+  │   ******************************************
+  │ skipping: [localhost] => (item=instance-idem: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Create podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Create molecule instance(s)]
+  │   *********************************************
+  │ ok: [localhost] => (item=instance-idem)
+  │ 
+  │ TASK [Wait for instance(s) creation to complete]
+  │   *******************************
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) creation to complete
+  │   (300 retries left).
+  │ changed: [localhost] => (item=instance-idem)
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=6    changed=1    unreachable=0    failed=0
+  │   skipped=5    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     idem ➜ create: Executed: Successful
+INFO     idem ➜ prepare: Executing
+WARNING  idem ➜ prepare: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     idem ➜ converge: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.idem/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/id
+  │   em/converge.yml
+  │ 
+  │ 
+  │ PLAY [Converge]
+  │   ****************************************************************
+  │ 
+  │ TASK [Apply role under test]
+  │   ***************************************************
+  │ included: spike.spikerole for instance-idem
+  │ 
+  │ TASK [spike.spikerole : Write a file]
+  │   ******************************************
+  │ changed: [instance-idem]
+  │ 
+  │ TASK [Not idempotent command]
+  │   **************************************************
+  │ changed: [instance-idem]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ instance-idem              : ok=3    changed=2    unreachable=0    failed=0
+  │   skipped=0    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     idem ➜ converge: Executed: Successful
+INFO     idem ➜ idempotence: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.idem/inventory
+  │   --skip-tags molecule-notest,notest,molecule-idempotence-notest
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/id
+  │   em/converge.yml
+  │ 
+  │ 
+  │ PLAY [Converge]
+  │   ****************************************************************
+  │ 
+  │ TASK [Apply role under test]
+  │   ***************************************************
+  │ included: spike.spikerole for instance-idem
+  │ 
+  │ TASK [spike.spikerole : Write a file]
+  │   ******************************************
+  │ ok: [instance-idem]
+  │ 
+  │ TASK [Not idempotent command]
+  │   **************************************************
+  │ changed: [instance-idem]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ instance-idem              : ok=3    changed=1    unreachable=0    failed=0
+  │   skipped=0    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+CRITICAL Idempotence test failed because of the following tasks:
+*  => Not idempotent command
+ERROR    idem ➜ idempotence: Executed: Failed
+WARNING  idem ➜ idempotence: An error occurred during the test sequence action: 'idempotence'. Cleaning up.
+INFO     idem ➜ cleanup: Executing
+WARNING  idem ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     idem ➜ destroy: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.idem/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/destroy.yml
+  │ 
+  │ 
+  │ PLAY [Destroy]
+  │   *****************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Destroy molecule instance(s)]
+  │   ********************************************
+  │ changed: [localhost] => (item={'image': 'localhost/debian-python:13',
+  │   'name': 'instance-idem', 'pre_build_image': True})
+  │ 
+  │ TASK [Wait for instance(s) deletion to complete]
+  │   *******************************
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) deletion to complete
+  │   (300 retries left).
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) deletion to complete
+  │   (299 retries left).
+  │ changed: [localhost] => (item={'failed': False, 'started': True,
+  │   'finished': False, 'ansible_job_id': 'j129389749854.348029',
+  │   'results_file': '/home/claude/.ansible_async/j129389749854.348029',
+  │   'changed': True, 'item': {'image': 'localhost/debian-python:13', 'name':
+  │   'instance-idem', 'pre_build_image': True}, 'ansible_loop_var': 'item'})
+  │ 
+  │ TASK [Delete podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost] => (item=instance-idem: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=3    changed=2    unreachable=0    failed=0
+  │   skipped=1    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     idem ➜ destroy: Executed: Successful
+INFO     idem ➜ scenario: Pruning extra files from scenario ephemeral directory
+ERROR    Idempotence test failed because of the following tasks:
+*  => Not idempotent command
+WARNING  Molecule executed 1 scenario (1 missing files)
+
+DETAILS                                                                        
+idem ➜ dependency: Executed: 2 missing (Remove from test_sequence to suppress)
+idem ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+idem ➜ destroy: Executed: Successful
+idem ➜ syntax: Executed: Successful
+idem ➜ create: Executed: Successful
+idem ➜ prepare: Executed: Missing playbook (Remove from test_sequence to suppress)
+idem ➜ converge: Executed: Successful
+idem ➜ idempotence: Executed: Successful
+idem ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+idem ➜ destroy: Executed: Successful
+
+SCENARIO RECAP                                                                 
+idem                      : actions=10  successful=6  disabled=0  skipped=0  missing=5  failed=0
+

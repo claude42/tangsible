@@ -1,0 +1,312 @@
+WARNING  default ➜ config: The scenario config file ('/tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/default/molecule.yml') has been modified since the scenario was created. If recent changes are important, reset the scenario with 'molecule destroy' to clean up created items or 'molecule reset' to clear current configuration.
+WARNING  default ➜ config: The scenario config file ('/tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/default/molecule.yml') has been modified since the scenario was created. If recent changes are important, reset the scenario with 'molecule destroy' to clean up created items or 'molecule reset' to clear current configuration.
+INFO     assertfail ➜ prerun: Performing prerun with role_name_check=0...
+WARNING  Another version of 'containers.podman' 1.17.0 was found installed in /usr/lib/python3/dist-packages/ansible_collections, only the first one will be used, 1.21.2 (/home/claude/.ansible/collections/ansible_collections).
+INFO     assertfail ➜ dependency: Executing
+WARNING  assertfail ➜ dependency: Missing roles requirements file: requirements.yml
+WARNING  assertfail ➜ dependency: Missing collections requirements file: collections.yml
+WARNING  assertfail ➜ dependency: Executed: 2 missing (Remove from test_sequence to suppress)
+INFO     assertfail ➜ cleanup: Executing
+WARNING  assertfail ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     assertfail ➜ destroy: Executing
+INFO     Sanity checks: 'podman'
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/destroy.yml
+  │ 
+  │ 
+  │ PLAY [Destroy]
+  │   *****************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Destroy molecule instance(s)]
+  │   ********************************************
+  │ changed: [localhost] => (item={'image': 'localhost/debian-python:13',
+  │   'name': 'instance-assertfail', 'pre_build_image': True})
+  │ 
+  │ TASK [Wait for instance(s) deletion to complete]
+  │   *******************************
+  │ changed: [localhost] => (item={'failed': False, 'started': True,
+  │   'finished': False, 'ansible_job_id': 'j375007514689.341053',
+  │   'results_file': '/home/claude/.ansible_async/j375007514689.341053',
+  │   'changed': True, 'item': {'image': 'localhost/debian-python:13', 'name':
+  │   'instance-assertfail', 'pre_build_image': True}, 'ansible_loop_var':
+  │   'item'})
+  │ 
+  │ TASK [Delete podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost] => (item=instance-assertfail: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=3    changed=2    unreachable=0    failed=0
+  │   skipped=1    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     assertfail ➜ destroy: Executed: Successful
+INFO     assertfail ➜ syntax: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ --syntax-check
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/as
+  │   sertfail/converge.yml
+  │ 
+  │ 
+  │ playbook:
+  │   /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/
+  │   assertfail/converge.yml
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     assertfail ➜ syntax: Executed: Successful
+INFO     assertfail ➜ create: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/create.yml
+  │ 
+  │ 
+  │ PLAY [Create]
+  │   ******************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Log into a container registry]
+  │   *******************************************
+  │ skipping: [localhost] => (item=(censored due to no_log)) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Check presence of custom Dockerfiles]
+  │   ************************************
+  │ ok: [localhost] => (item=Dockerfile: None specified)
+  │ 
+  │ TASK [Create Dockerfiles from image names]
+  │   *************************************
+  │ skipping: [localhost] => (item="Dockerfile: None specified; Image:
+  │   localhost/debian-python:13") 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Discover local Podman images]
+  │   ********************************************
+  │ ok: [localhost] => (item=instance-assertfail)
+  │ 
+  │ TASK [Build an Ansible compatible image]
+  │   ***************************************
+  │ skipping: [localhost] => (item=localhost/debian-python:13) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Determine the CMD directives]
+  │   ********************************************
+  │ ok: [localhost] => (item="instance-assertfail command: None specified")
+  │ 
+  │ TASK [Discover local podman networks]
+  │   ******************************************
+  │ skipping: [localhost] => (item=instance-assertfail: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Create podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost]
+  │ 
+  │ TASK [Create molecule instance(s)]
+  │   *********************************************
+  │ ok: [localhost] => (item=instance-assertfail)
+  │ 
+  │ TASK [Wait for instance(s) creation to complete]
+  │   *******************************
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) creation to complete
+  │   (300 retries left).
+  │ changed: [localhost] => (item=instance-assertfail)
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=6    changed=1    unreachable=0    failed=0
+  │   skipped=5    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     assertfail ➜ create: Executed: Successful
+INFO     assertfail ➜ prepare: Executing
+WARNING  assertfail ➜ prepare: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     assertfail ➜ converge: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/as
+  │   sertfail/converge.yml
+  │ 
+  │ 
+  │ PLAY [Converge]
+  │   ****************************************************************
+  │ 
+  │ TASK [Apply role under test]
+  │   ***************************************************
+  │ included: spike.spikerole for instance-assertfail
+  │ 
+  │ TASK [spike.spikerole : Write a file]
+  │   ******************************************
+  │ changed: [instance-assertfail]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ instance-assertfail        : ok=2    changed=1    unreachable=0    failed=0
+  │   skipped=0    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     assertfail ➜ converge: Executed: Successful
+INFO     assertfail ➜ idempotence: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory
+  │   --skip-tags molecule-notest,notest,molecule-idempotence-notest
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/as
+  │   sertfail/converge.yml
+  │ 
+  │ 
+  │ PLAY [Converge]
+  │   ****************************************************************
+  │ 
+  │ TASK [Apply role under test]
+  │   ***************************************************
+  │ included: spike.spikerole for instance-assertfail
+  │ 
+  │ TASK [spike.spikerole : Write a file]
+  │   ******************************************
+  │ ok: [instance-assertfail]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ instance-assertfail        : ok=2    changed=0    unreachable=0    failed=0
+  │   skipped=0    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     assertfail ➜ idempotence: Executed: Successful
+INFO     assertfail ➜ side_effect: Executing
+WARNING  assertfail ➜ side_effect: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     assertfail ➜ verify: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/as
+  │   sertfail/verify.yml
+  │ 
+  │ 
+  │ PLAY [Verify]
+  │   ******************************************************************
+  │ 
+  │ TASK [First assert passes]
+  │   *****************************************************
+  │ ok: [instance-assertfail] => {
+  │     "changed": false,
+  │     "msg": "All assertions passed"
+  │ }
+  │ 
+  │ TASK [Content is wrong]
+  │   ********************************************************
+  │ [ERROR]: Task failed: Action failed: content should have been world
+  │ Origin:
+  │   /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/
+  │   assertfail/verify.yml:9:7
+  │ 
+  │ 7       ansible.builtin.assert:
+  │ 8         that: true
+  │ 9     - name: Content is wrong
+  │         ^ column 7
+  │ 
+  │ fatal: [instance-assertfail]: FAILED! => {
+  │     "assertion": false,
+  │     "changed": false,
+  │     "evaluated_to": false,
+  │     "msg": "content should have been world"
+  │ }
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ instance-assertfail        : ok=1    changed=0    unreachable=0    failed=1
+  │   skipped=0    rescued=0    ignored=0
+  │ 
+  └─ Return code: 2 ─────────────────────────────────────────────────────────────────
+CRITICAL Ansible return code was 2, command was: ansible-playbook --inventory /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory --skip-tags molecule-notest,notest /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/assertfail/verify.yml
+ERROR    assertfail ➜ verify: Executed: Failed
+WARNING  assertfail ➜ verify: An error occurred during the test sequence action: 'verify'. Cleaning up.
+INFO     assertfail ➜ cleanup: Executing
+WARNING  assertfail ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+INFO     assertfail ➜ destroy: Executing
+  ┌──────────────────────────────────────────────────────────────────────────────────
+  │ ansible-playbook --inventory
+  │ /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory
+  │   --skip-tags molecule-notest,notest
+  │ /home/claude/.local/share/pipx/venvs/molecule/lib/python3.13/site-packages/m
+  │   olecule_plugins/podman/playbooks/destroy.yml
+  │ 
+  │ 
+  │ PLAY [Destroy]
+  │   *****************************************************************
+  │ 
+  │ TASK [Set async_dir for HOME env]
+  │   **********************************************
+  │ ok: [localhost]
+  │ 
+  │ TASK [Destroy molecule instance(s)]
+  │   ********************************************
+  │ changed: [localhost] => (item={'image': 'localhost/debian-python:13',
+  │   'name': 'instance-assertfail', 'pre_build_image': True})
+  │ 
+  │ TASK [Wait for instance(s) deletion to complete]
+  │   *******************************
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) deletion to complete
+  │   (300 retries left).
+  │ FAILED - RETRYING: [localhost]: Wait for instance(s) deletion to complete
+  │   (299 retries left).
+  │ changed: [localhost] => (item={'failed': False, 'started': True,
+  │   'finished': False, 'ansible_job_id': 'j319193597653.344199',
+  │   'results_file': '/home/claude/.ansible_async/j319193597653.344199',
+  │   'changed': True, 'item': {'image': 'localhost/debian-python:13', 'name':
+  │   'instance-assertfail', 'pre_build_image': True}, 'ansible_loop_var':
+  │   'item'})
+  │ 
+  │ TASK [Delete podman network dedicated to this scenario]
+  │   ************************
+  │ skipping: [localhost] => (item=instance-assertfail: None specified) 
+  │ skipping: [localhost]
+  │ 
+  │ PLAY RECAP
+  │   *********************************************************************
+  │ localhost                  : ok=3    changed=2    unreachable=0    failed=0
+  │   skipped=1    rescued=0    ignored=0
+  │ 
+  └─ Return code: 0 ─────────────────────────────────────────────────────────────────
+INFO     assertfail ➜ destroy: Executed: Successful
+INFO     assertfail ➜ scenario: Pruning extra files from scenario ephemeral directory
+ERROR    Ansible return code was 2, command was: ansible-playbook --inventory /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory --skip-tags molecule-notest,notest /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/assertfail/verify.yml
+ERROR    Molecule executed 1 scenario (1 failed)
+
+DETAILS                                                                        
+assertfail ➜ dependency: Executed: 2 missing (Remove from test_sequence to suppress)
+assertfail ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+assertfail ➜ destroy: Executed: Successful
+assertfail ➜ syntax: Executed: Successful
+assertfail ➜ create: Executed: Successful
+assertfail ➜ prepare: Executed: Missing playbook (Remove from test_sequence to suppress)
+assertfail ➜ converge: Executed: Successful
+assertfail ➜ idempotence: Executed: Successful
+assertfail ➜ side_effect: Executed: Missing playbook (Remove from test_sequence to suppress)
+assertfail ➜ verify: Executed: Failed (Ansible return code was 2, command was: ansible-playbook --inventory /home/claude/.ansible/tmp/molecule.O1NU.assertfail/inventory --skip-tags molecule-notest,notest /tmp/claude-1000/s/096242659510/scratchpad/spike/roles/spikerole/molecule/assertfail/verify.yml)
+assertfail ➜ cleanup: Executed: Missing playbook (Remove from test_sequence to suppress)
+assertfail ➜ destroy: Executed: Successful
+
+SCENARIO RECAP                                                                 
+assertfail                : actions=12  successful=6  disabled=0  skipped=0  missing=6  failed=1
+

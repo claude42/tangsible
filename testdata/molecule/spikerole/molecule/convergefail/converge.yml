@@ -1,0 +1,10 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Apply role under test
+      ansible.builtin.include_role:
+        name: spike.spikerole
+    - name: Broken task
+      ansible.builtin.command: /nonexistent/binary

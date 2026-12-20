@@ -1,0 +1,6 @@
+---
+- name: Write a file
+  ansible.builtin.copy:
+    content: "hello\n"
+    dest: /tmp/spike.txt
+    mode: "0644"

@@ -1,0 +1,16 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read file
+      ansible.builtin.slurp:
+        src: /tmp/spike.txt
+      register: f
+    - name: File has expected content
+      ansible.builtin.assert:
+        that: (f.content | b64decode) == "hello\n"
+        success_msg: content ok
+    - name: Second assert
+      ansible.builtin.assert:
+        that: true
