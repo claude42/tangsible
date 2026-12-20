@@ -37,8 +37,10 @@ go test ./...                     # unit tests; -run <Name> for one
                                   # debug hook launcher (design-docs/DebugHooks.md): same interpreter rule;
                                   #   real ansible-playbook runs, slow-ish (~1 min)
 go test -tags e2e ./...           # + tmux-driven e2e (e2e/rerun_test.go; needs tmux, ansible-playbook;
-                                  #   e2e/ee_test.go also needs podman + TANGSIBLE_EE_IMAGE=<pulled image>, e.g.
-                                  #   podman pull ghcr.io/ansible-community/community-ee-base:latest)
+                                  #   the EE tests skip without TANGSIBLE_EE_IMAGE: use make test-ee)
+make test-ee                      # the tests that need a real EE image (podman): $TANGSIBLE_EE_IMAGE, else a
+                                  #   community-ee-base image already in podman's store (the host's ansible-core
+                                  #   line first), else pulls one (scripts/test-ee.sh); ~2.5 min
 make test-ansible VERSION=2.20      # all of the above against another ansible-core
                                   #   (make test-ansible-all: the supported 2.19 - 2.22, ~6 min each)
                                   #   (scripts/test-ansible.sh: own venv, isolated HOME;
