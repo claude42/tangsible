@@ -81,6 +81,13 @@ func TestEnterProjectRoot(t *testing.T) {
 			t.Errorf("got %q, %q; want no move", args, to)
 		}
 	})
+	t.Run("vault: a file that is not there yet", func(t *testing.T) {
+		args, to := enterProjectRoot(config.VerbVault, []string{"--vault-password-file", "../hosts", "fresh.yml"}, sub, home)
+		want := []string{"--vault-password-file", "hosts", filepath.Join("templates", "fresh.yml")}
+		if to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q, %q; want %q, %q", args, to, want, proj)
+		}
+	})
 	t.Run("no template given", func(t *testing.T) {
 		args, to := enterProjectRoot(config.VerbTemplate, []string{"-i", "../hosts"}, sub, home)
 		if to != proj || !reflect.DeepEqual(args, []string{"-i", "hosts"}) {

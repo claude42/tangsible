@@ -449,3 +449,44 @@ func TestE2E_Vault_PromptsForEachVaultID(t *testing.T) {
 		t.Error("the file changed although no password fit")
 	}
 }
+
+// Started below the project, vault edits the file typed from there, and a file
+// that does not exist yet is created there, not in the project root.
+func TestE2E_Vault_FromASubdirectoryWorksOnTheTypedFile(t *testing.T) {
+	requireE2ETools(t)
+	requireAnsibleVault(t)
+	proj := vaultFixture(t)
+	if err := os.WriteFile(filepath.Join(proj, "ansible.cfg"), []byte("[defaults]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(proj, "group_vars")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(proj, "vault.yml"), filepath.Join(sub, "vault.yml")); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runVault(t, sub,
+		`sed -i.bak -e 's/^region: .*/region: eu-west-1/' "$1" && rm -f "$1.bak"`,
+		"vault.yml", "--vault-password-file", "../vault-password.txt")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, "working in the project directory "+proj) {
+		t.Errorf("no note about the project directory:\n%s", out)
+	}
+	if edited, _ := os.ReadFile(filepath.Join(sub, "vault.yml")); !strings.Contains(string(edited), "region: eu-west-1") {
+		t.Errorf("the file typed from the subdirectory was not edited:\n%s", edited)
+	}
+
+	code, out = runVault(t, sub, `echo "plain: secret" > "$1"`, "new.yml", "--vault-password-file", "../vault-password.txt")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(sub, "new.yml")); err != nil {
+		t.Errorf("the new file is not where it was typed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(proj, "new.yml")); err == nil {
+		t.Errorf("the new file was created in the project root")
+	}
+}

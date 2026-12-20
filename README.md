@@ -332,6 +332,8 @@ To run it in an execution environment instead, for a newer `ansible-lint` or the
 tangsible vault <filename>
 ```
 
+`vault` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from a subdirectory of the project. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead.
+
 This provides an editor-based workflow for adding, editing and removing individually encrypted variables. Unlike encrypting an entire file, changes can remain limited to the variables that were edited, keeping diffs manageable.
 
 The password comes from `--vault-password-file`, `--ask-vault-pass`, `$ANSIBLE_VAULT_PASSWORD_FILE`, your `ansible.cfg`, or a prompt. Several vault ids work as in Ansible: pass `--vault-id dev@dev.pw --vault-id prod@prompt` (or set `vault_identity_list` in `ansible.cfg`), and `--encrypt-vault-id` for the id new values get. Each value keeps its vault id when saved. A value none of your passwords opens shows as a `<vaulted: prod>` placeholder and is saved unchanged.

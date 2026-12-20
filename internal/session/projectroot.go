@@ -19,15 +19,31 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/rolepath"
+	"code.aw.net/claude/tangsible/internal/vault"
 )
 
 // projectVerbs are the verbs that run from the project root (design-docs/
-// ProjectRoot.md), with the positional arguments that are paths: they are
-// typed relative to where the user stands and have to mean the same after the
-// move. role does its own (enterRoleProject), the others join this table one
-// by one.
-var projectVerbs = map[config.Verb][]int{
-	config.VerbTemplate: {0}, // the template file; the second one is a host
+// ProjectRoot.md), each with the function that rewrites its path arguments:
+// they are typed relative to where the user stands and have to mean the same
+// after the move. role does its own (enterRoleProject); the others join this
+// table one by one.
+var projectVerbs = map[config.Verb]func(args []string, cwd, root string) []string{
+	config.VerbTemplate: positionalPaths(0), // the template file; the second one is a host
+	config.VerbVault:    vault.RebaseArgs,
+}
+
+// positionalPaths rebases the options' paths and the given positional
+// arguments, counted as SplitPlaybookArgsAmongOptions does.
+func positionalPaths(positions ...int) func(args []string, cwd, root string) []string {
+	return func(args []string, cwd, root string) []string {
+		out := config.RebaseArgs(args, cwd, root)
+		for _, n := range positions {
+			if i := config.PositionalIndex(out, n); i >= 0 {
+				out[i] = config.RebaseTyped(out[i], cwd, root)
+			}
+		}
+		return out
+	}
 }
 
 // enterProjectRoot decides whether verb v moves to the project root and
@@ -36,7 +52,7 @@ var projectVerbs = map[config.Verb][]int{
 // being the root all mean no change. A path inside the root becomes relative to
 // it. It changes nothing itself, so it can be tested.
 func enterProjectRoot(v config.Verb, args []string, cwd, home string) ([]string, string) {
-	paths, ok := projectVerbs[v]
+	rebase, ok := projectVerbs[v]
 	if !ok {
 		return args, ""
 	}
@@ -44,13 +60,7 @@ func enterProjectRoot(v config.Verb, args []string, cwd, home string) ([]string,
 	if !found || root == cwd {
 		return args, ""
 	}
-	out := config.RebaseArgs(args, cwd, root)
-	for _, n := range paths {
-		if i := config.PositionalIndex(out, n); i >= 0 {
-			out[i] = config.RebasePath(out[i], cwd, root)
-		}
-	}
-	return out, root
+	return rebase(args, cwd, root), root
 }
 
 // movesToProjectRoot reports whether verb v runs from the project root, so

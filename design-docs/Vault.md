@@ -353,6 +353,16 @@ mapping; an unedited empty file stays empty.
 Not done by the editor (`--rekey` handles both, `Rekey.md`): a wholly encrypted file, nested `!vault` values (point 4), vault
 passwords that are themselves vault-encrypted.
 
+## Project root
+
+`vault` runs from the project root (`ProjectRoot.md`): `ansible.cfg` (the
+password file, the identity list) and, for `--rekey -a`, the inventory and
+`./site.yml` are the project's. The file and the password files are typed from
+where you stand; `vault.RebaseArgs` makes the ones inside the project relative
+to the root, the file even when it does not exist yet (vault creates it). The
+new file is created where it was typed, never in the root. There is no screen to
+say so on, so a line on stderr names the directory. `--here` stays.
+
 ## Implementation
 
 Built as three packages plus the verb wiring, in dependency order:

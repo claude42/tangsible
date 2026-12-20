@@ -132,10 +132,20 @@ func RebasePath(p, cwd, root string) string {
 	if p == "" || filepath.IsAbs(p) || strings.HasPrefix(p, "~") {
 		return p
 	}
-	joined := filepath.Join(cwd, p)
-	if _, err := os.Stat(joined); err != nil {
+	if _, err := os.Stat(filepath.Join(cwd, p)); err != nil {
 		return p
 	}
+	return RebaseTyped(p, cwd, root)
+}
+
+// RebaseTyped is RebasePath for an argument that is a path by definition, such
+// as the file a verb works on: it is rebased even when nothing exists there
+// yet (vault creates a file that is missing).
+func RebaseTyped(p, cwd, root string) string {
+	if p == "" || filepath.IsAbs(p) || strings.HasPrefix(p, "~") {
+		return p
+	}
+	joined := filepath.Join(cwd, p)
 	if root != "" {
 		if rel, err := filepath.Rel(root, joined); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return rel

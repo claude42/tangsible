@@ -749,7 +749,7 @@ thin constructor/wiring shell.
     (`roleOpen`, `roleCloseActive`, `roleReload`), `roleEdit`, keys and mouse.
   - **projectroot.go** - `enterProjectRoot`: the verbs that run from the
     project root (`projectVerbs`, each with its path arguments); `template`
-    so far. `Main` does the move.
+    and `vault` so far. `Main` does the move.
   - **roleproject.go** - `enterRoleProject`: where `role` runs (project root,
     the role named after the directory you stand in); `Main` does the move.
   - **livesession_debugstate.go** - `debugState`, the debug verb's own
