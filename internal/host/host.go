@@ -27,6 +27,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"github.com/rivo/tview"
 )
 
 // ParseHostArgs splits args (everything after the "host" Verb) into the
@@ -45,6 +46,18 @@ func ParseHostArgs(args []string) (hostname, playbookArg string, rest []string, 
 	}
 	playbookArg, remaining, _ = config.SplitPlaybookArgsAmongOptions(remaining)
 	return hostname, playbookArg, remaining, true
+}
+
+// ProjectNote is the header's words when the verb moved to the project root
+// first (design-docs/ProjectRoot.md); set by session.Main.
+var ProjectNote string
+
+// noteSuffix is ProjectNote as the end of a header text, escaped; "" without one.
+func noteSuffix() string {
+	if ProjectNote == "" {
+		return ""
+	}
+	return "  (" + tview.Escape(ProjectNote) + ")"
 }
 
 // RunHostVerb is "tangsible host <hostname> [<playbook>]"'s own entry

@@ -247,7 +247,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from vault' -l ask-vault-pass -
 # enough," it's actively wrong.
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun; or __tangsible_implicit_run' -l start-at-play -x -d 'Start at this play (by name), dropping every earlier one'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l dialog -d 'Always show the re-run dialog at startup'
-complete -c tangsible -n '__fish_seen_subcommand_from role template vault' -l here -d 'Stay in this directory instead of moving to the project directory'
+complete -c tangsible -n '__fish_seen_subcommand_from role template vault host hosts inventory' -l here -d 'Stay in this directory instead of moving to the project directory'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l no-dialog -d 'Never show the re-run dialog at startup'
 # lint: tangsible lint [--ee <image> | --no-ee] [<file> ...] - any number of YAML files or directories
 complete -c tangsible -n '__fish_seen_subcommand_from lint' -a '(__fish_complete_suffix .yml .yaml)' -d 'File to lint'

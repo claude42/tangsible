@@ -121,10 +121,37 @@ func TestE2E_Template_HereStaysInTheDirectory(t *testing.T) {
 
 func TestE2E_Here_IsAnErrorForAVerbThatDoesNotMove(t *testing.T) {
 	bin := buildE2EBinary(t)
-	out, err := exec.Command(bin, "host", "--here", "h").CombinedOutput()
+	out, err := exec.Command(bin, "lint", "--here").CombinedOutput()
 	ee, ok := err.(*exec.ExitError)
 	if !ok || ee.ExitCode() != 2 || !strings.Contains(string(out), "--here is only supported for") {
 		t.Errorf("got %v, %q; want exit 2 and the usage error", err, out)
+	}
+}
+
+// host, hosts and inventory started below the project find the inventory its
+// ansible.cfg names, and say which project it is.
+func TestE2E_HostVerbs_FromASubdirectoryRunFromTheProjectRoot(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	for _, tc := range []struct{ args, want string }{
+		{"hosts", "2 hosts"},
+		{"inventory", "groups, 2 hosts"},
+		{"host host2", "Host: host2"},
+	} {
+		proj := t.TempDir()
+		writeE2EFiles(t, proj, map[string]string{
+			"ansible.cfg":   "[defaults]\ninventory = inventory.ini\n",
+			"inventory.ini": e2eVerbInventory,
+			"sub/x":         "",
+		})
+		s := startTmuxSession(t)
+		s.send(fmt.Sprintf("cd %s && ANSIBLE_GATHERING=explicit %s %s %s",
+			shellQuote(filepath.Join(proj, "sub")), e2eCallbackEnv(t), shellQuote(bin), tc.args), "Enter")
+		got := s.waitFor(tc.want, 30*time.Second)
+		if !strings.Contains(got, "(project: "+filepath.Base(proj)+")") {
+			t.Errorf("%s: the header does not say which project:\n%s", tc.args, got)
+		}
+		s.send("q")
 	}
 }
 

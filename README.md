@@ -262,6 +262,8 @@ Browse all hosts:
 tangsible hosts [playbook.yml]
 ```
 
+`host`, `hosts` and `inventory` run from the nearest directory above you that has an `ansible.cfg`, so they find the project's inventory from any of its directories. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead.
+
 The host view brings together information that is otherwise spread across inventory files and Ansible commands:
 
 - Host data: FQDN, IP addresses, operating system and architecture.

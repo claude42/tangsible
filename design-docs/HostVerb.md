@@ -8,6 +8,15 @@ information relevant to a host is scattered about multiple files
 host-centric in contrast to the group-centric view of the inventory file
 itself.
 
+## Project root
+
+`host`, `hosts` and `inventory` run from the project root (`ProjectRoot.md`):
+the inventory and the settings come from its `ansible.cfg`. Only the playbook
+is a path: the second argument of `host` (the first is the hostname, never
+rewritten), the first of `hosts` and `inventory`. The options' paths are
+rebased as for every verb. The list's header (the detail's, for `host`) adds
+`(project: <directory>)`. `--here` stays.
+
 ## The two verbs
 
 ```

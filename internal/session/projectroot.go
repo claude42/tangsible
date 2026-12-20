@@ -28,8 +28,11 @@ import (
 // after the move. role does its own (enterRoleProject); the others join this
 // table one by one.
 var projectVerbs = map[config.Verb]func(args []string, cwd, root string) []string{
-	config.VerbTemplate: positionalPaths(0), // the template file; the second one is a host
-	config.VerbVault:    vault.RebaseArgs,
+	config.VerbTemplate:  positionalPaths(0), // the template file; the second one is a host
+	config.VerbVault:     vault.RebaseArgs,
+	config.VerbHost:      positionalPaths(1), // the host is the first; the playbook the second
+	config.VerbHosts:     positionalPaths(0), // the playbook
+	config.VerbInventory: positionalPaths(0),
 }
 
 // positionalPaths rebases the options' paths and the given positional

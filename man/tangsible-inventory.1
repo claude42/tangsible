@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-inventory" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible-inventory" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-inventory - browse the whole inventory as a tree
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible inventory\fR [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible inventory\fR [--here] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -21,6 +21,12 @@ tangsible-inventory - browse the whole inventory as a tree
 \fBansible-inventory --graph\fR.\& Opening a host shows the detail view of
 \fBtangsible-host\fR(1).\& If \fIplaybook.\&yml\fR is omitted, it is resolved as for
 \fBtangsible-run\fR(1) (see \fBtangsible\fR(1)); only the Plays tab needs one.\&
+.PP
+\fBinventory\fR runs from the project directory: the nearest directory, from the
+current one upwards, that has an \fBansible.\&cfg\fR, so its inventory is found from
+any directory of the project.\& \fIplaybook.\&yml\fR is taken from where you typed it.\&
+\fB--here\fR, or \fBTANGSIBLE_HERE=1\fR in the environment, stays in the current
+directory instead.\&
 .PP
 Standard \fBansible-playbook\fR(1) arguments, e.\&g.\& \fB--inventory\fR or \fB--tags\fR, can
 be used.\&

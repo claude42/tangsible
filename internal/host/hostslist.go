@@ -87,7 +87,7 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 
 	list := uikit.NewTreeList()
 
-	listHeader := uikit.NewBar(fmt.Sprintf(" %d hosts ", len(hosts)))
+	listHeader := uikit.NewBar(fmt.Sprintf(" %d hosts%s ", len(hosts), noteSuffix()))
 	listFooter := uikit.NewBar(hostsListBar)
 
 	listFlex := tview.NewFlex().SetDirection(tview.FlexRow).

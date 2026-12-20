@@ -490,6 +490,9 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 
 	page, _ := BuildHostDetailPrimitive(app, stubPath, hostname, playbook, rest, hostDetailBar, false, false, nil)
 	tabs, header, searchBar := page.Tabs, page.Header, page.Search
+	if note := noteSuffix(); note != "" {
+		header.SetText(strings.TrimRight(header.GetText(false), " ") + "  " + note + " ")
+	}
 	pages := tview.NewPages().AddPage("main", page.Root, true, true)
 	help := uikit.NewHelpOverlay(app, pages)
 

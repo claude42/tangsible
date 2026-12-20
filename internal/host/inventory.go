@@ -464,7 +464,7 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 	list := uikit.NewTreeList()
 
 	groupCount, hostCount := countInventoryNodes(root)
-	listHeader := uikit.NewBar(fmt.Sprintf(" %d groups, %d hosts ", groupCount, hostCount))
+	listHeader := uikit.NewBar(fmt.Sprintf(" %d groups, %d hosts%s ", groupCount, hostCount, noteSuffix()))
 	listFooter := uikit.NewBar(inventoryTreeBar)
 
 	listFlex := tview.NewFlex().SetDirection(tview.FlexRow).

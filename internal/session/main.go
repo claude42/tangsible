@@ -125,6 +125,7 @@ func Main(build BuildInfo) {
 		os.Setenv("PWD", root)
 		args = newArgs
 		template.ProjectNote = projectNote(root)
+		host.ProjectNote = projectNote(root)
 	}
 
 	// Every verb below except revisit/vault/version/lint ends up asking

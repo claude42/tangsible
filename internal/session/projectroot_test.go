@@ -77,7 +77,7 @@ func TestEnterProjectRoot(t *testing.T) {
 	})
 	t.Run("a verb that does not move", func(t *testing.T) {
 		in := []string{"web"}
-		if args, to := enterProjectRoot(config.VerbHost, in, sub, home); to != "" || !reflect.DeepEqual(args, in) {
+		if args, to := enterProjectRoot(config.VerbLint, in, sub, home); to != "" || !reflect.DeepEqual(args, in) {
 			t.Errorf("got %q, %q; want no move", args, to)
 		}
 	})
@@ -86,6 +86,31 @@ func TestEnterProjectRoot(t *testing.T) {
 		want := []string{"--vault-password-file", "hosts", filepath.Join("templates", "fresh.yml")}
 		if to != proj || !reflect.DeepEqual(args, want) {
 			t.Errorf("got %q, %q; want %q, %q", args, to, want, proj)
+		}
+	})
+	t.Run("host: the hostname is not a path, the playbook is", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(sub, "web"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sub, "site.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		args, to := enterProjectRoot(config.VerbHost, []string{"-i", "../hosts", "web", "site.yml"}, sub, home)
+		want := []string{"-i", "hosts", "web", filepath.Join("templates", "site.yml")}
+		if to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q, %q; want %q, %q", args, to, want, proj)
+		}
+	})
+	t.Run("hosts and inventory: the playbook", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(sub, "site.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range []config.Verb{config.VerbHosts, config.VerbInventory} {
+			args, to := enterProjectRoot(v, []string{"-i", "../hosts", "site.yml"}, sub, home)
+			want := []string{"-i", "hosts", filepath.Join("templates", "site.yml")}
+			if to != proj || !reflect.DeepEqual(args, want) {
+				t.Errorf("%s: got %q, %q; want %q, %q", v, args, to, want, proj)
+			}
 		}
 	})
 	t.Run("no template given", func(t *testing.T) {
