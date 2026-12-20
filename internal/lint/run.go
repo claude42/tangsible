@@ -26,6 +26,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/runner"
+	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
 // ErrNotFound means there is no ansible-lint on the PATH.
@@ -140,7 +141,7 @@ func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []
 		seen[f.Path] = true
 		real, err1 := os.ReadFile(filepath.Join(m.Root, f.Path))
 		fixed, err2 := os.ReadFile(filepath.Join(m.Dir, f.Path))
-		if err1 == nil && err2 == nil && !bytes.Equal(real, fixed) && len(real) <= maxFileBytes && len(fixed) <= maxFileBytes {
+		if err1 == nil && err2 == nil && !bytes.Equal(real, fixed) && len(real) <= uikit.MaxFileBytes && len(fixed) <= uikit.MaxFileBytes {
 			fixes[f.Path] = Fix{Original: string(real), Fixed: string(fixed)}
 		}
 	}

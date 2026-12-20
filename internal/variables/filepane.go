@@ -30,12 +30,9 @@ import (
 // lines marked, scrolled so they are on screen. The pure half; run.go owns the
 // widgets.
 
-// maxFileBytes keeps a huge file from freezing the screen; group_vars files
-// are small.
-const maxFileBytes = 1 << 20
-
-// vaultHeader starts a file ansible-vault encrypted as a whole.
-const vaultHeader = "$ANSIBLE_VAULT;"
+// A file over uikit.MaxFileBytes is not shown (group_vars files are small, and
+// the marked lines need the whole file, so it is not cut as the File tab does);
+// the vault and binary checks are uikit's too.
 
 // renderFile is the text of the file view for the file at path with the
 // definition written at line (1-based; 0 when unknown) marked: tview-tagged,
@@ -47,13 +44,13 @@ func renderFile(path, name string, line int) string {
 	if err != nil {
 		return notice("Could not read the file", err.Error())
 	}
-	if len(data) > maxFileBytes {
+	if len(data) > uikit.MaxFileBytes {
 		return notice("The file is too large to show", fmt.Sprintf("%d bytes; open it with e", len(data)))
 	}
-	if strings.HasPrefix(string(data), vaultHeader) {
+	if uikit.IsVaultContent(data) {
 		return notice("This file is encrypted with ansible-vault", "its contents are not shown; open it with e (ansible-vault edit) or tangsible vault")
 	}
-	if strings.IndexByte(string(data), 0) >= 0 {
+	if uikit.IsBinaryContent(data) {
 		return notice("This file is not text", "")
 	}
 	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")

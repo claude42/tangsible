@@ -28,9 +28,6 @@ const (
 	tabFile     = "File"
 	tabFix      = "Fix"
 	tabDocs     = "Docs"
-
-	// maxFileBytes caps what the File tab reads.
-	maxFileBytes = 1 << 20
 )
 
 // detailView is the page of one file: a Findings tab (when the file has
@@ -109,8 +106,8 @@ func newDetail(app *tview.Application, cwd, path string, findings []Finding, fix
 // readFileText reads a file for the File tab.
 func readFileText(path string, findings []Finding) string {
 	fi, err := os.Stat(path)
-	if err == nil && fi.Size() > maxFileBytes {
-		return fmt.Sprintf("[%s::b]File too large[-::-]\n\n%d bytes (the limit is %d)", uikit.AsyncErrorColor, fi.Size(), maxFileBytes)
+	if err == nil && fi.Size() > uikit.MaxFileBytes {
+		return fmt.Sprintf("[%s::b]File too large[-::-]\n\n%d bytes (the limit is %d)", uikit.AsyncErrorColor, fi.Size(), uikit.MaxFileBytes)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
