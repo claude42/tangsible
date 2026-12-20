@@ -199,6 +199,9 @@ func (s *liveSession) topBarLabel() string {
 	if s.view.data != nil {
 		return "View"
 	}
+	if s.molecule {
+		return "Test"
+	}
 	return uikit.TopBarLabel(s.isRole, s.checkMode)
 }
 
@@ -340,6 +343,17 @@ func (s *liveSession) rebuild() {
 			s.haveFrozenElapsed = true
 		}
 		elapsed = s.frozenElapsed
+	}
+	// A finished "tangsible test" switches to the test results, unless the
+	// user picked a filter of their own meanwhile. Before the top bar below
+	// is built: a finished run redraws only once more.
+	if frozen && s.molecule && !s.testsFilterSet {
+		s.testsFilterSet = true
+		if s.currentFilter.Mode == uikit.FilterAll {
+			next := uikit.FilterQuery{Mode: uikit.FilterTests}
+			s.moveCursorForFilter(next)
+			s.currentFilter = next
+		}
 	}
 	// Read once per rebuild and shared by both s.topBar and (while a
 	// drill-down is open) s.outputTopBar below - ProgressFillLine's own
@@ -626,7 +640,11 @@ func (s *liveSession) rebuild() {
 	}
 	hasStatusRow := false
 	if frozen && s.everStarted {
-		if text := uikit.StatusRowText(int(s.exitCode.Load()), s.state.HadUnreachable, runner.AnsibleUserInterruptedExitCode); text != "" {
+		subject := "Playbook"
+		if s.molecule {
+			subject = "Test"
+		}
+		if text := uikit.StatusRowTextFor(subject, int(s.exitCode.Load()), s.state.HadUnreachable, runner.AnsibleUserInterruptedExitCode); text != "" {
 			s.currentRows = append(s.currentRows,
 				uikit.Row{Text: "", ID: uikit.StatusDividerRowID{}},
 				uikit.Row{Text: text, ID: uikit.StatusRowID{}},
@@ -640,7 +658,8 @@ func (s *liveSession) rebuild() {
 		// user-interrupted run has nothing useful to add here. Appended
 		// right after the status row, before the recap section below, so
 		// "why did it fail" reads before "what happened, numerically."
-		if uikit.GenuineFailure(int(s.exitCode.Load()), s.state.HadUnreachable, runner.AnsibleUserInterruptedExitCode) {
+		if uikit.GenuineFailure(int(s.exitCode.Load()), s.state.HadUnreachable, runner.AnsibleUserInterruptedExitCode) && !s.molecule {
+			// (Molecule's stderr is its own log, which reads as noise here: o.)
 			s.currentRows = append(s.currentRows, s.errorOutputRows(width)...)
 		}
 		// Recap (design-docs/Recap.md) - appended below the status rows
@@ -657,10 +676,13 @@ func (s *liveSession) rebuild() {
 			uikit.Row{Text: recapHeadingRowText(), ID: recapHeadingRow},
 			uikit.Row{Text: recapHeadingUnderlineRowText(), ID: recapHeadingUnderlineRow},
 			uikit.Row{Text: "", ID: recapDividerAfterHeading},
-			uikit.Row{Text: recapNarrativeRowText(s.state, elapsed), ID: recapNarrativeRow},
+			uikit.Row{Text: s.recapNarrativeText(elapsed), ID: recapNarrativeRow},
 			uikit.Row{Text: "", ID: recapDividerAfterNarrative},
 		)
-		s.currentRows = append(s.currentRows, flattenRecapRows(s.state, s.recapHostExpanded, s.recapCategoryExpanded, s.showOutputFromRecap)...)
+		if s.molecule {
+			s.currentRows = append(s.currentRows, moleculeSummaryRows(s.state)...)
+		}
+		s.currentRows = append(s.currentRows, flattenRecapRowsIn(s.recapScope(), s.state, s.recapHostExpanded, s.recapCategoryExpanded, s.showOutputFromRecap)...)
 		// The debug messages of the run (design-docs/DebugMessages.md),
 		// below the host summary - also after a failed or interrupted run.
 		s.messageTasks = uikit.CollectDebugMessages(s.state)
@@ -779,9 +801,9 @@ func (s *liveSession) rebuild() {
 		}
 		s.currentRows[selectedIndex].Text = uikit.HostLabel(id.Task, id.Host, durationLayout, true, hostMarker)
 	case recapHostRowID:
-		s.currentRows[selectedIndex].Text = recapHostRowText(string(id), recapForHost(s.state, string(id)), recapComputeColumnWidths(s.state), true)
+		s.currentRows[selectedIndex].Text = recapHostRowText(string(id), recapForHostIn(s.recapScope(), s.state, string(id)), recapComputeColumnWidthsIn(s.recapScope(), s.state), true)
 	case recapCategoryRowID:
-		for _, cat := range recapForHost(s.state, id.host).Categories {
+		for _, cat := range recapForHostIn(s.recapScope(), s.state, id.host).Categories {
 			if cat.Label == id.label {
 				s.currentRows[selectedIndex].Text = recapCategoryRowText(cat, true)
 				break

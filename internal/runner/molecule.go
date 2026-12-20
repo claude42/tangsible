@@ -1,0 +1,155 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package runner
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/execerr"
+	"code.aw.net/claude/tangsible/internal/molecule"
+)
+
+// SpawnMolecule starts `molecule test args...` in roleDir as one generation
+// (design-docs/Molecule.md). Molecule runs one ansible-playbook per stage;
+// each is started through the wrapper in front of it on PATH
+// (internal/molecule), which announces the stage and adds the callback plugin,
+// and all of them write to one event FIFO that ends when molecule does. The
+// results are those of SpawnGeneration: the same event, stderr and run log
+// plumbing, so the generation is run and saved like any other.
+func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *OutputLog, extraStdout io.Writer) (cmd *exec.Cmd, stdoutCh <-chan StreamItem, stderrLines <-chan []string, runID string, err error) {
+	if _, err := exec.LookPath("molecule"); err != nil {
+		if msg := execerr.NotFoundMessage("molecule", err); msg != "" {
+			return nil, nil, nil, "", errors.New(msg)
+		}
+		return nil, nil, nil, "", err
+	}
+	realAnsible, err := exec.LookPath("ansible-playbook")
+	if err != nil {
+		if msg := execerr.NotFoundMessage("ansible-playbook", err); msg != "" {
+			return nil, nil, nil, "", errors.New(msg)
+		}
+		return nil, nil, nil, "", err
+	}
+	pluginDir, err := ResolveCallbackPluginDir()
+	if err != nil {
+		return nil, nil, nil, "", err
+	}
+	dir, eventR, holder, err := newEventFIFO()
+	if err != nil {
+		return nil, nil, nil, "", err
+	}
+	// cleanup is for the moment molecule is gone: the FIFO's own holder
+	// closing lets the events end after what is buffered.
+	cleanup := func() {
+		holder.Close()
+		os.RemoveAll(dir)
+	}
+	fail := func(err error) (*exec.Cmd, <-chan StreamItem, <-chan []string, string, error) {
+		eventR.Close()
+		cleanup()
+		return nil, nil, nil, "", err
+	}
+	if err := molecule.WriteWrapper(dir); err != nil {
+		return fail(fmt.Errorf("couldn't write the ansible-playbook wrapper: %w", err))
+	}
+
+	cmd = exec.Command("molecule", append([]string{"test"}, args...)...)
+	cmd.Dir = roleDir
+	cmd.Env = append(append(os.Environ(),
+		molecule.Env(dir, os.Getenv("PATH"), filepath.Join(dir, "events"), realAnsible, pluginDir)...),
+		forceColorEnv()...)
+	if extraStdout != nil {
+		cmd.Stdout = io.MultiWriter(outLog.Stdout(), extraStdout)
+	} else {
+		cmd.Stdout = outLog.Stdout()
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return fail(fmt.Errorf("failed to attach stderr: %w", err))
+	}
+	if err := cmd.Start(); err != nil {
+		if msg := execerr.NotFoundMessage("molecule", err); msg != "" {
+			return fail(errors.New(msg))
+		}
+		return fail(fmt.Errorf("failed to start molecule: %w", err))
+	}
+	procH.Store(cmd.Process)
+
+	runID = config.NewRunID(time.Now())
+	logFile := config.CreateRunLog(config.TangsibleStatePath, runID)
+	if logFile == nil {
+		runID = ""
+	}
+	outLog.AttachFile(config.CreateRunOutput(config.TangsibleStatePath, runID))
+	stdoutCh = ScanEvents(eventR, logFile)
+	lines := make(chan []string, 1)
+	go func() {
+		lines <- StreamStderr(io.TeeReader(stderr, outLog.Stderr()))
+		cleanup()
+	}()
+	return cmd, stdoutCh, lines, runID, nil
+}
+
+// StartMoleculeGeneration is StartFirstGeneration for `tangsible test`:
+// it spawns the test and holds the terminal back for the first event, at most
+// firstEventWait. A run that ends without any event (molecule rejecting its
+// configuration, say) prints what it wrote and shows no TUI; a slower start
+// gets the TUI with a waiting row. No invocation is recorded in the history:
+// there is no `rerun` of a molecule test yet.
+func StartMoleculeGeneration(roleDir string, args []string, procH *ProcHandle, cleanup func()) (pending *PendingGeneration, showTUI bool, err error) {
+	if cleanup == nil {
+		cleanup = func() {}
+	}
+	childStdout := &gateStdout{}
+	outLog := NewOutputLog()
+	cmd, stdoutCh, stderrLines, runID, err := SpawnMolecule(roleDir, args, procH, outLog, childStdout)
+	if err != nil {
+		return nil, false, err
+	}
+	var first StreamItem
+	var ok bool
+	timer := time.NewTimer(firstEventWait)
+	select {
+	case first, ok = <-stdoutCh:
+		timer.Stop()
+	case <-timer.C:
+		return &PendingGeneration{Cmd: cmd, StdoutCh: stdoutCh, StderrLines: stderrLines, RunID: runID, OutLog: outLog, Waiting: true, gate: childStdout, started: make(chan struct{})}, true, nil
+	}
+	if !ok {
+		cleanup()
+		childStderr := <-stderrLines
+		waitErr := cmd.Wait()
+		outLog.Finish()
+		config.WriteRunStderr(config.TangsibleStatePath, runID, childStderr)
+		for _, l := range DropWarningsRepeatingErrors(childStderr) {
+			fmt.Fprintln(os.Stderr, "[molecule stderr]", l)
+		}
+		printGateStdout(childStdout)
+		if waitErr != nil {
+			fmt.Fprintln(os.Stderr, "molecule exited with error:", waitErr)
+			os.Exit(1)
+		}
+		return nil, false, nil
+	}
+	childStdout.discard()
+	return &PendingGeneration{Cmd: cmd, StdoutCh: stdoutCh, StderrLines: stderrLines, First: first, RunID: runID, OutLog: outLog}, true, nil
+}

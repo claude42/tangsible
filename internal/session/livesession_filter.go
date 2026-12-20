@@ -26,7 +26,7 @@ import (
 // s.currentFilter ever change.
 func (s *liveSession) openFilterDialog() {
 	s.filterDialogOpen = true
-	s.filterDialog.SetText(uikit.FilterDialogText(s.currentFilter))
+	s.filterDialog.SetText(uikit.FilterDialogText(s.currentFilter, s.molecule))
 	s.pages.ShowPage("filter")
 }
 
@@ -85,6 +85,25 @@ func (s *liveSession) closeDialogs() {
 // row stays put, a filter switch never leaves a "row still there, just
 // fall back to it" case to fall back to.
 func (s *liveSession) applyFilter(newFilter uikit.FilterQuery) {
+	s.moveCursorForFilter(newFilter)
+	s.currentFilter = newFilter
+	s.closeDialogs()
+	s.rebuild()
+}
+
+// testsFilterToggled is the filter a press of T in the filter dialog of
+// "tangsible test" selects: the test results, or all again when they are
+// already shown.
+func (s *liveSession) testsFilterToggled() uikit.FilterQuery {
+	if s.currentFilter.Mode == uikit.FilterTests {
+		return uikit.FilterQuery{Mode: uikit.FilterAll}
+	}
+	return uikit.FilterQuery{Mode: uikit.FilterTests}
+}
+
+// moveCursorForFilter is applyFilter's cursor fix-up (see above), also used
+// when rebuild switches the filter itself.
+func (s *liveSession) moveCursorForFilter(newFilter uikit.FilterQuery) {
 	if newFilter != s.currentFilter && !s.following {
 		activeTasks := s.activeTasks()
 		var anchor *playbook.TaskNode
@@ -111,7 +130,4 @@ func (s *liveSession) applyFilter(newFilter uikit.FilterQuery) {
 			}
 		}
 	}
-	s.currentFilter = newFilter
-	s.closeDialogs()
-	s.rebuild()
 }

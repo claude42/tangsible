@@ -147,6 +147,10 @@ func (s *liveSession) handleFilterDialogMouse(event *tcell.EventMouse, action tv
 			s.applyFilter(uikit.FilterQuery{Mode: uikit.FilterChanged})
 		case 5:
 			s.applyFilter(uikit.FilterQuery{Mode: uikit.FilterFailed})
+		case 6:
+			if s.molecule {
+				s.applyFilter(s.testsFilterToggled())
+			}
 		}
 		return nil, action, true
 	}

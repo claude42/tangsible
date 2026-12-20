@@ -25,7 +25,7 @@
 # chased further" heuristic tangsible's own source uses for similar
 # judgment calls.
 
-_tangsible_verbs="run rerun role template host hosts inventory revisit vault ee debug view lint version help"
+_tangsible_verbs="run rerun role template host hosts inventory revisit vault ee debug view lint test version help"
 
 # Every long/short flag ansible-playbook accepts, verbatim from its own
 # --help - tangsible interprets none of these itself, it just forwards
@@ -108,6 +108,9 @@ _tangsible_flags_for_verb()
 		;;
 	lint)
 		echo "$_tangsible_ee_flags"
+		;;
+	test)
+		echo "-s --scenario-name -d --driver-name -p --platform-name --destroy --report --no-report"
 		;;
 	vault)
 		echo "$_tangsible_vault_flags"
@@ -333,6 +336,12 @@ _tangsible()
 		else
 			COMPREPLY=($(compgen -f -- "$cur"))
 			compopt -o filenames 2>/dev/null
+		fi
+		;;
+	test)
+		# tangsible test [-s scenario] [molecule test options ...] [role]
+		if [ "$pos" -eq 0 ]; then
+			COMPREPLY=($(compgen -W "$(_tangsible_roles)" -- "$cur"))
 		fi
 		;;
 	lint)

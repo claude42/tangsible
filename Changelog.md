@@ -4,6 +4,7 @@
 
 ### Added
 
+- `tangsible test` runs a role's Molecule test and shows the stages as a tree with asserts, failures and a summary
 - `tangsible lint` now reports its status to herdr and sends the finished notification
 
 ### Changed

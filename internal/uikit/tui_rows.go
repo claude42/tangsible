@@ -92,16 +92,22 @@ type StatusDividerRowID struct{}
 // in rather than referenced directly, since this package doesn't own that
 // constant (it's an ansible-playbook/main.go concern, not a rendering one).
 func StatusRowText(code int, hadUnreachable bool, userInterruptedCode int) string {
+	return StatusRowTextFor("Playbook", code, hadUnreachable, userInterruptedCode)
+}
+
+// StatusRowTextFor is StatusRowText for a session that is about something
+// other than a playbook: subject names it ("Test").
+func StatusRowTextFor(subject string, code int, hadUnreachable bool, userInterruptedCode int) string {
 	benignHostUnreachable := code == 4 && hadUnreachable
 	switch {
 	case code == 0:
-		return "[" + OutcomeOKColor + "]Playbook completed successfully[-]"
+		return "[" + OutcomeOKColor + "]" + subject + " completed successfully[-]"
 	case benignHostUnreachable:
-		return "[" + StatusBenignColor + "]Playbook completed - one or more hosts were unreachable[-]"
+		return "[" + StatusBenignColor + "]" + subject + " completed - one or more hosts were unreachable[-]"
 	case code == userInterruptedCode:
-		return "[" + OutcomeFailedColor + "]Playbook stopped, press q again to quit tangsible.[-]"
+		return "[" + OutcomeFailedColor + "]" + subject + " stopped, press q again to quit tangsible.[-]"
 	default:
-		return fmt.Sprintf("[%s]Playbook failed (exit code %d)[-]", OutcomeFailedColor, code)
+		return fmt.Sprintf("[%s]%s failed (exit code %d)[-]", OutcomeFailedColor, subject, code)
 	}
 }
 

@@ -51,6 +51,13 @@ type RawEvent struct {
 	Level   string `json:"level"`
 	Message string `json:"message"`
 
+	// Stage is only populated on a "tangsible_molecule_stage" event: the
+	// Molecule stage (create, converge, idempotence, verify, ...) the
+	// ansible-playbook run that follows belongs to. Written by the wrapper
+	// `tangsible test` puts in front of ansible-playbook
+	// (design-docs/Molecule.md), not by the callback plugin.
+	Stage string `json:"stage"`
+
 	// TimestampText is the event's own "_timestamp" (empirically RFC3339
 	// with fractional seconds, e.g. "2026-08-06T12:41:02.439015Z").
 	// Deliberately a plain string, not time.Time: a time.Time field's own

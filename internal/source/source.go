@@ -691,6 +691,19 @@ func TasksOfFile(path string) TaskSourceIndex {
 	return index
 }
 
+// IndexOfDir is the task source index of every YAML file below root
+// (.git and .tangsible left out): the files of a role, for the sessions that
+// show tasks of no one playbook (`tangsible test`).
+func IndexOfDir(root string) TaskSourceIndex {
+	index := TaskSourceIndex{}
+	for _, f := range yamlFilesUnder(root, "") {
+		for k, v := range TasksOfFile(f) {
+			index[k] = v
+		}
+	}
+	return index
+}
+
 // indexFile parses one YAML file, indexes every task it can find in it,
 // and adds every literal tags: value and task name: value it encounters
 // (at any task/block/play level, for tags; per-task, for names) to

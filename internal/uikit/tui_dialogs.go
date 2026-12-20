@@ -96,14 +96,14 @@ func InRect(x, y int, p tview.Primitive) bool {
 // Cancel button in filterFlex (see NewLiveTUI) - Esc/q still work as
 // keyboard shortcuts too, but no longer need a text hint now that there's a
 // clickable affordance for the same action.
-func FilterDialogText(active FilterQuery) string {
+func FilterDialogText(active FilterQuery, tests bool) string {
 	mark := func(mode FilterMode) string {
 		if mode == active.Mode {
 			return "[" + SelectionColor + "]*[-]"
 		}
 		return " "
 	}
-	return fmt.Sprintf(
+	text := fmt.Sprintf(
 		" [::b]Select filter[::-]\n\n"+
 			" %s A - Show all\n"+
 			" %s I - Show interesting tasks\n"+
@@ -111,6 +111,11 @@ func FilterDialogText(active FilterQuery) string {
 			" %s F - Show only failed tasks",
 		mark(FilterAll), mark(FilterInteresting), mark(FilterChanged), mark(FilterFailed),
 	)
+	if tests {
+		// "tangsible test": a toggle, T again goes back to all.
+		text += fmt.Sprintf("\n %s T - Show test results (on/off)", mark(FilterTests))
+	}
+	return text
 }
 
 // TranslateNavAlias maps this app's navigation aliases onto the native

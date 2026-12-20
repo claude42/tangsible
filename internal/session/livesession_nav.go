@@ -33,9 +33,9 @@ func (s *liveSession) expandAll() {
 	// Extends to the recap section too (design-docs/Recap.md), for
 	// consistency with E's own "expand everything" meaning everywhere
 	// else in this app.
-	for _, host := range s.state.AllHosts {
+	for _, host := range s.recapScope().hosts(s.state) {
 		s.recapHostExpanded[host] = true
-		for _, cat := range recapForHost(s.state, host).Categories {
+		for _, cat := range recapForHostIn(s.recapScope(), s.state, host).Categories {
 			s.recapCategoryExpanded[recapCategoryRowID{host: host, label: cat.Label}] = true
 		}
 	}

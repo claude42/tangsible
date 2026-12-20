@@ -264,6 +264,8 @@ func (s *liveSession) handleFilterDialogKey(event *tcell.EventKey) (*tcell.Event
 		s.applyFilter(uikit.FilterQuery{Mode: uikit.FilterChanged})
 	case event.Key() == tcell.KeyRune && event.Rune() == 'f':
 		s.applyFilter(uikit.FilterQuery{Mode: uikit.FilterFailed})
+	case s.molecule && event.Key() == tcell.KeyRune && (event.Rune() == 't' || event.Rune() == 'T'):
+		s.applyFilter(s.testsFilterToggled())
 	}
 	return nil, true
 }

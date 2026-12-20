@@ -136,6 +136,12 @@ type sessionPlan struct {
 	noRerun bool
 	// titleNote is appended to the playbook's name in the top bar.
 	titleNote string
+	// displayName, when set, is the top bar's name instead of the playbook's
+	// and role's (molecule, which has neither).
+	displayName string
+	// sourceRoot, when set, is the directory whose YAML files make the task
+	// source index, in place of the playbook's own tree (molecule).
+	sourceRoot string
 	// debug is a debug session's own setup; the zero value (BPS == nil) for
 	// every other verb.
 	debug debugverb.DebugConfig

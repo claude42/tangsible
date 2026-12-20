@@ -53,7 +53,7 @@ var treeHelp = uikit.HelpScreen{
 			{Keys: "E / C", Desc: "Expand / collapse all. While running, new tasks start the same way"},
 		}},
 		{Title: "Filtering", Entries: []uikit.HelpEntry{
-			{Keys: "f", Desc: "Filter: all / interesting / changed / failed tasks"},
+			{Keys: "f", Desc: "Filter: all / interesting / changed / failed tasks (test: also test results)"},
 			{Keys: "/", Desc: "Show only tasks whose name, source or output contains a text"},
 		}},
 		{Title: "More views", Entries: []uikit.HelpEntry{

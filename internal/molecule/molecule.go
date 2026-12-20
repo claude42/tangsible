@@ -1,0 +1,159 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Package molecule is the pure part of "tangsible test"
+// (design-docs/Molecule.md): the ansible-playbook wrapper that carries
+// tangsible's events out of a `molecule test`, and finding the role and
+// scenario a test is for. Spawning is runner's job, the screen session's.
+package molecule
+
+import (
+	_ "embed"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+//go:embed ansible-playbook.sh
+var wrapperScript []byte
+
+// Names of the environment variables the wrapper reads.
+const (
+	EnvRealAnsible = "TANGSIBLE_MOLECULE_ANSIBLE_PLAYBOOK"
+	EnvPluginDir   = "TANGSIBLE_MOLECULE_PLUGIN_DIR"
+	EnvEventFile   = "TANGSIBLE_EVENT_FILE"
+)
+
+// WriteWrapper writes the wrapper into dir under the name Molecule looks up
+// on PATH.
+func WriteWrapper(dir string) error {
+	return os.WriteFile(filepath.Join(dir, "ansible-playbook"), wrapperScript, 0o700)
+}
+
+// Env is what the molecule process needs on top of its own environment: the
+// wrapper directory first on PATH (path is the current PATH), and the
+// variables the wrapper reads.
+func Env(wrapperDir, path, eventFile, realAnsible, pluginDir string) []string {
+	if path != "" {
+		path = string(os.PathListSeparator) + path
+	}
+	return []string{
+		"PATH=" + wrapperDir + path,
+		EnvEventFile + "=" + eventFile,
+		EnvRealAnsible + "=" + realAnsible,
+		EnvPluginDir + "=" + pluginDir,
+	}
+}
+
+// Args is a parsed `tangsible test` command line.
+type Args struct {
+	// Role is the role argument, "" for none.
+	Role string
+	// Scenario is the -s value, "" for Molecule's own default.
+	Scenario string
+	// Rest is what `molecule test` gets besides the scenario.
+	Rest []string
+}
+
+// valueFlags are the `molecule test` options that take a value, so their
+// value is never taken for the role.
+var valueFlags = map[string]bool{
+	"-s": true, "--scenario-name": true, "-e": true, "--exclude": true,
+	"-d": true, "--driver-name": true, "-p": true, "--platform-name": true,
+	"--destroy": true, "--workers": true,
+}
+
+// ParseArgs splits args into the role, the scenario and the options passed on
+// to `molecule test`. The role may stand anywhere among the options.
+func ParseArgs(args []string) (Args, error) {
+	var a Args
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "-s" || arg == "--scenario-name":
+			if i+1 >= len(args) {
+				return a, fmt.Errorf("%s needs a scenario name", arg)
+			}
+			i++
+			a.Scenario = args[i]
+		case strings.HasPrefix(arg, "--scenario-name="):
+			a.Scenario = strings.TrimPrefix(arg, "--scenario-name=")
+		case strings.HasPrefix(arg, "-"):
+			a.Rest = append(a.Rest, arg)
+			if valueFlags[arg] && i+1 < len(args) {
+				i++
+				a.Rest = append(a.Rest, args[i])
+			}
+		case a.Role == "":
+			a.Role = arg
+		default:
+			return a, fmt.Errorf("unexpected argument %q (one role at most)", arg)
+		}
+	}
+	return a, nil
+}
+
+// RoleDir finds the directory `molecule` has to run in, the one that holds
+// the molecule/ directory. role is a path, or the name of a role under
+// ./roles; "" means the current directory. lookup, if not nil, is asked for a
+// role name found nowhere else (ansible's roles path).
+func RoleDir(role, cwd string, lookup func(name string) string) (string, error) {
+	hasScenarios := func(dir string) bool {
+		st, err := os.Stat(filepath.Join(dir, "molecule"))
+		return err == nil && st.IsDir()
+	}
+	if role == "" {
+		if hasScenarios(cwd) {
+			return cwd, nil
+		}
+		return "", fmt.Errorf("no molecule/ directory in %s: name a role", cwd)
+	}
+	candidates := []string{role, filepath.Join("roles", role)}
+	for _, c := range candidates {
+		if !filepath.IsAbs(c) {
+			c = filepath.Join(cwd, c)
+		}
+		if hasScenarios(c) {
+			return filepath.Clean(c), nil
+		}
+	}
+	if lookup != nil {
+		if d := lookup(role); d != "" && hasScenarios(d) {
+			return d, nil
+		}
+	}
+	return "", fmt.Errorf("role %q not found with a molecule/ directory (looked in ./%s, ./roles/%s)", role, role, role)
+}
+
+// Scenarios lists the scenarios of the role in roleDir: the directories of
+// molecule/ that hold a molecule.yml, sorted.
+func Scenarios(roleDir string) []string {
+	entries, err := os.ReadDir(filepath.Join(roleDir, "molecule"))
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(roleDir, "molecule", e.Name(), "molecule.yml")); err == nil {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	return names
+}

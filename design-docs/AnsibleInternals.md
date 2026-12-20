@@ -61,6 +61,7 @@ out (the Variables tab, #21; debug's variable views, #3/#23) or has its own mini
 | 21 | The variable sources, one at a time: `PlaybookCLI._play_prereqs`, `get_vars_from_path`, `Group`/`Host`/`Role` variable methods, `VARIABLE_PRECEDENCE` | A | `internal/varscrawl/loader.py` | the host views' Variables tab shows the error; or the order is wrong (the check against ansible's own answer marks it) |
 | 23 | Debug hooks: `StrategyBase._queue_task`/`_process_pending_results`/`_execute_meta` (names, parameters), the result object shapes, `PlayIterator._host_states`/`set_state_for_host`, `_play._removed_hosts`, `_tqm._failed_hosts`/`_unreachable_hosts`/`_stats`, `_blocked_hosts`, `TemplateEngine`, `Task.load_data`/`post_validate`/`_validate_register`, `task._parent`/`statically_loaded`/`get_path()` | A | `internal/debughooks/launcher.py` | the launcher reports `unsupported` (exit 125) at start-up and tangsible falls back to the REPL backend; an instance attribute that moved fails the one command (an error reply), not the run |
 | 24 | `ansible-lint`: the `-f json` (code-climate) fields, the debug lines `Examining <path> of type ...` and `Excluded: <path>` of `-vv`, exit codes 0 and 2, `write_list` and `--fix` (a `write_list` in the config fixes on every run; any `--fix` list reformats the files it fixes; only files with findings are changed), the config file names it searches for | B/C/D | `internal/lint` | JSON that does not parse: `lint` shows the error; no `Examining` line: no file is shown as not linted; a config name it searches for that we do not know: its `write_list` stays in the copy and fixes during the lint run (the copy is never the real tree); a fix run that changes nothing: no Fix tab |
+| 25 | Molecule (not ansible-core): one `ansible-playbook` per stage, found through `PATH`, started without inherited fds; `--skip-tags ...molecule-idempotence-notest` marks the idempotence run; a scenario's `ansible.env`/`provisioner.env` replaces `ANSIBLE_CALLBACK_PLUGINS`; the idempotence verdict is Molecule's own | B/C/D | `internal/molecule`, `internal/runner/molecule.go` | no events: the test runs, `tangsible test` shows nothing (or prints Molecule's output when none arrives); a renamed idempotence tag: the second converge is labelled `converge` and its changes are no finding |
 
 ## 1. The callback plugin: hooks and objects (class B, A)
 
@@ -601,3 +602,36 @@ directory (`Linting.md`). Developed against ansible-lint 25.6.1.
   in the copy, so it lands there and goes with it.
 * **Runs on the host.** Not in an execution environment (an EE rarely has
   ansible-lint), so its ansible-core can differ from the one a run uses.
+
+## 25. Molecule (class B/C/D) - `tangsible test`
+
+`internal/molecule` and `internal/runner/molecule.go` run `molecule test`
+(`Molecule.md`). Developed against Molecule 26.12.0 with the podman driver.
+
+* **One ansible-playbook per stage (class D).** Each stage (and `--version`,
+  `--syntax-check`) is a separate process, started with `ansible-playbook`
+  looked up on `PATH`. The wrapper in front of it relies on that lookup.
+* **No inherited fds (class D).** The process Molecule starts has only its own
+  descriptors, so the event fd of the other verbs does not arrive: the events
+  travel over a FIFO (`TANGSIBLE_EVENT_FILE`), as in an execution environment.
+  The variable itself is passed on.
+* **The plugin path (class D).** A scenario's `ansible.env` or
+  `provisioner.env` setting `ANSIBLE_CALLBACK_PLUGINS` replaces the value tangsible
+  puts in molecule's environment. The wrapper adds the plugin directory again.
+* **The stage (class D).** The play's file name (`create.yml`, `converge.yml`,
+  `verify.yml`, `destroy.yml`, also the driver's own playbooks in
+  `molecule_plugins`). The idempotence run is `converge.yml` started with
+  `molecule-idempotence-notest` in `--skip-tags`; the wrapper reads it from its
+  arguments.
+* **The idempotence verdict (class C).** Molecule decides it from the changes
+  of the second run (`CRITICAL Idempotence test failed because of the following
+  tasks`); the playbook itself exits 0. Tangsible does not read that text: it
+  lists the `changed` tasks of the idempotence stage.
+* **Environment of the stages (class D).** `MOLECULE_SCENARIO_NAME`,
+  `MOLECULE_PROJECT_DIRECTORY` and a dozen more `MOLECULE_*` variables reach
+  every run. Not used yet.
+* **Roles (class D).** Molecule runs in the role's directory and wants a
+  `namespace` in `meta/main.yml`; a converge play names the role
+  `namespace.role`.
+* **Options (class B).** `-s`, `--destroy`, `--all` and `--workers` (more than one
+  only for a collection, with `--continue-on-failure`), as of 26.12.0.

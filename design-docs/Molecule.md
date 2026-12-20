@@ -1,6 +1,8 @@
 # Molecule
 
-Status: idea, nothing built.
+Status: first slice built (`tangsible test [-s scenario] [role]`): one
+role and scenario, `molecule test` under the live tree. Everything else below
+is still to do.
 
 ## Situation
 
@@ -37,8 +39,8 @@ failures".
 - **Scenarios:** several per role.
 - **Execution:** serial first. Parallel runs later.
 - **Entry points:** both
-  - `tangsible molecule` without argument: test all roles.
-  - `tangsible molecule <role>`: test one role.
+  - `tangsible test` without argument: test all roles.
+  - `tangsible test <role>`: test one role.
   - keyboard shortcuts in `tangsible role`.
 
 ## Behavior
@@ -146,9 +148,37 @@ Later. Molecule stops at the first error on two levels.
 
 ## First slice
 
-- One role, one scenario, `molecule test` under the existing tree.
-- Stage headers, idempotence view, assert view, summary.
-- Runs are saved, so `revisit` works.
+Built:
+
+- One role, one scenario, `molecule test` under the existing tree
+  (`internal/molecule`, `runner/molecule.go`, `session/plan_molecule.go`).
+- Each stage is a play labelled with the stage name; the tree shows all of
+  them while the test runs. `Tests` (`T` in the filter dialog, a toggle) is a
+  filter for failed tasks, asserts and changes in the idempotence stage. It is
+  off while the test runs: the filter shows the running task and hides every
+  finished one that is no finding, so a running test showed one row at a time
+  and flickered. It switches on when the test is over, unless the user chose a
+  filter meanwhile.
+- End summary: one sentence (assertions run, hosts, time), the stages that ran
+  with their status, and one line per host with ok, skipped and failed. The
+  host lines count the assertions only (`recapScope`); localhost, the
+  controller, is left out.
+- The wrapper on `PATH` carries the events (see Architecture).
+- `testdata/molecule` holds the fixtures and one recorded run of each scenario;
+  `session/molecule_summary_test.go` replays them.
+
+Not built:
+
+- The `role` shortcuts, the no-argument all-roles mode, the roles-by-scenarios
+  table.
+- Re-run (`r`): the plan has none. The invocation is not recorded in the
+  history either, so `revisit` cannot list the run (the run itself is saved
+  under `.tangsible/runs`).
+- JUnit and plain-text output.
+- Molecule's own stderr (its log) is not shown in the tree, only in the `o`
+  view; it is not printed after exit either.
+- Collections (`extensions/molecule`), the `MOLECULE_*` variables, the `--all`
+  and `--destroy never` options as features of their own.
 
 Later: the all-roles matrix, JUnit and plain-text output, parallel runs,
 docker, `tox-ansible` integration.

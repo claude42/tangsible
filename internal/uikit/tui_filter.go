@@ -33,6 +33,9 @@ const (
 	FilterChanged
 	FilterFailed
 	FilterSearch // Filters.md's "Contents"/M filter - see filterQuery.search
+	// FilterTests is the Molecule sessions' test view (Molecule.md): failed
+	// tasks, asserts, and the changes of the idempotence stage.
+	FilterTests
 )
 
 // FilterQuery is the main tree's complete currently active filter: the
@@ -62,6 +65,8 @@ func (q FilterQuery) label() string {
 		return "Changed"
 	case FilterFailed:
 		return "Failed"
+	case FilterTests:
+		return "Tests"
 	case FilterSearch:
 		return fmt.Sprintf("Search: %q", q.Search)
 	default:
@@ -232,11 +237,26 @@ func TaskVisible(t *playbook.TaskNode, q FilterQuery, sourceIndex map[string]str
 	case FilterInteresting:
 		return failed || changed || TaskHasAnyWarning(t) || TaskHasAnyStderr(t) ||
 			TaskHasDebugMessage(t) || TaskIsMetaFlow(t, sourceIndex)
+	case FilterTests:
+		return failed || TaskIsAssert(t) || (t.Stage == "idempotence" && changed)
 	case FilterSearch:
 		return TaskMatchesSearch(t, q.Search, sourceIndex)
 	default:
 		return true
 	}
+}
+
+// TaskIsAssert reports whether t is an assert task: the module of any of its
+// host results is assert (the result's "action", as Ansible reported it, so
+// ansible.builtin.assert or the short name).
+func TaskIsAssert(t *playbook.TaskNode) bool {
+	for host := range t.Raw {
+		switch TaskAction(t, host) {
+		case "ansible.builtin.assert", "ansible.legacy.assert", "assert":
+			return true
+		}
+	}
+	return false
 }
 
 // AllTasks returns every task across every play, in run order (play order,

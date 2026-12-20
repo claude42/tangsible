@@ -930,3 +930,38 @@ func TestOutcomeString(t *testing.T) {
 		})
 	}
 }
+
+// "tangsible test": every ansible-playbook run of a Molecule test is its
+// own play list in one stream, and the idempotence run plays converge.yml
+// again - the stage marker is what tells the two apart.
+func TestApplyMoleculeStageLabelsPlays(t *testing.T) {
+	s := &PlaybookState{}
+	for _, stage := range []string{"create", "converge", "idempotence"} {
+		s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: stage})
+		name := "Converge"
+		if stage == "create" {
+			name = "Create"
+		}
+		s.Apply(playStartEvent(name))
+		s.Apply(taskStartEvent("id-"+stage, "t", "/p/"+stage+".yml:3"))
+	}
+	var got []string
+	for _, p := range s.Plays {
+		got = append(got, p.Stage+"/"+p.Name)
+	}
+	want := []string{"create/Create", "converge/Converge", "idempotence/Converge"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("plays = %v, want %v", got, want)
+	}
+}
+
+func TestResetClearsMoleculeStage(t *testing.T) {
+	s := &PlaybookState{}
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "verify"})
+	s.Reset()
+	s.Apply(playStartEvent("P"))
+	s.Apply(taskStartEvent("a", "t", "/p.yml:1"))
+	if got := s.Plays[0].Stage; got != "" {
+		t.Fatalf("stage after Reset = %q, want empty", got)
+	}
+}

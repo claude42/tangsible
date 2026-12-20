@@ -60,6 +60,7 @@ Working with Ansible often means juggling commands, scrolling through output, ad
 - **Test roles in isolation** without having to create a temporary playbook.
 - **Render and debug Jinja2 templates** using Ansible's own templating system and the variables of an actual inventory host. Edit the template and render it again interactively.
 - **Manage encrypted variables.** Add, edit, remove or rekey individual Ansible Vault-encrypted variables without manually handling encrypted strings.
+- **Run a role's Molecule test.** See the stages of `molecule test` as a tree that shows failed tasks, asserts and idempotence changes at the end, with a summary.
 - **Lint a project.** Browse the YAML files of a project in a tree marked with `ansible-lint` findings, edit a file and lint it again, preview and apply fixes.
 
 ### Work with execution environments
@@ -179,6 +180,7 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible inventory` | Explore the inventory as a tree |
 | `tangsible vault` | Edit individual encrypted variables |
 | `tangsible lint` | Lint a project's YAML files with ansible-lint and browse the findings |
+| `tangsible test` | Run a role's Molecule test and browse the results |
 | `tangsible ee init` | Generate an execution-environment definition from a playbook |
 | `tangsible ee verify` | Build and check an EE definition against a playbook |
 | `tangsible ee build` | Build an execution-environment image |
@@ -293,6 +295,16 @@ tangsible role <role-name>
 Tangsible creates the temporary playbook wrapper needed to run the role against `hosts: all`. Normal Ansible options such as `-i` and `-l` can be used to select the target hosts.
 
 Roles can be found in the project's `roles` directory or on Ansible's configured roles path. Roles in collections can be specified as `namespace.collection.role`.
+
+### Run a role's Molecule test
+
+```sh
+tangsible test [-s <scenario>] [<role>]
+```
+
+Runs `molecule test` for the role (a path, a name in `roles`, or the current directory) and shows the stages (create, converge, idempotence, verify, destroy, ...) as a tree. All stages stay in the tree. When the test is over it shows only the test results: failed tasks, asserts, and the tasks that still changed something in the idempotence stage; `f` then `T` switches this on and off. A summary at the end lists the stages and, per host, the assertions that were ok, skipped and failed.
+
+`molecule` must be installed. Playbook verifiers only; there is no re-run yet.
 
 ### Render and debug a Jinja2 template
 

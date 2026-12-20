@@ -62,6 +62,9 @@ The verb *run* is optional: an invocation whose first argument is not a verb is 
 *tangsible-lint*(1)
 	Lint a project's YAML files with ansible-lint and browse the findings.
 
+*tangsible-test*(1)
+	Run a role's Molecule test and browse the results.
+
 *tangsible-ee*(1)
 	Draft an execution-environment.yml (*ee init*), build it into a throw-away image and check it (*ee verify*), build it (*ee build*), push the image (*ee push*), or show what an image contains (*ee inspect*).
 
@@ -212,4 +215,4 @@ image per invocation; see *tangsible-run*(1). Keys:
 
 # SEE ALSO
 
-*ansible-playbook*(1), *tangsible-run*(1), *tangsible-rerun*(1), *tangsible-role*(1), *tangsible-template*(1), *tangsible-host*(1), *tangsible-hosts*(1), *tangsible-inventory*(1), *tangsible-revisit*(1), *tangsible-vault*(1), *tangsible-debug*(1), *tangsible-view*(1), *tangsible-lint*(1), *tangsible-ee*(1)
+*ansible-playbook*(1), *tangsible-run*(1), *tangsible-rerun*(1), *tangsible-role*(1), *tangsible-template*(1), *tangsible-host*(1), *tangsible-hosts*(1), *tangsible-inventory*(1), *tangsible-revisit*(1), *tangsible-vault*(1), *tangsible-debug*(1), *tangsible-view*(1), *tangsible-lint*(1), *tangsible-test*(1), *tangsible-ee*(1)

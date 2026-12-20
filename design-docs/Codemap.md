@@ -185,6 +185,18 @@ the findings in a file tree.
   `MergeFile` (a one-file re-lint into the result).
 - **helptables.go** - bottom bar and help table.
 
+## internal/molecule
+
+Pure part of `tangsible test` (`design-docs/Molecule.md`).
+
+- **molecule.go** - `ParseArgs` (role, `-s`, options passed to `molecule
+  test`), `RoleDir`/`Scenarios` (find the role with a `molecule/`
+  directory and its scenarios), `WriteWrapper`/`Env` (the wrapper dir first on
+  `PATH` and the variables it reads).
+- **ansible-playbook.sh** - the embedded wrapper Molecule runs instead of
+  `ansible-playbook`: announces the stage on the event FIFO, adds the plugin
+  directory and `--diff`, runs the real one.
+
 ## internal/eeinit
 
 `tangsible ee init` (`design-docs/EEInit.md`): drafts an
@@ -501,6 +513,9 @@ run/rerun/role session and by revisit's own rerun.
   FIFO and engine command (`newEERun`, built by `internal/ee`),
   `NewToolCommand` (every one-shot ansible tool run, host or EE),
   `KillActiveContainer`.
+- **molecule.go** - `SpawnMolecule`/`StartMoleculeGeneration`: `molecule test`
+  as a generation (wrapper on `PATH`, event FIFO), with `StartFirstGeneration`'s
+  first-event wait.
 - **eehook.go** - `NewEEHookRun`: a debug generation's container command
   (launcher mode of `ee.Build`) and our ends of its three FIFOs.
 - **capture.go** - `Capture`/`SetCapture`: with it set, `SpawnGeneration`
@@ -634,6 +649,9 @@ thin constructor/wiring shell.
   first generation, `requestRerun`, `NewLiveTUI`, the tail after `app.Run()`
   returns. Everything verb-specific is in the plan functions. Called by root
   `main.go`.
+- **plan_molecule.go**, **molecule_summary.go** - `tangsible test`'s plan (role, scenario,
+  source index of the role's files, no `r`) and the end summary
+  (`moleculeResultOf`: stages with their status, assert counts).
 - **plan.go**, **plan_view.go**, **plan_debug.go**, **plan_role.go**, **plan_rerun.go**, **plan_run.go** - what
   a verb's preparation hands to `Main`: `sessionPlan` (playbook, original
   args, seeded state, view data, the debug setup, the role name, the first

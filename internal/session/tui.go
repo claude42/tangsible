@@ -63,6 +63,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.playbookName = playbookName
 	s.stats.csvName = statsCSVName
 	s.isRole = isRole
+	s.molecule = c.Molecule
 	s.procH = procH
 	s.processDone = processDone
 	s.quitting = quitting
@@ -210,7 +211,9 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// moved out of this constructor along with the closures that used to
 	// read them here.
 	s.currentFilter = uikit.FilterQuery{Mode: uikit.FilterAll} // see Filters.md; the
-	// two dialogs below are the only writers.
+	// two dialogs below are the only writers. (A molecule session starts with
+	// All too: the Tests filter hides every finished task that is not a
+	// finding, so a running test would show one row at a time.)
 	//
 	// The filter (a/c/f) and search (/) dialogs are two separate modals,
 	// not one combined one (reworked from an earlier single-dialog design
@@ -757,7 +760,11 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.pages.AddPage("stdout", stdoutFlex, true, false)
 	s.pages.AddPage("stats", statsFlex, true, false)
 	s.initStatsExportDialog()
-	s.pages.AddPage("filter", uikit.CenteredModal(s.filterFlex, 46, 11), true, false)
+	filterHeight := 11
+	if s.molecule {
+		filterHeight++ // the Tests row
+	}
+	s.pages.AddPage("filter", uikit.CenteredModal(s.filterFlex, 46, filterHeight), true, false)
 	s.pages.AddPage("search", uikit.CenteredModal(s.searchDialogFlex, 46, 11), true, false)
 	// Sized for the max case (all three checkboxes present: 7 form items,
 	// up from the original 5) - a little empty space in the modal when

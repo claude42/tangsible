@@ -1,0 +1,188 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//go:build e2e
+
+// End-to-end tests for `tangsible test` (design-docs/Molecule.md), sharing
+// e2e/rerun_test.go's tmux harness. They run real Molecule tests with the
+// podman driver against testdata/molecule: needs molecule, podman and a local
+// image with Python (TANGSIBLE_MOLECULE_IMAGE, default
+// localhost/debian-python:13; the tests skip when it is missing).
+package e2e
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// moleculeProject copies testdata/molecule/spikerole to <tmp>/roles/spikerole
+// with the scenarios' image replaced by image, and returns <tmp>.
+func moleculeProject(t *testing.T, image string) string {
+	t.Helper()
+	project := t.TempDir()
+	src := filepath.Join(repoRoot(t), "testdata", "molecule", "spikerole")
+	dstRoot := filepath.Join(project, "roles", "spikerole")
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		dst := filepath.Join(dstRoot, rel)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if filepath.Base(path) == "molecule.yml" {
+			data = []byte(strings.ReplaceAll(string(data), "localhost/debian-python:13", image))
+		}
+		return os.WriteFile(dst, data, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return project
+}
+
+// startMolecule runs `tangsible test spikerole -s <scenario>` in a tmux
+// pane and returns the session and the screen once the test is over and the
+// view is scrolled to the end, where endNeedle (a line of the summary) is.
+func startMolecule(t *testing.T, scenario, endNeedle string) (*tmuxSession, string) {
+	t.Helper()
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("%s cd %s && %s test spikerole -s %s", sameEnvAsTest(), shellQuote(project), shellQuote(bin), scenario), "Enter")
+	s.waitFor("Test ", 240*time.Second)
+	// The whole tree is on screen, the summary below it: scroll to the end.
+	s.send("End")
+	return s, s.waitFor(endNeedle, 30*time.Second)
+}
+
+// sameEnvAsTest is a shell prefix that gives the pane the variables podman and
+// molecule read as this process has them: a tmux server started elsewhere keeps
+// its own (a different XDG_DATA_HOME hides the images, say).
+func sameEnvAsTest() string {
+	var b strings.Builder
+	for _, name := range []string{"HOME", "PATH", "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "DBUS_SESSION_BUS_ADDRESS"} {
+		if v, ok := os.LookupEnv(name); ok {
+			fmt.Fprintf(&b, "export %s=%s; ", name, shellQuote(v))
+		} else {
+			fmt.Fprintf(&b, "unset %s; ", name)
+		}
+	}
+	return b.String()
+}
+
+// A failing assert: the finished test shows the test results by default
+// (the filter dialog's T toggles them off); the summary names the failed stage
+// and counts the assertions per host, without localhost.
+func TestE2E_Molecule_AssertFailure(t *testing.T) {
+	s, screen := startMolecule(t, "assertfail", "Ran 2 assertions")
+	for _, want := range []string{
+		"Filter: Tests", "verify · Verify", "First assert passes", "Content is wrong", "content should have been world",
+		"Test failed", "Ran 2 assertions on 1 host", "✗ verify", "1 task failed",
+		"instance-assertfail : ok=1  skipped=0  failed=1",
+	} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("screen lacks %q:\n%s", want, screen)
+		}
+	}
+	for _, unwanted := range []string{"create · Create", "converge · Converge", "Not reached", "changed=", "unreachable="} {
+		if strings.Contains(screen, unwanted) {
+			t.Errorf("the finished test shows %q:\n%s", unwanted, screen)
+		}
+	}
+	if lineStartingWith(screen, "localhost") != "" {
+		t.Errorf("the summary lists localhost:\n%s", screen)
+	}
+
+	s.send("f")
+	s.waitFor("T - Show test results (on/off)", 5*time.Second)
+	s.send("T")
+	s.waitFor("Filter: All", 5*time.Second)
+	s.send("Home")
+	all := s.waitFor("create · Create", 5*time.Second)
+	for _, want := range []string{"destroy · Destroy", "create · Create"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("with the filter off the tree lacks %q:\n%s", want, all)
+		}
+	}
+	s.send("q")
+}
+
+// lineStartingWith returns the first line of text that begins with prefix
+// (leading blanks ignored), or "".
+func lineStartingWith(text, prefix string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), prefix) {
+			return l
+		}
+	}
+	return ""
+}
+
+// A task that changes in the second converge: the idempotence stage fails
+// without any failed task.
+func TestE2E_Molecule_IdempotenceFailure(t *testing.T) {
+	s, screen := startMolecule(t, "idem", "1 task changed")
+	for _, want := range []string{"idempotence · Converge", "Not idempotent command", "✗ idempotence", "1 task changed", "✓ converge"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("screen lacks %q:\n%s", want, screen)
+		}
+	}
+	s.send("q")
+}
+
+// A passing test: every stage is marked, and quitting ends tangsible without
+// printing Molecule's output to the terminal.
+func TestE2E_Molecule_Passes(t *testing.T) {
+	s, screen := startMolecule(t, "default", "Ran 2 assertions")
+	for _, want := range []string{"Test completed successfully", "✓ verify", "instance : ok=2  skipped=0  failed=0"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("screen lacks %q:\n%s", want, screen)
+		}
+	}
+	if strings.Contains(screen, "✗") {
+		t.Errorf("a passing test shows a failed stage:\n%s", screen)
+	}
+	s.send("q")
+	s.waitForAbsence("Test completed successfully", 10*time.Second)
+	left := s.capture()
+	for _, unwanted := range []string{"INFO ", "WARNING ", "scenario test matrix", "PLAY ["} {
+		if strings.Contains(left, unwanted) {
+			t.Errorf("quitting prints Molecule's output (%q) to the terminal:\n%s", unwanted, left)
+		}
+	}
+}

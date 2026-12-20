@@ -1,0 +1,52 @@
+tangsible-test(1) "Tangsible" "Tangsible Manual"
+
+# NAME
+
+tangsible-test - run a role's Molecule test and browse the results
+
+# SYNOPSIS
+
+*tangsible test* [-s _scenario_] [_molecule test options_ ...] [_role_]
+
+# DESCRIPTION
+
+*test* runs *molecule test* for a role and shows the run as a tree, like
+*tangsible-run*(1). Each Molecule stage (*create*, *converge*, *idempotence*,
+*verify*, *destroy*, ...) is a play of the tree, labelled with the stage.
+
+_role_ is a path or the name of a role in *./roles* or on Ansible's roles path.
+Without it, the current directory must be a role with a *molecule* directory.
+*-s* names the scenario; without it Molecule runs its *default* scenario. Other
+options are passed to *molecule test*. *molecule* and *ansible-playbook* must be
+installed.
+
+The tree shows every task of every stage. When the test is over, it switches
+to the test results: failed tasks, assert tasks, and the tasks that changed
+something in the *idempotence* stage. *f* then *T* switches this on and off. A
+summary lists the stages that ran, which passed, and for each host how many
+assertions were ok, skipped and failed.
+
+Everything else of the tree works as in *tangsible-run*(1), except that there is
+no re-run yet. *o* shows Molecule's own output.
+
+# KEY BINDINGS
+
+As in *tangsible-run*(1), and in the filter dialog (*f*):
+
+*T*
+	Show test results (failed tasks, asserts, idempotence changes) or all tasks.
+
+# EXIT STATUS
+
+*0*
+	The test passed.
+
+*1*
+	The test failed or Molecule could not run.
+
+*2*
+	Usage error.
+
+# SEE ALSO
+
+*tangsible*(1), *tangsible-run*(1), *tangsible-role*(1), *molecule*(1)

@@ -1,0 +1,182 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package molecule
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestParseArgs(t *testing.T) {
+	cases := []struct {
+		name string
+		in   []string
+		want Args
+		err  bool
+	}{
+		{"empty", nil, Args{}, false},
+		{"role", []string{"web"}, Args{Role: "web"}, false},
+		{"scenario then role", []string{"-s", "idem", "web"}, Args{Role: "web", Scenario: "idem"}, false},
+		{"role then scenario", []string{"web", "--scenario-name", "idem"}, Args{Role: "web", Scenario: "idem"}, false},
+		{"scenario with equals", []string{"--scenario-name=idem"}, Args{Scenario: "idem"}, false},
+		{"value of a passed option is not the role", []string{"--destroy", "never", "web"}, Args{Role: "web", Rest: []string{"--destroy", "never"}}, false},
+		{"boolean option passes on", []string{"--no-report", "web"}, Args{Role: "web", Rest: []string{"--no-report"}}, false},
+		{"two roles", []string{"a", "b"}, Args{Role: "a"}, true},
+		{"scenario without a name", []string{"-s"}, Args{}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := ParseArgs(c.in)
+			if (err != nil) != c.err {
+				t.Fatalf("err = %v, want error: %v", err, c.err)
+			}
+			if err == nil && !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func mkRole(t *testing.T, dir string, scenarios ...string) {
+	t.Helper()
+	for _, s := range scenarios {
+		d := filepath.Join(dir, "molecule", s)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "molecule.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRoleDir(t *testing.T) {
+	root := t.TempDir()
+	mkRole(t, filepath.Join(root, "roles", "web"), "default")
+	mkRole(t, filepath.Join(root, "other"), "default")
+	elsewhere := filepath.Join(t.TempDir(), "far")
+	mkRole(t, elsewhere, "default")
+
+	check := func(role, cwd string, lookup func(string) string, want string) {
+		t.Helper()
+		got, err := RoleDir(role, cwd, lookup)
+		if want == "" {
+			if err == nil {
+				t.Fatalf("RoleDir(%q) = %q, want an error", role, got)
+			}
+			return
+		}
+		if err != nil || got != want {
+			t.Fatalf("RoleDir(%q) = %q, %v; want %q", role, got, err, want)
+		}
+	}
+	check("web", root, nil, filepath.Join(root, "roles", "web"))
+	check("other", root, nil, filepath.Join(root, "other"))
+	check(elsewhere, root, nil, elsewhere)
+	check("", filepath.Join(root, "other"), nil, filepath.Join(root, "other"))
+	check("", root, nil, "")
+	check("nope", root, nil, "")
+	check("far", root, func(string) string { return elsewhere }, elsewhere)
+	check("web", root, func(string) string { return "" }, filepath.Join(root, "roles", "web"))
+}
+
+func TestScenarios(t *testing.T) {
+	dir := t.TempDir()
+	mkRole(t, dir, "idem", "default")
+	if err := os.MkdirAll(filepath.Join(dir, "molecule", "notascenario"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := Scenarios(dir), []string{"default", "idem"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Scenarios = %v, want %v", got, want)
+	}
+	if got := Scenarios(t.TempDir()); got != nil {
+		t.Fatalf("Scenarios of a directory without molecule/ = %v", got)
+	}
+}
+
+// fakeAnsible stands in for the real ansible-playbook: it records its
+// arguments and the plugin path it was given.
+const fakeAnsible = `#!/bin/sh
+{ printf 'ARGS:'; for a in "$@"; do printf ' [%s]' "$a"; done; echo; echo "PLUGINS:$ANSIBLE_CALLBACK_PLUGINS"; } >> "$FAKE_LOG"
+`
+
+// runWrapper runs the wrapper with args (and an extra ANSIBLE_CALLBACK_PLUGINS
+// as a scenario's env would set it) and returns what reached the event file
+// and what the fake ansible-playbook saw.
+func runWrapper(t *testing.T, plugins string, args ...string) (events, seen string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := WriteWrapper(dir); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(dir, "real")
+	if err := os.WriteFile(real, []byte(fakeAnsible), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	eventFile := filepath.Join(dir, "events")
+	log := filepath.Join(dir, "log")
+	cmd := exec.Command(filepath.Join(dir, "ansible-playbook"), args...)
+	cmd.Env = append([]string{"PATH=/usr/bin:/bin", "FAKE_LOG=" + log, "ANSIBLE_CALLBACK_PLUGINS=" + plugins},
+		EnvEventFile+"="+eventFile, EnvRealAnsible+"="+real, EnvPluginDir+"=/tangsible/plugin")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("wrapper: %v\n%s", err, out)
+	}
+	ev, _ := os.ReadFile(eventFile)
+	lg, _ := os.ReadFile(log)
+	return string(ev), string(lg)
+}
+
+func TestWrapperAnnouncesStageFromPlaybookName(t *testing.T) {
+	ev, seen := runWrapper(t, "", "--inventory", "/i", "--skip-tags", "molecule-notest,notest", "/p/molecule/default/converge.yml")
+	if want := `{"_event":"tangsible_molecule_stage","stage":"converge"}` + "\n"; ev != want {
+		t.Fatalf("events = %q, want %q", ev, want)
+	}
+	if !strings.Contains(seen, "[/p/molecule/default/converge.yml] [--diff]") {
+		t.Fatalf("real ansible-playbook saw %q: want the arguments unchanged, then --diff", seen)
+	}
+}
+
+func TestWrapperRecognisesIdempotenceRun(t *testing.T) {
+	ev, _ := runWrapper(t, "", "--skip-tags", "molecule-notest,notest,molecule-idempotence-notest", "/p/converge.yml")
+	if !strings.Contains(ev, `"stage":"idempotence"`) {
+		t.Fatalf("events = %q, want stage idempotence", ev)
+	}
+}
+
+func TestWrapperAddsPluginDirToAScenariosOwn(t *testing.T) {
+	_, seen := runWrapper(t, "/scenario/plugins", "/p/verify.yml")
+	if !strings.Contains(seen, "PLUGINS:/tangsible/plugin:/scenario/plugins") {
+		t.Fatalf("saw %q, want tangsible's directory in front of the scenario's", seen)
+	}
+	_, seen = runWrapper(t, "/tangsible/plugin:/x", "/p/verify.yml")
+	if !strings.Contains(seen, "PLUGINS:/tangsible/plugin:/x\n") {
+		t.Fatalf("saw %q, want the directory not added twice", seen)
+	}
+}
+
+func TestWrapperLeavesSyntaxCheckAndVersionAlone(t *testing.T) {
+	ev, seen := runWrapper(t, "", "--syntax-check", "/p/converge.yml")
+	if ev != "" || !strings.Contains(seen, "[--syntax-check]") {
+		t.Fatalf("syntax check: events %q, saw %q; want no stage, the run passed on", ev, seen)
+	}
+	ev, seen = runWrapper(t, "", "--version")
+	if ev != "" || !strings.Contains(seen, "ARGS: [--version]\n") {
+		t.Fatalf("--version: events %q, saw %q", ev, seen)
+	}
+}

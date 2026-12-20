@@ -301,7 +301,7 @@ func Main(build BuildInfo) {
 			// What a verb is doing once it has its passwords: run and role
 			// start at once, rerun and debug wait for the user.
 			settled := herdr.Idle
-			if v == config.VerbRun || v == config.VerbRole {
+			if v == config.VerbRun || v == config.VerbRole || v == config.VerbTest {
 				settled = herdr.Working
 				herdrReporter.Report(settled, "")
 			}
@@ -328,6 +328,8 @@ func Main(build BuildInfo) {
 		planVerb = planRun
 	case config.VerbRole:
 		planVerb = planRole
+	case config.VerbTest:
+		planVerb = planMolecule
 	case config.VerbDebug:
 		planVerb = planDebug
 	case config.VerbRerun:
@@ -361,8 +363,17 @@ func Main(build BuildInfo) {
 	// playbook path/parse error doesn't pay for it - "rerun" has no such
 	// gate to be after (see pending's own case above), so it's simply
 	// built before anything else instead.
-	sourceIndex, knownTags, _ := source.BuildTaskSourceIndex(plan.playbook)
-	knownPlayNames := source.ListTopLevelPlayNames(plan.playbook)
+	var (
+		sourceIndex    source.TaskSourceIndex
+		knownTags      []string
+		knownPlayNames []string
+	)
+	if plan.sourceRoot != "" {
+		sourceIndex = source.IndexOfDir(plan.sourceRoot)
+	} else {
+		sourceIndex, knownTags, _ = source.BuildTaskSourceIndex(plan.playbook)
+		knownPlayNames = source.ListTopLevelPlayNames(plan.playbook)
+	}
 	// knownGroups backs the re-run dialog's own "Limit hosts to:" field
 	// autocomplete alongside its live state.AllHosts (rerunFieldSync.
 	// matchHosts) - unlike AllHosts, group names are never reported by any
@@ -378,12 +389,14 @@ func Main(build BuildInfo) {
 	// within the first moments just gets no suggestion yet.
 	var knownGroups atomic.Pointer[[]string]
 	invArgs := plan.originalArgs.Rest
-	go func() {
-		if raw, err := inventory.ListInventoryRaw(invArgs); err == nil {
-			groups := inventory.LimitNames(raw)
-			knownGroups.Store(&groups)
-		}
-	}()
+	if plan.sourceRoot == "" { // molecule has no re-run dialog to suggest groups for
+		go func() {
+			if raw, err := inventory.ListInventoryRaw(invArgs); err == nil {
+				groups := inventory.LimitNames(raw)
+				knownGroups.Store(&groups)
+			}
+		}()
+	}
 	if plan.spawnPlaybook != plan.playbook {
 		// "--start-at-play" spawns this first generation against a trimmed
 		// copy, not playbook itself - every RawEvent.Task.Path for a task
@@ -535,6 +548,9 @@ func Main(build BuildInfo) {
 		displayName = plan.roleName
 		targetPlaybook, targetRole = "", plan.roleName
 	}
+	if plan.displayName != "" {
+		displayName = plan.displayName
+	}
 	// startWithRerunDialog is normally just "nothing has spawned yet"
 	// (pending == nil) - true for "rerun" always, and for "run"/"role"
 	// exactly when showDialog deferred the spawn below. An idle session
@@ -545,7 +561,7 @@ func Main(build BuildInfo) {
 	startWithRerunDialog := plan.pending == nil && !plan.idle
 	applyColors() // collects the terminal's answer if color_scheme = "auto" - see above
 	app, applyLive := NewLiveTUI(tuiconfig.Config{
-		State: state, PlaybookName: displayName, IsRole: plan.roleName != "",
+		State: state, PlaybookName: displayName, IsRole: plan.roleName != "", Molecule: plan.sourceRoot != "",
 		ProcH: &procH, ProcessDone: &processDone, Quitting: &quitting,
 		ExitCode: &exitCode, LastStderr: &lastStderr, OutLog: &outLog, ProgH: &progH,
 		SourceIndex: sourceIndex,
@@ -612,10 +628,18 @@ func Main(build BuildInfo) {
 	// here specifically because that generation's own JSON events (the
 	// same data behind those [WARNING]: lines) got saved to a run log and
 	// stay reachable via "tangsible revisit" even after this session ends.
+	// Molecule's stderr is its own log, all of it in the o view: never
+	// dumped here.
+	tool := "ansible-playbook"
+	dumpStderr := true
+	if plan.sourceRoot != "" {
+		tool = "molecule"
+		dumpStderr = false
+	}
 	for _, o := range all {
-		if o.ExitCode != runner.AnsibleUserInterruptedExitCode {
+		if o.ExitCode != runner.AnsibleUserInterruptedExitCode && dumpStderr {
 			for _, l := range runner.FilterRedundantWarnings(o.ChildStderr) {
-				fmt.Fprintln(os.Stderr, "[ansible-playbook stderr]", l)
+				fmt.Fprintln(os.Stderr, "["+tool+" stderr]", l)
 			}
 		}
 	}
@@ -660,7 +684,7 @@ func Main(build BuildInfo) {
 	// can't silently drift apart on what "failed" means.
 	final := all[len(all)-1]
 	if uikit.GenuineFailure(final.ExitCode, state.HadUnreachable, runner.AnsibleUserInterruptedExitCode) {
-		fmt.Fprintln(os.Stderr, "ansible-playbook exited with error:", final.WaitErr)
+		fmt.Fprintln(os.Stderr, tool+" exited with error:", final.WaitErr)
 		exitCleanly(1)
 	}
 	// A user-interrupted run (exit 99) or a benign "some host(s) were

@@ -51,6 +51,9 @@ func (o Outcome) String() string {
 
 type TaskNode struct {
 	Name string
+	// Stage is the Molecule stage of the play the task belongs to (see
+	// PlayNode.Stage); empty outside "tangsible test".
+	Stage string
 	// Path is the task's own source location ("<absolute file>:<line>"),
 	// straight from the starting event's own task.path - used by
 	// tui.go's output drill-down view to look up the task's raw source
@@ -265,7 +268,10 @@ func (t *TaskNode) Counts() (ok, changed, skipped, failed, unreachable int) {
 }
 
 type PlayNode struct {
-	Name  string
+	Name string
+	// Stage is the Molecule stage this play ran in ("converge",
+	// "idempotence", ...), empty outside "tangsible test".
+	Stage string
 	Tasks []*TaskNode
 
 	// tasksByPath indexes this play's own Tasks by source path (file:line),
@@ -311,6 +317,9 @@ type PlaybookState struct {
 	HadUnreachable bool
 
 	pendingPlayName string
+	// pendingStage is the Molecule stage announced by the latest
+	// tangsible_molecule_stage event; plays created after it carry it.
+	pendingStage string
 
 	// located are the controller-side messages that name their source
 	// ("Origin: file:line:col") and so belong to the task defined there,
@@ -362,6 +371,7 @@ func (s *PlaybookState) Reset() {
 	s.AllHosts = nil
 	s.HadUnreachable = false
 	s.pendingPlayName = ""
+	s.pendingStage = ""
 	s.currentPlay = nil
 	s.tasksByID = nil
 }
@@ -422,7 +432,7 @@ func (s *PlaybookState) findOrCreateTask(ev RawEvent, host string) *TaskNode {
 		return nil
 	}
 	if s.currentPlay == nil {
-		s.currentPlay = &PlayNode{Name: s.pendingPlayName}
+		s.currentPlay = &PlayNode{Name: s.pendingPlayName, Stage: s.pendingStage}
 		s.Plays = append(s.Plays, s.currentPlay)
 		if s.OnPlayAdded != nil {
 			s.OnPlayAdded(s.currentPlay)
@@ -452,6 +462,7 @@ func (s *PlaybookState) findOrCreateTask(ev RawEvent, host string) *TaskNode {
 	}
 	t := &TaskNode{
 		Name:      ev.Task.Name,
+		Stage:     s.currentPlay.Stage,
 		Path:      ev.Task.Path,
 		IsHandler: ev.Task.IsHandler,
 		StartedAt: ev.Timestamp(),
@@ -512,6 +523,12 @@ func (s *PlaybookState) Apply(ev RawEvent) {
 	// something else's data.
 	case "v2_playbook_on_task_start", "v2_playbook_on_handler_task_start":
 		s.findOrCreateTask(ev, "")
+
+	// "tangsible test": the next ansible-playbook run is this Molecule
+	// stage's (the stage is not in ansible's own events: the idempotence run
+	// plays converge.yml again).
+	case "tangsible_molecule_stage":
+		s.pendingStage = ev.Stage
 
 	// A warning ansible-core printed itself (no result carries it): a
 	// notice on the task it names, silently dropped when that task isn't

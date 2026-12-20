@@ -383,6 +383,9 @@ spec). A plain menu (A/I/C/F) plus a Cancel button - no text entry.
               warning, a debug message, or a meta end_play/end_host) / show only tasks with a changed host / show only
               tasks with a failed-or-unreachable host. Applies
               immediately and closes the dialog.
+* T          - `tangsible test` only: toggle the test results (failed tasks,
+              asserts, and the changes of the idempotence stage; on by
+              itself when the test is over; `Molecule.md`)
 * Esc / q    - close the dialog, no change to the active filter
 * Ctrl-C     - close the dialog *and* quit/interrupt the playbook, same as
               Ctrl-C always does outside the dialog

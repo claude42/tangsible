@@ -15,8 +15,9 @@ Python works; change `platforms` in the scenarios' `molecule.yml`).
 | `assertfail`  | fails in `verify` (second of three asserts)              |
 | `convergefail`| fails in `converge` (nonexistent binary)                 |
 
-`runs/` holds captured output (ANSI colors stripped) of one run each.
-`assertfail.txt` is from a `molecule test --all` that stopped at the first
-failing scenario. `default.events.jsonl` is the event stream of the `default`
-run, recorded by tangsible's callback plugin through a FIFO
-(`TANGSIBLE_EVENT_FILE`); its paths are those of the recording machine.
+`runs/` holds one run of each scenario: `<scenario>.jsonl` is the event stream
+as tangsible saved it (`.tangsible/runs`, including the stage markers; `tangsible
+revisit` and the tests read it), `<scenario>.txt` the output of a plain
+`molecule test` (colors stripped). `assertfail.txt` is from a `molecule test
+--all` that stopped at the first failing scenario. Paths in the event streams
+are those of the recording machine.

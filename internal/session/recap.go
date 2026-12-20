@@ -120,6 +120,32 @@ type recapHostSummary struct {
 // fresh on every rebuild rather than tracked incrementally, matching
 // aggregate.go's own "no second source of truth" convention for counts.
 func recapForHost(state *playbook.PlaybookState, host string) recapHostSummary {
+	return recapForHostIn(recapScope{}, state, host)
+}
+
+// recapScope narrows the recap to what a verb's summary is about. The zero
+// value is the whole run, as "run" shows it; tests is "tangsible test": only
+// the assertions count, the lines show ok, skipped and failed, and the
+// controller's own host (localhost) is left out (design-docs/Molecule.md).
+type recapScope struct {
+	tests bool
+}
+
+// hosts is state.AllHosts as the scope shows them.
+func (sc recapScope) hosts(state *playbook.PlaybookState) []string {
+	if !sc.tests {
+		return state.AllHosts
+	}
+	var hosts []string
+	for _, h := range state.AllHosts {
+		if h != "localhost" {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts
+}
+
+func recapForHostIn(scope recapScope, state *playbook.PlaybookState, host string) recapHostSummary {
 	var ok, changed, unreachable, failed, skipped, warned, ignored []*playbook.TaskNode
 	var totalDuration time.Duration
 	hasDuration := false
@@ -127,6 +153,20 @@ func recapForHost(state *playbook.PlaybookState, host string) recapHostSummary {
 		for _, task := range play.Tasks {
 			o, present := task.Hosts[host]
 			if !present {
+				continue
+			}
+			if scope.tests {
+				if !uikit.TaskIsAssert(task) {
+					continue
+				}
+				switch o {
+				case playbook.OutcomeOK, playbook.OutcomeChanged:
+					ok = append(ok, task)
+				case playbook.OutcomeSkipped:
+					skipped = append(skipped, task)
+				case playbook.OutcomeFailed, playbook.OutcomeUnreachable:
+					failed = append(failed, task)
+				}
 				continue
 			}
 			switch o {
@@ -152,6 +192,20 @@ func recapForHost(state *playbook.PlaybookState, host string) recapHostSummary {
 				hasDuration = true
 			}
 		}
+	}
+
+	if scope.tests {
+		s := recapHostSummary{OK: len(ok), Skipped: len(skipped), Failed: len(failed)}
+		for _, c := range []recapCategory{
+			{"ok", recapCategoryColor("ok"), ok},
+			{"skipped", recapCategoryColor("skipped"), skipped},
+			{"failed", recapCategoryColor("failed"), failed},
+		} {
+			if len(c.Tasks) > 0 {
+				s.Categories = append(s.Categories, c)
+			}
+		}
+		return s
 	}
 
 	s := recapHostSummary{
@@ -341,6 +395,32 @@ func recapNarrativeSummary(state *playbook.PlaybookState, elapsed time.Duration)
 // even though this particular text is built entirely from this app's
 // own fixed sentence templates and never echoes anything user-authored
 // (a hostname, a task name) that could itself contain a literal "[".
+// recapTestsNarrative is the sentence of a "tangsible test" summary: how many
+// assertions ran, on how many hosts, and how many of those failed.
+func recapTestsNarrative(state *playbook.PlaybookState, elapsed time.Duration) string {
+	scope := recapScope{tests: true}
+	asserts := 0
+	for _, t := range uikit.AllTasks(state) {
+		if uikit.TaskIsAssert(t) {
+			asserts++
+		}
+	}
+	hosts := scope.hosts(state)
+	failedHosts := 0
+	for _, h := range hosts {
+		if recapForHostIn(scope, state, h).Failed > 0 {
+			failedHosts++
+		}
+	}
+	mm, ss := uikit.MinutesSeconds(elapsed)
+	sentence := fmt.Sprintf("Ran %d assertion%s on %d host%s in %02d:%02d minutes.",
+		asserts, pluralS(asserts), len(hosts), pluralS(len(hosts)), mm, ss)
+	if failedHosts > 0 {
+		sentence += fmt.Sprintf(" %d host%s failed.", failedHosts, pluralS(failedHosts))
+	}
+	return sentence
+}
+
 func recapNarrativeRowText(state *playbook.PlaybookState, elapsed time.Duration) string {
 	return tview.Escape(recapNarrativeSummary(state, elapsed))
 }
@@ -363,6 +443,8 @@ type recapColumnWidths struct {
 	// the column for every row rather than breaking alignment.
 	ShowDuration bool
 	TotalSeconds int
+	// Tests: the line shows ok, skipped and failed only (recapScope.tests).
+	Tests bool
 }
 
 // recapComputeColumnWidths scans every host's own recap once (reusing
@@ -374,14 +456,18 @@ type recapColumnWidths struct {
 // same per-field alignment across hosts rather than sizing each line to
 // its own content.
 func recapComputeColumnWidths(state *playbook.PlaybookState) recapColumnWidths {
-	var w recapColumnWidths
+	return recapComputeColumnWidthsIn(recapScope{}, state)
+}
+
+func recapComputeColumnWidthsIn(scope recapScope, state *playbook.PlaybookState) recapColumnWidths {
+	w := recapColumnWidths{Tests: scope.tests}
 	digits := func(n int) int { return len(fmt.Sprintf("%d", n)) }
 	var maxSeconds float64
-	for _, host := range state.AllHosts {
+	for _, host := range scope.hosts(state) {
 		if l := len([]rune(host)); l > w.Host {
 			w.Host = l
 		}
-		s := recapForHost(state, host)
+		s := recapForHostIn(scope, state, host)
 		if l := digits(s.OK); l > w.OK {
 			w.OK = l
 		}
@@ -496,42 +582,51 @@ func recapHostRowText(host string, s recapHostSummary, w recapColumnWidths, sele
 	if w.ShowDuration {
 		sep = ": "
 	}
+	type segment struct {
+		label    string
+		width, n int
+	}
+	segments := []segment{
+		{"ok", w.OK, s.OK},
+		{"skipped", w.Skipped, s.Skipped},
+		{"changed", w.Changed, s.Changed},
+		{"unreachable", w.Unreachable, s.Unreachable},
+		{"failed", w.Failed, s.Failed},
+		{"warnings", w.Warnings, s.Warnings},
+		{"ignored", w.Ignored, s.Ignored},
+	}
+	if w.Tests {
+		segments = []segment{
+			{"ok", w.OK, s.OK},
+			{"skipped", w.Skipped, s.Skipped},
+			{"failed", w.Failed, s.Failed},
+		}
+	}
+	var b strings.Builder
 	if selected {
-		// firstSeg has no leading gap of its own - the title already ends
-		// in sep, so folding a gap onto ok too (like every later segment)
-		// would double it up against that trailing space, visibly
-		// shifting the "ok=" column by one space compared to the
-		// unselected rendering right above/below it.
-		firstSeg := func(label string, width, n int) string {
-			return fmt.Sprintf("[%s:%s:b]%s=%*d[-:-:-]", uikit.SelectedRowTextColor, recapSummaryFieldColor(label, n), label, width, n)
+		fmt.Fprintf(&b, "[%s:%s:b]%s%s%s[-:-:-]",
+			uikit.SelectedRowTextColor, uikit.SelectedRowBackgroundColor, tview.Escape(hostPadded), durText, sep)
+		for i, sg := range segments {
+			// The first segment has no leading gap of its own - the title
+			// already ends in sep, so a gap there too would double it up
+			// against that trailing space, visibly shifting the "ok="
+			// column by one space compared to the unselected rendering.
+			gap := "  "
+			if i == 0 {
+				gap = ""
+			}
+			fmt.Fprintf(&b, "[%s:%s:b]%s%s=%*d[-:-:-]", uikit.SelectedRowTextColor, recapSummaryFieldColor(sg.label, sg.n), gap, sg.label, sg.width, sg.n)
 		}
-		seg := func(label string, width, n int) string {
-			return fmt.Sprintf("[%s:%s:b]  %s=%*d[-:-:-]", uikit.SelectedRowTextColor, recapSummaryFieldColor(label, n), label, width, n)
+		return b.String()
+	}
+	fmt.Fprintf(&b, "[%s]%s%s%s[-]", uikit.StandardTextColor, tview.Escape(hostPadded), durText, sep)
+	for i, sg := range segments {
+		if i > 0 {
+			b.WriteString("  ")
 		}
-		return fmt.Sprintf("[%s:%s:b]%s%s%s[-:-:-]%s%s%s%s%s%s%s",
-			uikit.SelectedRowTextColor, uikit.SelectedRowBackgroundColor, tview.Escape(hostPadded), durText, sep,
-			firstSeg("ok", w.OK, s.OK),
-			seg("skipped", w.Skipped, s.Skipped),
-			seg("changed", w.Changed, s.Changed),
-			seg("unreachable", w.Unreachable, s.Unreachable),
-			seg("failed", w.Failed, s.Failed),
-			seg("warnings", w.Warnings, s.Warnings),
-			seg("ignored", w.Ignored, s.Ignored),
-		)
+		fmt.Fprintf(&b, "[%s]%s=%*d[-]", recapSummaryFieldColor(sg.label, sg.n), sg.label, sg.width, sg.n)
 	}
-	seg := func(label string, width, n int) string {
-		return fmt.Sprintf("[%s]%s=%*d[-]", recapSummaryFieldColor(label, n), label, width, n)
-	}
-	return fmt.Sprintf("[%s]%s%s%s[-]%s  %s  %s  %s  %s  %s  %s", uikit.StandardTextColor,
-		tview.Escape(hostPadded), durText, sep,
-		seg("ok", w.OK, s.OK),
-		seg("skipped", w.Skipped, s.Skipped),
-		seg("changed", w.Changed, s.Changed),
-		seg("unreachable", w.Unreachable, s.Unreachable),
-		seg("failed", w.Failed, s.Failed),
-		seg("warnings", w.Warnings, s.Warnings),
-		seg("ignored", w.Ignored, s.Ignored),
-	)
+	return b.String()
 }
 
 // recapCategoryRowText renders one "  label (N)" line under a host,
@@ -584,11 +679,15 @@ func recapTaskRowText(task *playbook.TaskNode, detail, color string, selected bo
 // wasn't judged worth the added interaction (design-docs/Recap.md never
 // asked for it either).
 func flattenRecapRows(state *playbook.PlaybookState, hostExpanded map[string]bool, categoryExpanded map[recapCategoryRowID]bool, showOutput func(task *playbook.TaskNode, host string)) []uikit.Row {
-	widths := recapComputeColumnWidths(state)
+	return flattenRecapRowsIn(recapScope{}, state, hostExpanded, categoryExpanded, showOutput)
+}
+
+func flattenRecapRowsIn(scope recapScope, state *playbook.PlaybookState, hostExpanded map[string]bool, categoryExpanded map[recapCategoryRowID]bool, showOutput func(task *playbook.TaskNode, host string)) []uikit.Row {
+	widths := recapComputeColumnWidthsIn(scope, state)
 	var rows []uikit.Row
-	for _, host := range state.AllHosts {
+	for _, host := range scope.hosts(state) {
 		host := host
-		summary := recapForHost(state, host)
+		summary := recapForHostIn(scope, state, host)
 		rows = append(rows, uikit.Row{
 			Text: recapHostRowText(host, summary, widths, false),
 			ID:   recapHostRowID(host),

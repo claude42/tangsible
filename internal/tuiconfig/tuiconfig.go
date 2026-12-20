@@ -48,6 +48,9 @@ type Config struct {
 	PlaybookName string
 	// IsRole marks a "tangsible role" session.
 	IsRole bool
+	// Molecule marks a "tangsible test" session: the filter dialog
+	// offers the Tests filter, and a finished run gets the Molecule summary.
+	Molecule bool
 
 	// ProcH (shared) holds ansible-playbook's current process, so Ctrl-C/q
 	// can forward SIGINT to it while it still runs (tcell's raw mode

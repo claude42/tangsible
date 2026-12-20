@@ -373,6 +373,10 @@ func TruncateHostsList(hosts []string, maxWidth int) string {
 // whole name.
 func PlayRowText(play *playbook.PlayNode, selected bool) string {
 	name := tview.Escape(play.Name)
+	if play.Stage != "" {
+		// A Molecule stage ("tangsible test"): its name leads the row.
+		name = tview.Escape(play.Stage) + " · " + name
+	}
 	if selected {
 		return fmt.Sprintf("[%s:%s:b]%s[-:-:-]", SelectedRowTextColor, SelectedRowBackgroundColor, name)
 	}

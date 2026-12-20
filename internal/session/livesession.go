@@ -66,10 +66,16 @@ type liveSession struct {
 	state        *playbook.PlaybookState
 	playbookName string
 	isRole       bool
-	procH        *runner.ProcHandle
-	processDone  *atomic.Bool
-	quitting     *atomic.Bool
-	exitCode     *atomic.Int32
+	// molecule marks a "tangsible test" session (Config.Molecule): the
+	// filter dialog has a row for the Tests filter, and the end summary.
+	molecule bool
+	// testsFilterSet: a finished "tangsible test" has switched to the test
+	// results once (rebuild).
+	testsFilterSet bool
+	procH          *runner.ProcHandle
+	processDone    *atomic.Bool
+	quitting       *atomic.Bool
+	exitCode       *atomic.Int32
 	// lastStderr is the current/most recent generation's own collected
 	// stderr lines, written by runner.RunOneGeneration right alongside
 	// exitCode (see its own doc comment for the ordering that makes this
