@@ -16,6 +16,7 @@ package host
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -63,6 +64,9 @@ func collectRecentRunCandidates(cfg config.StateConfig) []recentRunCandidate {
 		name := h.Playbook
 		if name == "" {
 			name = h.Role
+		}
+		if name == "" {
+			name = filepath.Base(h.Test)
 		}
 		for _, inv := range h.Invocations {
 			if inv.RunID == "" {

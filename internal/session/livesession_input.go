@@ -555,6 +555,14 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 		if !s.processDone.Load() || s.requestRerun == nil {
 			return nil
 		}
+		if s.molecule {
+			// A test has no tags, hosts or plays to choose: run it again.
+			s.requestRerun("", "", "", "")
+			s.testsFilterSet = false // switches to the results again at the end
+			s.currentFilter = uikit.FilterQuery{Mode: uikit.FilterAll}
+			s.generationRestarted()
+			return nil
+		}
 		s.openRerunDialog()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'd':

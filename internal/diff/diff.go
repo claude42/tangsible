@@ -107,7 +107,7 @@ func ReplayRun(runID string) (*playbook.PlaybookState, error) {
 // something else in a separate session concurrently.
 func LastRunID(cfg config.StateConfig, playbook, role string) string {
 	for _, h := range cfg.History {
-		if h.Playbook != playbook || h.Role != role {
+		if h.Test != "" || h.Playbook != playbook || h.Role != role {
 			continue
 		}
 		if len(h.Invocations) == 0 {

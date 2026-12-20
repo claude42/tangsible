@@ -26,8 +26,9 @@ something in the *idempotence* stage. *f* then *T* switches this on and off. A
 summary lists the stages that ran, which passed, and for each host how many
 assertions were ok, skipped and failed.
 
-Everything else of the tree works as in *tangsible-run*(1), except that there is
-no re-run yet. *o* shows Molecule's own output.
+Everything else of the tree works as in *tangsible-run*(1). *r* runs the test
+again, without a dialog. *o* shows Molecule's own output. *tangsible-revisit*(1)
+lists earlier test runs.
 
 # KEY BINDINGS
 
@@ -49,4 +50,4 @@ As in *tangsible-run*(1), and in the filter dialog (*f*):
 
 # SEE ALSO
 
-*tangsible*(1), *tangsible-run*(1), *tangsible-role*(1), *molecule*(1)
+*tangsible*(1), *tangsible-run*(1), *tangsible-role*(1), *tangsible-revisit*(1), *molecule*(1)

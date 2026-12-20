@@ -523,10 +523,19 @@ func Main(build BuildInfo) {
 	// "revisit" (design-docs/Revisit.md's Phase 3); this session's own
 	// playbook/roleDisplayName/state/procH/processDone/exitCode/progH/
 	// apply/recordOutcome are just what it closes over here.
+	histPlaybook, histRole := plan.playbook, plan.roleName
+	if plan.moleculeArgs != nil {
+		histPlaybook, histRole = "", config.TestHistoryTarget(plan.sourceRoot)
+	}
 	runGeneration := func(cmd *exec.Cmd, stdoutCh <-chan runner.StreamItem, stderrLines <-chan []string, outLog *runner.OutputLog, runID string, peeked ...runner.StreamItem) {
-		runner.RunOneGeneration(cmd, stdoutCh, stderrLines, outLog, runID, plan.playbook, plan.roleName, apply, &exitCode, &processDone, &lastStderr, recordOutcome, peeked...)
+		runner.RunOneGeneration(cmd, stdoutCh, stderrLines, outLog, runID, histPlaybook, histRole, apply, &exitCode, &processDone, &lastStderr, recordOutcome, peeked...)
 	}
 	requestRerun := runner.NewRequestRerun(plan.playbook, plan.roleName, plan.originalArgs.Rest, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, &progH, apply, recordOutcome, sourceIndex)
+	if plan.moleculeArgs != nil {
+		// 'r' of a test session starts the same test again, with no dialog.
+		rerunMolecule := runner.NewMoleculeRerun(plan.sourceRoot, plan.moleculeArgs, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, apply, recordOutcome, sourceIndex)
+		requestRerun = func(string, string, string, string) { rerunMolecule() }
+	}
 	if plan.noRerun {
 		// debug never uses the plain SpawnGeneration-based mechanism above:
 		// that would spawn a real ansible-playbook run straight against the

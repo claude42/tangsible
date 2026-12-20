@@ -15,6 +15,7 @@
 package revisit
 
 import (
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -30,6 +31,9 @@ import (
 type RevisitEntry struct {
 	Playbook string
 	Role     string
+	// Test is the role directory of a "tangsible test" run (instead of
+	// Playbook/Role).
+	Test     string
 	Args     string
 	Time     string
 	ExitCode int
@@ -66,7 +70,7 @@ func ResolveRevisitEntries(args []string, cfg config.StateConfig) []RevisitEntry
 
 	var entries []RevisitEntry
 	for _, h := range cfg.History {
-		if explicit && h.Playbook != target && h.Role != target {
+		if explicit && h.Playbook != target && h.Role != target && h.Test != target && (h.Test == "" || filepath.Base(h.Test) != target) {
 			continue
 		}
 		for _, inv := range h.Invocations {
@@ -100,6 +104,7 @@ func NewRevisitEntry(h config.PlaybookHistory, inv config.InvocationRecord) Revi
 	return RevisitEntry{
 		Playbook: h.Playbook,
 		Role:     h.Role,
+		Test:     h.Test,
 		Args:     inv.Args,
 		Time:     inv.Time,
 		ExitCode: code,

@@ -164,3 +164,32 @@ func TestResolveRevisitEntriesOptionsBeforeTarget(t *testing.T) {
 		t.Errorf("a tag filter nothing recorded matches should list nothing, got %+v", got)
 	}
 }
+
+// A "tangsible test" run is listed with the other runs, found by the role's
+// directory or its name, and described as the command that started it.
+func TestResolveRevisitEntriesListsTestRuns(t *testing.T) {
+	cfg := config.StateConfig{History: []config.PlaybookHistory{
+		{Playbook: "site.yml", Invocations: []config.InvocationRecord{
+			{Args: "", Time: "2026-08-23T10:00:00Z", ExitCode: exitCodePtr(0), RunID: "run-play"},
+		}},
+		{Test: "/work/roles/motd", Invocations: []config.InvocationRecord{
+			{Args: "-s idem", Time: "2026-08-23T11:00:00Z", ExitCode: exitCodePtr(2), RunID: "run-test"},
+		}},
+	}}
+	all := ResolveRevisitEntries(nil, cfg)
+	if len(all) != 2 || all[0].RunID != "run-test" || all[0].Test != "/work/roles/motd" {
+		t.Fatalf("entries = %+v, want the test run first (newest) with its role directory", all)
+	}
+	for _, target := range []string{"motd", "/work/roles/motd"} {
+		got := ResolveRevisitEntries([]string{target}, cfg)
+		if len(got) != 1 || got[0].RunID != "run-test" {
+			t.Errorf("revisit %s = %+v, want only the test run", target, got)
+		}
+	}
+	if got := ResolveRevisitEntries([]string{"site.yml"}, cfg); len(got) != 1 || got[0].RunID != "run-play" {
+		t.Errorf("revisit site.yml = %+v, want only the playbook run", got)
+	}
+	if got, want := RevisitCommandText(all[0]), "tangsible test motd -s idem"; got != want {
+		t.Errorf("command = %q, want %q", got, want)
+	}
+}

@@ -66,6 +66,13 @@ func moleculeProject(t *testing.T, image string) string {
 // pane and returns the session and the screen once the test is over and the
 // view is scrolled to the end, where endNeedle (a line of the summary) is.
 func startMolecule(t *testing.T, scenario, endNeedle string) (*tmuxSession, string) {
+	s, screen, _, _ := startMoleculeIn(t, scenario, endNeedle)
+	return s, screen
+}
+
+// startMoleculeIn is startMolecule that also returns the project directory
+// the test ran in and the tangsible binary.
+func startMoleculeIn(t *testing.T, scenario, endNeedle string) (s *tmuxSession, screen, project, bin string) {
 	t.Helper()
 	requireE2ETools(t)
 	for _, tool := range []string{"molecule", "podman"} {
@@ -80,14 +87,14 @@ func startMolecule(t *testing.T, scenario, endNeedle string) (*tmuxSession, stri
 	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
 		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
 	}
-	bin := buildE2EBinary(t)
-	project := moleculeProject(t, image)
-	s := startTmuxSession(t)
+	bin = buildE2EBinary(t)
+	project = moleculeProject(t, image)
+	s = startTmuxSession(t)
 	s.send(fmt.Sprintf("%s cd %s && %s test spikerole -s %s", sameEnvAsTest(), shellQuote(project), shellQuote(bin), scenario), "Enter")
 	s.waitFor("Test ", 240*time.Second)
 	// The whole tree is on screen, the summary below it: scroll to the end.
 	s.send("End")
-	return s, s.waitFor(endNeedle, 30*time.Second)
+	return s, s.waitFor(endNeedle, 30*time.Second), project, bin
 }
 
 // sameEnvAsTest is a shell prefix that gives the pane the variables podman and
@@ -185,4 +192,46 @@ func TestE2E_Molecule_Passes(t *testing.T) {
 			t.Errorf("quitting prints Molecule's output (%q) to the terminal:\n%s", unwanted, left)
 		}
 	}
+}
+
+// r runs the test again in the same session; both runs are in the history,
+// and revisit opens a saved test run.
+func TestE2E_Molecule_RerunAndRevisit(t *testing.T) {
+	s, _, project, bin := startMoleculeIn(t, "default", "Ran 2 assertions")
+
+	s.send("r")
+	s.waitForAbsence("Test completed successfully", 20*time.Second)
+	s.waitFor("Test completed successfully", 240*time.Second)
+	s.send("End")
+	again := s.waitFor("Ran 2 assertions", 30*time.Second)
+	if !strings.Contains(again, "Filter: Tests") {
+		t.Errorf("the second run does not end on the test results:\n%s", again)
+	}
+	s.send("q")
+
+	state, err := os.ReadFile(filepath.Join(project, ".tangsible", "state.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(state)
+	if !strings.Contains(text, "test = ") || strings.Count(text, "run_id = ") != 2 {
+		t.Errorf("state.toml lacks the test with its two runs:\n%s", text)
+	}
+	if strings.Contains(text, "role = ") || strings.Contains(text, "playbook = ") {
+		t.Errorf("a test run is recorded as a playbook or a role:\n%s", text)
+	}
+
+	s.send(fmt.Sprintf("%s revisit", shellQuote(bin)), "Enter")
+	list := s.waitFor("tangsible test spikerole", 20*time.Second)
+	if n := strings.Count(list, "tangsible test spikerole"); n != 2 {
+		t.Errorf("revisit lists %d test runs, want 2:\n%s", n, list)
+	}
+	s.send("Enter")
+	opened := s.waitFor("Ran 2 assertions", 20*time.Second)
+	for _, want := range []string{"Filter: Tests", "verify · Verify", "instance : ok=2  skipped=0  failed=0"} {
+		if !strings.Contains(opened, want) {
+			t.Errorf("the revisited run lacks %q:\n%s", want, opened)
+		}
+	}
+	s.send("q")
 }

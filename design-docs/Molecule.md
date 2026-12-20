@@ -164,6 +164,18 @@ Built:
   host lines count the assertions only (`recapScope`); localhost, the
   controller, is left out.
 - The wrapper on `PATH` carries the events (see Architecture).
+- Re-run: `r` (once the test is over) starts the same `molecule test` again,
+  with no dialog: tags, hosts and plays mean nothing to it. The tree and the
+  output start over; the filter goes back to all and switches to the results
+  at the end again.
+- History: a run is recorded under its own target, `PlaybookHistory.Test`, the
+  role's absolute directory (`config.TestHistoryTarget`; the history functions
+  take it as a `test:` role argument, so the generation code of `run` and
+  `role` records it unchanged). It is not a playbook or a role, and never what
+  a bare `tangsible rerun` repeats. `revisit` lists the runs as `tangsible
+  test <role> <args>` (also by `revisit <role>`), opens one with the saved
+  events (the same frozen session, the test results switched on), and `r`
+  there runs the test again. Exports carry a `# test:` header.
 - `testdata/molecule` holds the fixtures and one recorded run of each scenario;
   `session/molecule_summary_test.go` replays them.
 
@@ -171,9 +183,6 @@ Not built:
 
 - The `role` shortcuts, the no-argument all-roles mode, the roles-by-scenarios
   table.
-- Re-run (`r`): the plan has none. The invocation is not recorded in the
-  history either, so `revisit` cannot list the run (the run itself is saved
-  under `.tangsible/runs`).
 - JUnit and plain-text output.
 - Molecule's own stderr (its log) is not shown in the tree, only in the `o`
   view; it is not printed after exit either.

@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -84,8 +85,11 @@ type InvocationRecord struct {
 // one of Playbook/Role is ever set on a given entry, never both - and its
 // past invocations, oldest first.
 type PlaybookHistory struct {
-	Playbook    string             `toml:"playbook,omitempty"`
-	Role        string             `toml:"role,omitempty"`
+	Playbook string `toml:"playbook,omitempty"`
+	Role     string `toml:"role,omitempty"`
+	// Test is the role directory of "tangsible test" runs
+	// (design-docs/Molecule.md), instead of Playbook/Role.
+	Test        string             `toml:"test,omitempty"`
 	Invocations []InvocationRecord `toml:"invocations"`
 }
 
@@ -277,6 +281,28 @@ func ReadState(path string) StateConfig {
 // file on disk, never a reference to nothing; harmless, and no worse than
 // DeleteRunLog's own already-documented best-effort tolerance for a
 // mid-delete failure.
+// TestHistoryPrefix marks a role argument of AppendInvocationEE and
+// FinalizeInvocation as the target of a "tangsible test" run: the rest is
+// the role's directory, kept in PlaybookHistory.Test. It lets runner's
+// generation code, which knows a playbook and a role name only, record a
+// test run too.
+const TestHistoryPrefix = "test:"
+
+// TestHistoryTarget is the role argument that records a test run of roleDir.
+func TestHistoryTarget(roleDir string) string { return TestHistoryPrefix + roleDir }
+
+// historyTarget resolves the (playbook, role) arguments of the history
+// functions into a matcher and, for a new entry, the fields to set.
+func historyTarget(playbook, role string) (match func(PlaybookHistory) bool, fresh PlaybookHistory) {
+	if dir, ok := strings.CutPrefix(role, TestHistoryPrefix); ok {
+		return func(h PlaybookHistory) bool { return h.Test == dir }, PlaybookHistory{Test: dir}
+	}
+	return func(h PlaybookHistory) bool {
+			return (playbook != "" && h.Playbook == playbook) || (role != "" && h.Role == role)
+		},
+		PlaybookHistory{Playbook: playbook, Role: role}
+}
+
 func AppendInvocation(path, playbook, role, argsString string) error {
 	return AppendInvocationEE(path, playbook, role, argsString, "")
 }
@@ -288,26 +314,27 @@ func AppendInvocationEE(path, playbook, role, argsString, ee string) error {
 
 	next := InvocationRecord{Args: argsString, Time: time.Now().UTC().Format(time.RFC3339), EE: ee}
 
+	match, fresh := historyTarget(playbook, role)
 	found := false
 	var evicted []InvocationRecord
 	for i := range cfg.History {
 		h := &cfg.History[i]
-		if (playbook != "" && h.Playbook == playbook) || (role != "" && h.Role == role) {
+		if match(*h) {
 			h.Invocations, evicted = AppendCapped(h.Invocations, next, MaxHistoryPerPlaybook)
 			found = true
 			break
 		}
 	}
 	if !found {
-		cfg.History = append(cfg.History, PlaybookHistory{
-			Playbook:    playbook,
-			Role:        role,
-			Invocations: []InvocationRecord{next},
-		})
+		fresh.Invocations = []InvocationRecord{next}
+		cfg.History = append(cfg.History, fresh)
 	}
-	if playbook != "" {
+	switch {
+	case fresh.Test != "":
+		// General.Last is what a bare "tangsible rerun" repeats: not a test.
+	case playbook != "":
 		cfg.General.Last = playbook
-	} else {
+	default:
 		cfg.General.Last = role
 	}
 
@@ -338,9 +365,10 @@ func AppendInvocationEE(path, playbook, role, argsString, ee string) error {
 func FinalizeInvocation(path, playbook, role string, exitCode int, runID string) error {
 	cfg := ReadState(path)
 
+	match, _ := historyTarget(playbook, role)
 	for i := range cfg.History {
 		h := &cfg.History[i]
-		if (playbook != "" && h.Playbook == playbook) || (role != "" && h.Role == role) {
+		if match(*h) {
 			if n := len(h.Invocations); n > 0 {
 				code := exitCode
 				h.Invocations[n-1].ExitCode = &code
@@ -450,6 +478,8 @@ func LastTarget(cfg StateConfig) (PlaybookHistory, bool) {
 		for i := range cfg.History {
 			h := &cfg.History[i]
 			switch {
+			case h.Test != "":
+				// not a target "tangsible rerun" can repeat
 			case h.Role != "" && h.Role == cfg.General.Last:
 				roleMatch = h
 			case h.Playbook != "" && h.Playbook == cfg.General.Last:
@@ -463,7 +493,7 @@ func LastTarget(cfg StateConfig) (PlaybookHistory, bool) {
 			return *playbookMatch, true
 		}
 	}
-	if len(cfg.History) == 1 {
+	if len(cfg.History) == 1 && cfg.History[0].Test == "" {
 		return cfg.History[0], true
 	}
 	return PlaybookHistory{}, false

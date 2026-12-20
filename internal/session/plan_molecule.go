@@ -29,8 +29,7 @@ import (
 // (design-docs/Molecule.md): `molecule test` of one role and scenario, run as
 // one generation of the live session. The stages (create, converge,
 // idempotence, verify, ...) are plays of the one tree, each labelled with its
-// stage; nothing is recorded in the invocation history and there is no re-run
-// yet.
+// stage; the run is recorded in the invocation history, and 'r' runs it again.
 func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	a, err := molecule.ParseArgs(args)
 	if err != nil {
@@ -60,10 +59,14 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	plan := sessionPlan{
 		displayName:  name,
 		sourceRoot:   roleDir,
-		noRerun:      true,
+		moleculeArgs: molArgs,
 		originalArgs: config.ParsePassthroughArgs(a.Rest),
 	}
-	pending, showTUI, err := runner.StartMoleculeGeneration(roleDir, molArgs, env.procH, env.cleanup.run)
+	if abs, err := filepath.Abs(roleDir); err == nil {
+		plan.sourceRoot = abs
+	}
+	_ = config.AppendInvocationEE(config.TangsibleStatePath, "", config.TestHistoryTarget(plan.sourceRoot), config.ArgsToHistoryString(molArgs), "")
+	pending, showTUI, err := runner.StartMoleculeGeneration(plan.sourceRoot, molArgs, env.procH, env.cleanup.run)
 	if err != nil {
 		return sessionPlan{}, startFailure(1, "%v", err)
 	}

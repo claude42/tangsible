@@ -657,3 +657,45 @@ func TestSetInvocationPinned(t *testing.T) {
 		t.Errorf("unknown runID should be a no-op, got %v", err)
 	}
 }
+
+// A "tangsible test" run is recorded under its own target (the role's
+// directory), apart from a playbook or a role of the same name, and is never
+// what a bare "tangsible rerun" repeats.
+func TestTestInvocationsHaveTheirOwnTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.toml")
+	target := TestHistoryTarget("/work/roles/motd")
+	for _, call := range []func() error{
+		func() error { return AppendInvocation(path, "", "motd", "-t x") }, // `tangsible role motd`
+		func() error { return AppendInvocation(path, "", target, "-s idem") },
+		func() error { return FinalizeInvocation(path, "", target, 2, "run1") },
+		func() error { return AppendInvocation(path, "", target, "") },
+	} {
+		if err := call(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := ReadState(path)
+	if len(cfg.History) != 2 {
+		t.Fatalf("history = %+v, want a role entry and a test entry", cfg.History)
+	}
+	role, test := cfg.History[0], cfg.History[1]
+	if role.Role != "motd" || role.Test != "" || len(role.Invocations) != 1 {
+		t.Errorf("role entry = %+v", role)
+	}
+	if test.Test != "/work/roles/motd" || test.Role != "" || test.Playbook != "" || len(test.Invocations) != 2 {
+		t.Fatalf("test entry = %+v", test)
+	}
+	if inv := test.Invocations[0]; inv.Args != "-s idem" || inv.RunID != "run1" || inv.ExitCode == nil || *inv.ExitCode != 2 {
+		t.Errorf("first test run = %+v, want args -s idem, run1, exit 2", inv)
+	}
+	if cfg.General.Last != "motd" {
+		t.Errorf("Last = %q: a test run must not become the target of 'tangsible rerun'", cfg.General.Last)
+	}
+	if h, ok := LastTarget(cfg); !ok || h.Role != "motd" {
+		t.Errorf("LastTarget = %+v, %v; want the role", h, ok)
+	}
+	only := StateConfig{History: []PlaybookHistory{{Test: "/work/roles/motd", Invocations: []InvocationRecord{{}}}}}
+	if _, ok := LastTarget(only); ok {
+		t.Error("LastTarget returns a lone test entry: 'tangsible rerun' has nothing to run there")
+	}
+}

@@ -515,7 +515,7 @@ run/rerun/role session and by revisit's own rerun.
   `KillActiveContainer`.
 - **molecule.go** - `SpawnMolecule`/`StartMoleculeGeneration`: `molecule test`
   as a generation (wrapper on `PATH`, event FIFO), with `StartFirstGeneration`'s
-  first-event wait.
+  first-event wait; `NewMoleculeRerun` is `r` (and revisit's).
 - **eehook.go** - `NewEEHookRun`: a debug generation's container command
   (launcher mode of `ee.Build`) and our ends of its three FIFOs.
 - **capture.go** - `Capture`/`SetCapture`: with it set, `SpawnGeneration`

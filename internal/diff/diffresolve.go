@@ -67,7 +67,7 @@ func CsvSetEqual(a, b string) bool {
 func ResolveDiffCandidates(currentPlaybook, currentRole, currentTags, currentHosts, excludeRunID string, cfg config.StateConfig) []revisit.RevisitEntry {
 	var entries []revisit.RevisitEntry
 	for _, h := range cfg.History {
-		if h.Playbook != currentPlaybook || h.Role != currentRole {
+		if h.Test != "" || h.Playbook != currentPlaybook || h.Role != currentRole {
 			continue
 		}
 		for _, inv := range h.Invocations {

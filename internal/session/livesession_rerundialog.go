@@ -593,6 +593,13 @@ func (s *liveSession) submitRerun() {
 	// processDone/exitCode/state synchronously (see main.go) - by the
 	// time this returns, s.rebuild() below already sees a running, empty
 	// generation.
+	s.generationRestarted()
+}
+
+// generationRestarted resets the view state for a generation that
+// requestRerun has just started and redraws: the re-run dialog's Enter, and
+// 'r' of a test session, which has no dialog.
+func (s *liveSession) generationRestarted() {
 	s.expanded = map[*playbook.TaskNode]bool{}
 	s.autoExpanded = map[*playbook.TaskNode]bool{}
 	s.messageTasks = nil

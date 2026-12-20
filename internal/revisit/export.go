@@ -65,7 +65,9 @@ func WriteExport(w io.Writer, e RevisitEntry, statusLabel string, output []strin
 	}
 	fmt.Fprintf(&b, "# started:  %s\n", e.Time)
 	fmt.Fprintf(&b, "# exit:     %d (%s)\n", e.ExitCode, statusLabel)
-	if e.Role != "" {
+	if e.Test != "" {
+		fmt.Fprintf(&b, "# test:     %s\n", oneLine(e.Test))
+	} else if e.Role != "" {
 		fmt.Fprintf(&b, "# role:     %s\n", oneLine(e.Role))
 	} else {
 		fmt.Fprintf(&b, "# playbook: %s\n", oneLine(e.Playbook))
@@ -170,6 +172,8 @@ func (r *ExportedRun) headerLine(line string) error {
 		r.Entry.Playbook = val
 	case "role":
 		r.Entry.Role = val
+	case "test":
+		r.Entry.Test = val
 	case "args":
 		r.Entry.Args = val
 	}
@@ -177,8 +181,8 @@ func (r *ExportedRun) headerLine(line string) error {
 }
 
 func (r *ExportedRun) finish() error {
-	if r.Entry.Playbook == "" && r.Entry.Role == "" {
-		return errors.New("export header has neither a playbook nor a role")
+	if r.Entry.Playbook == "" && r.Entry.Role == "" && r.Entry.Test == "" {
+		return errors.New("export header has neither a playbook, a role nor a test")
 	}
 	if _, err := time.Parse(time.RFC3339, r.Entry.Time); err != nil {
 		return fmt.Errorf("bad start time %q in export header", r.Entry.Time)

@@ -84,6 +84,7 @@ template, diff, the run list) each wired just a few of them by hand.
                      once the playbook has finished (successfully, failed,
                      or interrupted) - a no-op while it's still running.
                      Not available while the command output view is shown.
+                     `tangsible test`: runs the test again, no dialog.
 
 * o                - open the raw-output view (see below) - available
                      while the playbook is still running too

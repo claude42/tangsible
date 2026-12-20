@@ -142,6 +142,10 @@ type sessionPlan struct {
 	// sourceRoot, when set, is the directory whose YAML files make the task
 	// source index, in place of the playbook's own tree (molecule).
 	sourceRoot string
+	// moleculeArgs are the arguments of "molecule test" of a "tangsible test"
+	// session (set with sourceRoot): the role's directory is sourceRoot. The
+	// run is recorded in the history, and 'r' starts it again.
+	moleculeArgs []string
 	// debug is a debug session's own setup; the zero value (BPS == nil) for
 	// every other verb.
 	debug debugverb.DebugConfig

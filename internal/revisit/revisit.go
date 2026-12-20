@@ -37,6 +37,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/molecule"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/role"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -119,7 +120,10 @@ func RunRevisitVerb(args []string, newLiveTUI NewLiveTUIFunc) int {
 // entries for different targets with no way to tell them apart.
 func RevisitCommandText(e RevisitEntry) string {
 	verb, target := "run", e.Playbook
-	if e.Role != "" {
+	switch {
+	case e.Test != "":
+		verb, target = "test", filepath.Base(e.Test)
+	case e.Role != "":
 		verb, target = "role", e.Role
 	}
 	cmd := fmt.Sprintf("tangsible %s %s", verb, target)
@@ -752,8 +756,25 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 	if cleanup != nil {
 		defer cleanup()
 	}
-	sourceIndex, knownTags, _ := source.BuildTaskSourceIndex(playbook)
-	knownPlayNames := source.ListTopLevelPlayNames(playbook)
+	// A test run (design-docs/Molecule.md) has no playbook: its tasks are the
+	// role's own files, and a re-run is the same `molecule test`.
+	var testArgs []string
+	var sourceIndex source.TaskSourceIndex
+	var knownTags, knownPlayNames []string
+	if e.Test != "" {
+		testArgs = config.HistoryStringToArgs(e.Args)
+		if testArgs == nil {
+			testArgs = []string{}
+		}
+		displayName = filepath.Base(e.Test)
+		if a, err := molecule.ParseArgs(testArgs); err == nil && a.Scenario != "" {
+			displayName += " (" + a.Scenario + ")"
+		}
+		sourceIndex = source.IndexOfDir(e.Test)
+	} else {
+		sourceIndex, knownTags, _ = source.BuildTaskSourceIndex(playbook)
+		knownPlayNames = source.ListTopLevelPlayNames(playbook)
+	}
 
 	settings := config.MergedSettingsConfig()
 	// A rerun from this entry runs in the execution environment the entry
@@ -762,13 +783,18 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 	// shows runs from different environments.
 	runner.SetExecutionEnvironment(config.ResolveEEWithHistory(settings, config.EEOverride{}, e.EE))
 	invArgs := config.ParsePassthroughArgs(config.HistoryStringToArgs(e.Args))
+	if e.Test != "" {
+		invArgs = config.ParsedPassthroughArgs{} // molecule options are not ansible-playbook's
+	}
 	// knownGroups mirrors main.go's own best-effort inventory scan for the
 	// re-run dialog's "Limit hosts to:" autocomplete - see NewLiveTUIFunc's
 	// own doc comment.
 	var knownGroups atomic.Pointer[[]string]
-	if raw, err := inventory.ListInventoryRaw(invArgs.Rest); err == nil {
-		groups := inventory.LimitNames(raw)
-		knownGroups.Store(&groups)
+	if e.Test == "" {
+		if raw, err := inventory.ListInventoryRaw(invArgs.Rest); err == nil {
+			groups := inventory.LimitNames(raw)
+			knownGroups.Store(&groups)
+		}
 	}
 
 	var procH runner.ProcHandle
@@ -839,6 +865,11 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 		outcomesMu.Unlock()
 	}
 	requestRerun := runner.NewRequestRerun(playbook, e.Role, invArgs.Rest, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, &progH, apply, recordOutcome, sourceIndex)
+	if e.Test != "" {
+		rerunTest := runner.NewMoleculeRerun(e.Test, testArgs, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, apply, recordOutcome, sourceIndex)
+		requestRerun = func(string, string, string, string) { rerunTest() }
+		startWithRerunDialog = false // a test has no dialog: Enter opens the run, r runs it again
+	}
 
 	revisitReturn := func() {
 		quitting.Store(true) // before Stop() - same race note as main.go's
@@ -847,7 +878,7 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 	}
 
 	app, applyLive = newLiveTUI(tuiconfig.Config{
-		State: state, PlaybookName: displayName, IsRole: e.Role != "",
+		State: state, PlaybookName: displayName, IsRole: e.Role != "", Molecule: e.Test != "",
 		ProcH: &procH, ProcessDone: &processDone, Quitting: &quitting,
 		ExitCode: &exitCode, LastStderr: &lastStderr, OutLog: &outLog, ProgH: &progH,
 		SourceIndex: sourceIndex,

@@ -128,3 +128,18 @@ func TestIsExportFile(t *testing.T) {
 		t.Error("non-export recognized as export")
 	}
 }
+
+func TestExportTestRunRoundTrip(t *testing.T) {
+	e := RevisitEntry{Test: "/work/roles/motd", Args: "-s idem", Time: "2026-08-23T11:00:00Z", ExitCode: 2}
+	var b bytes.Buffer
+	if err := WriteExport(&b, e, "failed", nil, false, nil, strings.NewReader("")); err != nil {
+		t.Fatal(err)
+	}
+	r, err := ReadExport(b.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Entry.Test != "/work/roles/motd" || r.Entry.Args != "-s idem" || r.Entry.ExitCode != 2 {
+		t.Errorf("entry = %+v, want the test run back", r.Entry)
+	}
+}
