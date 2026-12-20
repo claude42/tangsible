@@ -3,6 +3,9 @@
 Status: idea, discussed but not planned or built. Nothing in the code
 implements any of this yet.
 
+See also `ProjectRoot.md`: finding the project from a subdirectory, which
+shares the chdir step, the relative-argument problem and the circular config.
+
 ## Situation
 
 Tangsible is directory-based: `ansible.cfg`, a relative inventory,

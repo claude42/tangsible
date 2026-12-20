@@ -1,0 +1,161 @@
+# Finding the project root
+
+Status: idea, being thought through (2026-12-20). Only `tangsible role` does
+this today (`Tangsible role.md`, "The project root"); nothing else does.
+
+## Situation
+
+Tangsible and ansible are both directory based. Ansible reads `./ansible.cfg`
+from the current directory and never looks upwards. Tangsible's own
+`.tangsible/` (config, history, run logs), the default playbook `./site.yml`
+and the stub files are found the same way. So every verb has to be started in
+the project's top directory; from `roles/foo` or `playbooks/` it misses the
+inventory, the settings and the history.
+
+`tangsible role` now moves to the project root first. This document asks
+whether the other verbs should too.
+
+## Idea
+
+Before anything reads the working directory, `session.Main` moves (`os.Chdir`)
+to the **project root**: the nearest directory, starting at the current one and
+going up, that has an `ansible.cfg`. Then the verb runs as it always did, from
+there. The walk (`rolepath.ProjectRoot`) already exists.
+
+* **Only `ansible.cfg` counts as a marker.** It is what ansible itself reads,
+  and `DefaultProject.md` came to the same answer for "is this a project".
+  `~/.ansible.cfg` and `/etc/ansible/ansible.cfg` never count: the walk stops
+  before `$HOME` and before `/`. The start directory itself is always
+  checked.
+* **Nothing found: stay.** Running without any `ansible.cfg` (inventory from
+  `-i`) keeps working exactly as today.
+* **Nearest wins.** A subproject with its own `ansible.cfg` is a project of its
+  own; the walk never passes it.
+* **Show it.** When the directory changed, the top bar says so (`project:
+  site`, the directory's name; the bar is as wide as the tree).
+
+## Which verbs
+
+| Verb | Move? | Why |
+|---|---|---|
+| `run`, `rerun`, `debug`, `view` | yes | config, inventory, history, `./site.yml` |
+| `role` | yes (done) | see `Tangsible role.md`; also names the role you stand in |
+| `template` | yes | its inventory and `-l` come from `ansible.cfg`; a template path is typed relative to where you are |
+| `vault` | yes | `-a` needs the project to know which files to take; the vault password file is configured there |
+| `host`, `hosts`, `inventory` | yes | the inventory |
+| `revisit` | yes | the history in `.tangsible/runs` |
+| `lint` | **no** | here the current directory is the *scope*, not only a config location: linting from `roles/foo` means that role. A move would lint the project. ansible-lint also finds its own configuration upwards. A later variant could move to the root and keep the old directory as the scope; that changes what the tree shows, so it is a separate step |
+| `ee init/build/verify/push/inspect` | **no** | they work with `execution-environment.yml` in the current directory: a different notion of project root |
+| `version`, `help`, `__complete`'s own parts | no | nothing to find; but see "Completion" |
+
+## Problems
+
+### 1. Path arguments
+
+After the move, every path the user typed means something else. The options of
+ansible-playbook are covered (`config.AbsolutizeArgs`: `-i`, `-e @file`, the
+password-file options, `--private-key`, `--vault-id`, `-M`). The **positional**
+arguments are not, and they differ per verb:
+
+| Verb | Positional arguments |
+|---|---|
+| `run`, `debug`, `view`, `rerun` | the playbook |
+| `template` | the template file |
+| `vault` | files |
+| `revisit` | a run id or a log file |
+| `host`, `hosts`, `inventory` | a hostname: **not** a path |
+| `role` | a role name: not a path |
+
+So each verb needs a small description of what its positional arguments are
+(and of its own flags that take paths, e.g. `vault`'s). A heuristic like "any
+argument that names an existing file" is wrong for hostnames and tags.
+
+### 2. History keys: relative to the root, not absolute
+
+History finds a run by the playbook's path. If `tangsible run ../site.yml`
+from `playbooks/` became `/abs/site.yml`, it would no longer match the entry
+recorded as `site.yml`; the display and the source lookup would show absolute
+paths too. So a path that is inside the project root becomes **relative to the
+root** (`site.yml`), and only a path outside it stays absolute. `role` makes
+every path absolute today; that should change with this.
+
+### 3. A behavior change for people who work in subdirectories on purpose
+
+Plain `ansible-playbook` does not use a parent's `ansible.cfg`, so some people
+run from a subdirectory precisely to avoid it. With this, tangsible would apply
+a configuration that ansible itself would not. The top bar note helps; the
+opt-out below is the real answer.
+
+### 4. World-writable directories
+
+Ansible refuses an `ansible.cfg` in a world-writable directory, because anyone
+could have put it there. Walking up from `/tmp/x` and finding `/tmp/ansible.cfg`
+would be exactly that. **A directory that is world-writable (see open question 3) is never taken as the project root**, whichever file it holds;
+the walk goes on above it.
+
+### 5. The opt-out setting has the same circularity as `default_project`
+
+`find_project_root = false` (default true, in `[general]`) has to be read
+*before* the project is known, so it cannot come from the project's own
+`config.toml`: that is the file we have not found yet. It comes from the
+global/system `config.toml` only, or from an environment variable or a flag
+(working names `TANGSIBLE_HERE=1`, `--here`). `DefaultProject.md` calls this
+the "config ordering is circular" problem; the cost is the same two-stage read
+of the settings in `session.Main` (global first, then the project's). Both ideas
+need it, so it should be built once.
+
+### 6. Completion
+
+`tangsible run -t <TAB>` reads the playbook in the current directory
+(`internal/complete`). From a subdirectory it would suggest the wrong tags.
+`__complete` needs the same lookup, with the same per-verb knowledge of paths.
+The shell completes file names itself, relative to where the user is: that part
+stays as it is.
+
+### 7. Smaller things
+
+* **`.tangsible/` can disagree with `ansible.cfg`.** A `.tangsible/config.toml`
+  in a subdirectory with no `ansible.cfg`, inside a project that has one, would
+  be skipped. We stay with `ansible.cfg` alone.
+* **Symlinked current directory:** the walk uses the logical path (`$PWD`), so a
+  role reached through a link goes up through the link's parent.
+* **`ANSIBLE_CONFIG`:** if set, ansible uses that file whatever the directory.
+  The move still happens: the inventory, `.tangsible/` and `./site.yml` are
+  the project's anyway.
+* **Execution environments:** the project mounted into the container is the
+  current directory; after the move that is the root, so the whole project is
+  there. This is an improvement.
+* **A verb that finds a project and a `default_project`** (`DefaultProject.md`)
+  are one decision: look upwards first; only if nothing is found, and nothing
+  was named, fall back to the default project.
+
+## How
+
+One step at the start of `session.Main`, for the verbs in the table: read the
+opt-out (global config, environment, flag), walk, `os.Chdir`, `os.Setenv("PWD")`,
+make the arguments relative or absolute as above, and remember the root for the
+top bar. It is the code `role` has today (`enterRoleProject`, `AbsolutizeArgs`,
+`rolepath.ProjectRoot`), generalized:
+
+1. Move the step out of `role` into a shared function with a per-verb
+   description of path arguments; fix the history keys (2).
+2. `run`, `rerun`, `debug`, `view` (they share the live-session machinery).
+3. The standalone verbs: `template`, `vault`, `host`/`hosts`/`inventory`,
+   `revisit`.
+4. The opt-out (5) and the world-writable rule (4), before the first of these
+   ships.
+5. Completion (6).
+
+## Open questions
+
+1. `lint`: later, with the old directory as the scope, or never?
+2. Should `rerun` from a directory that has its own `.tangsible/state.toml` but
+   no `ansible.cfg` stay put? (A history is a marker of a project too.)
+3. World-writable: does a sticky bit (like `/tmp`) make a difference? Check what
+   ansible's own test does (from memory: the directory's mode only) and copy it.
+4. The flag name (`--here`) and the setting name (`find_project_root`).
+5. The note: top bar only, or also a line on stderr before the TUI starts (as
+   `DefaultProject.md` proposes for its landing)?
+
+See also: `DefaultProject.md` (changing into a fallback project when started
+outside one), `Tangsible role.md` ("The project root"), `Dottangsible-directory.md`.

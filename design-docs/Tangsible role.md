@@ -249,6 +249,8 @@ developer with a dev project above the checkout is served by the walk).
   `rerun` from inside a role directory is unchanged: it still looks for the
   history in the current directory.
 
+See `ProjectRoot.md` for doing the same in the other verbs.
+
 ### Role not found
 
 Today an unfound role still gets a stub and ansible gets the last word. The
