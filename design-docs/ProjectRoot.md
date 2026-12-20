@@ -171,9 +171,10 @@ top bar. It is the code `role` has today (`enterRoleProject`, `AbsolutizeArgs`,
 2. Should `rerun` from a directory that has its own `.tangsible/state.toml` but
    no `ansible.cfg` stay put? (A history is a marker of a project too.)
 3. ~~World-writable and the sticky bit~~: settled, ansible looks at the mode only.
-4. The flag name (`--here`) and the setting name (`find_project_root`).
-5. The note: top bar only, or also a line on stderr before the TUI starts (as
-   `DefaultProject.md` proposes for its landing)?
+4. ~~The flag name~~: `--here`, with `TANGSIBLE_HERE`. The setting
+   (`find_project_root`) is postponed (see 5 above).
+5. ~~The note~~: the top bar only. A line on stderr is seen only after the fact,
+   so it does not help; a verb without a screen (`vault`) says nothing.
 
 See also: `DefaultProject.md` (changing into a fallback project when started
 outside one), `Tangsible role.md` ("The project root"), `Dottangsible-directory.md`.
