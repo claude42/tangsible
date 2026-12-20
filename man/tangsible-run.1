@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-run" "1" "2026-11-21" "Tangsible" "Tangsible Manual"
+.TH "tangsible-run" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-run - run a playbook with a live, navigable tree UI
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible run\fR [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible run\fR [--here] [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -21,6 +21,11 @@ tangsible-run - run a playbook with a live, navigable tree UI
 as a live tree of plays → tasks → hosts, updating incrementally as the run
 proceeds.\& Any trailing arguments are passed straight through to
 \fBansible-playbook\fR unchanged.\&
+.PP
+\fBrun\fR runs from the project directory: the nearest directory, from the
+current one upwards, that has an \fBansible.\&cfg\fR, where the settings and the
+history are.\& \fIplaybook.\&yml\fR and paths in the options are taken from where you typed them.\& \fB--here\fR, or
+\fBTANGSIBLE_HERE=1\fR in the environment, stays in the current directory instead.\&
 .PP
 Options may also come before the playbook, as in \fBtangsible run --ee\fR \fIimage\fR \fBsite.\&yml\fR: the playbook is the first argument that is neither an option nor an option'\&s value, and \fB--\fR ends the options.\&
 .PP

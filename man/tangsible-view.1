@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-view" "1" "2026-12-12" "Tangsible" "Tangsible Manual"
+.TH "tangsible-view" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,13 +13,18 @@ tangsible-view - browse a playbook'\&s plays and tasks without running anything
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible view\fR [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible view\fR [--here] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .PP
 .SH DESCRIPTION
 .PP
 \fBview\fR shows a playbook'\&s plays and tasks as a tree, like \fBtangsible-run\fR(1)
 but without host lines, and runs nothing.\& If \fIplaybook.\&yml\fR is omitted, it is
 resolved as for \fBtangsible-run\fR(1) (see \fBtangsible\fR(1)).\&
+.PP
+\fBview\fR runs from the project directory: the nearest directory, from the
+current one upwards, that has an \fBansible.\&cfg\fR, where the settings and the
+history are.\& \fIplaybook.\&yml\fR and paths in the options are taken from where you typed them.\& \fB--here\fR, or
+\fBTANGSIBLE_HERE=1\fR in the environment, stays in the current directory instead.\&
 .PP
 The playbook is read as \fBansible-playbook\fR(1) reads it, but only what is
 known without running can be shown: a task from \fBinclude_tasks\fR is not

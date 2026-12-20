@@ -315,6 +315,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   else reads the cwd, making relative path options absolute first
   (`config.AbsolutizeArgs`); no name means the role you stand in
   (`enterRoleProject`).
+- **Project root** (`ProjectRoot.md`): every verb but `lint`/`ee`/`version`/`help` first `os.Chdir`s (in `session.Main`, before the config, ansible-config and the history are read) to the nearest directory with an `ansible.cfg`, walking up from the cwd but never into `$HOME` or a world-writable directory; none found means stay. `--here`/`TANGSIBLE_HERE` opt out. The table `projectVerbs` (`session/projectroot.go`) says which of a verb's arguments are paths; those inside the root become relative to it (`config.RebaseArgs`), which is also the history key. A new verb joins the table, with a test.
 - **Template** (`Tangsible template.md`): stub + output in one private scratch
   dir (removed as a whole, also on SIGTERM/SIGHUP - a late write from an
   interrupted render then fails instead of leaking); `hosts: all` + `--limit`

@@ -89,10 +89,10 @@ _tangsible_flags_for_verb()
 {
 	case "$1" in
 	run)
-		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags"
+		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags --here"
 		;;
 	rerun)
-		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags $_tangsible_rerun_only_flags"
+		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags $_tangsible_rerun_only_flags --here"
 		;;
 	role)
 		echo "$_tangsible_ap_flags $_tangsible_dialog_flags $_tangsible_ee_flags --here"
@@ -104,10 +104,10 @@ _tangsible_flags_for_verb()
 		echo "$_tangsible_ap_flags --here"
 		;;
 	debug)
-		echo "$_tangsible_ap_flags_no_step $_tangsible_ee_flags"
+		echo "$_tangsible_ap_flags_no_step $_tangsible_ee_flags --here"
 		;;
 	view)
-		echo "$_tangsible_ap_flags $_tangsible_ee_flags"
+		echo "$_tangsible_ap_flags $_tangsible_ee_flags --here"
 		;;
 	lint)
 		echo "$_tangsible_ee_flags"

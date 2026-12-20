@@ -6,13 +6,18 @@ tangsible-rerun - repeat the last playbook run
 
 # SYNOPSIS
 
-*tangsible rerun* [--start-at-play _name_] [--dialog | --no-dialog] [--ee _image_ | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [_ansible-playbook options_ ...] [_playbook.yml or role name_]
+*tangsible rerun* [--here] [--start-at-play _name_] [--dialog | --no-dialog] [--ee _image_ | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [_ansible-playbook options_ ...] [_playbook.yml or role name_]
 
 # DESCRIPTION
 
 *rerun* repeats the last playbook run. Before it starts, a dialog lets you
 change settings of the previous run (hosts, tags, ...). Confirming it starts
 the run as *tangsible-run*(1) would.
+
+*rerun* runs from the project directory: the nearest directory, from the
+current one upwards, that has an *ansible.cfg*, where the settings and the
+history are. _playbook.yml_ and paths in the options are taken from where you typed them. *--here*, or
+*TANGSIBLE_HERE=1* in the environment, stays in the current directory instead.
 
 - With no target (_playbook.yml_ or _role_), *rerun* uses the playbook or role
   invoked most recently by any verb.

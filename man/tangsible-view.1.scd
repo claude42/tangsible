@@ -6,13 +6,18 @@ tangsible-view - browse a playbook's plays and tasks without running anything
 
 # SYNOPSIS
 
-*tangsible view* [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] [_playbook.yml_]
+*tangsible view* [--here] [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] [_playbook.yml_]
 
 # DESCRIPTION
 
 *view* shows a playbook's plays and tasks as a tree, like *tangsible-run*(1)
 but without host lines, and runs nothing. If _playbook.yml_ is omitted, it is
 resolved as for *tangsible-run*(1) (see *tangsible*(1)).
+
+*view* runs from the project directory: the nearest directory, from the
+current one upwards, that has an *ansible.cfg*, where the settings and the
+history are. _playbook.yml_ and paths in the options are taken from where you typed them. *--here*, or
+*TANGSIBLE_HERE=1* in the environment, stays in the current directory instead.
 
 The playbook is read as *ansible-playbook*(1) reads it, but only what is
 known without running can be shown: a task from *include_tasks* is not

@@ -133,6 +133,39 @@ func TestEnterProjectRoot(t *testing.T) {
 			t.Errorf("no target: %q", args)
 		}
 	})
+	t.Run("run, debug, view: the playbook, rebased to the root as its history key", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(proj, "site.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range []config.Verb{config.VerbRun, config.VerbDebug, config.VerbView} {
+			args, to := enterProjectRoot(v, []string{"-i", "../hosts", "../site.yml", "-l", "web"}, sub, home)
+			want := []string{"-i", "hosts", "site.yml", "-l", "web"}
+			if to != proj || !reflect.DeepEqual(args, want) {
+				t.Errorf("%s: got %q, %q; want %q, %q", v, args, to, want, proj)
+			}
+		}
+	})
+	t.Run("run: a playbook that is not there stays relative to where it was typed", func(t *testing.T) {
+		args, _ := enterProjectRoot(config.VerbRun, []string{"nope.yml"}, sub, home)
+		if want := []string{filepath.Join("templates", "nope.yml")}; !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q, want %q", args, want)
+		}
+	})
+	t.Run("rerun: a playbook file is a path, a role name is not", func(t *testing.T) {
+		if err := os.MkdirAll(filepath.Join(sub, "app"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		args, _ := enterProjectRoot(config.VerbRerun, []string{"../site.yml"}, sub, home)
+		if want := []string{"site.yml"}; !reflect.DeepEqual(args, want) {
+			t.Errorf("playbook: got %q, want %q", args, want)
+		}
+		if args, _ := enterProjectRoot(config.VerbRerun, []string{"app"}, sub, home); !reflect.DeepEqual(args, []string{"app"}) {
+			t.Errorf("role name rewritten: %q", args)
+		}
+		if args, to := enterProjectRoot(config.VerbRerun, nil, sub, home); to != proj || len(args) != 0 {
+			t.Errorf("bare rerun: got %q, %q", args, to)
+		}
+	})
 	t.Run("no template given", func(t *testing.T) {
 		args, to := enterProjectRoot(config.VerbTemplate, []string{"-i", "../hosts"}, sub, home)
 		if to != proj || !reflect.DeepEqual(args, []string{"-i", "hosts"}) {

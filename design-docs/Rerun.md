@@ -10,6 +10,15 @@ playbook. But this can also be the case in other scenarios, e.g.
 As these use cases have quite different requirements, the implementation will
 tackle different areas of the app
 
+## Project root
+
+`run`, `rerun`, `debug` and `view` run from the project root (`ProjectRoot.md`),
+where `.tangsible/` is, so a bare `rerun` finds the history from any directory of
+the project. The playbook typed is rebased to the root and so becomes the history
+key (`site.yml`, not `../site.yml`); `rerun`'s target is a path only when it names
+a file, so a role name stays a name. The live top bar adds `project: <directory>`
+after the name (`liveProjectNote`). `--here` stays.
+
 ## Interactive re-run
 
 * After a playbook has run (successfully or failed), the user can initiate a

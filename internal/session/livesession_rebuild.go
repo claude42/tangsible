@@ -209,12 +209,15 @@ func (s *liveSession) topBarLabel() string {
 // revisit replay shows the plain name - the setting says nothing about the
 // run on screen.
 func (s *liveSession) topBarName() string {
-	if s.revisitActive || s.debug.mode {
+	if s.revisitActive {
 		return s.playbookName
 	}
 	var notes []string
-	if ee := runner.ExecutionEnvironment(); ee != nil {
+	if ee := runner.ExecutionEnvironment(); ee != nil && !s.debug.mode { // debug's name has its own
 		notes = append(notes, "EE: "+eepkg.ShortImageName(ee.Image))
+	}
+	if liveProjectNote != "" {
+		notes = append(notes, liveProjectNote)
 	}
 	if len(notes) == 0 {
 		return s.playbookName

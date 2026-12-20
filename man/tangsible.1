@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible" "1" "2026-12-19" "Tangsible" "Tangsible Manual"
+.TH "tangsible" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -108,6 +108,16 @@ Print version information about tangsible and its components.\&
 List every verb, or show one verb'\&s synopsis.\& \fBtangsible --help\fR does the same.\&
 .PP
 .RE
+.SH PROJECT DIRECTORY
+.PP
+Every verb except \fBlint\fR, \fBee\fR, \fBversion\fR and \fBhelp\fR runs from the project
+directory: the nearest directory, starting at the current one and going up,
+that has an \fBansible.\&cfg\fR.\& A world-writable directory never counts, and neither
+does your home directory or anything above it.\& Without an \fBansible.\&cfg\fR above,
+nothing changes.\& Paths you type are taken from where you typed them.\& \fB--here\fR,
+or \fBTANGSIBLE_HERE=1\fR in the environment, stays in the current directory
+instead.\& The top bar names the project.\&
+.PP
 .SH REQUIREMENTS
 .PP
 \fBtangsible\fR requires \fBansible-playbook\fR, \fBansible-inventory\fR, \fBansible-doc\fR and

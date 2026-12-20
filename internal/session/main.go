@@ -111,6 +111,7 @@ func Main(build BuildInfo) {
 			}
 			os.Setenv("PWD", start.moveTo)
 			start.note = projectNote(start.moveTo)
+			liveProjectNote = start.note
 		}
 		args, roleStartInfo = newArgs, start
 	}
@@ -127,6 +128,7 @@ func Main(build BuildInfo) {
 		template.ProjectNote = projectNote(root)
 		host.ProjectNote = projectNote(root)
 		revisit.ProjectNote = projectNote(root)
+		liveProjectNote = projectNote(root)
 	}
 
 	// Every verb below except revisit/vault/version/lint ends up asking

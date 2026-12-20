@@ -2,12 +2,13 @@
 
 Status: being built step by step (2026-12-20). `role`, `template`, `vault`,
 `host`, `hosts`, `inventory` and `revisit` do this so far (`Tangsible role.md`,
-"The project root"; the other verbs' docs, "Project root"). Still to do: `run`,
-`rerun`, `debug`, `view`. Built: the shared step (`session/projectroot.go`,
+"The project root"; the other verbs' docs, "Project root"), and so do `run`,
+`rerun`, `debug` and `view`: every verb of the table except `lint` and `ee`. Built: the shared step (`session/projectroot.go`,
 `projectVerbs`), paths relative to the root (`config.RebaseArgs`), the
 world-writable rule, the opt-out as `--here` and `TANGSIBLE_HERE` (5). Not
 built: the `find_project_root` setting, `role` still makes paths absolute,
-completion (6).
+completion (6), `$TANGSIBLE_PLAYBOOK` and `default_playbook` when
+relative (they are read after the move, so relative to the root).
 
 ## Situation
 

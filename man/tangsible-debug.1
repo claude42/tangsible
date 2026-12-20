@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-debug" "1" "2026-12-05" "Tangsible" "Tangsible Manual"
+.TH "tangsible-debug" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,12 +13,17 @@ tangsible-debug - step through a playbook, set breakpoints, watch variables.\&
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible debug\fR [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible debug\fR [--here] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .PP
 .SH DESCRIPTION
 .PP
 \fBdebug\fR lets you pause a playbook run before specific tasks, step through it
 task by task, and inspect and change each paused task'\&s own variables.\&
+.PP
+\fBdebug\fR runs from the project directory: the nearest directory, from the
+current one upwards, that has an \fBansible.\&cfg\fR, where the settings and the
+history are.\& \fIplaybook.\&yml\fR and paths in the options are taken from where you typed them.\& \fB--here\fR, or
+\fBTANGSIBLE_HERE=1\fR in the environment, stays in the current directory instead.\&
 .PP
 Plays with another strategy than \fBlinear\fR run as \fBlinear\fR; the top bar says so.\&
 .PP

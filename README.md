@@ -185,6 +185,8 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible ee push` | Push configured image tags to their registries |
 | `tangsible ee inspect` | Look inside an execution-environment image |
 
+Every command except `lint` and `ee` runs from the project directory: the nearest directory, starting at the current one and going up, that has an `ansible.cfg`. So `tangsible run ../site.yml` works from any subdirectory, and the project's inventory, settings and history are found. Paths you type are taken from where you stand, and the top bar names the project. Without an `ansible.cfg` above you nothing changes. `--here`, or `TANGSIBLE_HERE=1`, stays in the current directory instead.
+
 ## Run and debug playbooks
 
 ### Inspect a live run
@@ -240,8 +242,6 @@ Previous executions can be opened with:
 tangsible revisit
 ```
 
-`revisit` runs from the nearest directory above you that has an `ansible.cfg`, where the history is kept. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead.
-
 Revisited runs can be inspected in the same way as a live run. Compare a run with an earlier execution, analyze the differences, or rerun it.
 
 Previous runs can be renamed, deleted or exported. Exported files can be re-imported with:
@@ -263,8 +263,6 @@ Browse all hosts:
 ```sh
 tangsible hosts [playbook.yml]
 ```
-
-`host`, `hosts` and `inventory` run from the nearest directory above you that has an `ansible.cfg`, so they find the project's inventory from any of its directories. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead.
 
 The host view brings together information that is otherwise spread across inventory files and Ansible commands:
 
@@ -300,15 +298,13 @@ Shows the role's files as a tree beside tabs; `tasks`, `handlers`, `defaults` an
 
 Roles can be found in the project's `roles` directory or on Ansible's configured roles path. Roles in collections can be specified as `namespace.collection.role`.
 
-`role` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from inside a role's directory. Without a name it uses the role you are in. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead; the role must then be named.
+`role` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from inside a role's directory. Without a name it uses the role you are in. With `--here` the role must be named.
 
 ### Render and debug a Jinja2 template
 
 ```sh
 tangsible template <path-to-template> [<hostspec>] [-e ...]
 ```
-
-`template` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from a subdirectory of the project. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead.
 
 Tangsible renders the template through Ansible's own templating system, using the variable and inventory context of an actual host. Extra variables can be supplied with `-e`. If rendering fails, the Jinja error is shown.
 
@@ -335,8 +331,6 @@ To run it in an execution environment instead, for a newer `ansible-lint` or the
 ```sh
 tangsible vault <filename>
 ```
-
-`vault` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from a subdirectory of the project. `--here` (or `TANGSIBLE_HERE=1`) stays in the current directory instead.
 
 This provides an editor-based workflow for adding, editing and removing individually encrypted variables. Unlike encrypting an entire file, changes can remain limited to the variables that were edited, keeping diffs manageable.
 

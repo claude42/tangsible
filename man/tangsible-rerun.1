@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-rerun" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible-rerun" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,13 +13,18 @@ tangsible-rerun - repeat the last playbook run
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible rerun\fR [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--ee \fIimage\fR | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml or role name\fR]
+\fBtangsible rerun\fR [--here] [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--ee \fIimage\fR | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml or role name\fR]
 .PP
 .SH DESCRIPTION
 .PP
 \fBrerun\fR repeats the last playbook run.\& Before it starts, a dialog lets you
 change settings of the previous run (hosts, tags, .\&.\&.\&).\& Confirming it starts
 the run as \fBtangsible-run\fR(1) would.\&
+.PP
+\fBrerun\fR runs from the project directory: the nearest directory, from the
+current one upwards, that has an \fBansible.\&cfg\fR, where the settings and the
+history are.\& \fIplaybook.\&yml\fR and paths in the options are taken from where you typed them.\& \fB--here\fR, or
+\fBTANGSIBLE_HERE=1\fR in the environment, stays in the current directory instead.\&
 .PP
 .PD 0
 .IP \(bu 4

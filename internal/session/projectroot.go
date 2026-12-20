@@ -32,6 +32,10 @@ import (
 var projectVerbs = map[config.Verb]func(args []string, cwd, root string) []string{
 	config.VerbTemplate:  positionalPaths(0), // the template file; the second one is a host
 	config.VerbVault:     vault.RebaseArgs,
+	config.VerbRun:       positionalPaths(0), // the playbook
+	config.VerbDebug:     positionalPaths(0),
+	config.VerbView:      positionalPaths(0),
+	config.VerbRerun:     filePositionals(0), // a playbook, or a role name
 	config.VerbRevisit:   filePositionals(0), // a playbook or an export file; or a role name
 	config.VerbHost:      positionalPaths(1), // the host is the first; the playbook the second
 	config.VerbHosts:     positionalPaths(0), // the playbook
@@ -88,6 +92,10 @@ func enterProjectRoot(v config.Verb, args []string, cwd, home string) ([]string,
 	}
 	return rebase(args, cwd, root), root
 }
+
+// liveProjectNote is the live session's top bar's words when the verb moved to
+// the project root first (design-docs/ProjectRoot.md); set by Main.
+var liveProjectNote string
 
 // movesToProjectRoot reports whether verb v runs from the project root, so
 // --here means something to it.
