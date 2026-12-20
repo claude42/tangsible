@@ -4,6 +4,7 @@
 
 ### Added
 
+- Shell completion of tags and hosts now works from any directory in a project
 - `tangsible template` now works from any directory in a project and runs from the project directory
 - `tangsible vault` now works from any directory in a project and runs from the project directory
 - `tangsible host`, `hosts` and `inventory` now work from any directory in a project and run from the project directory

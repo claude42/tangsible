@@ -12,7 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package session
+// Package projectroot moves a verb to the project root (design-docs/
+// ProjectRoot.md): the nearest directory, starting at the working directory and
+// going up, that has an ansible.cfg. It decides which of a verb's arguments are
+// paths, and rewrites them to mean the same after the move. Pure: the caller
+// does the os.Chdir. Used by session.Main and by the shell completion
+// (internal/complete), which has to look at the same project.
+package projectroot
 
 import (
 	"os"
@@ -76,12 +82,12 @@ func filePositionals(positions ...int) func(args []string, cwd, root string) []s
 	}
 }
 
-// enterProjectRoot decides whether verb v moves to the project root and
+// Enter decides whether verb v moves to the project root and
 // returns the arguments to go on with and the directory to change to ("" stays
 // where it is). A verb not in projectVerbs, no ansible.cfg above cwd, and cwd
 // being the root all mean no change. A path inside the root becomes relative to
 // it. It changes nothing itself, so it can be tested.
-func enterProjectRoot(v config.Verb, args []string, cwd, home string) ([]string, string) {
+func Enter(v config.Verb, args []string, cwd, home string) ([]string, string) {
 	rebase, ok := projectVerbs[v]
 	if !ok {
 		return args, ""
@@ -93,23 +99,33 @@ func enterProjectRoot(v config.Verb, args []string, cwd, home string) ([]string,
 	return rebase(args, cwd, root), root
 }
 
-// liveProjectNote is the live session's top bar's words when the verb moved to
-// the project root first (design-docs/ProjectRoot.md); set by Main.
-var liveProjectNote string
+// ForCompletion is Enter for the shell completion: the same move, and role
+// moves too, whatever it was given, as only the project matters for its
+// completions (the hosts of its inventory).
+func ForCompletion(v config.Verb, args []string, cwd, home string) ([]string, string) {
+	if v != config.VerbRole {
+		return Enter(v, args, cwd, home)
+	}
+	root, found := rolepath.ProjectRoot(cwd, home)
+	if !found || root == cwd {
+		return args, ""
+	}
+	return config.RebaseArgs(args, cwd, root), root
+}
 
-// movesToProjectRoot reports whether verb v runs from the project root, so
-// --here means something to it.
-func movesToProjectRoot(v config.Verb) bool {
+// Moves reports whether verb v runs from the project root, so --here means
+// something to it. role is not in the table (session does its own) but moves.
+func Moves(v config.Verb) bool {
 	_, ok := projectVerbs[v]
 	return ok
 }
 
-// projectVerbNames lists the verbs --here is for, for its usage error: role
+// Names lists the verbs --here is for, for its usage error: role
 // and the verbs of projectVerbs, in the order of the usage text.
-func projectVerbNames() string {
+func Names() string {
 	var names []string
 	for _, v := range []config.Verb{config.VerbRun, config.VerbRerun, config.VerbRole, config.VerbDebug, config.VerbView, config.VerbTemplate, config.VerbVault, config.VerbHost, config.VerbHosts, config.VerbInventory, config.VerbRevisit} {
-		if v == config.VerbRole || movesToProjectRoot(v) {
+		if v == config.VerbRole || Moves(v) {
 			names = append(names, string(v))
 		}
 	}

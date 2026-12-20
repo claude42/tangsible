@@ -143,6 +143,15 @@ drawn by `session/livesession_roleview.go`).
   in the background by `Prefetch` from `session.Main` and reused while
   recent.
 
+## internal/projectroot
+
+- **projectroot.go** - `Enter`: the project-root move of the verbs in
+  `projectVerbs` (`template`, `vault`, `host`, `hosts`, `inventory`,
+  `revisit`, `run`, `rerun`, `debug`, `view`), each with its own rule for which
+  arguments are paths (`positionalPaths`, `filePositionals`); `ForCompletion`
+  for the shell completion; `Moves`, `Names`. Pure: the caller does the
+  `os.Chdir`. `role` does its own (`session/roleproject.go`).
+
 ## internal/rolepath
 
 - **rolepath.go** - ansible's effective roles path (`Dirs`, from
@@ -547,7 +556,10 @@ run/rerun/role session and by revisit's own rerun.
   inventory's hosts and groups (`ansible-inventory --list` with the
   inventory/vault options typed so far, 3 s timeout); comma/colon lists
   complete their last item, `!`/`&` modifiers are kept. Prints one
-  replacement per line and nothing else, ever.
+  replacement per line and nothing else, ever. `Deps.EnterProject` (the real
+  one changes into the project root, `projectroot.ForCompletion`) lets the
+  lookups see the project from a subdirectory; `--here` and `TANGSIBLE_HERE`
+  keep the directory.
 - **bash_test.go** - drives `completions/tangsible.bash` the way bash does
   (words split at `:`, `&`, `=`) against a stub `tangsible`.
 
@@ -747,10 +759,9 @@ thin constructor/wiring shell.
     page (`uikit.MasterDetail`: tree beside tabs) that stays alive while a
     run replaces it. `roleInit`/`roleShow`/`roleLeave`, the tabs
     (`roleOpen`, `roleCloseActive`, `roleReload`), `roleEdit`, keys and mouse.
-  - **projectroot.go** - `enterProjectRoot`: the verbs that run from the
-    project root (`projectVerbs`, each with its path arguments); `template`,
-    `vault`, `host`, `hosts`, `inventory`, `revisit`, `run`, `rerun`,
-    `debug` and `view`; `liveProjectNote` is the live top bar's note. `Main` does the move.
+  - **main.go** (project root) - `Main` does the move with
+    `projectroot.Enter` before the config is read; `liveProjectNote` is the
+    live top bar's note.
   - **roleproject.go** - `enterRoleProject`: where `role` runs (project root,
     the role named after the directory you stand in); `Main` does the move.
   - **livesession_debugstate.go** - `debugState`, the debug verb's own

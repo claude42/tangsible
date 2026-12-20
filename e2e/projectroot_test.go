@@ -19,6 +19,7 @@ package e2e
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -121,5 +122,29 @@ func TestE2E_Run_HereStaysInTheSubdirectory(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(proj, ".tangsible")); err == nil {
 		t.Errorf("--here wrote into the project root")
+	}
+}
+
+// The completion looks at the project, not at the directory the user stands in:
+// the tags of a playbook typed from a subdirectory, and the default playbook.
+func TestE2E_Complete_FromASubdirectoryReadsTheProject(t *testing.T) {
+	bin := buildE2EBinary(t)
+	proj, sub := projectSubFixture(t)
+	writeE2EFiles(t, proj, map[string]string{
+		"site.yml": "- hosts: localhost\n  tasks:\n    - name: t\n      debug: msg=x\n      tags: [nginxtag]\n",
+	})
+	for _, words := range [][]string{{"run", "../site.yml", "-t"}, {"run", "-t"}} {
+		cmd := exec.Command(bin, append([]string{"__complete", "tags", "ngi", "--"}, words...)...)
+		cmd.Dir = sub
+		out, err := cmd.Output()
+		if err != nil || strings.TrimSpace(string(out)) != "nginxtag" {
+			t.Errorf("%q: got %q, %v; want nginxtag", words, out, err)
+		}
+	}
+	// --here: the playbook is looked for where the user stands
+	cmd := exec.Command(bin, "__complete", "tags", "ngi", "--", "run", "--here", "-t")
+	cmd.Dir = sub
+	if out, _ := cmd.Output(); strings.TrimSpace(string(out)) != "" {
+		t.Errorf("--here: got %q, want nothing (no site.yml here)", out)
 	}
 }

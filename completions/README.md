@@ -37,6 +37,9 @@ of `-l`/`--limit` (the inventory's hosts and groups). They are looked up by
 `tangsible` itself (a hidden `tangsible __complete`, `internal/complete`), so
 the scripts stay thin:
 
+- From a subdirectory of a project, both look at the project: the nearest
+  directory above with an `ansible.cfg`, as the verb itself does (`--here` or
+  `TANGSIBLE_HERE=1` keeps the current one).
 - **Tags** come from a static scan of the playbook (the typed one, else the
   default playbook), no ansible run: about 0.3 s for a project of 50 roles.
   Tags only a dynamic include defines are not found.

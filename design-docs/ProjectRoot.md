@@ -7,7 +7,7 @@ Status: being built step by step (2026-12-20). `role`, `template`, `vault`,
 `projectVerbs`), paths relative to the root (`config.RebaseArgs`), the
 world-writable rule, the opt-out as `--here` and `TANGSIBLE_HERE` (5). Not
 built: the `find_project_root` setting, `role` still makes paths absolute,
-completion (6), `$TANGSIBLE_PLAYBOOK` and `default_playbook` when
+`$TANGSIBLE_PLAYBOOK` and `default_playbook` when
 relative (they are read after the move, so relative to the root).
 
 ## Situation
@@ -129,9 +129,14 @@ need it, so it should be built once.
 
 `tangsible run -t <TAB>` reads the playbook in the current directory
 (`internal/complete`). From a subdirectory it would suggest the wrong tags.
-`__complete` needs the same lookup, with the same per-verb knowledge of paths.
-The shell completes file names itself, relative to where the user is: that part
-stays as it is.
+**Done:** `__complete` takes the same step (`Deps.EnterProject`, the real one
+changes into the root with `projectroot.ForCompletion`) and sees the arguments as
+the verb will: the typed playbook rebased, the default playbook and the
+inventory found from the root. `role` moves too, whatever it was given. `--here`
+and `TANGSIBLE_HERE` keep the directory. The shell completes file names itself,
+relative to where the user is: that part stays as it is. The table and the
+rebasing live in `internal/projectroot`, shared by `session.Main` and the
+completion.
 
 ### 7. Smaller things
 

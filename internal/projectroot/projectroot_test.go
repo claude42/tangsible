@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package session
+package projectroot
 
 import (
 	"os"
@@ -47,7 +47,7 @@ func TestEnterProjectRoot(t *testing.T) {
 	}
 
 	t.Run("from a subdirectory", func(t *testing.T) {
-		args, to := enterProjectRoot(config.VerbTemplate, []string{"-i", "../hosts", "motd.j2", "web"}, sub, home)
+		args, to := Enter(config.VerbTemplate, []string{"-i", "../hosts", "motd.j2", "web"}, sub, home)
 		want := []string{"-i", "hosts", filepath.Join("templates", "motd.j2"), "web"}
 		if to != proj || !reflect.DeepEqual(args, want) {
 			t.Errorf("got %q, %q; want %q, %q", args, to, want, proj)
@@ -58,31 +58,31 @@ func TestEnterProjectRoot(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(sub, "web"), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		args, _ := enterProjectRoot(config.VerbTemplate, []string{"motd.j2", "web"}, sub, home)
+		args, _ := Enter(config.VerbTemplate, []string{"motd.j2", "web"}, sub, home)
 		if args[1] != "web" {
 			t.Errorf("host rewritten to %q", args[1])
 		}
 	})
 	t.Run("already in the root", func(t *testing.T) {
 		in := []string{"x.j2"}
-		if args, to := enterProjectRoot(config.VerbTemplate, in, proj, home); to != "" || !reflect.DeepEqual(args, in) {
+		if args, to := Enter(config.VerbTemplate, in, proj, home); to != "" || !reflect.DeepEqual(args, in) {
 			t.Errorf("got %q, %q; want no move", args, to)
 		}
 	})
 	t.Run("no ansible.cfg above", func(t *testing.T) {
 		in := []string{"x.j2"}
-		if args, to := enterProjectRoot(config.VerbTemplate, in, bare, home); to != "" || !reflect.DeepEqual(args, in) {
+		if args, to := Enter(config.VerbTemplate, in, bare, home); to != "" || !reflect.DeepEqual(args, in) {
 			t.Errorf("got %q, %q; want no move", args, to)
 		}
 	})
 	t.Run("a verb that does not move", func(t *testing.T) {
 		in := []string{"web"}
-		if args, to := enterProjectRoot(config.VerbLint, in, sub, home); to != "" || !reflect.DeepEqual(args, in) {
+		if args, to := Enter(config.VerbLint, in, sub, home); to != "" || !reflect.DeepEqual(args, in) {
 			t.Errorf("got %q, %q; want no move", args, to)
 		}
 	})
 	t.Run("vault: a file that is not there yet", func(t *testing.T) {
-		args, to := enterProjectRoot(config.VerbVault, []string{"--vault-password-file", "../hosts", "fresh.yml"}, sub, home)
+		args, to := Enter(config.VerbVault, []string{"--vault-password-file", "../hosts", "fresh.yml"}, sub, home)
 		want := []string{"--vault-password-file", "hosts", filepath.Join("templates", "fresh.yml")}
 		if to != proj || !reflect.DeepEqual(args, want) {
 			t.Errorf("got %q, %q; want %q, %q", args, to, want, proj)
@@ -95,7 +95,7 @@ func TestEnterProjectRoot(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(sub, "site.yml"), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		args, to := enterProjectRoot(config.VerbHost, []string{"-i", "../hosts", "web", "site.yml"}, sub, home)
+		args, to := Enter(config.VerbHost, []string{"-i", "../hosts", "web", "site.yml"}, sub, home)
 		want := []string{"-i", "hosts", "web", filepath.Join("templates", "site.yml")}
 		if to != proj || !reflect.DeepEqual(args, want) {
 			t.Errorf("got %q, %q; want %q, %q", args, to, want, proj)
@@ -106,7 +106,7 @@ func TestEnterProjectRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, v := range []config.Verb{config.VerbHosts, config.VerbInventory} {
-			args, to := enterProjectRoot(v, []string{"-i", "../hosts", "site.yml"}, sub, home)
+			args, to := Enter(v, []string{"-i", "../hosts", "site.yml"}, sub, home)
 			want := []string{"-i", "hosts", filepath.Join("templates", "site.yml")}
 			if to != proj || !reflect.DeepEqual(args, want) {
 				t.Errorf("%s: got %q, %q; want %q, %q", v, args, to, want, proj)
@@ -120,15 +120,15 @@ func TestEnterProjectRoot(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(sub, "db"), 0o755); err != nil { // standing in roles/: a directory named like the role
 			t.Fatal(err)
 		}
-		args, to := enterProjectRoot(config.VerbRevisit, []string{"-l", "x", "site.yml"}, sub, home)
+		args, to := Enter(config.VerbRevisit, []string{"-l", "x", "site.yml"}, sub, home)
 		if want := []string{"-l", "x", filepath.Join("templates", "site.yml")}; to != proj || !reflect.DeepEqual(args, want) {
 			t.Errorf("playbook: got %q, %q; want %q", args, to, want)
 		}
-		args, _ = enterProjectRoot(config.VerbRevisit, []string{"db"}, sub, home)
+		args, _ = Enter(config.VerbRevisit, []string{"db"}, sub, home)
 		if !reflect.DeepEqual(args, []string{"db"}) {
 			t.Errorf("role name rewritten: %q", args)
 		}
-		args, _ = enterProjectRoot(config.VerbRevisit, []string{"-l", "x"}, sub, home)
+		args, _ = Enter(config.VerbRevisit, []string{"-l", "x"}, sub, home)
 		if !reflect.DeepEqual(args, []string{"-l", "x"}) {
 			t.Errorf("no target: %q", args)
 		}
@@ -138,7 +138,7 @@ func TestEnterProjectRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, v := range []config.Verb{config.VerbRun, config.VerbDebug, config.VerbView} {
-			args, to := enterProjectRoot(v, []string{"-i", "../hosts", "../site.yml", "-l", "web"}, sub, home)
+			args, to := Enter(v, []string{"-i", "../hosts", "../site.yml", "-l", "web"}, sub, home)
 			want := []string{"-i", "hosts", "site.yml", "-l", "web"}
 			if to != proj || !reflect.DeepEqual(args, want) {
 				t.Errorf("%s: got %q, %q; want %q, %q", v, args, to, want, proj)
@@ -146,7 +146,7 @@ func TestEnterProjectRoot(t *testing.T) {
 		}
 	})
 	t.Run("run: a playbook that is not there stays relative to where it was typed", func(t *testing.T) {
-		args, _ := enterProjectRoot(config.VerbRun, []string{"nope.yml"}, sub, home)
+		args, _ := Enter(config.VerbRun, []string{"nope.yml"}, sub, home)
 		if want := []string{filepath.Join("templates", "nope.yml")}; !reflect.DeepEqual(args, want) {
 			t.Errorf("got %q, want %q", args, want)
 		}
@@ -155,19 +155,19 @@ func TestEnterProjectRoot(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(sub, "app"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		args, _ := enterProjectRoot(config.VerbRerun, []string{"../site.yml"}, sub, home)
+		args, _ := Enter(config.VerbRerun, []string{"../site.yml"}, sub, home)
 		if want := []string{"site.yml"}; !reflect.DeepEqual(args, want) {
 			t.Errorf("playbook: got %q, want %q", args, want)
 		}
-		if args, _ := enterProjectRoot(config.VerbRerun, []string{"app"}, sub, home); !reflect.DeepEqual(args, []string{"app"}) {
+		if args, _ := Enter(config.VerbRerun, []string{"app"}, sub, home); !reflect.DeepEqual(args, []string{"app"}) {
 			t.Errorf("role name rewritten: %q", args)
 		}
-		if args, to := enterProjectRoot(config.VerbRerun, nil, sub, home); to != proj || len(args) != 0 {
+		if args, to := Enter(config.VerbRerun, nil, sub, home); to != proj || len(args) != 0 {
 			t.Errorf("bare rerun: got %q, %q", args, to)
 		}
 	})
 	t.Run("no template given", func(t *testing.T) {
-		args, to := enterProjectRoot(config.VerbTemplate, []string{"-i", "../hosts"}, sub, home)
+		args, to := Enter(config.VerbTemplate, []string{"-i", "../hosts"}, sub, home)
 		if to != proj || !reflect.DeepEqual(args, []string{"-i", "hosts"}) {
 			t.Errorf("got %q, %q", args, to)
 		}

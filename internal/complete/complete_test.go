@@ -16,8 +16,12 @@ package complete
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+
+	"code.aw.net/claude/tangsible/internal/config"
 )
 
 func fakeDeps(t *testing.T) (Deps, *[][]string, *[]string) {
@@ -122,4 +126,76 @@ func TestRun_PrintsOnePerLineAndNothingOnBadInput(t *testing.T) {
 	if out.Len() != 0 {
 		t.Errorf("printed %q for input it cannot answer", out.String())
 	}
+}
+
+// The lookups see the project, as the verb will: the arguments typed from a
+// subdirectory arrive rebased to the root.
+func TestComplete_EnterProjectGivesTheArgumentsAsSeenFromTheRoot(t *testing.T) {
+	d, _, playbooks := fakeDeps(t)
+	d.EnterProject = func(v config.Verb, args []string) []string {
+		if v != config.VerbRun {
+			t.Errorf("verb %q", v)
+		}
+		return []string{"site.yml", "-i", "hosts"}
+	}
+	Complete(d, KindTags, "", []string{"run", "../site.yml", "-i", "../hosts", "-t"})
+	if len(*playbooks) != 1 || (*playbooks)[0] != "site.yml" {
+		t.Errorf("playbook looked up = %q, want site.yml", *playbooks)
+	}
+}
+
+func TestEnterProject(t *testing.T) {
+	top := t.TempDir()
+	home := filepath.Join(top, "home")
+	proj := filepath.Join(top, "proj")
+	sub := filepath.Join(proj, "sub")
+	for _, d := range []string{home, sub} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{filepath.Join(proj, "ansible.cfg"), filepath.Join(proj, "site.yml")} {
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("TANGSIBLE_HERE", "")
+	here := func() string {
+		wd, _ := os.Getwd()
+		wd, _ = filepath.EvalSymlinks(wd)
+		return wd
+	}
+	want, _ := filepath.EvalSymlinks(proj)
+	wantSub, _ := filepath.EvalSymlinks(sub)
+
+	t.Run("moves and rebases", func(t *testing.T) {
+		t.Chdir(sub)
+		got := enterProject(config.VerbRun, []string{"../site.yml", "-t"})
+		if !slices.Equal(got, []string{"site.yml", "-t"}) || here() != want {
+			t.Errorf("got %q in %q; want [site.yml -t] in %q", got, here(), want)
+		}
+	})
+	t.Run("role moves too", func(t *testing.T) {
+		t.Chdir(sub)
+		enterProject(config.VerbRole, []string{"-l"})
+		if here() != want {
+			t.Errorf("in %q, want %q", here(), want)
+		}
+	})
+	t.Run("--here stays and is dropped", func(t *testing.T) {
+		t.Chdir(sub)
+		got := enterProject(config.VerbRun, []string{"--here", "../site.yml"})
+		if !slices.Equal(got, []string{"../site.yml"}) || here() != wantSub {
+			t.Errorf("got %q in %q; want the typed argument in %q", got, here(), wantSub)
+		}
+	})
+	t.Run("TANGSIBLE_HERE stays", func(t *testing.T) {
+		t.Chdir(sub)
+		t.Setenv("TANGSIBLE_HERE", "1")
+		enterProject(config.VerbRun, []string{"../site.yml"})
+		if here() != wantSub {
+			t.Errorf("in %q, want %q", here(), wantSub)
+		}
+	})
 }

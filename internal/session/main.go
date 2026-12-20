@@ -42,6 +42,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/inventory"
 	"code.aw.net/claude/tangsible/internal/lint"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/projectroot"
 	"code.aw.net/claude/tangsible/internal/revisit"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
@@ -86,8 +87,8 @@ func Main(build BuildInfo) {
 	// --here / TANGSIBLE_HERE: stay in this directory (design-docs/ProjectRoot.md).
 	here := config.HereFromEnv()
 	if rest, saw := config.ExtractHereFlag(args); saw {
-		if v != config.VerbRole && !movesToProjectRoot(v) {
-			fmt.Fprintf(os.Stderr, "tangsible: --here is only supported for %s\n", projectVerbNames())
+		if v != config.VerbRole && !projectroot.Moves(v) {
+			fmt.Fprintf(os.Stderr, "tangsible: --here is only supported for %s\n", projectroot.Names())
 			os.Exit(2)
 		}
 		args, here = rest, true
@@ -118,7 +119,7 @@ func Main(build BuildInfo) {
 
 	// The other verbs that run from the project root (design-docs/
 	// ProjectRoot.md) move the same way, with their own path arguments.
-	if newArgs, root := enterProjectRoot(v, args, mustGetwd(), userHome()); root != "" && !here {
+	if newArgs, root := projectroot.Enter(v, args, mustGetwd(), userHome()); root != "" && !here {
 		if err := os.Chdir(root); err != nil {
 			fmt.Fprintf(os.Stderr, "tangsible: cannot change to %s: %v\n", root, err)
 			os.Exit(1)
@@ -728,3 +729,7 @@ func userHome() string {
 	home, _ := os.UserHomeDir()
 	return home
 }
+
+// liveProjectNote is the live session's top bar's words when the verb moved to
+// the project root first (design-docs/ProjectRoot.md).
+var liveProjectNote string
