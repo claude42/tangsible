@@ -15,13 +15,19 @@
 # else a registry:2 already in podman's store, else docker.io/library/registry:2
 # is pulled (network, about 25 MB).
 #
-# Runs: the EE, capture and push e2e tests, and the unit/smoke tests of
-# internal/ee, internal/session and internal/debugrun that start a container.
-# Not covered: the builds of ee verify (TANGSIBLE_EE_VERIFY, ansible-builder).
+# The ee verify and ee build tests (TestEEVerify, TestEEBuild) really build
+# images: they need ansible-builder and ansible-doc on PATH and network access,
+# and take a few minutes.
+#
+# Runs: the EE, capture, push, verify and build e2e tests, and the unit/smoke
+# tests of internal/ee, internal/session and internal/debugrun that start a
+# container.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
-command -v podman >/dev/null || { echo "test-ee: podman not found" >&2; exit 1; }
+for tool in podman ansible-builder ansible-doc; do
+	command -v "$tool" >/dev/null || { echo "test-ee: $tool not found on PATH" >&2; exit 1; }
+done
 
 image=${TANGSIBLE_EE_IMAGE:-}
 if [ -z "$image" ]; then
@@ -50,13 +56,13 @@ if [ -z "$registry" ]; then
 	echo "test-ee: no registry:2 image in podman's store, pulling $registry"
 	podman pull "$registry" || exit 1
 fi
-export TANGSIBLE_EE_REGISTRY_IMAGE=$registry TANGSIBLE_EE_PUSH=1
+export TANGSIBLE_EE_REGISTRY_IMAGE=$registry TANGSIBLE_EE_PUSH=1 TANGSIBLE_EE_VERIFY=1
 echo "==> registry image for the push test: $registry"
 
 rc=0
 echo "==> unit and smoke tests"
 go test -count=1 -run 'EE|Smoke' ./internal/ee ./internal/session ./internal/debugrun || rc=1
 echo "==> e2e tests"
-# "EE" also matches TestEEPush
+# "EE" also matches TestEEPush, TestEEVerify and TestEEBuild
 go test -count=1 -tags e2e -run 'EE|Capture' ./e2e || rc=1
 exit $rc
