@@ -45,7 +45,7 @@ there. The walk (`rolepath.ProjectRoot`) already exists.
 
 | Verb | Move? | Why |
 |---|---|---|
-| `run`, `rerun`, `debug`, `view` | yes | config, inventory, history, `./site.yml` |
+| `run`, `rerun`, `debug`, `view` | yes | config, inventory, history, `./site.yml`; `rerun` stays in a directory that has its own `.tangsible/state.toml` |
 | `role` | yes (done) | see `Tangsible role.md`; also names the role you stand in |
 | `template` | yes | its inventory and `-l` come from `ansible.cfg`; a template path is typed relative to where you are |
 | `vault` | yes | `-a` needs the project to know which files to take; the vault password file is configured there |
@@ -174,9 +174,13 @@ top bar. It is the code `role` has today (`enterRoleProject`, `RebaseArgs`,
 
 ## Open questions
 
-1. `lint`: later, with the old directory as the scope, or never?
-2. Should `rerun` from a directory that has its own `.tangsible/state.toml` but
-   no `ansible.cfg` stay put? (A history is a marker of a project too.)
+1. ~~`lint`~~: stays as it is, the current directory is its scope (decided
+   2026-12-20).
+2. ~~`rerun` in a directory with its own `.tangsible/state.toml`~~: stays put
+   (decided 2026-12-20; `projectroot.Enter`, `hasOwnHistory`). A history is a
+   marker of a project too: a directory used on its own, for instance with
+   `--here`, repeats what was run there. Only `rerun` asks: the other verbs
+   take the history of the root.
 3. ~~World-writable and the sticky bit~~: settled, ansible looks at the mode only.
 4. ~~The flag name~~: `--here`, with `TANGSIBLE_HERE`. The setting
    (`find_project_root`) is postponed (see 5 above).

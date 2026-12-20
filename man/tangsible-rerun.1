@@ -23,8 +23,10 @@ the run as \fBtangsible-run\fR(1) would.\&
 .PP
 \fBrerun\fR runs from the project directory: the nearest directory, from the
 current one upwards, that has an \fBansible.\&cfg\fR, where the settings and the
-history are.\& \fIplaybook.\&yml\fR and paths in the options are taken from where you typed them.\& \fB--here\fR, or
-\fBTANGSIBLE_HERE=1\fR in the environment, stays in the current directory instead.\&
+history are.\& \fIplaybook.\&yml\fR and paths in the options are taken from where you
+typed them.\& \fB--here\fR, or \fBTANGSIBLE_HERE=1\fR in the environment, stays in the
+current directory instead, and so does \fBrerun\fR in a directory that has a
+history of its own.\&
 .PP
 .PD 0
 .IP \(bu 4

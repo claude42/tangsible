@@ -92,11 +92,22 @@ func Enter(v config.Verb, args []string, cwd, home string) ([]string, string) {
 	if !ok {
 		return args, ""
 	}
+	if v == config.VerbRerun && hasOwnHistory(cwd) {
+		return args, "" // a history is a marker of a project too
+	}
 	root, found := rolepath.ProjectRoot(cwd, home)
 	if !found || root == cwd {
 		return args, ""
 	}
 	return rebase(args, cwd, root), root
+}
+
+// hasOwnHistory reports whether dir has its own run history: a directory that
+// was used on its own (for instance with --here) is a project of its own, and
+// a rerun there repeats what was run there.
+func hasOwnHistory(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, config.TangsibleDir, "state.toml"))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // ForCompletion is Enter for the shell completion: the same move, and role

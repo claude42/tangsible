@@ -17,7 +17,9 @@ where `.tangsible/` is, so a bare `rerun` finds the history from any directory o
 the project. The playbook typed is rebased to the root and so becomes the history
 key (`site.yml`, not `../site.yml`); `rerun`'s target is a path only when it names
 a file, so a role name stays a name. The live top bar adds `project: <directory>`
-after the name (`liveProjectNote`). `--here` stays.
+after the name (`liveProjectNote`). `--here` stays. A directory with its own
+`.tangsible/state.toml` (used on its own, for instance with `--here`) is a
+project of its own: `rerun` does not move out of it.
 
 ## Interactive re-run
 

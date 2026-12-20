@@ -15,10 +15,11 @@ as a live tree of plays → tasks → hosts, updating incrementally as the run
 proceeds. Any trailing arguments are passed straight through to
 *ansible-playbook* unchanged.
 
-*run* runs from the project directory: the nearest directory, from the
-current one upwards, that has an *ansible.cfg*, where the settings and the
-history are. _playbook.yml_ and paths in the options are taken from where you typed them. *--here*, or
-*TANGSIBLE_HERE=1* in the environment, stays in the current directory instead.
+*run* runs from the project directory: the nearest directory, from the current
+one upwards, that has an *ansible.cfg*, where the settings and the history
+are. _playbook.yml_ and paths in the options are taken from where you typed
+them. *--here*, or *TANGSIBLE_HERE=1* in the environment, stays in the current
+directory instead.
 
 Options may also come before the playbook, as in *tangsible run --ee* _image_ *site.yml*: the playbook is the first argument that is neither an option nor an option's value, and *--* ends the options.
 

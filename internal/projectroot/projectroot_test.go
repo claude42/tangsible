@@ -166,6 +166,26 @@ func TestEnterProjectRoot(t *testing.T) {
 			t.Errorf("bare rerun: got %q, %q", args, to)
 		}
 	})
+	t.Run("rerun stays in a directory with its own history", func(t *testing.T) {
+		own := filepath.Join(proj, "own")
+		if err := os.MkdirAll(filepath.Join(own, ".tangsible"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		in := []string{"-l", "web"}
+		if _, to := Enter(config.VerbRerun, in, own, home); to != proj {
+			t.Errorf("a .tangsible without a state.toml is no history: moved to %q, want %q", to, proj)
+		}
+		if err := os.WriteFile(filepath.Join(own, ".tangsible", "state.toml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if args, to := Enter(config.VerbRerun, in, own, home); to != "" || !reflect.DeepEqual(args, in) {
+			t.Errorf("with a state.toml: got %q, %q; want no move", args, to)
+		}
+		// only rerun: run still moves
+		if _, to := Enter(config.VerbRun, in, own, home); to != proj {
+			t.Errorf("run moved to %q, want %q", to, proj)
+		}
+	})
 	t.Run("no template given", func(t *testing.T) {
 		args, to := Enter(config.VerbTemplate, []string{"-i", "../hosts"}, sub, home)
 		if to != proj || !reflect.DeepEqual(args, []string{"-i", "hosts"}) {

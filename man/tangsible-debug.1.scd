@@ -15,8 +15,9 @@ task by task, and inspect and change each paused task's own variables.
 
 *debug* runs from the project directory: the nearest directory, from the
 current one upwards, that has an *ansible.cfg*, where the settings and the
-history are. _playbook.yml_ and paths in the options are taken from where you typed them. *--here*, or
-*TANGSIBLE_HERE=1* in the environment, stays in the current directory instead.
+history are. _playbook.yml_ and paths in the options are taken from where you
+typed them. *--here*, or *TANGSIBLE_HERE=1* in the environment, stays in the
+current directory instead.
 
 Plays with another strategy than *linear* run as *linear*; the top bar says so.
 

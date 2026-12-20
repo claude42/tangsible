@@ -16,8 +16,10 @@ the run as *tangsible-run*(1) would.
 
 *rerun* runs from the project directory: the nearest directory, from the
 current one upwards, that has an *ansible.cfg*, where the settings and the
-history are. _playbook.yml_ and paths in the options are taken from where you typed them. *--here*, or
-*TANGSIBLE_HERE=1* in the environment, stays in the current directory instead.
+history are. _playbook.yml_ and paths in the options are taken from where you
+typed them. *--here*, or *TANGSIBLE_HERE=1* in the environment, stays in the
+current directory instead, and so does *rerun* in a directory that has a
+history of its own.
 
 - With no target (_playbook.yml_ or _role_), *rerun* uses the playbook or role
   invoked most recently by any verb.

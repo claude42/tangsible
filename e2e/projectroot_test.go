@@ -123,6 +123,16 @@ func TestE2E_Run_HereStaysInTheSubdirectory(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(proj, ".tangsible")); err == nil {
 		t.Errorf("--here wrote into the project root")
 	}
+
+	// The subdirectory now has a history of its own: rerun stays and repeats it.
+	s.startInSub(t, sub, bin, "rerun")
+	got = s.waitFor("Re-run (enter: run, esc: cancel, F1: help)", 15*time.Second)
+	s.send("Enter")
+	got = s.waitFor("Playbook completed successfully", 30*time.Second)
+	if strings.Contains(got, "(project:") {
+		t.Errorf("rerun moved although the directory has its own history:\n%s", got)
+	}
+	s.quitCleanly()
 }
 
 // The completion looks at the project, not at the directory the user stands in:
