@@ -472,9 +472,6 @@ func TestE2E_Vault_FromASubdirectoryWorksOnTheTypedFile(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
-	if !strings.Contains(out, "working in the project directory "+proj) {
-		t.Errorf("no note about the project directory:\n%s", out)
-	}
 	if edited, _ := os.ReadFile(filepath.Join(sub, "vault.yml")); !strings.Contains(string(edited), "region: eu-west-1") {
 		t.Errorf("the file typed from the subdirectory was not edited:\n%s", edited)
 	}

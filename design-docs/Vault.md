@@ -361,7 +361,8 @@ password file, the identity list) and, for `--rekey -a`, the inventory and
 where you stand; `vault.RebaseArgs` makes the ones inside the project relative
 to the root, the file even when it does not exist yet (vault creates it). The
 new file is created where it was typed, never in the root. There is no screen to
-say so on, so a line on stderr names the directory. `--here` stays.
+say that it moved, and a line on stderr would only be seen afterwards, so it says
+nothing. `--here` stays.
 
 ## Implementation
 

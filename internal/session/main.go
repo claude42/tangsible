@@ -125,9 +125,6 @@ func Main(build BuildInfo) {
 		os.Setenv("PWD", root)
 		args = newArgs
 		template.ProjectNote = projectNote(root)
-		if v == config.VerbVault { // no screen to say it on
-			fmt.Fprintf(os.Stderr, "tangsible: working in the project directory %s\n", root)
-		}
 	}
 
 	// Every verb below except revisit/vault/version/lint ends up asking
