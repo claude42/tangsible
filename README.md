@@ -304,6 +304,8 @@ Roles can be found in the project's `roles` directory or on Ansible's configured
 tangsible template <path-to-template> [<hostspec>] [-e ...]
 ```
 
+`template` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from a subdirectory of the project.
+
 Tangsible renders the template through Ansible's own templating system, using the variable and inventory context of an actual host. Extra variables can be supplied with `-e`. If rendering fails, the Jinja error is shown.
 
 For templates in a conventional role template directory, the role's variables are made available automatically. Press `e` to edit the template in `$VISUAL` or `$EDITOR`; Tangsible renders it again after you save.

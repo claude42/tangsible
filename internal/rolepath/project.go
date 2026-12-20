@@ -33,8 +33,10 @@ func ProjectRoot(start, home string) (root string, ok bool) {
 		if !first && (dir == home || dir == filepath.Dir(dir)) {
 			return "", false
 		}
-		if info, err := os.Stat(filepath.Join(dir, "ansible.cfg")); err == nil && !info.IsDir() {
-			return dir, true
+		if !worldWritable(dir) {
+			if info, err := os.Stat(filepath.Join(dir, "ansible.cfg")); err == nil && !info.IsDir() {
+				return dir, true
+			}
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -42,6 +44,15 @@ func ProjectRoot(start, home string) (root string, ok bool) {
 		}
 		dir = parent
 	}
+}
+
+// worldWritable reports whether anyone can write to dir. Ansible ignores an
+// ansible.cfg in such a directory (anyone could have put it there), so it is
+// never a project root either (design-docs/ProjectRoot.md). Ansible looks at
+// the mode only: a sticky bit, as on /tmp, changes nothing.
+func worldWritable(dir string) bool {
+	info, err := os.Stat(dir)
+	return err == nil && info.Mode().Perm()&0o002 != 0
 }
 
 // roleDirs are the directories of which a role has at least one.

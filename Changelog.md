@@ -4,6 +4,7 @@
 
 ### Added
 
+- `tangsible template` now works from any directory in a project and runs from the project directory
 - `tangsible role` now shows a role's files as a tree with tabs, and starts the run from there
 - `tangsible role` now works from inside a role's directory and runs from the project directory
 - `tangsible lint` now reports its status to herdr and sends the finished notification

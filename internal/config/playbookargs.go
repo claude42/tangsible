@@ -58,6 +58,36 @@ func SplitPlaybookArgsAmongOptions(args []string) (playbook string, rest []strin
 	return "", args, false
 }
 
+// PositionalIndex is the index in args of the n-th (0-based) argument that is
+// neither a flag nor a flag's value, the one SplitPlaybookArgsAmongOptions
+// takes first; everything after a "--" is positional. -1 when there is none.
+func PositionalIndex(args []string, n int) int {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			if j := i + 1 + n; j < len(args) {
+				return j
+			}
+			return -1
+		case strings.HasPrefix(a, "--"):
+			if !strings.Contains(a, "=") && ansiblePlaybookValueFlags[a] {
+				i++
+			}
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			if shortClusterTakesNext(a[1:]) {
+				i++
+			}
+		default:
+			if n == 0 {
+				return i
+			}
+			n--
+		}
+	}
+	return -1
+}
+
 // shortClusterTakesNext reports whether the letters after a single '-' end in
 // a value-taking flag with nothing after it, so the next argument is its
 // value. Letters after a value-taking one are that value (-ifile).

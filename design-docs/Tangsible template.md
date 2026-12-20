@@ -1,5 +1,14 @@
 # tangsible template
 
+## Project root
+
+`template` runs from the project root, the nearest directory (from the current
+one upwards) with an `ansible.cfg`; `design-docs/ProjectRoot.md` has the rule.
+The template path and the options' paths are typed from where you stand; the
+path inside the project is shown and used relative to the root, and the header
+adds `(project: <directory>)`. The host argument is not a path and is never
+rewritten.
+
 ## Problem
 
 Debugging Jinja 2 can be challenging sometimes. Using tools outside Ansible

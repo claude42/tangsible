@@ -149,7 +149,7 @@ drawn by `session/livesession_roleview.go`).
   `ansible-config dump`, built-in defaults as fallback), `Find` a role by
   name, `FromPath` the role a file belongs to.
 - **project.go** - `ProjectRoot` (nearest `ansible.cfg` upwards, stopping
-  before `$HOME`), `LooksLikeRole`: where `role` moves to and whether the
+  before `$HOME`, skipping world-writable directories), `LooksLikeRole`: where `role` moves to and whether the
   directory is a role (`Tangsible role.md`, "The project root").
 
 ## internal/editor and internal/shebang
@@ -747,6 +747,9 @@ thin constructor/wiring shell.
     page (`uikit.MasterDetail`: tree beside tabs) that stays alive while a
     run replaces it. `roleInit`/`roleShow`/`roleLeave`, the tabs
     (`roleOpen`, `roleCloseActive`, `roleReload`), `roleEdit`, keys and mouse.
+  - **projectroot.go** - `enterProjectRoot`: the verbs that run from the
+    project root (`projectVerbs`, each with its path arguments); `template`
+    so far. `Main` does the move.
   - **roleproject.go** - `enterRoleProject`: where `role` runs (project root,
     the role named after the directory you stand in); `Main` does the move.
   - **livesession_debugstate.go** - `debugState`, the debug verb's own

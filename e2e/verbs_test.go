@@ -74,6 +74,28 @@ func TestE2E_Template_RendersAndShowsTheSource(t *testing.T) {
 
 // An undefined variable in a {% if %} can't be shown as itself (it is not an
 // expression), so the render error stays the tab's content.
+// Started from a directory below the project, template runs from the project
+// root: its ansible.cfg (here the inventory), and the template path typed from
+// where the user stands.
+func TestE2E_Template_FromASubdirectoryRunsFromTheProjectRoot(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	proj := t.TempDir()
+	writeE2EFiles(t, proj, map[string]string{
+		"ansible.cfg":       "[defaults]\ninventory = inventory.ini\n",
+		"inventory.ini":     e2eVerbInventory,
+		"templates/motd.j2": "Hello {{ inventory_hostname }}!\n",
+	})
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && ANSIBLE_GATHERING=explicit %s %s template motd.j2 host2",
+		shellQuote(filepath.Join(proj, "templates")), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	got := s.waitFor("Hello host2!", 30*time.Second)
+	if !strings.Contains(got, "Template: templates/motd.j2") || !strings.Contains(got, "(project: "+filepath.Base(proj)+")") {
+		t.Errorf("the header does not show the path from the root and the project:\n%s", got)
+	}
+	s.send("q")
+}
+
 func TestE2E_Template_RenderErrorIsShownInTheTab(t *testing.T) {
 	requireE2ETools(t)
 	s := startVerbSession(t, map[string]string{"t.j2": "{% if no_such_variable %}x{% endif %}\n"}, "template t.j2 host1 -i inventory.ini")

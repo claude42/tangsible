@@ -1,7 +1,11 @@
 # Finding the project root
 
-Status: idea, being thought through (2026-12-20). Only `tangsible role` does
-this today (`Tangsible role.md`, "The project root"); nothing else does.
+Status: being built step by step (2026-12-20). `tangsible role` and `tangsible
+template` do this so far (`Tangsible role.md`, "The project root"; `Tangsible
+template.md`, "Project root"). Built: the shared step (`session/projectroot.go`,
+`projectVerbs`), paths relative to the root (`config.RebaseArgs`), the
+world-writable rule. Not built: the opt-out (5), `role` still makes paths
+absolute, completion (6). **Do not release before the opt-out exists.**
 
 ## Situation
 
@@ -90,8 +94,9 @@ opt-out below is the real answer.
 
 Ansible refuses an `ansible.cfg` in a world-writable directory, because anyone
 could have put it there. Walking up from `/tmp/x` and finding `/tmp/ansible.cfg`
-would be exactly that. **A directory that is world-writable (see open question 3) is never taken as the project root**, whichever file it holds;
-the walk goes on above it.
+would be exactly that. **A directory that is world-writable is never taken as the project root**, whichever file it holds;
+the walk goes on above it. Ansible tests the directory's mode only (`config/manager.py`,
+`st_mode & S_IWOTH`), so a sticky bit, as on `/tmp`, changes nothing; so does ours.
 
 ### 5. The opt-out setting has the same circularity as `default_project`
 
@@ -151,8 +156,7 @@ top bar. It is the code `role` has today (`enterRoleProject`, `AbsolutizeArgs`,
 1. `lint`: later, with the old directory as the scope, or never?
 2. Should `rerun` from a directory that has its own `.tangsible/state.toml` but
    no `ansible.cfg` stay put? (A history is a marker of a project too.)
-3. World-writable: does a sticky bit (like `/tmp`) make a difference? Check what
-   ansible's own test does (from memory: the directory's mode only) and copy it.
+3. ~~World-writable and the sticky bit~~: settled, ansible looks at the mode only.
 4. The flag name (`--here`) and the setting name (`find_project_root`).
 5. The note: top bar only, or also a line on stderr before the TUI starts (as
    `DefaultProject.md` proposes for its landing)?

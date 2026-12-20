@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-template" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible-template" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -33,6 +33,10 @@ can'\&t be resolved appears as its own text, underlined, with the host'\&s tab n
 in the warning color.\& This works for expressions only; an undefined variable in
 a \fB{% if %}\fR or \fB{% for %}\fR, or in an included file, still shows Ansible'\&s
 error.\&
+.PP
+\fBtemplate\fR runs from the project directory: the nearest directory, from the
+current one upwards, that has an \fBansible.\&cfg\fR.\& Paths in the arguments are
+taken from where you typed them.\&
 .PP
 .SH KEY BINDINGS
 .PP

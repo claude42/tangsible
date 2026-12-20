@@ -27,6 +27,10 @@ in the warning color. This works for expressions only; an undefined variable in
 a *{% if %}* or *{% for %}*, or in an included file, still shows Ansible's
 error.
 
+*template* runs from the project directory: the nearest directory, from the
+current one upwards, that has an *ansible.cfg*. Paths in the arguments are
+taken from where you typed them.
+
 # KEY BINDINGS
 
 *Tab / Shift-Tab*

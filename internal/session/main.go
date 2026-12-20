@@ -105,6 +105,18 @@ func Main(build BuildInfo) {
 		args, roleStartInfo = newArgs, start
 	}
 
+	// The other verbs that run from the project root (design-docs/
+	// ProjectRoot.md) move the same way, with their own path arguments.
+	if newArgs, root := enterProjectRoot(v, args, mustGetwd(), userHome()); root != "" {
+		if err := os.Chdir(root); err != nil {
+			fmt.Fprintf(os.Stderr, "tangsible: cannot change to %s: %v\n", root, err)
+			os.Exit(1)
+		}
+		os.Setenv("PWD", root)
+		args = newArgs
+		template.ProjectNote = projectNote(root)
+	}
+
 	// Every verb below except revisit/vault/version/lint ends up asking
 	// ansible-config (roles path, callbacks_enabled) before its first frame
 	// - start that now, so its ~250 ms overlaps the work in between instead
@@ -691,4 +703,14 @@ func Main(build BuildInfo) {
 	// unreachable" run (exit 4 with independently-observed evidence) falls
 	// through to a normal return (implicit exit code 0) - neither is a
 	// failure of Tangsible or of the playbook itself.
+}
+
+func mustGetwd() string {
+	cwd, _ := os.Getwd()
+	return cwd
+}
+
+func userHome() string {
+	home, _ := os.UserHomeDir()
+	return home
 }

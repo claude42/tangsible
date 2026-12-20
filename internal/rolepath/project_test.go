@@ -79,3 +79,35 @@ func TestLooksLikeRole(t *testing.T) {
 		t.Error("a file called tasks is not a directory")
 	}
 }
+
+// A world-writable directory is never the project root, as ansible ignores its
+// ansible.cfg; the walk goes on above it. The sticky bit changes nothing.
+func TestProjectRoot_SkipsWorldWritableDirectories(t *testing.T) {
+	top := t.TempDir()
+	home := filepath.Join(top, "home")
+	proj := filepath.Join(top, "proj")
+	sub := filepath.Join(proj, "sub")
+	for _, d := range []string{home, sub} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []string{proj, sub} {
+		if err := os.WriteFile(filepath.Join(d, "ansible.cfg"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(sub, 0o777|os.ModeSticky); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := ProjectRoot(sub, home)
+	if !ok || got != proj {
+		t.Errorf("ProjectRoot(world-writable sub) = %q, %v; want %q", got, ok, proj)
+	}
+	if err := os.Chmod(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := ProjectRoot(sub, home); !ok || got != sub {
+		t.Errorf("ProjectRoot(sub) = %q, %v; want %q", got, ok, sub)
+	}
+}
