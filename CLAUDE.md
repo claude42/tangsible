@@ -40,7 +40,8 @@ go test -tags e2e ./...           # + tmux-driven e2e (e2e/rerun_test.go; needs 
                                   #   the EE tests skip without TANGSIBLE_EE_IMAGE: use make test-ee)
 make test-ee                      # the tests that need a real EE image (podman): $TANGSIBLE_EE_IMAGE, else a
                                   #   community-ee-base image already in podman's store (the host's ansible-core
-                                  #   line first), else pulls one (scripts/test-ee.sh); ~2.5 min
+                                  #   line first), else pulls one; also TestEEPush against a throw-away
+                                  #   local registry:2 container (scripts/test-ee.sh); ~3 min
 make test-ansible VERSION=2.20      # all of the above against another ansible-core
                                   #   (make test-ansible-all: the supported 2.19 - 2.22, ~6 min each)
                                   #   (scripts/test-ansible.sh: own venv, isolated HOME;
