@@ -307,9 +307,14 @@ func TestInvGroupRowText(t *testing.T) {
 	if !strings.Contains(got, "web (1)") {
 		t.Errorf("group row = %q, want the name followed by its host count", got)
 	}
-	if !strings.HasPrefix(got, "  ") {
-		t.Errorf("group row = %q, want a 2-space indent for depth 1", got)
+	if !strings.HasPrefix(got, "▸ ") || !strings.Contains(got, "▸   [") {
+		t.Errorf("group row = %q, want a closed chevron column and a 2-space indent for depth 1", got)
 	}
+	n.expanded = true
+	if got := invGroupRowText(n, 0, false); !strings.HasPrefix(got, "▾ ") {
+		t.Errorf("expanded group row = %q, want an open chevron", got)
+	}
+	n.expanded = false
 	if !strings.Contains(got, uikit.PlayTitleColor) {
 		t.Errorf("group row = %q, want it colored with PlayTitleColor (hostCount > 0)", got)
 	}
@@ -351,8 +356,8 @@ func TestComputeHostCounts(t *testing.T) {
 func TestInvHostRowText(t *testing.T) {
 	n := &invNode{kind: invHost, name: "web1"}
 	got := invHostRowText(n, 2, false, true, true)
-	if !strings.HasPrefix(got, "    ") {
-		t.Errorf("host row = %q, want a 4-space indent for depth 2", got)
+	if !strings.HasPrefix(got, "      ") {
+		t.Errorf("host row = %q, want the blank chevron column and a 4-space indent for depth 2", got)
 	}
 	if !strings.Contains(got, "web1") {
 		t.Errorf("host row = %q, want the hostname", got)

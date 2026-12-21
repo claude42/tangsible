@@ -6,13 +6,19 @@ tangsible-hosts - browse every inventory host
 
 # SYNOPSIS
 
-*tangsible hosts* [_ansible-playbook options_ ...] [_playbook.yml_]
+*tangsible hosts* [--here] [_ansible-playbook options_ ...] [_playbook.yml_]
 
 # DESCRIPTION
 
 *hosts* lists every host reported by *ansible-inventory --list* and opens the
 detail view of *tangsible-host*(1) for the one you select. If _playbook.yml_ is
 omitted, it is resolved as for *tangsible-run*(1) (see *tangsible*(1)).
+
+*hosts* runs from the project directory: the nearest directory, from the
+current one upwards, that has an *ansible.cfg*, so its inventory is found from
+any directory of the project. _playbook.yml_ is taken from where you typed it.
+*--here*, or *TANGSIBLE_HERE=1* in the environment, stays in the current
+directory instead.
 
 Standard *ansible-playbook*(1) arguments, e.g. *--inventory* or *--tags*, can
 be used.

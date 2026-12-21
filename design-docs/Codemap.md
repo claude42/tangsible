@@ -28,6 +28,9 @@ subprocesses.
 - **treelist.go** - `TreeList`, a hand-rolled `tview.Primitive`
   replacing `tview.List` (needed for unbounded mouse-wheel panning and
   custom per-row coloring `tview.List` couldn't do).
+- **filetext.go** - what a file page shows of a file: `IsBinaryContent`,
+  `IsVaultContent`, `FileText` (cut at `MaxFileBytes`); shared by the File
+  tab and the role file view.
 - **help.go** - `HelpScreen`/`HelpSection`/`HelpEntry`: a screen's
   shortcut table, rendered as the `?` help dialog
   (`HelpText`/`NewHelpDialog`); `HelpOverlay`, the dialog's runtime
@@ -109,6 +112,15 @@ package reads.
 - **role.go** - the "role" verb: generates/removes a throwaway stub
   playbook for `roles: [name]`.
 
+## internal/roleview
+
+The pure half of the role file view (`Tangsible role.md`, "Role file view";
+drawn by `session/livesession_roleview.go`).
+
+- **tree.go** - `Build` reads a role directory into a `Node` tree (hidden
+  entries, order, which directories start open, symlinks), `Flatten` gives
+  the visible rows, `InitialTabs` the files that open as tabs.
+
 ## internal/termbg
 
 - **termbg.go** - dark/light background detection for `color_scheme =
@@ -131,11 +143,23 @@ package reads.
   in the background by `Prefetch` from `session.Main` and reused while
   recent.
 
+## internal/projectroot
+
+- **projectroot.go** - `Enter`: the project-root move of the verbs in
+  `projectVerbs` (`template`, `vault`, `host`, `hosts`, `inventory`,
+  `revisit`, `run`, `rerun`, `debug`, `view`), each with its own rule for which
+  arguments are paths (`positionalPaths`, `filePositionals`); `ForCompletion`
+  for the shell completion; `Moves`, `Names`. Pure: the caller does the
+  `os.Chdir`. `role` does its own (`session/roleproject.go`).
+
 ## internal/rolepath
 
 - **rolepath.go** - ansible's effective roles path (`Dirs`, from
   `ansible-config dump`, built-in defaults as fallback), `Find` a role by
   name, `FromPath` the role a file belongs to.
+- **project.go** - `ProjectRoot` (nearest `ansible.cfg` upwards, stopping
+  before `$HOME`, skipping world-writable directories), `LooksLikeRole`: where `role` moves to and whether the
+  directory is a role (`Tangsible role.md`, "The project root").
 
 ## internal/editor and internal/shebang
 
@@ -553,7 +577,10 @@ run/rerun/role session and by revisit's own rerun.
   inventory's hosts and groups (`ansible-inventory --list` with the
   inventory/vault options typed so far, 3 s timeout); comma/colon lists
   complete their last item, `!`/`&` modifiers are kept. Prints one
-  replacement per line and nothing else, ever.
+  replacement per line and nothing else, ever. `Deps.EnterProject` (the real
+  one changes into the project root, `projectroot.ForCompletion`) lets the
+  lookups see the project from a subdirectory; `--here` and `TANGSIBLE_HERE`
+  keep the directory.
 - **bash_test.go** - drives `completions/tangsible.bash` the way bash does
   (words split at `:`, `&`, `=`) against a stub `tangsible`.
 
@@ -758,6 +785,16 @@ thin constructor/wiring shell.
     `viewTopBarLine`; the rest is `if s.view != nil` branches in
     rebuild/input/help. `r` is the ordinary re-run dialog; confirming it
     calls `endView` and the session is a plain run.
+  - **livesession_roleviewstate.go**/**livesession_roleview.go** - the
+    `role` verb's file view (`s.role`, `design-docs/Tangsible role.md`): a
+    page (`uikit.MasterDetail`: tree beside tabs) that stays alive while a
+    run replaces it. `roleInit`/`roleShow`/`roleLeave`, the tabs
+    (`roleOpen`, `roleCloseActive`, `roleReload`), `roleEdit`, keys and mouse.
+  - **main.go** (project root) - `Main` does the move with
+    `projectroot.Enter` before the config is read; `liveProjectNote` is the
+    live top bar's note.
+  - **roleproject.go** - `enterRoleProject`: where `role` runs (project root,
+    the role named after the directory you stand in); `Main` does the move.
   - **livesession_debugstate.go** - `debugState`, the debug verb's own
     fields (`s.debug.mode`, `.bps`, `.cursor`, `.sess`, the pause and cache
     fields); the zero value is every other verb's state.
@@ -917,7 +954,10 @@ here regardless of what moves around underneath them. Fixtures are the repo's
   name - both must get a Task definition tab.
 - **e2e/optionsfirst_test.go** - `//go:build e2e`; options before the
   playbook (`run -i localhost, --no-ee site.yml`, `--`) run it once; also
-  `playbookargs.go`/`_test.go` in `internal/config` (the walk and its flag table).
+  `playbookargs.go`/`_test.go` in `internal/config` (the walk and its flag table);
+  `pathargs.go` in the same package makes the path options' relative values
+  rewritten (`RebaseArgs`: relative to the new root, else absolute) for a run
+  that changes directory.
 - **e2e/ee_test.go** - same tier, for execution environments; also
   needs rootless podman and `TANGSIBLE_EE_IMAGE=<pulled image>`
   (skipped otherwise).

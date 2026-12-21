@@ -469,6 +469,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// particular: not s.rerunForm above, which openRerunDialog/submitRerun
 	// below and SetMouseCapture/SetInputCapture still reach directly).
 	s.rerunFields = newRerunFieldSync(s.rerunForm, state, knownTags, knownPlayNames, knownGroups, initialRerunDefaults, !s.debug.mode, s.debug.mode)
+	s.rerunFields.role = s.isRole // before the first rebuild(): no play field for a role
 
 	// s.outputTask/s.outputHost track which (task, host) pair the output page
 	// is currently showing, so navigateOutputTask (below) knows where
@@ -764,13 +765,18 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	if s.molecule {
 		filterHeight++ // the Tests row
 	}
-	s.pages.AddPage("filter", uikit.CenteredModal(s.filterFlex, 46, filterHeight), true, false)
-	s.pages.AddPage("search", uikit.CenteredModal(s.searchDialogFlex, 46, 11), true, false)
+	s.dialogPages = map[string]tview.Primitive{
+		"filter": uikit.CenteredModal(s.filterFlex, 46, filterHeight),
+		"search": uikit.CenteredModal(s.searchDialogFlex, 46, 11),
+		"rerun":  uikit.CenteredModal(s.rerunForm, 56, 19),
+	}
+	s.pages.AddPage("filter", s.dialogPages["filter"], true, false)
+	s.pages.AddPage("search", s.dialogPages["search"], true, false)
 	// Sized for the max case (all three checkboxes present: 7 form items,
 	// up from the original 5) - a little empty space in the modal when
 	// fewer of them are offered (Rerun.md's "Extend rerun dialog") is a
 	// non-issue; the exact number was tuned live rather than computed.
-	s.pages.AddPage("rerun", uikit.CenteredModal(s.rerunForm, 56, 19), true, false)
+	s.pages.AddPage("rerun", s.dialogPages["rerun"], true, false)
 
 	s.app = tview.NewApplication().SetRoot(s.pages, true)
 	// s.search was built earlier (its footer/input widgets are needed for
@@ -784,6 +790,18 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.search.app = s.app
 	s.stdout.search.app = s.app
 	s.help = uikit.NewHelpOverlay(s.app, s.pages)
+	if c.RoleDir != "" {
+		s.roleInit(c.RoleDir, c.PlaybookName, c.RoleNote)
+		// Pages draw in the order they were added: the dialogs must stay in
+		// front of the role page, so they are added again after it.
+		s.pages.AddPage("role", s.role.md.Pages, true, false)
+		for _, name := range []string{"filter", "search", "rerun"} {
+			item := s.dialogPages[name]
+			s.pages.RemovePage(name)
+			s.pages.AddPage(name, item, true, false)
+		}
+		s.roleShow()
+	}
 
 	// Terminal color-capability probe, design-docs/Morehosts.md:
 	// Application.Screen() isn't available until after Run() starts, but

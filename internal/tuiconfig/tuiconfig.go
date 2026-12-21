@@ -172,6 +172,13 @@ type Config struct {
 	// playbook's plays and tasks as ansible parses them, from which State was
 	// seeded. nil for every other verb.
 	View *staticplay.View
+	// RoleDir is the directory of the role a "role" session shows files of
+	// (design-docs/Tangsible role.md, "Role file view"); "" for every other
+	// session. The session starts on that page instead of the tree.
+	RoleDir string
+	// RoleNote is shown after the role's name in its top bar: where the run
+	// happens when tangsible moved to the project root. "" otherwise.
+	RoleNote string
 
 	// Debug is the debug session's own setup; the zero value (Debug.BPS ==
 	// nil) for every other verb, and what the session's debug mode is

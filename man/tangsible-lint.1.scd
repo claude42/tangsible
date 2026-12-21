@@ -17,10 +17,11 @@ only those files and shows only them.
 Files in *.git*, *.ansible* and *.tangsible*, files ignored by git, and paths
 excluded by the project's *ansible-lint* configuration are not shown.
 
-A *✗* in the first column marks a file with findings, and a directory with
-findings below it: red for severity major and above, yellow for lower
-severity. The number in parentheses is the count of findings. A grey name is a
-file that *ansible-lint* did not look at.
+A *✗* in the first column marks a file with findings. A directory shows an
+open or closed chevron there, in the color of its worst finding: red for
+severity major and above, yellow for lower severity. The number in
+parentheses is the count of findings. A grey name is a file that *ansible-lint*
+did not look at.
 
 *Enter* on a file opens it, beside the tree on a wide terminal and full screen
 on a narrow one, with up to four tabs:

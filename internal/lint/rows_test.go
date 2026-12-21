@@ -87,15 +87,16 @@ func TestRowText(t *testing.T) {
 		}
 	}
 	walk(root)
-	text := func(path string, depth int, sel bool) string { return RowText(Row{byPath[path], depth}, sel) }
+	text := func(path string, depth int, sel bool) string { return RowText(Row{byPath[path], depth, true}, sel) }
 
 	site := text("site.yml", 0, false)
 	if !strings.HasPrefix(site, "["+uikit.OutcomeFailedColor+"]✗[-] ") || !strings.Contains(site, "site.yml") || !strings.Contains(site, "(1)") {
 		t.Errorf("major finding row = %q", site)
 	}
-	// A directory with a minor finding below it: warning color, slash, count.
+	// A directory with a minor finding below it: a chevron in the warning
+	// color, slash, count.
 	dir := text("roles", 0, false)
-	if !strings.HasPrefix(dir, "["+uikit.WarningColor+"]✗[-] ") || !strings.Contains(dir, "roles/") || !strings.Contains(dir, "(1)") {
+	if !strings.HasPrefix(dir, "["+uikit.WarningColor+"]▾[-] ") || !strings.Contains(dir, "roles/") || !strings.Contains(dir, "(1)") {
 		t.Errorf("directory row = %q", dir)
 	}
 	// No findings: a blank marker column; not linted: grey.
@@ -112,7 +113,7 @@ func TestRowText(t *testing.T) {
 	}
 	// A bracket in a name is not a color tag.
 	n := &Node{Name: "[red]x.yml", Path: "[red]x.yml"}
-	if got := RowText(Row{n, 0}, false); strings.Contains(got, "[red]x") {
+	if got := RowText(Row{n, 0, false}, false); strings.Contains(got, "[red]x") {
 		t.Errorf("name not escaped: %q", got)
 	}
 }

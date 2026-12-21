@@ -6,8 +6,8 @@ tangsible-vault - edit individually vault-encrypted variables in place, or rekey
 
 # SYNOPSIS
 
-*tangsible vault* [--vault-password-file _path_ | --ask-vault-pass] [--vault-id _id@source_]... [--encrypt-vault-id _label_] _filename_++
-*tangsible vault --rekey* [-a | _filename_] [--vault-id _id@source_ | --vault-password-file _path_ | --ask-vault-pass] [--new-password-file _path_ | --ask-new-password] [-n] [--yes]
+*tangsible vault* [--here] [--vault-password-file _path_ | --ask-vault-pass] [--vault-id _id@source_]... [--encrypt-vault-id _label_] _filename_++
+*tangsible vault --rekey* [--here] [-a | _filename_] [--vault-id _id@source_ | --vault-password-file _path_ | --ask-vault-pass] [--new-password-file _path_ | --ask-new-password] [-n] [--yes]
 
 # DESCRIPTION
 
@@ -19,6 +19,11 @@ becomes its plain decrypted string, opened in the editor. On save, only
 values that actually changed are re-encrypted; everything else — comments,
 key order, previously unencrypted values, and any untouched ciphertext — is
 spliced back byte-for-byte from the original file, not regenerated.
+
+*vault* runs from the project directory: the nearest directory, from the
+current one upwards, that has an *ansible.cfg*. _filename_ and the password
+files are taken from where you typed them. *--here*, or *TANGSIBLE_HERE=1* in
+the environment, stays in the current directory instead.
 
 If _filename_ does not exist, it is created empty. An empty file is a file
 with no variables: the editor opens on it, and every variable added there is

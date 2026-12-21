@@ -2,32 +2,38 @@ tangsible-role(1) "Tangsible" "Tangsible Manual"
 
 # NAME
 
-tangsible-role - run a single role in isolation
+tangsible-role - browse and edit a role's files, and run it
 
 # SYNOPSIS
 
-*tangsible role* [--dialog | --no-dialog] [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] _role_name_
+*tangsible role* [--here] [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] [_role_name_]
 
 # DESCRIPTION
 
-*role* generates a stub playbook (*hosts: all*, *roles: [*_role_name_*]*) in the
-current directory, runs it as *tangsible-run*(1) would, and removes it when
-Tangsible exits.
+*role* shows the files of a role as a tree beside tabs. *tasks/main.yml*,
+*handlers/main.yml*, *defaults/main.yml* and *vars/main.yml* open as tabs
+(those the role has).
 
-Narrow the target with *-i*/*-l* passthrough arguments. The role is looked up
-as Ansible would; a role in a collection is named *namespace.collection.role*.
-If it isn't found, a warning is printed and the run proceeds, but the Task
-definition tab is not available for it.
+The role is looked up as Ansible would; a role in a collection is named
+*namespace.collection.role*. A role that is not found is an error.
 
-Everything else works as in *tangsible-run*(1).
+*role* runs from the project directory: the nearest directory, from the current
+one upwards, that has an *ansible.cfg*. Without a role name, it works on the
+role whose directory you are in. That needs an *ansible.cfg* above it.
+Relative paths in the options, such as *-i*, are taken from where you typed
+them. *--here*, or *TANGSIBLE_HERE=1* in the environment, stays in the current
+directory instead; the role must then be named.
+
+*Enter* or a click on a file opens it in a tab. *n*/*N* move the tree's cursor
+without changing the tab. *Tab*/*Shift-Tab* switch tabs, *Esc* closes one, *e*
+edits the file in *$VISUAL* or *$EDITOR*, *R* reads the files again.
+
+*r* opens the re-run dialog (see *tangsible-rerun*(1)). Confirming it runs the
+role through a stub playbook (*hosts: all*) written to the current directory
+and removed when Tangsible exits. Narrow the target with *-i*/*-l*
+passthrough arguments. *q* after the run returns to the files; *q* there quits.
 
 # ADDITIONAL OPTIONS
-
-*--dialog*
-	Show the run dialog before starting (see *tangsible-rerun*(1)).
-
-*--no-dialog*
-	Skip the run dialog; overrides *run_dialog* (*tangsible*(1)) for this invocation.
 
 *--ee* _image_
 	Run ansible-playbook inside this execution environment image (podman), instead of on the host; overrides the *image* in the *[execution_environment]* table of *config.toml* (*tangsible*(1)). The project directory, the SSH agent and *~/.ssh* are made available inside the container.

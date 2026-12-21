@@ -37,8 +37,12 @@ go test ./...                     # unit tests; -run <Name> for one
                                   # debug hook launcher (design-docs/DebugHooks.md): same interpreter rule;
                                   #   real ansible-playbook runs, slow-ish (~1 min)
 go test -tags e2e ./...           # + tmux-driven e2e (e2e/rerun_test.go; needs tmux, ansible-playbook;
-                                  #   e2e/ee_test.go also needs podman + TANGSIBLE_EE_IMAGE=<pulled image>, e.g.
-                                  #   podman pull ghcr.io/ansible-community/community-ee-base:latest)
+                                  #   the EE tests skip without TANGSIBLE_EE_IMAGE: use make test-ee)
+make test-ee                      # the tests that need a real EE image (podman): $TANGSIBLE_EE_IMAGE, else a
+                                  #   community-ee-base image already in podman's store (the host's ansible-core
+                                  #   line first), else pulls one; also TestEEPush (a throw-away local
+                                  #   registry:2) and ee verify/build (ansible-builder, network)
+                                  #   (scripts/test-ee.sh); a few minutes more than the rest
 make test-ansible VERSION=2.20      # all of the above against another ansible-core
                                   #   (make test-ansible-all: the supported 2.19 - 2.22, ~6 min each)
                                   #   (scripts/test-ansible.sh: own venv, isolated HOME;
@@ -301,9 +305,21 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
 - **Diff mode** (`Diff.md`): aligns plays/tasks by *name* (paths shift
   between edits) with difflib opcodes; runs in `app.Suspend` so the tree
   resumes afterwards.
-- **Role** (`Tangsible role.md`): stub `.tangsible-role-<role>.yml` in the
-  *cwd* (source lookup walks the playbook's directory, plus referenced
-  roles found via `internal/rolepath` - display only, `debug` stays in-tree).
+- **Role** (`Tangsible role.md`): `tangsible role <role>` opens the role file
+  view (`livesession_roleview*.go`, pure half `internal/roleview`): a page of
+  the live session, `uikit.MasterDetail` (tree beside tabs) like `lint`, kept
+  alive while a run replaces it (`q` after the run returns to it). Nothing runs
+  until `r`: the stub `.tangsible-role-<role>.yml` is written in the *cwd* at
+  startup (source lookup walks the playbook's directory, plus referenced roles
+  found via `internal/rolepath` - display only, `debug` stays in-tree) and
+  removed at exit. Up/Down scroll the page; the tree's cursor moves with
+  `n`/`N` only. A role that is not found is an error. `session.Main`
+  `os.Chdir`s to the project root (nearest `ansible.cfg` upwards,
+  `rolepath.ProjectRoot`) *before* the config, `ansible-config` or anything
+  else reads the cwd, rewriting relative path options first
+  (`config.RebaseArgs`); no name means the role you stand in
+  (`enterRoleProject`).
+- **Project root** (`ProjectRoot.md`): every verb but `lint`/`ee`/`version`/`help` first `os.Chdir`s (in `session.Main`, before the config, ansible-config and the history are read) to the nearest directory with an `ansible.cfg`, walking up from the cwd but never into `$HOME` or a world-writable directory; none found means stay. `--here`/`TANGSIBLE_HERE` opt out. The table `projectVerbs` (`internal/projectroot`) says which of a verb's arguments are paths; those inside the root become relative to it (`config.RebaseArgs`), which is also the history key. A new verb joins the table (shared with `internal/complete`, which changes into the root too), with a test.
 - **Template** (`Tangsible template.md`): stub + output in one private scratch
   dir (removed as a whole, also on SIGTERM/SIGHUP - a late write from an
   interrupted render then fails instead of leaking); `hosts: all` + `--limit`

@@ -6,7 +6,7 @@ tangsible-inventory - browse the whole inventory as a tree
 
 # SYNOPSIS
 
-*tangsible inventory* [_ansible-playbook options_ ...] [_playbook.yml_]
+*tangsible inventory* [--here] [_ansible-playbook options_ ...] [_playbook.yml_]
 
 # DESCRIPTION
 
@@ -14,6 +14,12 @@ tangsible-inventory - browse the whole inventory as a tree
 *ansible-inventory --graph*. Opening a host shows the detail view of
 *tangsible-host*(1). If _playbook.yml_ is omitted, it is resolved as for
 *tangsible-run*(1) (see *tangsible*(1)); only the Plays tab needs one.
+
+*inventory* runs from the project directory: the nearest directory, from the
+current one upwards, that has an *ansible.cfg*, so its inventory is found from
+any directory of the project. _playbook.yml_ is taken from where you typed it.
+*--here*, or *TANGSIBLE_HERE=1* in the environment, stays in the current
+directory instead.
 
 Standard *ansible-playbook*(1) arguments, e.g. *--inventory* or *--tags*, can
 be used.

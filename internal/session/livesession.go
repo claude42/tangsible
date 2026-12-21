@@ -356,7 +356,11 @@ type liveSession struct {
 	stdout        stdoutState
 	// The statistics screen ('s', livesession_stats.go): see statsState.
 	viewingStats bool
-	stats        statsState
+	// role is the role file view of `tangsible role` (livesession_roleview.go).
+	role roleViewState
+	// dialogPages are the modal pages, kept so the role page can be put behind them.
+	dialogPages map[string]tview.Primitive
+	stats       statsState
 
 	// help is the '?'/F1 help dialog (design-docs/Help.md), opened with
 	// whichever screen's table (helptables.go) is frontmost.

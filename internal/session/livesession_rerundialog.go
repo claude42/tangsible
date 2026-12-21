@@ -62,7 +62,11 @@ type rerunFieldSync struct {
 	// debug is the restart dialog of `debug` (DebugMode.md, "Restart"): only
 	// the tags, skip-tags and hosts fields - no play to start with, and no
 	// last run whose failures the checkboxes could use.
-	debug                   bool
+	debug bool
+	// role is a `role` session's dialog: a role is run through a stub with
+	// one play, so "Start with play" and "Resume where failed" (which only
+	// writes into it) are left out of the form.
+	role                    bool
 	resumeCheckbox          *tview.Checkbox
 	onlyFailedCheckbox      *tview.Checkbox
 	onlyUnreachableCheckbox *tview.Checkbox
@@ -426,9 +430,11 @@ func (r *rerunFieldSync) rebuild() {
 		r.form.AddFormItem(r.hostsField)
 		return
 	}
-	r.form.AddFormItem(r.playField)
-	if r.currentResumePlay != "" {
-		r.form.AddFormItem(r.resumeCheckbox)
+	if !r.role {
+		r.form.AddFormItem(r.playField)
+		if r.currentResumePlay != "" {
+			r.form.AddFormItem(r.resumeCheckbox)
+		}
 	}
 	r.form.AddFormItem(r.tagsField)
 	r.form.AddFormItem(r.skipTagsField)
@@ -492,7 +498,7 @@ func (s *liveSession) openRerunDialog() {
 		}
 	}
 
-	if !s.playPreFilled {
+	if !s.playPreFilled && !s.isRole {
 		s.rerunFields.playField.SetText(s.initialPlay)
 		s.playPreFilled = true
 	}
@@ -567,6 +573,9 @@ func (s *liveSession) submitRerun() {
 	}
 	startAtPlay := strings.TrimSpace(s.rerunFields.playField.GetText()) // empty
 	// means "whole playbook" - see s.playField's own doc comment.
+	if s.isRole {
+		startAtPlay = "" // not in the form: a role has one play
+	}
 	tags := strings.TrimSpace(s.rerunFields.tagsField.GetText())
 	skipTags := strings.TrimSpace(s.rerunFields.skipTagsField.GetText())
 	hosts := strings.TrimSpace(s.rerunFields.hostsField.GetText())
@@ -588,6 +597,9 @@ func (s *liveSession) submitRerun() {
 
 	if s.view.data != nil {
 		s.endView() // the view session becomes a run
+	}
+	if s.role.active {
+		s.roleLeave() // the run takes the screen; q brings the files back
 	}
 	s.requestRerun(startAtPlay, tags, skipTags, hosts) // resets
 	// processDone/exitCode/state synchronously (see main.go) - by the

@@ -6,7 +6,7 @@ tangsible-template - debug a Jinja2 template against real inventory hosts
 
 # SYNOPSIS
 
-*tangsible template* [_ansible-playbook options_ ...] _path_ [_hostSpec_]
+*tangsible template* [--here] [_ansible-playbook options_ ...] _path_ [_hostSpec_]
 
 # DESCRIPTION
 
@@ -26,6 +26,11 @@ can't be resolved appears as its own text, underlined, with the host's tab name
 in the warning color. This works for expressions only; an undefined variable in
 a *{% if %}* or *{% for %}*, or in an included file, still shows Ansible's
 error.
+
+*template* runs from the project directory: the nearest directory, from the
+current one upwards, that has an *ansible.cfg*. Paths in the arguments are
+taken from where you typed them. *--here*, or *TANGSIBLE_HERE=1* in the
+environment, stays in the current directory instead.
 
 # KEY BINDINGS
 

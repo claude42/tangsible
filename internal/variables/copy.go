@@ -23,6 +23,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"code.aw.net/claude/tangsible/internal/uikit"
 	"code.aw.net/claude/tangsible/internal/varscrawl"
 	"code.aw.net/claude/tangsible/internal/vaultcrypto"
 )
@@ -52,10 +53,10 @@ func definitionSource(name string, d varscrawl.Definition) (text string, ok bool
 		return "", false, nil
 	}
 	data, err := os.ReadFile(d.Path)
-	if err != nil || len(data) > maxFileBytes {
+	if err != nil || len(data) > uikit.MaxFileBytes {
 		return "", false, nil
 	}
-	if strings.HasPrefix(string(data), vaultHeader) {
+	if uikit.IsVaultContent(data) {
 		return "", false, errWholeFileVault
 	}
 	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")

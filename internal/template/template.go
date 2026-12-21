@@ -51,6 +51,10 @@ import (
 	"github.com/rivo/tview"
 )
 
+// ProjectNote is the header's words when the verb moved to the project root
+// first (design-docs/ProjectRoot.md); set by session.Main.
+var ProjectNote string
+
 // ParseTemplateArgs splits args (everything after the "template" Verb)
 // into the required template path, an optional hostname/group spec, and
 // everything else as passthrough args - per design-docs/Tangsible
@@ -670,6 +674,9 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 	app.EnableMouse(true)
 
 	headerText := fmt.Sprintf(" Template: %s ", tview.Escape(templatePath))
+	if ProjectNote != "" {
+		headerText = fmt.Sprintf(" Template: %s  (%s) ", tview.Escape(templatePath), tview.Escape(ProjectNote))
+	}
 
 	// hosts is this session's own mutable list of open host tabs (renamed
 	// in place by the 'h' dialog - see applyHostChange); renderedViews is

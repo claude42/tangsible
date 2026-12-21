@@ -25,6 +25,7 @@ import (
 type Row struct {
 	Node  *Node
 	Depth int
+	Open  bool // a directory that shows its children
 }
 
 // ExpandDefaults sets an expand state for every directory below root that has
@@ -57,7 +58,7 @@ func Flatten(root *Node, expanded map[string]bool) []Row {
 	var rows []Row
 	var walk func(n *Node, depth int)
 	walk = func(n *Node, depth int) {
-		rows = append(rows, Row{n, depth})
+		rows = append(rows, Row{n, depth, n.Dir && expanded[n.Path]})
 		if n.Dir && expanded[n.Path] {
 			for _, c := range n.Children {
 				walk(c, depth+1)
@@ -78,14 +79,26 @@ func markerColor(worst Severity) string {
 	return uikit.WarningColor
 }
 
-// RowText renders a row: column 1 holds the ✗ marker (a directory shows the
-// worst one below it), then the indented name. A directory ends in "/", a file
+// RowText renders a row: column 1 holds the ✗ marker of a file with findings,
+// or a directory's chevron (▾ open, ▸ closed; in the color of the worst finding
+// below it), then the indented name. A directory ends in "/", a file
 // ansible-lint did not look at is grey, and a count follows when there are
 // findings, then "fix" for a file the fix run would change.
 func RowText(r Row, selected bool) string {
 	n := r.Node
 	marker := "  "
-	if n.Count > 0 {
+	switch {
+	case n.Dir:
+		chevron := "▸"
+		if r.Open {
+			chevron = "▾"
+		}
+		if n.Count > 0 {
+			marker = fmt.Sprintf("[%s]%s[-] ", markerColor(n.Worst), chevron)
+		} else {
+			marker = chevron + " "
+		}
+	case n.Count > 0:
 		marker = fmt.Sprintf("[%s]✗[-] ", markerColor(n.Worst))
 	}
 	name := n.Name

@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-template" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible-template" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-template - debug a Jinja2 template against real inventory hosts
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible template\fR [\fIansible-playbook options\fR .\&.\&.\&] \fIpath\fR [\fIhostSpec\fR]
+\fBtangsible template\fR [--here] [\fIansible-playbook options\fR .\&.\&.\&] \fIpath\fR [\fIhostSpec\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -33,6 +33,11 @@ can'\&t be resolved appears as its own text, underlined, with the host'\&s tab n
 in the warning color.\& This works for expressions only; an undefined variable in
 a \fB{% if %}\fR or \fB{% for %}\fR, or in an included file, still shows Ansible'\&s
 error.\&
+.PP
+\fBtemplate\fR runs from the project directory: the nearest directory, from the
+current one upwards, that has an \fBansible.\&cfg\fR.\& Paths in the arguments are
+taken from where you typed them.\& \fB--here\fR, or \fBTANGSIBLE_HERE=1\fR in the
+environment, stays in the current directory instead.\&
 .PP
 .SH KEY BINDINGS
 .PP

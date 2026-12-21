@@ -5,12 +5,25 @@
 ### Added
 
 - `tangsible test` runs a role's Molecule test and shows the stages as a tree with asserts, failures and a summary
+- Shell completion of tags and hosts now works from any directory in a project
+- `tangsible template` now works from any directory in a project and runs from the project directory
+- `tangsible vault` now works from any directory in a project and runs from the project directory
+- `tangsible host`, `hosts` and `inventory` now work from any directory in a project and run from the project directory
+- `tangsible revisit` now works from any directory in a project and finds the project's history
+- `tangsible run`, `rerun`, `debug` and `view` now work from any directory in a project and run from the project directory
+- All commands that run from the project directory can now be told to stay in the current directory
+- `tangsible role` now shows a role's files as a tree with tabs, and starts the run from there
+- `tangsible role` now works from inside a role's directory and runs from the project directory
 - `tangsible lint` now reports its status to herdr and sends the finished notification
 
 ### Changed
 
+- `tangsible role` now exits with an error when the role is not found
+- The trees of `tangsible lint` and `tangsible inventory` now show open and closed directories with a chevron
+- Tabs that are too wide for the screen now scroll
 - Shell completion for `tangsible lint` now offers files and directories
 - The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run
+- The re-run dialog of `tangsible role` no longer offers "Start with play"
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
 
 ## [0.7.0] - 2026-12-13

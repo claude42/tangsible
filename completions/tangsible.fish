@@ -71,7 +71,7 @@ complete -c tangsible -n '__fish_is_nth_token 1' -a '(__fish_complete_suffix .ym
 
 complete -c tangsible -n '__fish_is_nth_token 1' -a run -d 'Run a playbook, streaming its output live'
 complete -c tangsible -n '__fish_is_nth_token 1' -a rerun -d 'Re-run the last (or a given) playbook/role'
-complete -c tangsible -n '__fish_is_nth_token 1' -a role -d 'Run a single role in isolation'
+complete -c tangsible -n '__fish_is_nth_token 1' -a role -d 'Browse and edit a role, and run it'
 complete -c tangsible -n '__fish_is_nth_token 1' -a template -d 'Debug a Jinja2 template against a host'
 complete -c tangsible -n '__fish_is_nth_token 1' -a host -d 'Inspect one inventory host'
 complete -c tangsible -n '__fish_is_nth_token 1' -a hosts -d 'List inventory hosts, then inspect one'
@@ -99,7 +99,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from run rerun hosts inventory 
 complete -c tangsible -n '__fish_seen_subcommand_from revisit; and __fish_is_nth_token 2' \
 	-a '(__fish_complete_suffix .txt)' -d 'Exported run'
 
-# role: tangsible role <role_name> [ansible-playbook args...]
+# role: tangsible role [role_name] [ansible-playbook args...]
 complete -c tangsible -n '__fish_seen_subcommand_from role; and __fish_is_nth_token 2' \
 	-a '(__tangsible_roles)' -d Role
 
@@ -248,6 +248,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from vault' -l ask-vault-pass -
 # enough," it's actively wrong.
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun; or __tangsible_implicit_run' -l start-at-play -x -d 'Start at this play (by name), dropping every earlier one'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l dialog -d 'Always show the re-run dialog at startup'
+complete -c tangsible -n '__fish_seen_subcommand_from run rerun role template vault host hosts inventory revisit debug view; or __tangsible_implicit_run' -l here -d 'Stay in this directory instead of moving to the project directory'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l no-dialog -d 'Never show the re-run dialog at startup'
 # test: tangsible test [--plain] [--junit <file>] [-s <scenario>] [-p <platform>] [molecule test options ...] [<role>]
 complete -c tangsible -n '__fish_seen_subcommand_from test' -a '(__tangsible_roles)' -d Role

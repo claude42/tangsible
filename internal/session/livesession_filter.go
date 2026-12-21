@@ -60,6 +60,10 @@ func (s *liveSession) closeDialogs() {
 	s.pages.HidePage("search")
 	s.pages.HidePage("rerun")
 	s.help.Close()
+	if s.role.active {
+		s.roleFocus() // the role page has its own focus
+		return
+	}
 	s.app.SetFocus(s.list) // undo openSearchDialog's/openRerunDialog's
 	// SetFocus above, if either ran - harmless no-op if neither did
 	// (s.list already has focus in that case).

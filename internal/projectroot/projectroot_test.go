@@ -1,0 +1,195 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package projectroot
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"code.aw.net/claude/tangsible/internal/config"
+)
+
+func TestEnterProjectRoot(t *testing.T) {
+	top := t.TempDir()
+	home := filepath.Join(top, "home")
+	proj := filepath.Join(top, "proj")
+	sub := filepath.Join(proj, "templates")
+	for _, d := range []string{home, sub} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{
+		filepath.Join(proj, "ansible.cfg"), filepath.Join(proj, "hosts"),
+		filepath.Join(sub, "motd.j2"),
+	} {
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bare := filepath.Join(top, "bare")
+	if err := os.MkdirAll(bare, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("from a subdirectory", func(t *testing.T) {
+		args, to := Enter(config.VerbTemplate, []string{"-i", "../hosts", "motd.j2", "web"}, sub, home)
+		want := []string{"-i", "hosts", filepath.Join("templates", "motd.j2"), "web"}
+		if to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q, %q; want %q, %q", args, to, want, proj)
+		}
+	})
+	t.Run("the host is not a path", func(t *testing.T) {
+		// a host that happens to be a file name under cwd stays as typed
+		if err := os.WriteFile(filepath.Join(sub, "web"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		args, _ := Enter(config.VerbTemplate, []string{"motd.j2", "web"}, sub, home)
+		if args[1] != "web" {
+			t.Errorf("host rewritten to %q", args[1])
+		}
+	})
+	t.Run("already in the root", func(t *testing.T) {
+		in := []string{"x.j2"}
+		if args, to := Enter(config.VerbTemplate, in, proj, home); to != "" || !reflect.DeepEqual(args, in) {
+			t.Errorf("got %q, %q; want no move", args, to)
+		}
+	})
+	t.Run("no ansible.cfg above", func(t *testing.T) {
+		in := []string{"x.j2"}
+		if args, to := Enter(config.VerbTemplate, in, bare, home); to != "" || !reflect.DeepEqual(args, in) {
+			t.Errorf("got %q, %q; want no move", args, to)
+		}
+	})
+	t.Run("a verb that does not move", func(t *testing.T) {
+		in := []string{"web"}
+		if args, to := Enter(config.VerbLint, in, sub, home); to != "" || !reflect.DeepEqual(args, in) {
+			t.Errorf("got %q, %q; want no move", args, to)
+		}
+	})
+	t.Run("vault: a file that is not there yet", func(t *testing.T) {
+		args, to := Enter(config.VerbVault, []string{"--vault-password-file", "../hosts", "fresh.yml"}, sub, home)
+		want := []string{"--vault-password-file", "hosts", filepath.Join("templates", "fresh.yml")}
+		if to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q, %q; want %q, %q", args, to, want, proj)
+		}
+	})
+	t.Run("host: the hostname is not a path, the playbook is", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(sub, "web"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sub, "site.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		args, to := Enter(config.VerbHost, []string{"-i", "../hosts", "web", "site.yml"}, sub, home)
+		want := []string{"-i", "hosts", "web", filepath.Join("templates", "site.yml")}
+		if to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q, %q; want %q, %q", args, to, want, proj)
+		}
+	})
+	t.Run("hosts and inventory: the playbook", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(sub, "site.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range []config.Verb{config.VerbHosts, config.VerbInventory} {
+			args, to := Enter(v, []string{"-i", "../hosts", "site.yml"}, sub, home)
+			want := []string{"-i", "hosts", filepath.Join("templates", "site.yml")}
+			if to != proj || !reflect.DeepEqual(args, want) {
+				t.Errorf("%s: got %q, %q; want %q, %q", v, args, to, want, proj)
+			}
+		}
+	})
+	t.Run("revisit: a playbook file is a path, a role name is not", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(sub, "site.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(sub, "db"), 0o755); err != nil { // standing in roles/: a directory named like the role
+			t.Fatal(err)
+		}
+		args, to := Enter(config.VerbRevisit, []string{"-l", "x", "site.yml"}, sub, home)
+		if want := []string{"-l", "x", filepath.Join("templates", "site.yml")}; to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("playbook: got %q, %q; want %q", args, to, want)
+		}
+		args, _ = Enter(config.VerbRevisit, []string{"db"}, sub, home)
+		if !reflect.DeepEqual(args, []string{"db"}) {
+			t.Errorf("role name rewritten: %q", args)
+		}
+		args, _ = Enter(config.VerbRevisit, []string{"-l", "x"}, sub, home)
+		if !reflect.DeepEqual(args, []string{"-l", "x"}) {
+			t.Errorf("no target: %q", args)
+		}
+	})
+	t.Run("run, debug, view: the playbook, rebased to the root as its history key", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(proj, "site.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range []config.Verb{config.VerbRun, config.VerbDebug, config.VerbView} {
+			args, to := Enter(v, []string{"-i", "../hosts", "../site.yml", "-l", "web"}, sub, home)
+			want := []string{"-i", "hosts", "site.yml", "-l", "web"}
+			if to != proj || !reflect.DeepEqual(args, want) {
+				t.Errorf("%s: got %q, %q; want %q, %q", v, args, to, want, proj)
+			}
+		}
+	})
+	t.Run("run: a playbook that is not there stays relative to where it was typed", func(t *testing.T) {
+		args, _ := Enter(config.VerbRun, []string{"nope.yml"}, sub, home)
+		if want := []string{filepath.Join("templates", "nope.yml")}; !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q, want %q", args, want)
+		}
+	})
+	t.Run("rerun: a playbook file is a path, a role name is not", func(t *testing.T) {
+		if err := os.MkdirAll(filepath.Join(sub, "app"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		args, _ := Enter(config.VerbRerun, []string{"../site.yml"}, sub, home)
+		if want := []string{"site.yml"}; !reflect.DeepEqual(args, want) {
+			t.Errorf("playbook: got %q, want %q", args, want)
+		}
+		if args, _ := Enter(config.VerbRerun, []string{"app"}, sub, home); !reflect.DeepEqual(args, []string{"app"}) {
+			t.Errorf("role name rewritten: %q", args)
+		}
+		if args, to := Enter(config.VerbRerun, nil, sub, home); to != proj || len(args) != 0 {
+			t.Errorf("bare rerun: got %q, %q", args, to)
+		}
+	})
+	t.Run("rerun stays in a directory with its own history", func(t *testing.T) {
+		own := filepath.Join(proj, "own")
+		if err := os.MkdirAll(filepath.Join(own, ".tangsible"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		in := []string{"-l", "web"}
+		if _, to := Enter(config.VerbRerun, in, own, home); to != proj {
+			t.Errorf("a .tangsible without a state.toml is no history: moved to %q, want %q", to, proj)
+		}
+		if err := os.WriteFile(filepath.Join(own, ".tangsible", "state.toml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if args, to := Enter(config.VerbRerun, in, own, home); to != "" || !reflect.DeepEqual(args, in) {
+			t.Errorf("with a state.toml: got %q, %q; want no move", args, to)
+		}
+		// only rerun: run still moves
+		if _, to := Enter(config.VerbRun, in, own, home); to != proj {
+			t.Errorf("run moved to %q, want %q", to, proj)
+		}
+	})
+	t.Run("no template given", func(t *testing.T) {
+		args, to := Enter(config.VerbTemplate, []string{"-i", "../hosts"}, sub, home)
+		if to != proj || !reflect.DeepEqual(args, []string{"-i", "hosts"}) {
+			t.Errorf("got %q, %q", args, to)
+		}
+	})
+}

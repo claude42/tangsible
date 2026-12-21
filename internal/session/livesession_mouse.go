@@ -59,6 +59,9 @@ func (s *liveSession) handleMouse(event *tcell.EventMouse, action tview.MouseAct
 	if result, resultAction, handled := s.handlePopupMouse(event, action); handled {
 		return result, resultAction
 	}
+	if s.role.active {
+		return s.handleRoleViewMouse(event, action)
+	}
 	if s.viewingStdout {
 		return s.handleStdoutViewMouse(event, action)
 	}

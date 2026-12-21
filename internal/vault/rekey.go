@@ -109,7 +109,7 @@ func oldPasswordSpec(a Args, src passwordSources) secretSpec {
 	return secretSpecs(a, src)[0]
 }
 
-const rekeyUsage = "usage: tangsible vault --rekey [-a | filename] [--vault-id id@source | --vault-password-file path | --ask-vault-pass] [--new-password-file path | --ask-new-password] [-n] [--yes]"
+const rekeyUsage = "usage: tangsible vault --rekey [--here] [-a | filename] [--vault-id id@source | --vault-password-file path | --ask-vault-pass] [--new-password-file path | --ask-new-password] [-n] [--yes]"
 
 // RunRekey is RunVaultVerb for --rekey.
 func RunRekey(args []string) int {

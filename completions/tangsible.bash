@@ -69,7 +69,7 @@ _tangsible_rerun_only_flags="--only-failed --only-unreachable --resume-where-fai
 # ansible-playbook flags but resolved entirely by tangsible's own password
 # lookup, never forwarded to ansible-playbook at all, since vault never
 # spawns it in the first place.
-_tangsible_vault_flags="--vault-password-file --vault-pass-file --ask-vault-pass --vault-id --encrypt-vault-id --rekey -a --all --new-password-file --ask-new-password -n --dry-run -y --yes"
+_tangsible_vault_flags="--vault-password-file --vault-pass-file --ask-vault-pass --vault-id --encrypt-vault-id --rekey -a --all --new-password-file --ask-new-password -n --dry-run -y --yes --here"
 
 # ee's own flags (design-docs/EEInit.md): init's, and verify's (which also
 # passes ansible-playbook's own flags on to its syntax check).
@@ -89,22 +89,25 @@ _tangsible_flags_for_verb()
 {
 	case "$1" in
 	run)
-		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags"
+		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags --here"
 		;;
 	rerun)
-		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags $_tangsible_rerun_only_flags"
+		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags $_tangsible_rerun_only_flags --here"
 		;;
 	role)
-		echo "$_tangsible_ap_flags $_tangsible_dialog_flags $_tangsible_ee_flags"
+		echo "$_tangsible_ap_flags $_tangsible_dialog_flags $_tangsible_ee_flags --here"
 		;;
-	template | host | hosts | inventory | revisit)
-		echo "$_tangsible_ap_flags"
+	template)
+		echo "$_tangsible_ap_flags --here"
+		;;
+	host | hosts | inventory | revisit)
+		echo "$_tangsible_ap_flags --here"
 		;;
 	debug)
-		echo "$_tangsible_ap_flags_no_step $_tangsible_ee_flags"
+		echo "$_tangsible_ap_flags_no_step $_tangsible_ee_flags --here"
 		;;
 	view)
-		echo "$_tangsible_ap_flags $_tangsible_ee_flags"
+		echo "$_tangsible_ap_flags $_tangsible_ee_flags --here"
 		;;
 	lint)
 		echo "$_tangsible_ee_flags"
@@ -350,7 +353,7 @@ _tangsible()
 		_tangsible_ymlfiles "$cur"
 		;;
 	role)
-		# tangsible role <role_name> [ansible-playbook args...]
+		# tangsible role [role_name] [ansible-playbook args...]
 		if [ "$pos" -eq 0 ]; then
 			COMPREPLY=($(compgen -W "$(_tangsible_roles)" -- "$cur"))
 		else

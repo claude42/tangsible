@@ -57,7 +57,7 @@ Working with Ansible often means juggling commands, scrolling through output, ad
 
 ### Develop and troubleshoot
 
-- **Test roles in isolation** without having to create a temporary playbook.
+- **Work on roles.** Browse and edit all files of a role in one view, and run the role without a temporary playbook.
 - **Render and debug Jinja2 templates** using Ansible's own templating system and the variables of an actual inventory host. Edit the template and render it again interactively.
 - **Manage encrypted variables.** Add, edit, remove or rekey individual Ansible Vault-encrypted variables without manually handling encrypted strings.
 - **Run a role's Molecule test.** See the stages of `molecule test` as a tree that shows failed tasks, asserts and idempotence changes at the end, with a summary.
@@ -174,7 +174,7 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible view` | Browse a playbook's plays and tasks without running anything |
 | `tangsible rerun` | Repeat the last run after adjusting hosts, tags, … |
 | `tangsible revisit` | Browse and compare previous runs |
-| `tangsible role` | Run a role in isolation |
+| `tangsible role` | Browse, edit and run a role |
 | `tangsible template` | Render and debug a Jinja2 template |
 | `tangsible host` / `hosts` | Inspect one host or browse available hosts |
 | `tangsible inventory` | Explore the inventory as a tree |
@@ -186,6 +186,8 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible ee build` | Build an execution-environment image |
 | `tangsible ee push` | Push configured image tags to their registries |
 | `tangsible ee inspect` | Look inside an execution-environment image |
+
+Every command except `lint` and `ee` runs from the project directory: the nearest directory, starting at the current one and going up, that has an `ansible.cfg`. So `tangsible run ../site.yml` works from any subdirectory, and the project's inventory, settings and history are found. Paths you type are taken from where you stand, and the top bar names the project. Without an `ansible.cfg` above you nothing changes. `--here`, or `TANGSIBLE_HERE=1`, stays in the current directory instead.
 
 ## Run and debug playbooks
 
@@ -286,15 +288,19 @@ The **Variables** tab of `tangsible host`, `hosts` and `inventory` (give the pla
 
 ## Develop and troubleshoot
 
-### Run a role in isolation
+### Work on a role
 
 ```sh
-tangsible role <role-name>
+tangsible role [role-name]
 ```
 
-Tangsible creates the temporary playbook wrapper needed to run the role against `hosts: all`. Normal Ansible options such as `-i` and `-l` can be used to select the target hosts.
+Shows the role's files as a tree beside tabs; `tasks`, `handlers`, `defaults` and `vars` open at startup. `Enter` opens a file, `Esc` closes a tab, `e` edits the file in `$VISUAL` or `$EDITOR`.
+
+`r` runs the role through a temporary playbook (`hosts: all`). Normal Ansible options such as `-i` and `-l` select the target hosts. `q` after the run returns to the files.
 
 Roles can be found in the project's `roles` directory or on Ansible's configured roles path. Roles in collections can be specified as `namespace.collection.role`.
+
+`role` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from inside a role's directory. Without a name it uses the role you are in. With `--here` the role must be named.
 
 ### Run a role's Molecule test
 
@@ -328,7 +334,7 @@ A variable that is undefined doesn't stop the render: the rest of the template i
 tangsible lint [--ee <image> | --no-ee] [<file> ...]
 ```
 
-Shows the YAML files of the current directory in a tree. A `✗` marks a file, or a directory with files, that has `ansible-lint` findings. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
+Shows the YAML files of the current directory in a tree. A `✗` marks a file that has `ansible-lint` findings, and a red or yellow chevron a directory with such files. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
 
 When `ansible-lint --fix` would fix a finding in a file, the file page has a Fix tab with the diff, and `F` applies it. Nothing changes before that. `[lint] fix` in `config.toml` limits what is fixed.
 

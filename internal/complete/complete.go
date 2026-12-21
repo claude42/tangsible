@@ -26,6 +26,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -33,6 +34,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/projectroot"
 	"code.aw.net/claude/tangsible/internal/source"
 )
 
@@ -56,6 +58,12 @@ type Deps struct {
 	Hosts func(args []string) []string
 	// DefaultPlaybook is the playbook used when none was typed.
 	DefaultPlaybook func() string
+	// EnterProject moves to the project root, as the verb itself will
+	// (design-docs/ProjectRoot.md), and returns the arguments as seen from
+	// there; the lookups above then read the project's files, not those of
+	// the directory the user stands in. nil: stay and use the arguments as
+	// typed.
+	EnterProject func(v config.Verb, args []string) []string
 }
 
 // Real returns the production dependencies.
@@ -78,7 +86,24 @@ func Real() Deps {
 			p, _ := config.ResolvePlaybook()
 			return p
 		},
+		EnterProject: enterProject,
 	}
+}
+
+// enterProject is Real's EnterProject: --here and TANGSIBLE_HERE keep the
+// directory; otherwise the process changes into the project root.
+func enterProject(v config.Verb, args []string) []string {
+	rest, here := config.ExtractHereFlag(args)
+	if here || config.HereFromEnv() {
+		return rest
+	}
+	cwd, _ := os.Getwd()
+	home, _ := os.UserHomeDir()
+	moved, root := projectroot.ForCompletion(v, rest, cwd, home)
+	if root == "" || os.Chdir(root) != nil {
+		return rest
+	}
+	return moved
 }
 
 // Run is the `__complete` subcommand: args are "<kind> <current word> --
@@ -103,6 +128,9 @@ func Complete(d Deps, kind, cur string, words []string) []string {
 	verb, args, ok := config.ParseVerb(words)
 	if !ok {
 		return nil
+	}
+	if d.EnterProject != nil {
+		args = d.EnterProject(verb, args)
 	}
 	switch kind {
 	case KindTags:

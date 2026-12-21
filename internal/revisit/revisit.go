@@ -55,6 +55,10 @@ import (
 // can name it. Passing NewLiveTUI itself needs no adapter.
 type NewLiveTUIFunc func(c tuiconfig.Config) (app *tview.Application, applyLive func(pb.RawEvent))
 
+// ProjectNote is the list header's words when the verb moved to the project
+// root first (design-docs/ProjectRoot.md); set by session.Main.
+var ProjectNote string
+
 // RunRevisitVerb is "tangsible revisit [<playbook>] [ansible-playbook
 // args...]"'s own entry point. Loops between the list and a selected
 // entry's detail view for as long as the user keeps picking entries -
@@ -379,8 +383,12 @@ func RunRevisitListTUI(entries []RevisitEntry, initialRunID, purpose string, all
 
 	list := uikit.NewTreeList()
 
+	project := ""
+	if ProjectNote != "" && !nested {
+		project = "  (" + tview.Escape(ProjectNote) + ")"
+	}
 	headerText := func(note string) string {
-		return fmt.Sprintf(" %d previous run(s) - %s%s ", len(entries), purpose, note)
+		return fmt.Sprintf(" %d previous run(s) - %s%s%s ", len(entries), purpose, note, project)
 	}
 	header := uikit.NewBar(headerText(""))
 	helpScreen, hide := runListHelp, runListHelpHidden(allowRerun, nested)

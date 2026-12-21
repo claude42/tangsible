@@ -43,6 +43,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/lint"
 	"code.aw.net/claude/tangsible/internal/molecule"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/projectroot"
 	"code.aw.net/claude/tangsible/internal/revisit"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
@@ -86,6 +87,54 @@ func Main(build BuildInfo) {
 			os.Exit(2)
 		}
 		os.Exit(0)
+	}
+
+	// --here / TANGSIBLE_HERE: stay in this directory (design-docs/ProjectRoot.md).
+	here := config.HereFromEnv()
+	if rest, saw := config.ExtractHereFlag(args); saw {
+		if v != config.VerbRole && !projectroot.Moves(v) {
+			fmt.Fprintf(os.Stderr, "tangsible: --here is only supported for %s\n", projectroot.Names())
+			os.Exit(2)
+		}
+		args, here = rest, true
+	}
+
+	// role runs from the project root (design-docs/Tangsible role.md): move
+	// there before anything reads the working directory - the configuration,
+	// ansible-config, the history all do.
+	if v == config.VerbRole {
+		cwd, _ := os.Getwd()
+		home, _ := os.UserHomeDir()
+		newArgs, start, serr := enterRoleProject(args, cwd, home, here)
+		if serr != nil {
+			fmt.Fprintln(os.Stderr, serr.msg)
+			os.Exit(serr.code)
+		}
+		if start.moveTo != "" {
+			if err := os.Chdir(start.moveTo); err != nil {
+				fmt.Fprintf(os.Stderr, "tangsible: cannot change to %s: %v\n", start.moveTo, err)
+				os.Exit(1)
+			}
+			os.Setenv("PWD", start.moveTo)
+			start.note = projectNote(start.moveTo)
+			liveProjectNote = start.note
+		}
+		args, roleStartInfo = newArgs, start
+	}
+
+	// The other verbs that run from the project root (design-docs/
+	// ProjectRoot.md) move the same way, with their own path arguments.
+	if newArgs, root := projectroot.Enter(v, args, mustGetwd(), userHome()); root != "" && !here {
+		if err := os.Chdir(root); err != nil {
+			fmt.Fprintf(os.Stderr, "tangsible: cannot change to %s: %v\n", root, err)
+			os.Exit(1)
+		}
+		os.Setenv("PWD", root)
+		args = newArgs
+		template.ProjectNote = projectNote(root)
+		host.ProjectNote = projectNote(root)
+		revisit.ProjectNote = projectNote(root)
+		liveProjectNote = projectNote(root)
 	}
 
 	// Every verb below except revisit/vault/version/lint ends up asking
@@ -303,10 +352,10 @@ func Main(build BuildInfo) {
 	if config.HerdrEnabled(startupSettings) {
 		if herdrReporter = herdr.Start(os.Getenv); herdrReporter != nil {
 			cleanups.add(func() { herdrReporter.Close(true) })
-			// What a verb is doing once it has its passwords: run and role
-			// start at once, rerun and debug wait for the user.
+			// What a verb is doing once it has its passwords: run starts at
+			// once; rerun, debug and role (its file view) wait for the user.
 			settled := herdr.Idle
-			if v == config.VerbRun || v == config.VerbRole || v == config.VerbTest {
+			if v == config.VerbRun || v == config.VerbTest {
 				settled = herdr.Working
 				herdrReporter.Report(settled, "")
 			}
@@ -590,8 +639,10 @@ func Main(build BuildInfo) {
 		PendingSpawned: plan.pending != nil,
 		RequestRerun:   requestRerun, PassthroughArgs: plan.originalArgs.Rest,
 		TargetPlaybook: targetPlaybook, TargetRole: targetRole,
-		View:  plan.view,
-		Debug: plan.debug,
+		View:     plan.view,
+		RoleDir:  plan.roleDir,
+		RoleNote: plan.roleNote,
+		Debug:    plan.debug,
 	})
 
 	runDone := make(chan struct{})
@@ -715,3 +766,17 @@ func Main(build BuildInfo) {
 	// through to a normal return (implicit exit code 0) - neither is a
 	// failure of Tangsible or of the playbook itself.
 }
+
+func mustGetwd() string {
+	cwd, _ := os.Getwd()
+	return cwd
+}
+
+func userHome() string {
+	home, _ := os.UserHomeDir()
+	return home
+}
+
+// liveProjectNote is the live session's top bar's words when the verb moved to
+// the project root first (design-docs/ProjectRoot.md).
+var liveProjectNote string

@@ -27,12 +27,12 @@ func TestPlanRoleRefusesDialogAndNoDialogTogether(t *testing.T) {
 	}
 }
 
-// A forced dialog defers the spawn: the stub is written (and registered for
-// cleanup) and the prompt asked, but nothing is started and nothing is
-// recorded in the history - that happens when the dialog is confirmed.
-func TestPlanRoleWithAForcedDialogSpawnsNothing(t *testing.T) {
+// `role` opens the file view: the stub is written (and registered for
+// cleanup) and the passwords asked, but nothing is started and nothing is
+// recorded in the history - that happens when a run is confirmed.
+func TestPlanRoleOpensTheFileViewWithoutRunning(t *testing.T) {
 	planViewEnv(t)
-	if err := os.MkdirAll(filepath.Join("roles", "web", "tasks"), 0o755); err != nil { // a found role: no warning
+	if err := os.MkdirAll(filepath.Join("roles", "web", "tasks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	statePath := filepath.Join(t.TempDir(), "state.toml")
@@ -56,8 +56,8 @@ func TestPlanRoleWithAForcedDialogSpawnsNothing(t *testing.T) {
 	if _, err := os.Stat(stub); err != nil {
 		t.Errorf("stub not written: %v", err)
 	}
-	if plan.roleName != "web" || !plan.showDialog || plan.pending != nil || plan.done {
-		t.Errorf("plan = %+v, want role web, dialog shown, nothing pending, not done", plan)
+	if plan.roleName != "web" || !strings.HasSuffix(plan.roleDir, filepath.Join("roles", "web")) || !plan.idle || plan.showDialog || plan.pending != nil || plan.done {
+		t.Errorf("plan = %+v, want role web with its directory, idle, no dialog, nothing pending, not done", plan)
 	}
 	if want := []string{"-i", "localhost,", "--tags", "setup"}; !reflect.DeepEqual(asked, want) {
 		t.Errorf("askPasswords got %v, want %v (no --dialog, no role name)", asked, want)
@@ -72,6 +72,19 @@ func TestPlanRoleWithAForcedDialogSpawnsNothing(t *testing.T) {
 	env.cleanup.run()
 	if _, err := os.Stat(stub); err == nil {
 		t.Error("stub still there after cleanup")
+	}
+}
+
+// There is nothing to show for a role that cannot be found: an error before
+// any screen, and no stub left behind.
+func TestPlanRoleNotFoundIsAnError(t *testing.T) {
+	planViewEnv(t)
+	_, serr := planRole([]string{"nosuchrole"}, noPasswords(t))
+	if serr == nil || serr.code != 1 || !strings.Contains(serr.msg, "role nosuchrole not found") {
+		t.Errorf("error = %+v, want exit 1 naming the role", serr)
+	}
+	if _, err := os.Stat(role.RoleStubFilename("nosuchrole")); err == nil {
+		t.Error("a stub was written for a role that does not exist")
 	}
 }
 

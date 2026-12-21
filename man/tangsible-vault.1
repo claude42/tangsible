@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-vault" "1" "2026-12-04" "Tangsible" "Tangsible Manual"
+.TH "tangsible-vault" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,9 +13,9 @@ tangsible-vault - edit individually vault-encrypted variables in place, or rekey
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible vault\fR [--vault-password-file \fIpath\fR | --ask-vault-pass] [--vault-id \fIid@source\fR].\&.\&.\& [--encrypt-vault-id \fIlabel\fR] \fIfilename\fR
+\fBtangsible vault\fR [--here] [--vault-password-file \fIpath\fR | --ask-vault-pass] [--vault-id \fIid@source\fR].\&.\&.\& [--encrypt-vault-id \fIlabel\fR] \fIfilename\fR
 .br
-\fBtangsible vault --rekey\fR [-a | \fIfilename\fR] [--vault-id \fIid@source\fR | --vault-password-file \fIpath\fR | --ask-vault-pass] [--new-password-file \fIpath\fR | --ask-new-password] [-n] [--yes]
+\fBtangsible vault --rekey\fR [--here] [-a | \fIfilename\fR] [--vault-id \fIid@source\fR | --vault-password-file \fIpath\fR | --ask-vault-pass] [--new-password-file \fIpath\fR | --ask-new-password] [-n] [--yes]
 .PP
 .SH DESCRIPTION
 .PP
@@ -27,6 +27,11 @@ becomes its plain decrypted string, opened in the editor.\& On save, only
 values that actually changed are re-encrypted; everything else — comments,
 key order, previously unencrypted values, and any untouched ciphertext — is
 spliced back byte-for-byte from the original file, not regenerated.\&
+.PP
+\fBvault\fR runs from the project directory: the nearest directory, from the
+current one upwards, that has an \fBansible.\&cfg\fR.\& \fIfilename\fR and the password
+files are taken from where you typed them.\& \fB--here\fR, or \fBTANGSIBLE_HERE=1\fR in
+the environment, stays in the current directory instead.\&
 .PP
 If \fIfilename\fR does not exist, it is created empty.\& An empty file is a file
 with no variables: the editor opens on it, and every variable added there is

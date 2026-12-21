@@ -74,6 +74,87 @@ func TestE2E_Template_RendersAndShowsTheSource(t *testing.T) {
 
 // An undefined variable in a {% if %} can't be shown as itself (it is not an
 // expression), so the render error stays the tab's content.
+// Started from a directory below the project, template runs from the project
+// root: its ansible.cfg (here the inventory), and the template path typed from
+// where the user stands.
+func TestE2E_Template_FromASubdirectoryRunsFromTheProjectRoot(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	proj := t.TempDir()
+	writeE2EFiles(t, proj, map[string]string{
+		"ansible.cfg":       "[defaults]\ninventory = inventory.ini\n",
+		"inventory.ini":     e2eVerbInventory,
+		"templates/motd.j2": "Hello {{ inventory_hostname }}!\n",
+	})
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && ANSIBLE_GATHERING=explicit %s %s template motd.j2 host2",
+		shellQuote(filepath.Join(proj, "templates")), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	got := s.waitFor("Hello host2!", 30*time.Second)
+	if !strings.Contains(got, "Template: templates/motd.j2") || !strings.Contains(got, "(project: "+filepath.Base(proj)+")") {
+		t.Errorf("the header does not show the path from the root and the project:\n%s", got)
+	}
+	s.send("q")
+}
+
+// --here (and TANGSIBLE_HERE) keep template in the directory it was started in,
+// the ansible.cfg above it unused; for the other verbs --here is a usage error.
+func TestE2E_Template_HereStaysInTheDirectory(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	for _, tc := range []struct{ env, flag string }{{"", "--here "}, {"TANGSIBLE_HERE=1 ", ""}} {
+		proj := t.TempDir()
+		writeE2EFiles(t, proj, map[string]string{
+			"ansible.cfg":       "[defaults]\n",
+			"inventory.ini":     e2eVerbInventory,
+			"templates/motd.j2": "Hello {{ inventory_hostname }}!\n",
+		})
+		s := startTmuxSession(t)
+		s.send(fmt.Sprintf("cd %s && %sANSIBLE_GATHERING=explicit %s %s template %s-i ../inventory.ini motd.j2 host2",
+			shellQuote(filepath.Join(proj, "templates")), tc.env, e2eCallbackEnv(t), shellQuote(bin), tc.flag), "Enter")
+		got := s.waitFor("Hello host2!", 30*time.Second)
+		if !strings.Contains(got, "Template: motd.j2") || strings.Contains(got, "(project:") {
+			t.Errorf("%q%q: the header should show the path as typed and no project:\n%s", tc.env, tc.flag, got)
+		}
+		s.send("q")
+	}
+}
+
+func TestE2E_Here_IsAnErrorForAVerbThatDoesNotMove(t *testing.T) {
+	bin := buildE2EBinary(t)
+	out, err := exec.Command(bin, "lint", "--here").CombinedOutput()
+	ee, ok := err.(*exec.ExitError)
+	if !ok || ee.ExitCode() != 2 || !strings.Contains(string(out), "--here is only supported for") {
+		t.Errorf("got %v, %q; want exit 2 and the usage error", err, out)
+	}
+}
+
+// host, hosts and inventory started below the project find the inventory its
+// ansible.cfg names, and say which project it is.
+func TestE2E_HostVerbs_FromASubdirectoryRunFromTheProjectRoot(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	for _, tc := range []struct{ args, want string }{
+		{"hosts", "2 hosts"},
+		{"inventory", "groups, 2 hosts"},
+		{"host host2", "Host: host2"},
+	} {
+		proj := t.TempDir()
+		writeE2EFiles(t, proj, map[string]string{
+			"ansible.cfg":   "[defaults]\ninventory = inventory.ini\n",
+			"inventory.ini": e2eVerbInventory,
+			"sub/x":         "",
+		})
+		s := startTmuxSession(t)
+		s.send(fmt.Sprintf("cd %s && ANSIBLE_GATHERING=explicit %s %s %s",
+			shellQuote(filepath.Join(proj, "sub")), e2eCallbackEnv(t), shellQuote(bin), tc.args), "Enter")
+		got := s.waitFor(tc.want, 30*time.Second)
+		if !strings.Contains(got, "(project: "+filepath.Base(proj)+")") {
+			t.Errorf("%s: the header does not say which project:\n%s", tc.args, got)
+		}
+		s.send("q")
+	}
+}
+
 func TestE2E_Template_RenderErrorIsShownInTheTab(t *testing.T) {
 	requireE2ETools(t)
 	s := startVerbSession(t, map[string]string{"t.j2": "{% if no_such_variable %}x{% endif %}\n"}, "template t.j2 host1 -i inventory.ini")

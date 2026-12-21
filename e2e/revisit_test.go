@@ -88,6 +88,27 @@ func TestE2E_Revisit_ListOpensTheSavedRunAsATree(t *testing.T) {
 	s.waitForAbsence("previous run(s)", 5*time.Second)
 }
 
+// Started below the project, revisit finds the project's history, and a
+// playbook typed from there matches the one the run recorded.
+func TestE2E_Revisit_FromASubdirectoryFindsTheProjectHistory(t *testing.T) {
+	requireE2ETools(t)
+	s, dir, bin := startSavedRun(t)
+	if err := os.WriteFile(filepath.Join(dir, "ansible.cfg"), []byte("[defaults]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.send("cd sub", "Enter")
+	s.startRevisit(bin, "../site.yml")
+	got := s.waitFor("previous run(s)", 15*time.Second)
+	if !strings.Contains(got, "tangsible run site.yml") || !strings.Contains(got, "(project: "+filepath.Base(dir)+")") {
+		t.Errorf("the project's run is not listed, or the header lacks the project:\n%s", got)
+	}
+	s.send("q")
+	s.waitForAbsence("previous run(s)", 5*time.Second)
+}
+
 func TestE2E_Revisit_ExportedFileOpensAgain(t *testing.T) {
 	requireE2ETools(t)
 	s, dir, bin := startSavedRun(t)

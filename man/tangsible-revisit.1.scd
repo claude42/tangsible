@@ -6,14 +6,20 @@ tangsible-revisit - browse and reopen previous runs
 
 # SYNOPSIS
 
-*tangsible revisit* [--tags | -t _tags_] [--limit | -l _hosts_] [_playbook.yml or role name_]++
-*tangsible revisit* _exported-run.txt_
+*tangsible revisit* [--here] [--tags | -t _tags_] [--limit | -l _hosts_] [_playbook.yml or role name_]++
+*tangsible revisit* [--here] _exported-run.txt_
 
 # DESCRIPTION
 
 *revisit* lists past invocations matching the arguments. Selecting one replays
 its saved *.jsonl* event stream into the live tree of *tangsible-run*(1),
 frozen with that run's final outcome, tags and hosts.
+
+*revisit* runs from the project directory: the nearest directory, from the
+current one upwards, that has an *ansible.cfg*, where the history is kept. A
+_playbook.yml_ or an exported file is taken from where you typed it. *--here*,
+or *TANGSIBLE_HERE=1* in the environment, stays in the current directory
+instead.
 
 With no arguments, every recorded run is shown. A _playbook.yml_ or _role_
 narrows the list to that target; *--tags*/*-t* and *--limit*/*-l* to runs whose

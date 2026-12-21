@@ -17,11 +17,11 @@ default). Source `custom:tangsible`, agent `tangsible`.
 
 | Situation | State | Message |
 |---|---|---|
-| `run`/`rerun`/`role`/`debug`: generation running (debug: while driving) | working | |
+| `run`/`rerun`/`role`/`debug`: generation running (`role`: one started with `r`) (debug: while driving) | working | |
 | generation finished | idle | `finished` / `failed` |
 | debug: paused at a task | blocked | `paused at <task>` |
 | password prompt before the TUI | blocked | `waiting for a password` |
-| nothing run yet (re-run dialog, debug before F5) | idle | |
+| nothing run yet (re-run dialog, debug before F5, the file view of `role`) | idle | |
 | `ee build`/`verify`/`push` running | working | |
 | `ee push` waiting for its `Proceed? [y/N]` | blocked | `waiting for confirmation` |
 | `lint`: any ansible-lint running (the first run, the fix check, a re-lint after an edit or `F`) | working | |
@@ -69,7 +69,8 @@ old herdr, error reply - nothing is ever printed (the TUI owns the terminal).
 - They also send `notify_playbook_finished`'s own notification
   (`batchVerb`, only on a terminal) - useful outside herdr, which does not
   pass OSC 9/777/BEL on.
-- `run`/`role` report working at startup, before the first frame (the image
-  pull and the pre-flight gate can take a while); `rerun`/`debug` start idle.
+- `run` reports working at startup, before the first frame (the image
+  pull and the pre-flight gate can take a while); `rerun`/`debug` start idle,
+  and so does `role`: it opens its file view and runs nothing until `r`.
 - A password prompt before the TUI (`--ask-*-pass`, `credfile.OnPrompt`) is
   blocked (`waiting for a password`), then back to what the verb does next.

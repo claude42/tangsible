@@ -37,6 +37,15 @@ man: $(MANOUT)
 $(MANDIR)/%.1: $(MANDIR)/%.1.scd
 	scdoc < $< > $@
 
+# Run the tests that need a real execution-environment image (podman),
+# including the push test (a local registry) and the ee verify/build tests
+# (ansible-builder, network): uses $(TANGSIBLE_EE_IMAGE), else a
+# community-ee-base image already in podman's store, else pulls one
+# (scripts/test-ee.sh).
+.PHONY: test-ee
+test-ee:
+	scripts/test-ee.sh
+
 .PHONY: clean-venvs
 clean-venvs:
 	rm -rf .venvs

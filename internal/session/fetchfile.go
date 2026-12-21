@@ -39,40 +39,16 @@ import (
 	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
-// isBinaryContent reports whether data looks like binary content rather
-// than text - a NUL byte anywhere in the first 8000 bytes (git's own
-// long-standing heuristic for the same question), same "documented, not
-// chased to 100%" tolerance as this package's other content heuristics
-// (e.g. wrapJinjaDefaults' regex-based Jinja matching). Deliberately not an
-// error: fetchRemoteFileContents treats "binary" as "nothing to show,"
-// identical to any other reason the File tab stays hidden.
-func isBinaryContent(data []byte) bool {
-	n := len(data)
-	if n > 8000 {
-		n = 8000
-	}
-	return bytes.IndexByte(data[:n], 0) != -1
-}
+// isBinaryContent: see uikit.IsBinaryContent. Deliberately not an error:
+// fetchRemoteFileContents treats "binary" as "nothing to show," identical to
+// any other reason the File tab stays hidden.
+func isBinaryContent(data []byte) bool { return uikit.IsBinaryContent(data) }
 
 // MaxFileTabBytes caps what the File tab shows of one file.
-const MaxFileTabBytes = 1 << 20
+const MaxFileTabBytes = uikit.MaxFileBytes
 
-// fileTabText is the text the File tab shows for content: "" for binary
-// content, else the content, cut at a line boundary to MaxFileTabBytes with
-// a closing note when longer.
-func fileTabText(content []byte) string {
-	if isBinaryContent(content) {
-		return ""
-	}
-	if len(content) <= MaxFileTabBytes {
-		return string(content)
-	}
-	cut := content[:MaxFileTabBytes]
-	if i := bytes.LastIndexByte(cut, '\n'); i > 0 {
-		cut = cut[:i+1]
-	}
-	return fmt.Sprintf("%s\n[File cut: showing the first %d of %d bytes]\n", cut, len(cut), len(content))
-}
+// fileTabText is the text the File tab shows for content: see uikit.FileText.
+func fileTabText(content []byte) string { return uikit.FileText(content) }
 
 // readLocalFileContents reads path directly off the control host's own
 // filesystem - used instead of fetchRemoteFileContents whenever
