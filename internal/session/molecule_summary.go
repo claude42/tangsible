@@ -111,7 +111,10 @@ type moleculeSummaryRowID int
 // moleculeSummaryRows builds the lines shown under the recap's narrative of a
 // finished Molecule test: one per stage that ran (the assertions are in the
 // host lines below).
-func moleculeSummaryRows(state *playbook.PlaybookState) []uikit.Row {
+func moleculeSummaryRows(state *playbook.PlaybookState, testsOnly bool) []uikit.Row {
+	if len(state.Scenarios) > 0 {
+		return moleculeMatrixRows(state, testsOnly)
+	}
 	res := moleculeResultOf(state)
 	if len(res.Stages) == 0 {
 		return nil
@@ -163,4 +166,94 @@ func (s *liveSession) recapNarrativeText(elapsed time.Duration) string {
 		return tview.Escape(recapTestsNarrative(s.state, elapsed))
 	}
 	return recapNarrativeRowText(s.state, elapsed)
+}
+
+// moleculeMatrixRows is the end summary of a test over all roles: a line of
+// totals, then a table of roles by scenarios with the result of each.
+func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.Row {
+	var roles, scenarios []string
+	seen := func(list []string, s string) bool {
+		for _, x := range list {
+			if x == s {
+				return true
+			}
+		}
+		return false
+	}
+	cell := map[[2]string]*playbook.ScenarioNode{}
+	var passed, failed, silent, notRun, noTests int
+	for _, sc := range state.Scenarios {
+		// With the test filter on, a role without tests is only counted.
+		if !(testsOnly && sc.Status == playbook.ScenarioNoTests) && !seen(roles, sc.Role) {
+			roles = append(roles, sc.Role)
+		}
+		if sc.Name != "" && !seen(scenarios, sc.Name) {
+			scenarios = append(scenarios, sc.Name)
+		}
+		cell[[2]string{sc.Role, sc.Name}] = sc
+		switch mark, _ := uikit.ScenarioMark(sc); {
+		case sc.Status == playbook.ScenarioNoTests:
+			noTests++
+		case sc.Status == playbook.ScenarioFailed:
+			failed++
+		case sc.Status == playbook.ScenarioSkipped || sc.Status == playbook.ScenarioInterrupted:
+			notRun++
+		case mark == "⚠":
+			silent++
+		case sc.Status == playbook.ScenarioPassed:
+			passed++
+		}
+	}
+	var rows []uikit.Row
+	add := func(text string) {
+		rows = append(rows, uikit.Row{Text: text, ID: moleculeSummaryRowID(len(rows))})
+	}
+	totals := fmt.Sprintf("%s: %d passed, %d failed", countOf(len(state.Scenarios)-noTests, "scenario"), passed+silent, failed)
+	if silent > 0 {
+		totals += fmt.Sprintf(" (%d with no assertion)", silent)
+	}
+	if notRun > 0 {
+		totals += fmt.Sprintf(", %d not run", notRun)
+	}
+	if noTests > 0 {
+		totals += fmt.Sprintf(". %s with no tests", countOf(noTests, "role"))
+	}
+	add(tview.Escape(totals + "."))
+	add("")
+	roleW := 0
+	for _, r := range roles {
+		roleW = max(roleW, len([]rune(r)))
+	}
+	widths := make([]int, len(scenarios))
+	header := fmt.Sprintf("%-*s", roleW, "")
+	for i, sc := range scenarios {
+		widths[i] = len([]rune(sc))
+		header += "  " + fmt.Sprintf("%-*s", widths[i], sc)
+	}
+	if len(scenarios) > 0 {
+		add("[" + uikit.NothingReportedColor + "]" + tview.Escape(header) + "[-]")
+	}
+	for _, role := range roles {
+		line := fmt.Sprintf("%-*s", roleW, tview.Escape(role))
+		if sc := cell[[2]string{role, ""}]; sc != nil {
+			line += "  [" + uikit.NothingReportedColor + "]no tests[-]"
+		}
+		for i, name := range scenarios {
+			sc := cell[[2]string{role, name}]
+			if sc == nil {
+				line += "  " + fmt.Sprintf("%-*s", widths[i], "")
+				continue
+			}
+			mark, color := uikit.ScenarioMark(sc)
+			line += fmt.Sprintf("  [%s]%s[-]%s", color, mark, fmt.Sprintf("%*s", widths[i]-1, ""))
+		}
+		add(line)
+	}
+	return append(rows, uikit.Row{Text: "", ID: moleculeSummaryRowID(len(rows))})
+}
+
+// skippableScenario reports whether S skips a scenario now: a test over all
+// roles that is running (not a replay of a saved one).
+func (s *liveSession) skippableScenario() bool {
+	return s.molecule && !s.revisitActive && !s.processDone.Load() && s.state.ScenarioTotal > 0
 }

@@ -41,6 +41,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/host"
 	"code.aw.net/claude/tangsible/internal/inventory"
 	"code.aw.net/claude/tangsible/internal/lint"
+	"code.aw.net/claude/tangsible/internal/molecule"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/revisit"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -59,6 +60,10 @@ func Main(build BuildInfo) {
 	if len(os.Args) > 1 && os.Args[1] == "__complete" {
 		complete.Run(os.Args[2:], os.Stdout)
 		os.Exit(0)
+	}
+	// The loop `tangsible test` runs over all roles (internal/molecule).
+	if len(os.Args) > 1 && os.Args[1] == molecule.LoopVerb {
+		os.Exit(molecule.LoopMain(os.Args[2:]))
 	}
 	// Only a leading -h/--help is tangsible's own; after a verb those
 	// flags belong to ansible-playbook.

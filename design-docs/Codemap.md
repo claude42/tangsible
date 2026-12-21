@@ -193,6 +193,12 @@ Pure part of `tangsible test` (`design-docs/Molecule.md`).
   test`), `RoleDir`/`Scenarios` (find the role with a `molecule/`
   directory and its scenarios), `WriteWrapper`/`Env` (the wrapper dir first on
   `PATH` and the variables it reads).
+- **discover.go** - `Discover` (every scenario of every role in `./roles`,
+  `Item`; a role without `molecule/` has no scenario).
+- **loop.go** - the loop of a test over all roles (`LoopArgs`, `LoopMain`
+  behind the hidden `__test-loop` argument, `RunLoop`): one `molecule test`
+  per scenario, `tangsible_test_scenario` events on the event FIFO, SIGUSR1
+  skips and SIGINT stops a scenario with a `molecule destroy` after it.
 - **ansible-playbook.sh** - the embedded wrapper Molecule runs instead of
   `ansible-playbook`: announces the stage on the event FIFO, adds the plugin
   directory and `--diff`, runs the real one.
@@ -651,7 +657,8 @@ thin constructor/wiring shell.
   `main.go`.
 - **plan_molecule.go**, **molecule_summary.go** - `tangsible test`'s plan (role, scenario,
   source index of the role's files, no `r`) and the end summary
-  (`moleculeResultOf`: stages with their status, assert counts).
+  (`moleculeResultOf`: stages with their status, assert counts;
+  `moleculeMatrixRows`: the roles-by-scenarios table of a test over all roles).
 - **plan.go**, **plan_view.go**, **plan_debug.go**, **plan_role.go**, **plan_rerun.go**, **plan_run.go** - what
   a verb's preparation hands to `Main`: `sessionPlan` (playbook, original
   args, seeded state, view data, the debug setup, the role name, the first

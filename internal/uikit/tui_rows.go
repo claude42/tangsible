@@ -204,8 +204,9 @@ type RowContext struct {
 func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]bool, ctx RowContext) []Row {
 	activeTasks, filter, sourceIndex, armed, isPaused := ctx.ActiveTasks, ctx.Filter, ctx.SourceIndex, ctx.Armed, ctx.IsPaused
 	durationLayout, showOutput := ctx.DurationLayout, ctx.ShowOutput
-	var rows []Row
-	for _, play := range state.Plays {
+	// taskRows are the rows of one play's visible tasks (and the expanded
+	// hosts of each).
+	taskRows := func(play *playbook.PlayNode) []Row {
 		var playRows []Row
 		for _, task := range play.Tasks {
 			t := task
@@ -236,6 +237,26 @@ func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]
 				}
 			}
 		}
+		return playRows
+	}
+	var rows []Row
+	if len(state.Scenarios) > 0 {
+		// A test over all roles (design-docs/Molecule.md): a header row per
+		// scenario, always there, with its state; under it the visible
+		// tasks, the stages' plays left out.
+		for _, sc := range state.Scenarios {
+			if filter.Mode == FilterTests && sc.Status == playbook.ScenarioNoTests {
+				continue
+			}
+			rows = append(rows, Row{Text: ScenarioRowText(sc, ctx.Frame, false), ID: sc})
+			for _, play := range sc.Plays {
+				rows = append(rows, taskRows(play)...)
+			}
+		}
+		return rows
+	}
+	for _, play := range state.Plays {
+		playRows := taskRows(play)
 		if len(playRows) == 0 {
 			// Same rule as a play with no executed tasks at all (see
 			// PlaybookState's own doc comment) - a play with no *visible*

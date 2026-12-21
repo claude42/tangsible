@@ -384,6 +384,8 @@ spec). A plain menu (A/I/C/F) plus a Cancel button - no text entry.
               warning, a debug message, or a meta end_play/end_host) / show only tasks with a changed host / show only
               tasks with a failed-or-unreachable host. Applies
               immediately and closes the dialog.
+* S (main tree) - `tangsible test` over all roles, while it runs: skip the
+              running scenario (SIGUSR1 to the loop) and go on with the next
 * T          - `tangsible test` only: toggle the test results (failed tasks,
               asserts, and the changes of the idempotence stage; on by
               itself when the test is over; `Molecule.md`)

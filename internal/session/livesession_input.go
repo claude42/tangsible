@@ -17,6 +17,7 @@ package session
 import (
 	"os"
 	"strings"
+	"syscall"
 
 	"code.aw.net/claude/tangsible/internal/diff"
 	"code.aw.net/claude/tangsible/internal/editor"
@@ -530,6 +531,13 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 		// design-docs/Stats.md: only once the run has ended (and has
 		// timing to show) - openStatsView checks.
 		s.openStatsView()
+		return nil
+	case s.skippableScenario() && event.Key() == tcell.KeyRune && event.Rune() == 'S':
+		// A test over all roles: stop the running scenario, clean up after
+		// it and go on with the next (internal/molecule's loop).
+		if p := s.procH.Load(); p != nil {
+			_ = p.Signal(syscall.SIGUSR1)
+		}
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'E':
 		s.expandAll()

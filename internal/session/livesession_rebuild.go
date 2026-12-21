@@ -33,6 +33,11 @@ import (
 // been built, and for "rerun"'s own startup dialog, where nothing has run
 // yet at all).
 func (s *liveSession) progressPosition() (position, total int) {
+	if s.molecule && s.state.ScenarioTotal > 0 {
+		// A test over all roles: the scenarios done of all (the time of one
+		// is not known up front, so tasks are no measure).
+		return s.state.ScenariosDone(), s.state.ScenarioTotal
+	}
 	return s.progH.Load().Position()
 }
 
@@ -177,6 +182,9 @@ func (s *liveSession) currentMainBottomBarText() string {
 		return viewTreeBar + s.view.notice
 	}
 	text := treeBar
+	if s.skippableScenario() {
+		text = strings.Replace(text, "r: re-run  ", "S: skip  r: re-run  ", 1)
+	}
 	if s.requestRerun == nil {
 		// Matches handleTreeKey's own 'r' guard: nothing to advertise a
 		// key that's a guaranteed no-op right now.
@@ -347,7 +355,9 @@ func (s *liveSession) rebuild() {
 	// A finished "tangsible test" switches to the test results, unless the
 	// user picked a filter of their own meanwhile. Before the top bar below
 	// is built: a finished run redraws only once more.
-	if frozen && s.molecule && !s.testsFilterSet {
+	// (A test over all roles starts on it: the stages' tasks would drown the
+	// assertions.)
+	if (frozen || len(s.state.Scenarios) > 0) && s.molecule && !s.testsFilterSet {
 		s.testsFilterSet = true
 		if s.currentFilter.Mode == uikit.FilterAll {
 			next := uikit.FilterQuery{Mode: uikit.FilterTests}
@@ -612,6 +622,11 @@ func (s *liveSession) rebuild() {
 	// width (already the tree pane's own, above) differs - so the same
 	// host-column-shrink cascade applies at the narrower budget.
 	treeAllHosts := s.state.AllHosts
+	if s.molecule && s.currentFilter.Mode == uikit.FilterTests {
+		// The test results are about the instances, not the controller that
+		// created them.
+		treeAllHosts = withoutHost(treeAllHosts, "localhost")
+	}
 
 	// Computed once per rebuild and reused for every row - both
 	// FlattenRows' own per-row TaskLabel calls and the standalone
@@ -671,6 +686,13 @@ func (s *liveSession) rebuild() {
 		// work on it for free this way. A blank spacer, the "Summary"
 		// heading, its underline, and another blank spacer come first,
 		// setting the section off visually from the status line above.
+		testsOnly := s.molecule && s.currentFilter.Mode == uikit.FilterTests
+		if testsOnly {
+			s.currentRows = append(s.currentRows,
+				uikit.Row{Text: "", ID: recapDividerBeforeHeading},
+				uikit.Row{Text: "[" + uikit.NothingReportedColor + "]Showing only test results. Switch the filter off (f, T) to see everything.[-]", ID: recapFilterNote},
+			)
+		}
 		s.currentRows = append(s.currentRows,
 			uikit.Row{Text: "", ID: recapDividerBeforeHeading},
 			uikit.Row{Text: recapHeadingRowText(), ID: recapHeadingRow},
@@ -680,7 +702,7 @@ func (s *liveSession) rebuild() {
 			uikit.Row{Text: "", ID: recapDividerAfterNarrative},
 		)
 		if s.molecule {
-			s.currentRows = append(s.currentRows, moleculeSummaryRows(s.state)...)
+			s.currentRows = append(s.currentRows, moleculeSummaryRows(s.state, testsOnly)...)
 		}
 		s.currentRows = append(s.currentRows, flattenRecapRowsIn(s.recapScope(), s.state, s.recapHostExpanded, s.recapCategoryExpanded, s.showOutputFromRecap)...)
 		// The debug messages of the run (design-docs/DebugMessages.md),
@@ -788,6 +810,8 @@ func (s *liveSession) rebuild() {
 	switch id := s.currentRows[selectedIndex].ID.(type) {
 	case *playbook.PlayNode:
 		s.currentRows[selectedIndex].Text = uikit.PlayRowText(id, true)
+	case *playbook.ScenarioNode:
+		s.currentRows[selectedIndex].Text = uikit.ScenarioRowText(id, rowCtx.Frame, true)
 	case *playbook.TaskNode:
 		var marker string
 		if s.debugArmed(id) {
@@ -880,4 +904,15 @@ func startingRowText(frame rune) string {
 		what += " in the container (see o for the engine's output)"
 	}
 	return fmt.Sprintf("%c Waiting for %s ...", frame, what)
+}
+
+// withoutHost is hosts without name, in the same order.
+func withoutHost(hosts []string, name string) []string {
+	var out []string
+	for _, h := range hosts {
+		if h != name {
+			out = append(out, h)
+		}
+	}
+	return out
 }

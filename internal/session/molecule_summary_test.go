@@ -114,7 +114,7 @@ func TestMoleculeIdempotenceChangeFailsTheStage(t *testing.T) {
 	if idem := res.Stages[1]; idem.OK() || idem.Changed != 1 || idem.Failed != 0 {
 		t.Fatalf("idempotence = %+v, want one change and not OK", idem)
 	}
-	rows := moleculeSummaryRows(st)
+	rows := moleculeSummaryRows(st, false)
 	var text []string
 	for _, r := range rows {
 		text = append(text, r.Text)
@@ -127,7 +127,7 @@ func TestMoleculeIdempotenceChangeFailsTheStage(t *testing.T) {
 
 func TestMoleculeSummaryWithoutStagesIsEmpty(t *testing.T) {
 	st := moleculeState(t, playEv("Plain"), taskEv("x", "t"), resultEv("v2_runner_on_ok", "x", "h", `{}`))
-	if rows := moleculeSummaryRows(st); rows != nil {
+	if rows := moleculeSummaryRows(st, false); rows != nil {
 		t.Fatalf("rows = %v, want none for a run with no stages", rows)
 	}
 }
@@ -262,4 +262,26 @@ func TestRecapScopeTestsRecordedRuns(t *testing.T) {
 // stripTags removes the color tags of a tview row.
 func stripTags(s string) string {
 	return regexp.MustCompile(`\[[^\[\]]*\]`).ReplaceAllString(s, "")
+}
+
+// With the test filter on, the matrix has no row for a role without tests but
+// still counts it.
+func TestMoleculeMatrixLeavesOutRolesWithoutTests(t *testing.T) {
+	st := &playbook.PlaybookState{}
+	st.Apply(playbook.RawEvent{Event: "tangsible_test_scenario", Role: "plain", Status: "notests", ScenarioTotal: 2})
+	st.Apply(playbook.RawEvent{Event: "tangsible_test_scenario", Role: "web", Scenario: "default", Status: "start", ScenarioTotal: 2})
+	st.Apply(playbook.RawEvent{Event: "tangsible_test_scenario", Role: "web", Scenario: "default", Status: "passed", ScenarioTotal: 2})
+	text := func(testsOnly bool) string {
+		var lines []string
+		for _, r := range moleculeSummaryRows(st, testsOnly) {
+			lines = append(lines, r.Text)
+		}
+		return strings.Join(lines, "\n")
+	}
+	if got := text(true); strings.Contains(got, "plain") || !strings.Contains(got, "1 role with no tests") {
+		t.Errorf("filtered matrix = %q: want no plain row, but the count", got)
+	}
+	if got := text(false); !strings.Contains(got, "plain") {
+		t.Errorf("unfiltered matrix = %q: want the plain row", got)
+	}
 }

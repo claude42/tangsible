@@ -286,6 +286,9 @@ const (
 	recapDividerAfterHeading
 	recapNarrativeRow
 	recapDividerAfterNarrative
+	// recapFilterNote is the line above the heading of a test view that
+	// says the tree is filtered (Molecule.md).
+	recapFilterNote
 )
 
 // recapHeadingText is the plain "Summary" heading (design-docs/Recap.md)

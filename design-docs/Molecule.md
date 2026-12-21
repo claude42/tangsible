@@ -66,7 +66,7 @@ itself: only that role).
 
 - **Discovery:** a role is tested when it has `molecule/<scenario>/molecule.yml`.
   Roles come from the existing role lookup (`internal/rolepath`, `roles/*` by
-  default). Roles without one are listed as `no tests`: the list shows the gaps.
+  default). Roles without one are listed as `no tests`: the list shows the gaps. The `T` filter hides them, in the tree and the matrix; the summary's totals line still counts them, and a note above the summary says the view is filtered.
 - **Scenarios:** run one after the other. A failure never stops the rest; a
   `--fail-fast` option may come later.
 - **Tree:** role, scenario, then only the asserts. Stages are not nodes. A
@@ -213,15 +213,43 @@ Built:
 - `testdata/molecule` holds the fixtures and one recorded run of each scenario;
   `session/molecule_summary_test.go` replays them.
 
+All roles (first version of "All roles of a project"):
+
+- `tangsible test` without a role, in a directory with no `molecule/` and a
+  `roles/`: `runner.SpawnMolecule` runs `tangsible __test-loop <json>` instead
+  of `molecule` (`internal/molecule/loop.go`). It runs `molecule test -s <name>`
+  per scenario of `./roles` and writes `tangsible_test_scenario` events
+  (start, passed, failed, skipped, interrupted, notests) to the event FIFO
+  next to the wrapper's stage events.
+- `PlaybookState.Scenarios`: one `ScenarioNode` per scenario with its plays;
+  `FlattenRows` shows a header row per scenario (spinner and stage while it
+  runs, then the result) and only the visible tasks below, no play rows. The
+  `Tests` filter is on from the first scenario and hides the running task as
+  well (`TaskVisible`).
+- The progress bar counts scenarios (`progressPosition`). The host columns are
+  those of every other verb, with the same fallback to counts when the terminal
+  is too narrow.
+- The summary is a line of totals and the roles-by-scenarios table
+  (`moleculeMatrixRows`).
+- `S` sends SIGUSR1 to the loop: the scenario's `molecule test` gets SIGINT,
+  then `molecule destroy` runs, then the next scenario starts. Ctrl-C does the
+  same and ends the loop (exit 99); a second one kills what is running and does
+  not wait for the destroy.
+- History: one entry per run, under the directory of the roles; `r` and
+  `revisit` start the loop again.
+
 Not built:
 
-- The `role` shortcuts, the no-argument all-roles mode, the roles-by-scenarios
-  table.
-- JUnit and plain-text output.
+- The `role` shortcuts.
+- Plain-text output and JUnit.
+- For all roles: `--fail-fast`, several roles as arguments, re-running only the
+  failed scenarios, `r` on a single scenario's row, collapsing a scenario's
+  rows.
+- Roles from Ansible's roles path (only `./roles`).
 - Molecule's own stderr (its log) is not shown in the tree, only in the `o`
   view; it is not printed after exit either.
 - Collections (`extensions/molecule`), the `MOLECULE_*` variables, the `--all`
   and `--destroy never` options as features of their own.
 
-Later: the all-roles matrix, JUnit and plain-text output, parallel runs,
-docker, `tox-ansible` integration.
+Later: JUnit and plain-text output, parallel runs, docker, `tox-ansible`
+integration.

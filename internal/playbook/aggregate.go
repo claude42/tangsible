@@ -272,7 +272,10 @@ type PlayNode struct {
 	// Stage is the Molecule stage this play ran in ("converge",
 	// "idempotence", ...), empty outside "tangsible test".
 	Stage string
-	Tasks []*TaskNode
+	// Scenario is the Molecule scenario this play ran in; nil unless
+	// `tangsible test` ran over all roles.
+	Scenario *ScenarioNode
+	Tasks    []*TaskNode
 
 	// tasksByPath indexes this play's own Tasks by source path (file:line),
 	// in creation order - findOrCreateTask's own fallback index, scoped per
@@ -320,6 +323,13 @@ type PlaybookState struct {
 	// pendingStage is the Molecule stage announced by the latest
 	// tangsible_molecule_stage event; plays created after it carry it.
 	pendingStage string
+
+	// Scenarios are the role/scenario pairs of a `tangsible test` over all
+	// roles, in run order; ScenarioTotal is how many the run has in all.
+	Scenarios     []*ScenarioNode
+	ScenarioTotal int
+	// currentScenario is the one running, nil between two.
+	currentScenario *ScenarioNode
 
 	// located are the controller-side messages that name their source
 	// ("Origin: file:line:col") and so belong to the task defined there,
@@ -372,6 +382,9 @@ func (s *PlaybookState) Reset() {
 	s.HadUnreachable = false
 	s.pendingPlayName = ""
 	s.pendingStage = ""
+	s.Scenarios = nil
+	s.ScenarioTotal = 0
+	s.currentScenario = nil
 	s.currentPlay = nil
 	s.tasksByID = nil
 }
@@ -432,8 +445,11 @@ func (s *PlaybookState) findOrCreateTask(ev RawEvent, host string) *TaskNode {
 		return nil
 	}
 	if s.currentPlay == nil {
-		s.currentPlay = &PlayNode{Name: s.pendingPlayName, Stage: s.pendingStage}
+		s.currentPlay = &PlayNode{Name: s.pendingPlayName, Stage: s.pendingStage, Scenario: s.currentScenario}
 		s.Plays = append(s.Plays, s.currentPlay)
+		if s.currentScenario != nil {
+			s.currentScenario.Plays = append(s.currentScenario.Plays, s.currentPlay)
+		}
 		if s.OnPlayAdded != nil {
 			s.OnPlayAdded(s.currentPlay)
 		}
@@ -529,6 +545,14 @@ func (s *PlaybookState) Apply(ev RawEvent) {
 	// plays converge.yml again).
 	case "tangsible_molecule_stage":
 		s.pendingStage = ev.Stage
+		if s.currentScenario != nil {
+			s.currentScenario.Stage = ev.Stage
+		}
+
+	// "tangsible test" over all roles: one scenario starts, ends, or a role
+	// has none.
+	case "tangsible_test_scenario":
+		s.applyScenarioEvent(ev)
 
 	// A warning ansible-core printed itself (no result carries it): a
 	// notice on the task it names, silently dropped when that task isn't
@@ -732,4 +756,83 @@ func (s *PlaybookState) NoteHost(host string) {
 	}
 	s.AllHosts = append(s.AllHosts, host)
 	sort.Strings(s.AllHosts)
+}
+
+// ScenarioStatus is how a scenario of a `tangsible test` over all roles stands.
+type ScenarioStatus string
+
+// The statuses of a scenario.
+const (
+	ScenarioRunning     ScenarioStatus = "running"
+	ScenarioPassed      ScenarioStatus = "passed"
+	ScenarioFailed      ScenarioStatus = "failed"
+	ScenarioSkipped     ScenarioStatus = "skipped"
+	ScenarioInterrupted ScenarioStatus = "interrupted"
+	ScenarioNoTests     ScenarioStatus = "no tests"
+)
+
+// ScenarioNode is one role/scenario pair of a `tangsible test` over all roles
+// (design-docs/Molecule.md): its plays are those of its stages. A role with no
+// tests is a node with an empty Name and no plays.
+type ScenarioNode struct {
+	Role, Name string
+	Status     ScenarioStatus
+	// Stage is the stage running now (or last run).
+	Stage string
+	// ExitCode is molecule's, once the scenario is over.
+	ExitCode       int
+	Started, Ended time.Time
+	Plays          []*PlayNode
+}
+
+// Over reports whether the scenario is no longer running.
+func (n *ScenarioNode) Over() bool { return n.Status != ScenarioRunning }
+
+// Duration is how long the scenario ran, zero when the events carry no times.
+func (n *ScenarioNode) Duration() time.Duration {
+	if n.Started.IsZero() || n.Ended.IsZero() {
+		return 0
+	}
+	return n.Ended.Sub(n.Started)
+}
+
+// ScenariosDone counts the scenarios that are over (a role with no tests
+// included).
+func (s *PlaybookState) ScenariosDone() int {
+	n := 0
+	for _, sc := range s.Scenarios {
+		if sc.Over() {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *PlaybookState) applyScenarioEvent(ev RawEvent) {
+	switch ev.Status {
+	case "start":
+		sc := &ScenarioNode{Role: ev.Role, Name: ev.Scenario, Status: ScenarioRunning, Started: ev.Timestamp()}
+		s.Scenarios = append(s.Scenarios, sc)
+		s.currentScenario = sc
+		s.currentPlay = nil
+		s.pendingStage = ""
+		if ev.ScenarioTotal > 0 {
+			s.ScenarioTotal = ev.ScenarioTotal
+		}
+	case "notests":
+		s.Scenarios = append(s.Scenarios, &ScenarioNode{Role: ev.Role, Status: ScenarioNoTests, Started: ev.Timestamp(), Ended: ev.Timestamp()})
+		if ev.ScenarioTotal > 0 {
+			s.ScenarioTotal = ev.ScenarioTotal
+		}
+	case "passed", "failed", "skipped", "interrupted":
+		sc := s.currentScenario
+		if sc == nil {
+			return
+		}
+		sc.Status = ScenarioStatus(ev.Status)
+		sc.ExitCode = ev.Exit
+		sc.Ended = ev.Timestamp()
+		s.currentScenario = nil
+		s.currentPlay = nil
+	}
 }

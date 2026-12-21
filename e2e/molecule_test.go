@@ -235,3 +235,67 @@ func TestE2E_Molecule_RerunAndRevisit(t *testing.T) {
 	}
 	s.send("q")
 }
+
+// A test over all roles: roles without tests are listed, every scenario is a
+// row with its result, the assertions below it, and the summary is a table.
+func TestE2E_Molecule_AllRoles(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	for _, sc := range []string{"assertfail", "convergefail"} {
+		if err := os.RemoveAll(filepath.Join(project, "roles", "spikerole", "molecule", sc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(project, "roles", "plain", "tasks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("%s cd %s && %s test", sameEnvAsTest(), shellQuote(project), shellQuote(bin)), "Enter")
+	s.waitFor("Test ", 240*time.Second)
+	s.send("End")
+	screen := s.waitFor("2 scenarios: 1 passed, 1 failed", 240*time.Second)
+	for _, want := range []string{
+		"✓ spikerole / default  2 assertions",
+		"✗ spikerole / idem  failed in idempotence",
+		"1 role with no tests",
+		"Showing only test results",
+		"spikerole  ✓",
+	} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("screen lacks %q:\n%s", want, screen)
+		}
+	}
+	if strings.Contains(screen, "plain") {
+		t.Errorf("the role without tests is shown with the test filter on:\n%s", screen)
+	}
+	if strings.Contains(screen, "converge") && strings.Contains(screen, "create") {
+		t.Errorf("the stages are in the tree:\n%s", screen)
+	}
+	// Filter off: the role without tests is listed, in the tree and the matrix.
+	s.send("f")
+	s.waitFor("T - Show test results (on/off)", 5*time.Second)
+	s.send("T")
+	s.waitFor("Filter: All", 5*time.Second)
+	s.send("End")
+	screen = s.waitFor("plain      no tests", 5*time.Second)
+	if strings.Contains(screen, "Showing only test results") {
+		t.Errorf("the filter note stays with the filter off:\n%s", screen)
+	}
+	s.send("Home")
+	s.waitFor("  plain  no tests", 5*time.Second)
+	s.send("q")
+	s.waitForAbsence("2 scenarios", 10*time.Second)
+}

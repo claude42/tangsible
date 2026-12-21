@@ -1,0 +1,207 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package molecule
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+// LoopVerb is the hidden first argument that makes tangsible run the loop
+// below instead of its own verbs: the child process of a `tangsible test`
+// over all roles.
+const LoopVerb = "__test-loop"
+
+// Exit codes of the loop.
+const (
+	ExitInterrupted = 99 // the user's Ctrl-C, as for ansible-playbook
+	ExitFailed      = 1  // a scenario failed
+)
+
+// loopSpec is the loop's one argument.
+type loopSpec struct {
+	Items []Item   `json:"items"`
+	Rest  []string `json:"rest"`
+}
+
+// LoopArgs is the command line of the loop over items; rest is passed to
+// every `molecule test`.
+func LoopArgs(items []Item, rest []string) []string {
+	b, _ := json.Marshal(loopSpec{Items: items, Rest: rest})
+	return []string{LoopVerb, string(b)}
+}
+
+// LoopMain is what `tangsible __test-loop <json>` runs. SIGINT and SIGTERM
+// stop the scenario that runs and clean up after it; SIGUSR1 does the same
+// but goes on with the next one (design-docs/Molecule.md).
+func LoopMain(args []string) int {
+	var spec loopSpec
+	if len(args) != 1 || json.Unmarshal([]byte(args[0]), &spec) != nil {
+		fmt.Fprintln(os.Stderr, "tangsible: __test-loop is internal")
+		return 2
+	}
+	sig := make(chan os.Signal, 4)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGUSR1)
+	return RunLoop(spec.Items, spec.Rest, os.Getenv(EnvEventFile), sig, os.Stdout, os.Stderr)
+}
+
+// RunLoop runs `molecule test` for every item, one after the other, announcing
+// each on the event file (a scenario starts, ends, or a role has no tests). A
+// failure never stops the loop. It returns 0 when everything passed, ExitFailed
+// when a scenario failed, ExitInterrupted after an interrupt.
+func RunLoop(items []Item, rest []string, eventFile string, sig <-chan os.Signal, stdout, stderr io.Writer) int {
+	emit := func(ev map[string]any) {
+		if eventFile == "" {
+			return
+		}
+		ev["_event"] = "tangsible_test_scenario"
+		ev["_timestamp"] = time.Now().UTC().Format(time.RFC3339Nano)
+		ev["scenario_total"] = len(items)
+		b, err := json.Marshal(ev)
+		if err != nil {
+			return
+		}
+		f, err := os.OpenFile(eventFile, os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			return
+		}
+		defer f.Close()
+		// One write: atomic on a pipe, in order with the plugin's events.
+		f.Write(append(b, '\n'))
+	}
+	failed := false
+	for i, it := range items {
+		if it.Scenario == "" {
+			emit(map[string]any{"role": it.Role, "status": "notests", "scenario_index": i + 1})
+			continue
+		}
+		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "start", "scenario_index": i + 1})
+		status, code, interrupted := runScenario(it, rest, sig, stdout, stderr)
+		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1})
+		if status == "failed" {
+			failed = true
+		}
+		if interrupted {
+			return ExitInterrupted
+		}
+	}
+	if failed {
+		return ExitFailed
+	}
+	return 0
+}
+
+// runScenario runs `molecule test` of one scenario and returns its status
+// (passed, failed, skipped, interrupted), molecule's exit code, and whether the
+// whole loop is to stop. An interrupt or skip is followed by `molecule
+// destroy`, so no instance is left behind; a second interrupt does not wait
+// for it.
+func runScenario(it Item, rest []string, sig <-chan os.Signal, stdout, stderr io.Writer) (status string, code int, stop bool) {
+	cmd := exec.Command("molecule", append([]string{"test", "-s", it.Scenario}, rest...)...)
+	cmd.Dir = it.Dir
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	// Its own process group: molecule's ansible-playbook and the rest must
+	// stop with it, or they would hold the output open after the loop is done.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintf(stderr, "tangsible: molecule: %v\n", err)
+		return "failed", 127, false
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	var stopped, skipped bool
+	var err error
+	var grace <-chan time.Time // after an interrupt: how long the group has to end
+wait:
+	for {
+		select {
+		case err = <-done:
+			break wait
+		case <-grace:
+			syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			grace = nil
+		case s := <-sig:
+			if stopped || skipped {
+				syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // a second one: no more patience
+				continue
+			}
+			if s == syscall.SIGUSR1 {
+				skipped = true
+			} else {
+				stopped = true
+			}
+			syscall.Kill(-cmd.Process.Pid, syscall.SIGINT)
+			grace = time.After(3 * time.Second)
+		}
+	}
+	code = exitCode(err)
+	if stopped || skipped {
+		reapGroup(cmd.Process.Pid)
+	}
+	if !stopped && !skipped {
+		if code == 0 {
+			return "passed", 0, false
+		}
+		return "failed", code, false
+	}
+	// Molecule was cut short: its instances may still be there.
+	d := exec.Command("molecule", "destroy", "-s", it.Scenario)
+	d.Dir = it.Dir
+	d.Stdout, d.Stderr = stdout, stderr
+	if d.Start() == nil {
+		dd := make(chan error, 1)
+		go func() { dd <- d.Wait() }()
+		select {
+		case <-dd:
+		case <-sig:
+			d.Process.Kill()
+			<-dd
+		}
+	}
+	if stopped {
+		return "interrupted", code, true
+	}
+	return "skipped", code, false
+}
+
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	if ee, ok := err.(*exec.ExitError); ok {
+		return ee.ExitCode()
+	}
+	return -1
+}
+
+// reapGroup waits a few seconds for the processes of group pgid to end, then
+// kills those left: a molecule that was interrupted can exit before its
+// ansible-playbook has.
+func reapGroup(pgid int) {
+	for i := 0; i < 30; i++ {
+		if syscall.Kill(-pgid, 0) != nil {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	syscall.Kill(-pgid, syscall.SIGKILL)
+}

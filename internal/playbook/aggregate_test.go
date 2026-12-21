@@ -965,3 +965,47 @@ func TestResetClearsMoleculeStage(t *testing.T) {
 		t.Fatalf("stage after Reset = %q, want empty", got)
 	}
 }
+
+func scenarioEvent(role, scenario, status string, total int) RawEvent {
+	return RawEvent{Event: "tangsible_test_scenario", Role: role, Scenario: scenario, Status: status, ScenarioTotal: total}
+}
+
+func TestApply_ScenariosGroupPlays(t *testing.T) {
+	s := &PlaybookState{}
+	s.Apply(scenarioEvent("a", "", "notests", 3))
+	s.Apply(scenarioEvent("b", "default", "start", 3))
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "converge"})
+	s.Apply(playStartEvent("p1"))
+	s.Apply(taskStartEvent("t1", "x", "/c.yml:1"))
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "verify"})
+	s.Apply(playStartEvent("p2"))
+	s.Apply(taskStartEvent("t2", "y", "/v.yml:1"))
+	s.Apply(RawEvent{Event: "tangsible_test_scenario", Role: "b", Scenario: "default", Status: "failed", Exit: 2})
+	s.Apply(scenarioEvent("b", "other", "start", 3))
+	s.Apply(playStartEvent("p3"))
+	s.Apply(taskStartEvent("t3", "z", "/c.yml:1"))
+
+	if s.ScenarioTotal != 3 || len(s.Scenarios) != 3 {
+		t.Fatalf("total %d, scenarios %d, want 3 and 3", s.ScenarioTotal, len(s.Scenarios))
+	}
+	if sc := s.Scenarios[0]; sc.Status != ScenarioNoTests || sc.Role != "a" || len(sc.Plays) != 0 {
+		t.Errorf("role with no tests: %+v", sc)
+	}
+	b := s.Scenarios[1]
+	if b.Status != ScenarioFailed || b.ExitCode != 2 || len(b.Plays) != 2 || b.Stage != "verify" {
+		t.Errorf("first scenario: %+v", b)
+	}
+	if b.Plays[0].Stage != "converge" || b.Plays[0].Scenario != b {
+		t.Errorf("play %+v not labelled", b.Plays[0])
+	}
+	if o := s.Scenarios[2]; o.Status != ScenarioRunning || len(o.Plays) != 1 {
+		t.Errorf("running scenario: %+v", o)
+	}
+	if got := s.ScenariosDone(); got != 2 {
+		t.Errorf("ScenariosDone = %d, want 2", got)
+	}
+	s.Reset()
+	if len(s.Scenarios) != 0 || s.ScenarioTotal != 0 {
+		t.Error("Reset keeps scenarios")
+	}
+}

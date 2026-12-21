@@ -26,6 +26,14 @@ something in the *idempotence* stage. *f* then *T* switches this on and off. A
 summary lists the stages that ran, which passed, and for each host how many
 assertions were ok, skipped and failed.
 
+Without _role_, in a directory that is not a role, *test* runs every scenario
+of every role in *./roles*, one after the other. A failure does not stop the
+rest. The tree has a row per scenario with its stage and result, and under it
+the assert tasks; a scenario without assertions is marked _0 assertions_. The
+summary is a table of roles by scenarios. A role without a *molecule* directory
+is listed as _no tests_ once the test filter (*f*, *T*) is off; with it on, the
+summary only counts them. *-s* limits the run to that scenario.
+
 Everything else of the tree works as in *tangsible-run*(1). *r* runs the test
 again, without a dialog. *o* shows Molecule's own output. *tangsible-revisit*(1)
 lists earlier test runs.
@@ -36,6 +44,10 @@ As in *tangsible-run*(1), and in the filter dialog (*f*):
 
 *T*
 	Show test results (failed tasks, asserts, idempotence changes) or all tasks.
+
+*S*
+	Over all roles: skip the running scenario and go on with the next. Ctrl-C
+	stops the run; the instance of the running scenario is destroyed first.
 
 # EXIT STATUS
 

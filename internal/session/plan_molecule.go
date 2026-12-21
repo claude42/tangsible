@@ -39,17 +39,27 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	if err != nil {
 		return sessionPlan{}, startFailure(1, "tangsible: %v", err)
 	}
-	roleDir, err := molecule.RoleDir(a.Role, cwd, func(name string) string {
-		return rolepath.Find(name, cwd, rolepath.Dirs())
-	})
-	if err != nil {
-		return sessionPlan{}, startFailure(2, "%s\n%v", config.UsageLine(config.VerbTest), err)
+	// No role and no molecule/ here: every role under ./roles.
+	allRoles := a.Role == "" && !molecule.HasScenarios(cwd)
+	roleDir := cwd
+	name := filepath.Base(cwd) + " (all roles)"
+	if allRoles {
+		if _, err := molecule.Discover(cwd, a.Scenario); err != nil {
+			return sessionPlan{}, startFailure(2, "%s\n%v", config.UsageLine(config.VerbTest), err)
+		}
+	} else {
+		roleDir, err = molecule.RoleDir(a.Role, cwd, func(name string) string {
+			return rolepath.Find(name, cwd, rolepath.Dirs())
+		})
+		if err != nil {
+			return sessionPlan{}, startFailure(2, "%s\n%v", config.UsageLine(config.VerbTest), err)
+		}
+		scenarios := molecule.Scenarios(roleDir)
+		if a.Scenario != "" && !contains(scenarios, a.Scenario) {
+			return sessionPlan{}, startFailure(2, "no scenario %q in %s (have: %s)", a.Scenario, filepath.Join(roleDir, "molecule"), strings.Join(scenarios, ", "))
+		}
+		name = filepath.Base(roleDir)
 	}
-	scenarios := molecule.Scenarios(roleDir)
-	if a.Scenario != "" && !contains(scenarios, a.Scenario) {
-		return sessionPlan{}, startFailure(2, "no scenario %q in %s (have: %s)", a.Scenario, filepath.Join(roleDir, "molecule"), strings.Join(scenarios, ", "))
-	}
-	name := filepath.Base(roleDir)
 	molArgs := a.Rest
 	if a.Scenario != "" {
 		molArgs = append([]string{"-s", a.Scenario}, molArgs...)

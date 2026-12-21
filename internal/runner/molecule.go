@@ -75,7 +75,22 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 		return fail(fmt.Errorf("couldn't write the ansible-playbook wrapper: %w", err))
 	}
 
-	cmd = exec.Command("molecule", append([]string{"test"}, args...)...)
+	name, cmdArgs := "molecule", append([]string{"test"}, args...)
+	if !molecule.HasScenarios(roleDir) {
+		// Not a role: the directory of roles. tangsible's own loop runs
+		// every role's scenarios, one molecule test each.
+		a, _ := molecule.ParseArgs(args)
+		items, err := molecule.Discover(roleDir, a.Scenario)
+		if err != nil {
+			return fail(err)
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return fail(err)
+		}
+		name, cmdArgs = exe, molecule.LoopArgs(items, a.Rest)
+	}
+	cmd = exec.Command(name, cmdArgs...)
 	cmd.Dir = roleDir
 	cmd.Env = append(append(os.Environ(),
 		molecule.Env(dir, os.Getenv("PATH"), filepath.Join(dir, "events"), realAnsible, pluginDir)...),

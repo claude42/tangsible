@@ -224,7 +224,9 @@ func TaskMatchesSearch(t *playbook.TaskNode, term string, sourceIndex map[string
 // broader "anything worth a second look" case instead: Changed, Failed,
 // Unreachable, a non-empty stderr, or a warning, on any host.
 func TaskVisible(t *playbook.TaskNode, q FilterQuery, sourceIndex map[string]string, isActive bool) bool {
-	if isActive || q.Mode == FilterAll {
+	// The test view hides the running task too: a test's setup is not a
+	// finding, and one row appearing and vanishing is only noise.
+	if q.Mode == FilterAll || (isActive && q.Mode != FilterTests) {
 		return true
 	}
 	failed := TaskHasAnyOutcome(t, playbook.OutcomeFailed, playbook.OutcomeUnreachable)

@@ -58,6 +58,17 @@ type RawEvent struct {
 	// (design-docs/Molecule.md), not by the callback plugin.
 	Stage string `json:"stage"`
 
+	// Role, Scenario, ScenarioIndex, ScenarioTotal, Status and Exit are
+	// only populated on a "tangsible_test_scenario" event, written by the
+	// loop of `tangsible test` over all roles (design-docs/Molecule.md).
+	// Status is start, passed, failed, skipped, interrupted or notests.
+	Role          string `json:"role"`
+	Scenario      string `json:"scenario"`
+	ScenarioIndex int    `json:"scenario_index"`
+	ScenarioTotal int    `json:"scenario_total"`
+	Status        string `json:"status"`
+	Exit          int    `json:"exit"`
+
 	// TimestampText is the event's own "_timestamp" (empirically RFC3339
 	// with fractional seconds, e.g. "2026-08-06T12:41:02.439015Z").
 	// Deliberately a plain string, not time.Time: a time.Time field's own
