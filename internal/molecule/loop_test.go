@@ -154,3 +154,100 @@ func TestRunLoopSkipAndInterrupt(t *testing.T) {
 		t.Errorf("destroy ran %d times, want 2:\n%s", n, calls)
 	}
 }
+
+func TestPlatformArg(t *testing.T) {
+	for _, c := range []struct {
+		in   []string
+		want string
+	}{
+		{nil, ""}, {[]string{"--destroy", "never"}, ""}, {[]string{"-p", "deb"}, "deb"},
+		{[]string{"--platform-name", "deb"}, "deb"}, {[]string{"--platform-name=deb"}, "deb"},
+		{[]string{"-p", "a", "-p", "b"}, "b"},
+	} {
+		if got := PlatformArg(c.in); got != c.want {
+			t.Errorf("PlatformArg(%v) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestPlatforms(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // no base config there
+	root := t.TempDir()
+	write := func(scenario, text string) {
+		dir := filepath.Join(root, "molecule", scenario)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "molecule.yml"), []byte(text), 0o644)
+	}
+	write("two", "platforms:\n  - name: debian13\n  - name: fedora44\n")
+	write("templated", "platforms:\n  - name: \"{{ lookup('env', 'P') }}\"\n")
+	write("none", "driver:\n  name: podman\n")
+	write("broken", "platforms: [\n")
+	if names, known := Platforms(root, "two"); !known || len(names) != 2 || names[1] != "fedora44" {
+		t.Errorf("two: %v %v", names, known)
+	}
+	for _, s := range []string{"templated", "none", "broken", "missing"} {
+		if _, known := Platforms(root, s); known {
+			t.Errorf("%s: platforms should be unknown", s)
+		}
+		if !HasPlatform(root, s, "debian13") {
+			t.Errorf("%s: an unknown platform list must not skip the scenario", s)
+		}
+	}
+	if !HasPlatform(root, "two", "debian13") || HasPlatform(root, "two", "arch") {
+		t.Error("HasPlatform of a scenario with two platforms")
+	}
+}
+
+// A scenario without the platform -p names is announced and not run.
+func TestRunLoopSkipsScenariosWithoutPlatform(t *testing.T) {
+	log := stubMolecule(t)
+	events := filepath.Join(t.TempDir(), "events")
+	os.WriteFile(events, nil, 0o644)
+	role := t.TempDir()
+	for name, plat := range map[string]string{"a": "debian13", "b": "fedora44"} {
+		dir := filepath.Join(role, "molecule", name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "molecule.yml"), []byte("platforms:\n  - name: "+plat+"\n"), 0o644)
+	}
+	items := []Item{{Role: "r", Dir: role, Scenario: "a"}, {Role: "r", Dir: role, Scenario: "b"}}
+	var out bytes.Buffer
+	if code := RunLoop(items, []string{"-p", "debian13"}, events, make(chan os.Signal), &out, &out); code != 0 {
+		t.Errorf("exit = %d, want 0: skipping is no failure", code)
+	}
+	b, _ := os.ReadFile(events)
+	if !strings.Contains(string(b), `"platform":"debian13"`) || !strings.Contains(string(b), `"status":"noplatform"`) || !strings.Contains(string(b), `"scenario":"b"`) {
+		t.Errorf("no noplatform event for b:\n%s", b)
+	}
+	calls, _ := os.ReadFile(log)
+	if !strings.Contains(string(calls), "test -s a -p debian13") || strings.Contains(string(calls), "-s b") {
+		t.Errorf("calls:\n%s", calls)
+	}
+}
+
+// A scenario with no platforms of its own has those of the base config of the
+// repository, as Molecule merges them; its own list replaces them.
+func TestPlatformsFromBaseConfig(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	repo := t.TempDir()
+	os.MkdirAll(filepath.Join(repo, ".git"), 0o755)
+	os.MkdirAll(filepath.Join(repo, ".config", "molecule"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".config", "molecule", "config.yml"), []byte("platforms:\n  - name: debian13\n"), 0o644)
+	role := filepath.Join(repo, "roles", "r")
+	for name, text := range map[string]string{
+		"inherits": "role_name_check: 1\n",
+		"own":      "platforms:\n  - name: fedora44\n",
+	} {
+		dir := filepath.Join(role, "molecule", name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "molecule.yml"), []byte(text), 0o644)
+	}
+	if names, known := Platforms(role, "inherits"); !known || len(names) != 1 || names[0] != "debian13" {
+		t.Errorf("inherits: %v %v", names, known)
+	}
+	if HasPlatform(role, "inherits", "fedora44") || !HasPlatform(role, "inherits", "debian13") {
+		t.Error("HasPlatform of an inheriting scenario")
+	}
+	if names, _ := Platforms(role, "own"); len(names) != 1 || names[0] != "fedora44" {
+		t.Errorf("own platforms replace the base config's: %v", names)
+	}
+}

@@ -119,6 +119,9 @@ type sessionPlan struct {
 	// found nothing to show (a clean --list-tasks, say) and already printed
 	// what there was. Main just returns, after its cleanup.
 	done bool
+	// junit is --junit's file for a test, and the role and scenario its one
+	// suite is named after (a test of a single role).
+	junit, junitRole, junitScenario string
 	// exitCode is the exit status of a plan that ended the session itself
 	// (done), when it is not 0.
 	exitCode int

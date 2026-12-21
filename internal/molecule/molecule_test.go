@@ -32,6 +32,9 @@ func TestParseArgs(t *testing.T) {
 	}{
 		{"empty", nil, Args{}, false},
 		{"role", []string{"web"}, Args{Role: "web"}, false},
+		{"junit file", []string{"--junit", "r/out.xml", "web"}, Args{Role: "web", JUnit: "r/out.xml"}, false},
+		{"junit with equals", []string{"--junit=out.xml"}, Args{JUnit: "out.xml"}, false},
+		{"junit needs a file", []string{"--junit"}, Args{}, true},
 		{"plain is ours, not molecule's", []string{"--plain", "web"}, Args{Role: "web", Plain: true}, false},
 		{"scenario then role", []string{"-s", "idem", "web"}, Args{Role: "web", Scenario: "idem"}, false},
 		{"role then scenario", []string{"web", "--scenario-name", "idem"}, Args{Role: "web", Scenario: "idem"}, false},

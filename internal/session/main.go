@@ -661,6 +661,12 @@ func Main(build BuildInfo) {
 		}
 	}
 
+	if plan.junit != "" && len(all) > 0 {
+		if err := writeJUnit(plan.junit, state, plan.junitRole, plan.junitScenario, all[len(all)-1].ExitCode); err != nil {
+			fmt.Fprintln(os.Stderr, "tangsible: writing the JUnit report:", err)
+		}
+	}
+
 	if plan.pending.NoEvents() && termination.Signal() == 0 {
 		plan.pending.PrintCaptured()
 	}

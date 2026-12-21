@@ -181,10 +181,18 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 		return false
 	}
 	cell := map[[2]string]*playbook.ScenarioNode{}
-	var passed, failed, silent, notRun, noTests int
+	var passed, failed, silent, notRun, noTests, noPlatform int
+	var platform string
+	// With the test filter on, a role that has nothing to run (no tests, or
+	// no scenario with the platform asked for) is only counted.
+	ran := map[string]bool{}
 	for _, sc := range state.Scenarios {
-		// With the test filter on, a role without tests is only counted.
-		if !(testsOnly && sc.Status == playbook.ScenarioNoTests) && !seen(roles, sc.Role) {
+		if !sc.NothingToRun() {
+			ran[sc.Role] = true
+		}
+	}
+	for _, sc := range state.Scenarios {
+		if !(testsOnly && !ran[sc.Role]) && !seen(roles, sc.Role) {
 			roles = append(roles, sc.Role)
 		}
 		if sc.Name != "" && !seen(scenarios, sc.Name) {
@@ -194,6 +202,9 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 		switch mark, _ := uikit.ScenarioMark(sc); {
 		case sc.Status == playbook.ScenarioNoTests:
 			noTests++
+		case sc.Status == playbook.ScenarioNoPlatform:
+			noPlatform++
+			platform = sc.Platform
 		case sc.Status == playbook.ScenarioFailed:
 			failed++
 		case sc.Status == playbook.ScenarioSkipped || sc.Status == playbook.ScenarioInterrupted:
@@ -208,7 +219,7 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 	add := func(text string) {
 		rows = append(rows, uikit.Row{Text: text, ID: moleculeSummaryRowID(len(rows))})
 	}
-	totals := fmt.Sprintf("%s: %d passed, %d failed", countOf(len(state.Scenarios)-noTests, "scenario"), passed+silent, failed)
+	totals := fmt.Sprintf("%s: %d passed, %d failed", countOf(len(state.Scenarios)-noTests-noPlatform, "scenario"), passed+silent, failed)
 	if silent > 0 {
 		totals += fmt.Sprintf(" (%d with no assertion)", silent)
 	}
@@ -217,6 +228,9 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 	}
 	if noTests > 0 {
 		totals += fmt.Sprintf(". %s with no tests", countOf(noTests, "role"))
+	}
+	if noPlatform > 0 {
+		totals += fmt.Sprintf(". %s without platform %s", countOf(noPlatform, "scenario"), platform)
 	}
 	add(tview.Escape(totals + "."))
 	add("")

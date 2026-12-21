@@ -98,6 +98,8 @@ func ScenarioNote(sc *playbook.ScenarioNode) string {
 			return "failed in " + st + took
 		}
 		return "failed" + took
+	case playbook.ScenarioNoPlatform:
+		return "no platform " + sc.Platform
 	default:
 		return string(sc.Status)
 	}
@@ -118,7 +120,7 @@ func ScenarioRowText(sc *playbook.ScenarioNode, frame rune, selected bool) strin
 		mark, color = string(frame), PlayTitleColor
 	}
 	name, note := tview.Escape(ScenarioName(sc)), tview.Escape(ScenarioNote(sc))
-	if sc.Status == playbook.ScenarioNoTests {
+	if sc.NothingToRun() {
 		// Neither passed nor failed: no mark (a blank keeps the names
 		// aligned), the whole row dimmed.
 		if selected {
@@ -130,7 +132,7 @@ func ScenarioRowText(sc *playbook.ScenarioNode, frame rune, selected bool) strin
 		return fmt.Sprintf("[%s:%s:b]%s %s  %s[-:-:-]", SelectedRowTextColor, SelectedRowBackgroundColor, mark, name, note)
 	}
 	noteColor := color
-	if sc.Status == playbook.ScenarioRunning || sc.Status == playbook.ScenarioNoTests {
+	if sc.Status == playbook.ScenarioRunning || sc.NothingToRun() {
 		noteColor = NothingReportedColor
 	}
 	return fmt.Sprintf("[%s]%s[-] [%s::b]%s[-::-]  [%s]%s[-]", color, mark, PlayTitleColor, name, noteColor, note)

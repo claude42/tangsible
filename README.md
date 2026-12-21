@@ -299,16 +299,16 @@ Roles can be found in the project's `roles` directory or on Ansible's configured
 ### Run a role's Molecule test
 
 ```sh
-tangsible test [--plain] [-s <scenario>] [<role>]
+tangsible test [--plain] [--junit <file>] [-s <scenario>] [-p <platform>] [<role>]
 ```
 
 Runs `molecule test` for the role (a path, a name in `roles`, or the current directory) and shows the stages (create, converge, idempotence, verify, destroy, ...) as a tree. All stages stay in the tree. When the test is over it shows only the test results: failed tasks, asserts, and the tasks that still changed something in the idempotence stage; `f` then `T` switches this on and off. A summary at the end lists the stages and, per host, the assertions that were ok, skipped and failed.
 
 Without a role, in a directory with `roles`, `tangsible test` runs every scenario of every role, one after the other. The tree shows a row per scenario and its assertions, the summary a table of roles by scenarios. Roles without tests are listed. `S` skips the running scenario.
 
-With `--plain`, or when stdout is not a terminal, `tangsible test` prints a report instead: a line per assertion and scenario, then the summary. The exit status is 1 when a scenario failed.
+With `--plain`, or when stdout is not a terminal, `tangsible test` prints a report instead: a line per assertion and scenario, then the summary. The exit status is 1 when a scenario failed. `--junit <file>` writes a JUnit report, a suite per scenario and a test case per assertion.
 
-`molecule` must be installed. Playbook verifiers only. `r` runs the test again, and `tangsible revisit` lists earlier runs.
+`-p <platform>` tests only that platform; over all roles, scenarios without it are skipped. `molecule` must be installed. Playbook verifiers only. `r` runs the test again, and `tangsible revisit` lists earlier runs.
 
 ### Render and debug a Jinja2 template
 

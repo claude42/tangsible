@@ -285,3 +285,30 @@ func TestMoleculeMatrixLeavesOutRolesWithoutTests(t *testing.T) {
 		t.Errorf("unfiltered matrix = %q: want the plain row", got)
 	}
 }
+
+// A scenario without the platform asked for is counted, and with the test
+// filter on a role that has only such scenarios has no row.
+func TestMoleculeMatrixNoPlatform(t *testing.T) {
+	st := &playbook.PlaybookState{}
+	noPlatform := func(role, scenario string) {
+		st.Apply(playbook.RawEvent{Event: "tangsible_test_scenario", Role: role, Scenario: scenario, Platform: "debian13", Status: "noplatform", ScenarioTotal: 3})
+	}
+	noPlatform("fedora-only", "default")
+	st.Apply(scenarioEv("web", "default", "start", 3))
+	st.Apply(scenarioEv("web", "default", "passed", 3))
+	noPlatform("web", "other")
+	text := func(testsOnly bool) string {
+		var lines []string
+		for _, r := range moleculeSummaryRows(st, testsOnly) {
+			lines = append(lines, r.Text)
+		}
+		return strings.Join(lines, "\n")
+	}
+	got := text(true)
+	if strings.Contains(got, "fedora-only") || !strings.Contains(got, "1 scenario: 1 passed, 0 failed") || !strings.Contains(got, "2 scenarios without platform debian13.") {
+		t.Errorf("filtered matrix = %q", got)
+	}
+	if !strings.Contains(text(false), "fedora-only") {
+		t.Errorf("unfiltered matrix lacks the role:\n%s", text(false))
+	}
+}

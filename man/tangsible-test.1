@@ -13,7 +13,7 @@ tangsible-test - run a role'\&s Molecule test and browse the results
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible test\fR [--plain] [-s \fIscenario\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR]
+\fBtangsible test\fR [--plain] [--junit \fIfile\fR] [-s \fIscenario\fR] [-p \fIplatform\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -23,8 +23,10 @@ tangsible-test - run a role'\&s Molecule test and browse the results
 .PP
 \fIrole\fR is a path or the name of a role in \fB.\&/roles\fR or on Ansible'\&s roles path.\&
 Without it, the current directory must be a role with a \fBmolecule\fR directory.\&
-\fB-s\fR names the scenario; without it Molecule runs its \fBdefault\fR scenario.\& Other
-options are passed to \fBmolecule test\fR.\& \fBmolecule\fR and \fBansible-playbook\fR must be
+\fB-s\fR names the scenario; without it Molecule runs its \fBdefault\fR scenario.\& \fB-p\fR
+tests only the platform of that name.\& Over all roles, a scenario without it is
+skipped (shown as \fIno platform\fR); a platform that no scenario has is an error.\& Other options are passed to \fBmolecule
+test\fR.\& \fBmolecule\fR and \fBansible-playbook\fR must be
 installed.\&
 .PP
 The tree shows every task of every stage.\& When the test is over, it switches
@@ -45,6 +47,11 @@ summary only counts them.\& \fB-s\fR limits the run to that scenario.\&
 is not a terminal.\& The report has a line per assertion, per failed task and per
 scenario, then the summary.\& It has no colors.\& Ctrl-C stops the test and
 destroys the running instance.\&
+.PP
+\fB--junit\fR \fIfile\fR writes a JUnit report when the test is over (in the TUI, when
+you quit).\& It has a suite per role and scenario and a test case per assertion
+and host.\& A failed task and a task that changed in the \fBidempotence\fR stage are
+cases of their own, so a scenario that fails before \fBverify\fR is a failure too.\&
 .PP
 Everything else of the tree works as in \fBtangsible-run\fR(1).\& \fBr\fR runs the test
 again, without a dialog.\& \fBo\fR shows Molecule'\&s own output.\& \fBtangsible-revisit\fR(1)

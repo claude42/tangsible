@@ -1,0 +1,131 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package molecule
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// PlatformArg is the platform named by -p/--platform-name among the options
+// handed to `molecule test`, "" when there is none. The last one counts.
+func PlatformArg(rest []string) string {
+	platform := ""
+	for i := 0; i < len(rest); i++ {
+		switch a := rest[i]; {
+		case (a == "-p" || a == "--platform-name") && i+1 < len(rest):
+			i++
+			platform = rest[i]
+		case strings.HasPrefix(a, "--platform-name="):
+			platform = strings.TrimPrefix(a, "--platform-name=")
+		}
+	}
+	return platform
+}
+
+// platformsIn reads the platform names of a molecule config file. present is
+// whether the file has a platforms list at all; ok is false when a name can't be
+// told (a template or variable).
+func platformsIn(file string) (names []string, present, ok bool) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil, false, true
+	}
+	var cfg struct {
+		Platforms []struct {
+			Name string `yaml:"name"`
+		} `yaml:"platforms"`
+	}
+	if yaml.Unmarshal(b, &cfg) != nil {
+		return nil, false, false
+	}
+	for _, p := range cfg.Platforms {
+		if p.Name == "" || strings.Contains(p.Name, "{{") || strings.Contains(p.Name, "${") {
+			return nil, true, false
+		}
+		names = append(names, p.Name)
+	}
+	return names, len(cfg.Platforms) > 0, true
+}
+
+// baseConfig is the file Molecule merges under every scenario's molecule.yml
+// (its own lookup, util.lookup_config_file): .config/molecule/config.yml in the
+// root of the version-controlled tree around roleDir, else in the home
+// directory. "" when there is none.
+func baseConfig(roleDir string) string {
+	const rel = ".config/molecule/config.yml"
+	home, _ := os.UserHomeDir()
+	root := home
+	for dir, _ := filepath.Abs(roleDir); dir != "" && dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		found := false
+		for _, vcs := range []string{".git", ".hg", ".svn"} {
+			if _, err := os.Stat(filepath.Join(dir, vcs)); err == nil {
+				found = true
+			}
+		}
+		if found {
+			root = dir
+			break
+		}
+	}
+	for _, d := range []string{root, home} {
+		if d == "" {
+			continue
+		}
+		if st, err := os.Stat(filepath.Join(d, rel)); err == nil && !st.IsDir() {
+			return filepath.Join(d, rel)
+		}
+	}
+	return ""
+}
+
+// Platforms lists the names of the platforms of a scenario: those of its
+// molecule.yml, or, when that has none, those of the base config Molecule
+// merges it into. known is false when they can't be told - no platforms
+// anywhere, a name that is a template - and Molecule then has to decide.
+func Platforms(roleDir, scenario string) (names []string, known bool) {
+	names, present, ok := platformsIn(filepath.Join(roleDir, "molecule", scenario, "molecule.yml"))
+	if !ok {
+		return nil, false
+	}
+	if !present {
+		base := baseConfig(roleDir)
+		if base == "" {
+			return nil, false
+		}
+		if names, present, ok = platformsIn(base); !ok {
+			return nil, false
+		}
+	}
+	return names, present
+}
+
+// HasPlatform reports whether the scenario has a platform of that name, true
+// when it can't be told (see Platforms).
+func HasPlatform(roleDir, scenario, platform string) bool {
+	names, known := Platforms(roleDir, scenario)
+	if !known {
+		return true
+	}
+	for _, n := range names {
+		if n == platform {
+			return true
+		}
+	}
+	return false
+}

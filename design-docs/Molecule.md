@@ -98,13 +98,26 @@ itself: only that role).
   `revisit` opens the whole run. `r` on a scenario's row runs just that
   scenario again and records it as its own entry.
 - **Later:** several roles as arguments, re-run only the failed scenarios,
-  parallel runs (instance names must be unique first), JUnit.
+  parallel runs (instance names must be unique first).
 
 ### JUnit
 
-- One test case per assert task (per host), not per task.
-- One suite per role and scenario. The stage is a property.
-- Failures carry the assert message.
+Built: `--junit <file>` (`molecule_junit.go`), written from the final
+`PlaybookState` when the run ends (the TUI: on quit; the file of the last run
+after an `r`).
+
+- One test case per assert task (per host), not per task. Named `task [host]`,
+  classname `role.scenario`, time from the host's own start and finish.
+- One suite per role and scenario, with `role` and `scenario` properties; the
+  stage is a property of each case. A role without tests has no suite.
+- Failures carry the assert message (`AssertionError`), and the assertion and
+  what it evaluated to as text.
+- A failed task is an `error` case (`stage: task [host]`), a task that changed
+  in the idempotence run a `failure` case. A scenario failed with nothing to
+  blame (Molecule's own error) gets an `error` case `scenario` with the exit
+  status; a skipped or interrupted one a skipped case `scenario`.
+- A test of a single role has one suite, `role / scenario` (`default` if `-s`
+  is not given).
 
 ## Architecture
 
@@ -248,10 +261,20 @@ same; exit status 1 on failure, 128+signal when stopped. Molecule's own output
 is not printed, except when no event came at all (it refused to start). There
 is no `--tui`: the TUI needs a terminal.
 
+Platform filter (`-p`, passed on to `molecule test`): tangsible reads the
+platform names of a scenario from its `molecule.yml` (`molecule.Platforms`;
+unknown - templated, missing, not YAML - counts as "has it", Molecule then
+decides). Over all roles the loop announces a scenario without the platform as
+`noplatform` (`ScenarioNoPlatform`, dimmed row without mark like `no tests`,
+`NothingToRun`) and does not run it; the summary counts them and, with the
+test filter on, leaves out roles that have nothing else. Exit status is not
+affected. Before anything runs, `planMolecule` fails (status 2) when no scenario
+has the platform (a typo must not be an empty, green run), and when the one
+scenario of a single-role test lacks it.
+
 Not built:
 
 - The `role` shortcuts.
-- JUnit.
 - For all roles: `--fail-fast`, several roles as arguments, re-running only the
   failed scenarios, `r` on a single scenario's row, collapsing a scenario's
   rows.
@@ -261,5 +284,5 @@ Not built:
 - Collections (`extensions/molecule`), the `MOLECULE_*` variables, the `--all`
   and `--destroy never` options as features of their own.
 
-Later: JUnit, parallel runs, docker, `tox-ansible`
+Later: parallel runs, docker, `tox-ansible`
 integration.

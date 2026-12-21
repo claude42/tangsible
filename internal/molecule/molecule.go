@@ -68,6 +68,8 @@ type Args struct {
 	Rest []string
 	// Plain is --plain: print a report instead of showing the TUI.
 	Plain bool
+	// JUnit is --junit's file: where to write the JUnit report, "" for none.
+	JUnit string
 }
 
 // valueFlags are the `molecule test` options that take a value, so their
@@ -93,6 +95,14 @@ func ParseArgs(args []string) (Args, error) {
 			a.Scenario = args[i]
 		case arg == "--plain":
 			a.Plain = true
+		case arg == "--junit":
+			if i+1 >= len(args) {
+				return a, fmt.Errorf("--junit needs a file name")
+			}
+			i++
+			a.JUnit = args[i]
+		case strings.HasPrefix(arg, "--junit="):
+			a.JUnit = strings.TrimPrefix(arg, "--junit=")
 		case strings.HasPrefix(arg, "--scenario-name="):
 			a.Scenario = strings.TrimPrefix(arg, "--scenario-name=")
 		case strings.HasPrefix(arg, "-"):

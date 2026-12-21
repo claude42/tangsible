@@ -769,6 +769,7 @@ const (
 	ScenarioSkipped     ScenarioStatus = "skipped"
 	ScenarioInterrupted ScenarioStatus = "interrupted"
 	ScenarioNoTests     ScenarioStatus = "no tests"
+	ScenarioNoPlatform  ScenarioStatus = "no platform"
 )
 
 // ScenarioNode is one role/scenario pair of a `tangsible test` over all roles
@@ -776,13 +777,22 @@ const (
 // tests is a node with an empty Name and no plays.
 type ScenarioNode struct {
 	Role, Name string
-	Status     ScenarioStatus
+	// Platform is the platform -p asked for, that a scenario with status
+	// no platform lacks.
+	Platform string
+	Status   ScenarioStatus
 	// Stage is the stage running now (or last run).
 	Stage string
 	// ExitCode is molecule's, once the scenario is over.
 	ExitCode       int
 	Started, Ended time.Time
 	Plays          []*PlayNode
+}
+
+// NothingToRun reports that the scenario was never started: its role has no
+// tests, or it lacks the platform asked for.
+func (n *ScenarioNode) NothingToRun() bool {
+	return n.Status == ScenarioNoTests || n.Status == ScenarioNoPlatform
 }
 
 // Over reports whether the scenario is no longer running.
@@ -816,6 +826,11 @@ func (s *PlaybookState) applyScenarioEvent(ev RawEvent) {
 		s.currentScenario = sc
 		s.currentPlay = nil
 		s.pendingStage = ""
+		if ev.ScenarioTotal > 0 {
+			s.ScenarioTotal = ev.ScenarioTotal
+		}
+	case "noplatform":
+		s.Scenarios = append(s.Scenarios, &ScenarioNode{Role: ev.Role, Name: ev.Scenario, Platform: ev.Platform, Status: ScenarioNoPlatform, Started: ev.Timestamp(), Ended: ev.Timestamp()})
 		if ev.ScenarioTotal > 0 {
 			s.ScenarioTotal = ev.ScenarioTotal
 		}

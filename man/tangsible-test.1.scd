@@ -6,7 +6,7 @@ tangsible-test - run a role's Molecule test and browse the results
 
 # SYNOPSIS
 
-*tangsible test* [--plain] [-s _scenario_] [_molecule test options_ ...] [_role_]
+*tangsible test* [--plain] [--junit _file_] [-s _scenario_] [-p _platform_] [_molecule test options_ ...] [_role_]
 
 # DESCRIPTION
 
@@ -16,8 +16,10 @@ tangsible-test - run a role's Molecule test and browse the results
 
 _role_ is a path or the name of a role in *./roles* or on Ansible's roles path.
 Without it, the current directory must be a role with a *molecule* directory.
-*-s* names the scenario; without it Molecule runs its *default* scenario. Other
-options are passed to *molecule test*. *molecule* and *ansible-playbook* must be
+*-s* names the scenario; without it Molecule runs its *default* scenario. *-p*
+tests only the platform of that name. Over all roles, a scenario without it is
+skipped (shown as _no platform_); a platform that no scenario has is an error. Other options are passed to *molecule
+test*. *molecule* and *ansible-playbook* must be
 installed.
 
 The tree shows every task of every stage. When the test is over, it switches
@@ -38,6 +40,11 @@ summary only counts them. *-s* limits the run to that scenario.
 is not a terminal. The report has a line per assertion, per failed task and per
 scenario, then the summary. It has no colors. Ctrl-C stops the test and
 destroys the running instance.
+
+*--junit* _file_ writes a JUnit report when the test is over (in the TUI, when
+you quit). It has a suite per role and scenario and a test case per assertion
+and host. A failed task and a task that changed in the *idempotence* stage are
+cases of their own, so a scenario that fails before *verify* is a failure too.
 
 Everything else of the tree works as in *tangsible-run*(1). *r* runs the test
 again, without a dialog. *o* shows Molecule's own output. *tangsible-revisit*(1)

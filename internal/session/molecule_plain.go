@@ -68,7 +68,7 @@ func (r *plainReporter) update() {
 		return
 	}
 	for _, sc := range r.state.Scenarios {
-		if sc.Status == playbook.ScenarioNoTests {
+		if sc.NothingToRun() {
 			continue
 		}
 		if !r.headed[sc] {
@@ -193,7 +193,8 @@ func stdoutIsTerminal() bool { return term.IsTerminal(int(os.Stdout.Fd())) }
 // runMoleculePlain runs the test without a TUI, printing a report to stdout,
 // and returns the exit status. A signal is passed on to the test, which cleans
 // up after itself; a second one hurries it, as in the TUI.
-func runMoleculePlain(roleDir string, args []string, procH *runner.ProcHandle, cleanup func()) int {
+func runMoleculePlain(plan sessionPlan, args []string, procH *runner.ProcHandle, cleanup func()) int {
+	roleDir := plan.sourceRoot
 	target := config.TestHistoryTarget(roleDir)
 	state := &playbook.PlaybookState{}
 	rep := newPlainReporter(os.Stdout, state)
@@ -244,6 +245,11 @@ func runMoleculePlain(roleDir string, args []string, procH *runner.ProcHandle, c
 		}
 	} else {
 		rep.summary(time.Since(start))
+	}
+	if plan.junit != "" {
+		if err := writeJUnit(plan.junit, state, plan.junitRole, plan.junitScenario, int(exitCode.Load())); err != nil {
+			fmt.Fprintln(os.Stderr, "tangsible: writing the JUnit report:", err)
+		}
 	}
 	return plainExitCode(int(exitCode.Load()), int(caught.Load()))
 }

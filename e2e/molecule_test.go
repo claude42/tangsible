@@ -323,7 +323,8 @@ func TestE2E_Molecule_Plain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command(bin, "test")
+	report := filepath.Join(t.TempDir(), "out", "junit.xml")
+	cmd := exec.Command(bin, "test", "--junit", report)
 	cmd.Dir = project
 	out, err := cmd.Output() // stdout is a pipe
 	exit := 0
@@ -350,5 +351,18 @@ func TestE2E_Molecule_Plain(t *testing.T) {
 	}
 	if strings.Contains(got, "\x1b[") {
 		t.Errorf("escape sequences in plain output:\n%s", got)
+	}
+	xmlText, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`<testsuite name="spikerole / assertfail" tests="2" failures="1"`,
+		`<testcase name="First assert passes [instance-assertfail]"`,
+		`<failure message="content should have been world" type="AssertionError">`,
+	} {
+		if !strings.Contains(string(xmlText), want) {
+			t.Errorf("JUnit report lacks %q:\n%s", want, xmlText)
+		}
 	}
 }

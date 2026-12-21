@@ -245,7 +245,7 @@ func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]
 		// scenario, always there, with its state; under it the visible
 		// tasks, the stages' plays left out.
 		for _, sc := range state.Scenarios {
-			if filter.Mode == FilterTests && sc.Status == playbook.ScenarioNoTests {
+			if filter.Mode == FilterTests && sc.NothingToRun() {
 				continue
 			}
 			rows = append(rows, Row{Text: ScenarioRowText(sc, ctx.Frame, false), ID: sc})

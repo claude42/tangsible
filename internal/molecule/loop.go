@@ -64,7 +64,7 @@ func LoopMain(args []string) int {
 }
 
 // RunLoop runs `molecule test` for every item, one after the other, announcing
-// each on the event file (a scenario starts, ends, or a role has no tests). A
+// each on the event file (a scenario starts, ends, a role has no tests, or a scenario lacks the platform -p names). A
 // failure never stops the loop. It returns 0 when everything passed, ExitFailed
 // when a scenario failed, ExitInterrupted after an interrupt.
 func RunLoop(items []Item, rest []string, eventFile string, sig <-chan os.Signal, stdout, stderr io.Writer) int {
@@ -88,9 +88,15 @@ func RunLoop(items []Item, rest []string, eventFile string, sig <-chan os.Signal
 		f.Write(append(b, '\n'))
 	}
 	failed := false
+	platform := PlatformArg(rest)
 	for i, it := range items {
 		if it.Scenario == "" {
 			emit(map[string]any{"role": it.Role, "status": "notests", "scenario_index": i + 1})
+			continue
+		}
+		if platform != "" && !HasPlatform(it.Dir, it.Scenario, platform) {
+			// -p names a platform this scenario lacks: nothing to run here.
+			emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "noplatform", "platform": platform, "scenario_index": i + 1})
 			continue
 		}
 		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "start", "scenario_index": i + 1})

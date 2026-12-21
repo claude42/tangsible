@@ -43,9 +43,16 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	allRoles := a.Role == "" && !molecule.HasScenarios(cwd)
 	roleDir := cwd
 	name := filepath.Base(cwd) + " (all roles)"
+	platform := molecule.PlatformArg(a.Rest)
 	if allRoles {
-		if _, err := molecule.Discover(cwd, a.Scenario); err != nil {
+		items, err := molecule.Discover(cwd, a.Scenario)
+		if err != nil {
 			return sessionPlan{}, startFailure(2, "%s\n%v", config.UsageLine(config.VerbTest), err)
+		}
+		// A scenario without the platform is skipped, but a platform that no
+		// scenario has is a mistake, not an empty run.
+		if platform != "" && !anyHasPlatform(items, platform) {
+			return sessionPlan{}, startFailure(2, "no scenario has a platform named %q", platform)
 		}
 	} else {
 		roleDir, err = molecule.RoleDir(a.Role, cwd, func(name string) string {
@@ -59,6 +66,16 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 			return sessionPlan{}, startFailure(2, "no scenario %q in %s (have: %s)", a.Scenario, filepath.Join(roleDir, "molecule"), strings.Join(scenarios, ", "))
 		}
 		name = filepath.Base(roleDir)
+		if platform != "" {
+			scenario := a.Scenario
+			if scenario == "" {
+				scenario = "default"
+			}
+			if !molecule.HasPlatform(roleDir, scenario, platform) {
+				have, _ := molecule.Platforms(roleDir, scenario)
+				return sessionPlan{}, startFailure(2, "scenario %q of %s has no platform %q (has: %s)", scenario, filepath.Base(roleDir), platform, strings.Join(have, ", "))
+			}
+		}
 	}
 	molArgs := a.Rest
 	if a.Scenario != "" {
@@ -75,11 +92,12 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	if abs, err := filepath.Abs(roleDir); err == nil {
 		plan.sourceRoot = abs
 	}
+	plan.junit, plan.junitRole, plan.junitScenario = a.JUnit, filepath.Base(plan.sourceRoot), a.Scenario
 	_ = config.AppendInvocationEE(config.TangsibleStatePath, "", config.TestHistoryTarget(plan.sourceRoot), config.ArgsToHistoryString(molArgs), "")
 	if a.Plain || !stdoutIsTerminal() {
 		// No terminal to draw on (CI, a pipe), or asked for: a report.
 		plan.done = true
-		plan.exitCode = runMoleculePlain(plan.sourceRoot, molArgs, env.procH, env.cleanup.run)
+		plan.exitCode = runMoleculePlain(plan, molArgs, env.procH, env.cleanup.run)
 		return plan, nil
 	}
 	pending, showTUI, err := runner.StartMoleculeGeneration(plan.sourceRoot, molArgs, env.procH, env.cleanup.run)
@@ -97,6 +115,17 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 func contains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// anyHasPlatform reports whether some scenario of items has the platform, or
+// might have it (its platforms can't be told).
+func anyHasPlatform(items []molecule.Item, platform string) bool {
+	for _, it := range items {
+		if it.Scenario != "" && molecule.HasPlatform(it.Dir, it.Scenario, platform) {
 			return true
 		}
 	}

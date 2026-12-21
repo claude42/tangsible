@@ -61,9 +61,11 @@ type RawEvent struct {
 	// Role, Scenario, ScenarioIndex, ScenarioTotal, Status and Exit are
 	// only populated on a "tangsible_test_scenario" event, written by the
 	// loop of `tangsible test` over all roles (design-docs/Molecule.md).
-	// Status is start, passed, failed, skipped, interrupted or notests.
+	// Status is start, passed, failed, skipped, interrupted, notests or
+	// noplatform (with Platform: the scenario has no platform of that name).
 	Role          string `json:"role"`
 	Scenario      string `json:"scenario"`
+	Platform      string `json:"platform"`
 	ScenarioIndex int    `json:"scenario_index"`
 	ScenarioTotal int    `json:"scenario_total"`
 	Status        string `json:"status"`
