@@ -26,6 +26,7 @@
 - The re-run dialog of `tangsible role` no longer offers "Start with play"
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
 - `tangsible lint` no longer reports an error when a fix removes every finding of a file
+- `tangsible lint` started below the project directory now uses the project's tangsible settings, such as its image
 
 ## [0.7.0] - 2026-12-13
 

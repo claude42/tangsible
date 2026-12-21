@@ -44,6 +44,7 @@ import (
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/projectroot"
 	"code.aw.net/claude/tangsible/internal/revisit"
+	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
 	"code.aw.net/claude/tangsible/internal/template"
@@ -115,6 +116,22 @@ func Main(build BuildInfo) {
 			liveProjectNote = start.note
 		}
 		args, roleStartInfo = newArgs, start
+	}
+
+	// lint lints the directory it is started in but, like the others, reads
+	// the project's configuration (its image, ansible.cfg): it moves to the
+	// project root and remembers where it came from (design-docs/Linting.md).
+	lintStart := ""
+	if v == config.VerbLint && !here {
+		cwd := mustGetwd()
+		if root, ok := rolepath.ProjectRoot(cwd, userHome()); ok && root != cwd {
+			if err := os.Chdir(root); err != nil {
+				fmt.Fprintf(os.Stderr, "tangsible: cannot change to %s: %v\n", root, err)
+				os.Exit(1)
+			}
+			os.Setenv("PWD", root)
+			lintStart = cwd
+		}
 	}
 
 	// The other verbs that run from the project root (design-docs/
@@ -297,7 +314,7 @@ func Main(build BuildInfo) {
 	}
 	if v == config.VerbLint {
 		applyColors()
-		code := lint.RunLintVerb(args, here)
+		code := lint.RunLintVerb(args, lintStart)
 		printStartupWarnings()
 		os.Exit(code)
 	}

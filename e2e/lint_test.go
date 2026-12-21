@@ -600,3 +600,34 @@ func TestE2E_Lint_FromASubdirectoryLintsItWithTheProjectsConfiguration(t *testin
 	s.send("q")
 	s.waitFor("$", 5*time.Second)
 }
+
+// The project's tangsible settings apply below the project directory: its
+// [lint] image is used (here one that does not exist, which is an error).
+func TestE2E_Lint_FromASubdirectoryUsesTheProjectsTangsibleSettings(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("podman"); err != nil {
+		t.Skip("podman not installed")
+	}
+	bin := buildE2EBinary(t)
+	proj := filepath.Join(t.TempDir(), "proj")
+	for rel, text := range map[string]string{
+		"ansible.cfg":              "[defaults]\n",
+		".tangsible/config.toml":   "[lint]\nimage = \"localhost/tangsible-no-such-image\"\n",
+		"roles/web/tasks/main.yml": "---\n- name: Say hello\n  ansible.builtin.debug:\n    msg: hello\n",
+	} {
+		p := filepath.Join(proj, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	role := filepath.Join(proj, "roles", "web")
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s lint", shellQuote(role), shellQuote(bin)), "Enter")
+	got := s.waitFor("tangsible-no-such-image", 60*time.Second)
+	if !strings.Contains(got, "lint:") {
+		t.Errorf("want the lint error for the project's image:\n%s", got)
+	}
+}

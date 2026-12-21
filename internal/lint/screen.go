@@ -31,7 +31,6 @@ import (
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/herdr"
-	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -40,11 +39,18 @@ import (
 // RunLintVerb implements "tangsible lint [file ...]": the YAML files of the
 // current directory (or only the named ones) in a tree, marked with what
 // ansible-lint found (design-docs/Linting.md). It returns the exit code.
-func RunLintVerb(args []string, here bool) int {
-	cwd, err := os.Getwd()
+// start is the directory it was started in when the caller moved to the
+// project root first ("" when it did not): that directory is what is linted,
+// the working directory is the project.
+func RunLintVerb(args []string, start string) int {
+	project, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
 		return 1
+	}
+	cwd := project
+	if start != "" {
+		cwd = start
 	}
 	const usage = "usage: tangsible lint [--ee image | --no-ee] [file ...]"
 	o, args, err := config.ExtractEEFlags(args)
@@ -76,19 +82,8 @@ func RunLintVerb(args []string, here bool) int {
 	if !hasGit {
 		config.QueueWarning("tangsible: lint: " + image + " has no git: ansible-lint then lints files that git ignores")
 	}
-	project := cwd
-	if !here {
-		if r, ok := rolepath.ProjectRoot(cwd, userHome()); ok {
-			project = r
-		}
-	}
 	runLintTUI(cwd, project, named, cfg.Lint.Fix, image, rep, config.NotifyPlaybookFinishedKind(cfg))
 	return 0
-}
-
-func userHome() string {
-	h, _ := os.UserHomeDir()
-	return h
 }
 
 // namedFiles turns the file arguments into slash-separated paths relative to

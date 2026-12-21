@@ -17,7 +17,7 @@ only those files and shows only them.
 Started below the project directory (the nearest directory above with an
 *ansible.cfg*), *lint* still shows only the current directory, but runs
 *ansible-lint* as it would from the project directory, with the project's
-configuration. The header names the project. *--here*, or *TANGSIBLE_HERE=1* in
+configuration, also the one of *tangsible*. The header names the project. *--here*, or *TANGSIBLE_HERE=1* in
 the environment, lints the current directory as a project of its own.
 
 Files in *.git*, *.ansible* and *.tangsible*, files ignored by git, and paths

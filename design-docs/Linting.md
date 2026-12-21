@@ -200,7 +200,12 @@ whole tree is copied, not only the YAML files.
   relative to the project and are translated to be relative to the scope
   (`Mirror.scopeArgs`, `scopeResult`; a finding outside the scope keeps a
   `../` path, the log keeps only what is inside). The header says
-  `(project: name)` when the two differ. `--here` / `TANGSIBLE_HERE` make the
+  `(project: name)` when the two differ. `session.Main` changes into the
+  project root before the configuration is read (`RunLintVerb`'s `start` is
+  where it came from), so tangsible's own settings are the project's too: a
+  `[lint] image` in the project's `.tangsible/config.toml` applies from a
+  subdirectory (without it the host's ansible-lint ran, which does not have
+  the image's collections). `--here` / `TANGSIBLE_HERE` make the
   directory its own project, as before. Why not run ansible-lint inside the
   scope: with the copy's top *there*, a config found above has paths that no
   longer fit - the project's `exclude_paths: roles/*/tests/` stopped matching
