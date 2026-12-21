@@ -16,6 +16,7 @@ package molecule
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -249,5 +250,37 @@ func TestPlatformsFromBaseConfig(t *testing.T) {
 	}
 	if names, _ := Platforms(role, "own"); len(names) != 1 || names[0] != "fedora44" {
 		t.Errorf("own platforms replace the base config's: %v", names)
+	}
+}
+
+func TestSingleLoopDestroysAfterInterruptAndSaysNothing(t *testing.T) {
+	log := stubMolecule(t)
+	dir := t.TempDir()
+	args := SingleLoopArgs(dir, "slow", []string{"--report"})
+	var spec loopSpec
+	if args[0] != LoopVerb || json.Unmarshal([]byte(args[1]), &spec) != nil || !spec.Quiet || len(spec.Items) != 1 {
+		t.Fatalf("args = %v", args)
+	}
+	if def := SingleLoopArgs(dir, "", nil); !strings.Contains(def[1], `"scenario":"default"`) {
+		t.Errorf("no scenario means default: %v", def)
+	}
+	events := filepath.Join(t.TempDir(), "events")
+	os.WriteFile(events, nil, 0o644)
+	sig := make(chan os.Signal, 1)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		sig <- syscall.SIGINT
+	}()
+	var out bytes.Buffer
+	code := runLoop(spec.Items, spec.Rest, "", spec.Quiet, sig, &out, &out)
+	if code != ExitInterrupted {
+		t.Errorf("exit = %d, want %d", code, ExitInterrupted)
+	}
+	if b, _ := os.ReadFile(events); len(b) != 0 {
+		t.Errorf("a quiet loop wrote events:\n%s", b)
+	}
+	calls, _ := os.ReadFile(log)
+	if !strings.Contains(string(calls), "destroy -s slow") || !strings.Contains(string(calls), "test -s slow --report") {
+		t.Errorf("calls:\n%s", calls)
 	}
 }

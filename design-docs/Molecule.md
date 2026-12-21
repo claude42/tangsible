@@ -277,6 +277,10 @@ scenario of a single-role test lacks it.
 without `molecule/` ignores it with a notice; the bottom bar offers it only to
 roles that have one.
 
+A single-role test goes through the loop too (`SingleLoopArgs`: one item, no
+scenario events, no platform skip), so that `q`/Ctrl-C is followed by `molecule
+destroy` there as well. `--all` in the options keeps the direct `molecule test`.
+
 Not built:
 
 - For all roles: `--fail-fast`, several roles as arguments, re-running only the

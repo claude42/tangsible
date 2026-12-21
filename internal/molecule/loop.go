@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -40,6 +41,21 @@ const (
 type loopSpec struct {
 	Items []Item   `json:"items"`
 	Rest  []string `json:"rest"`
+	// Quiet: one scenario of one role, run for its cleanup only. No scenario
+	// events (the session shows the plain test), and no platform skip.
+	Quiet bool `json:"quiet,omitempty"`
+}
+
+// SingleLoopArgs is the loop of one role's one scenario (`tangsible test
+// <role>`): the stages are shown as they are, but an interrupt is followed by
+// `molecule destroy` as it is over all roles. scenario "" is molecule's
+// default one.
+func SingleLoopArgs(roleDir, scenario string, rest []string) []string {
+	if scenario == "" {
+		scenario = "default"
+	}
+	b, _ := json.Marshal(loopSpec{Items: []Item{{Role: filepath.Base(roleDir), Dir: roleDir, Scenario: scenario}}, Rest: rest, Quiet: true})
+	return []string{LoopVerb, string(b)}
 }
 
 // LoopArgs is the command line of the loop over items; rest is passed to
@@ -60,7 +76,11 @@ func LoopMain(args []string) int {
 	}
 	sig := make(chan os.Signal, 4)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGUSR1)
-	return RunLoop(spec.Items, spec.Rest, os.Getenv(EnvEventFile), sig, os.Stdout, os.Stderr)
+	eventFile := os.Getenv(EnvEventFile)
+	if spec.Quiet {
+		eventFile = ""
+	}
+	return runLoop(spec.Items, spec.Rest, eventFile, spec.Quiet, sig, os.Stdout, os.Stderr)
 }
 
 // RunLoop runs `molecule test` for every item, one after the other, announcing
@@ -68,6 +88,10 @@ func LoopMain(args []string) int {
 // failure never stops the loop. It returns 0 when everything passed, ExitFailed
 // when a scenario failed, ExitInterrupted after an interrupt.
 func RunLoop(items []Item, rest []string, eventFile string, sig <-chan os.Signal, stdout, stderr io.Writer) int {
+	return runLoop(items, rest, eventFile, false, sig, stdout, stderr)
+}
+
+func runLoop(items []Item, rest []string, eventFile string, quiet bool, sig <-chan os.Signal, stdout, stderr io.Writer) int {
 	emit := func(ev map[string]any) {
 		if eventFile == "" {
 			return
@@ -89,6 +113,9 @@ func RunLoop(items []Item, rest []string, eventFile string, sig <-chan os.Signal
 	}
 	failed := false
 	platform := PlatformArg(rest)
+	if quiet {
+		platform = ""
+	}
 	for i, it := range items {
 		if it.Scenario == "" {
 			emit(map[string]any{"role": it.Role, "status": "notests", "scenario_index": i + 1})
