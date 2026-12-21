@@ -32,6 +32,7 @@ func TestParseArgs(t *testing.T) {
 	}{
 		{"empty", nil, Args{}, false},
 		{"role", []string{"web"}, Args{Role: "web"}, false},
+		{"plain is ours, not molecule's", []string{"--plain", "web"}, Args{Role: "web", Plain: true}, false},
 		{"scenario then role", []string{"-s", "idem", "web"}, Args{Role: "web", Scenario: "idem"}, false},
 		{"role then scenario", []string{"web", "--scenario-name", "idem"}, Args{Role: "web", Scenario: "idem"}, false},
 		{"scenario with equals", []string{"--scenario-name=idem"}, Args{Scenario: "idem"}, false},

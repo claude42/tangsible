@@ -6,7 +6,7 @@ tangsible-test - run a role's Molecule test and browse the results
 
 # SYNOPSIS
 
-*tangsible test* [-s _scenario_] [_molecule test options_ ...] [_role_]
+*tangsible test* [--plain] [-s _scenario_] [_molecule test options_ ...] [_role_]
 
 # DESCRIPTION
 
@@ -34,6 +34,11 @@ summary is a table of roles by scenarios. A role without a *molecule* directory
 is listed as _no tests_ once the test filter (*f*, *T*) is off; with it on, the
 summary only counts them. *-s* limits the run to that scenario.
 
+*--plain* prints a report instead of showing the TUI; so does *test* when stdout
+is not a terminal. The report has a line per assertion, per failed task and per
+scenario, then the summary. It has no colors. Ctrl-C stops the test and
+destroys the running instance.
+
 Everything else of the tree works as in *tangsible-run*(1). *r* runs the test
 again, without a dialog. *o* shows Molecule's own output. *tangsible-revisit*(1)
 lists earlier test runs.
@@ -56,6 +61,9 @@ As in *tangsible-run*(1), and in the filter dialog (*f*):
 
 *1*
 	The test failed or Molecule could not run.
+
+*130*
+	Stopped by Ctrl-C (_128 + signal_ for another signal).
 
 *2*
 	Usage error.

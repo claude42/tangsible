@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-test" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
+.TH "tangsible-test" "1" "2026-12-21" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-test - run a role'\&s Molecule test and browse the results
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible test\fR [-s \fIscenario\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR]
+\fBtangsible test\fR [--plain] [-s \fIscenario\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -40,6 +40,11 @@ the assert tasks; a scenario without assertions is marked \fI0 assertions\fR.\& 
 summary is a table of roles by scenarios.\& A role without a \fBmolecule\fR directory
 is listed as \fIno tests\fR once the test filter (\fBf\fR, \fBT\fR) is off; with it on, the
 summary only counts them.\& \fB-s\fR limits the run to that scenario.\&
+.PP
+\fB--plain\fR prints a report instead of showing the TUI; so does \fBtest\fR when stdout
+is not a terminal.\& The report has a line per assertion, per failed task and per
+scenario, then the summary.\& It has no colors.\& Ctrl-C stops the test and
+destroys the running instance.\&
 .PP
 Everything else of the tree works as in \fBtangsible-run\fR(1).\& \fBr\fR runs the test
 again, without a dialog.\& \fBo\fR shows Molecule'\&s own output.\& \fBtangsible-revisit\fR(1)
@@ -70,6 +75,11 @@ The test passed.\&
 \fB1\fR
 .RS 4
 The test failed or Molecule could not run.\&
+.PP
+.RE
+\fB130\fR
+.RS 4
+Stopped by Ctrl-C (\fI128 + signal\fR for another signal).\&
 .PP
 .RE
 \fB2\fR

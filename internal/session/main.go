@@ -346,6 +346,9 @@ func Main(build BuildInfo) {
 		exitCleanly(serr.code)
 	}
 	if plan.done {
+		if plan.exitCode != 0 {
+			exitCleanly(plan.exitCode)
+		}
 		return
 	}
 	// Only run spawns against anything but the playbook itself (a trimmed

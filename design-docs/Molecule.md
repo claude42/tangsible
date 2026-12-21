@@ -86,8 +86,8 @@ itself: only that role).
 - **Ctrl-C:** stops the run and cleans up: `molecule destroy` for the running
   scenario before tangsible exits, so no container is left behind. A second
   Ctrl-C does not wait for it.
-- **Output:** the TUI on a terminal, plain text when stdout is not one (a
-  flag forces either): one line per assert, one per scenario, the table, a
+- **Output:** the TUI on a terminal, plain text when stdout is not one
+  (`--plain` forces it): one line per assert, one per scenario, the table, a
   non-zero exit code on failure. Both render the same model.
 - **Single state:** one `PlaybookState` for the whole session, with the role
   and scenario on each play as the stage is today (the wrapper announces both),
@@ -238,10 +238,20 @@ All roles (first version of "All roles of a project"):
 - History: one entry per run, under the directory of the roles; `r` and
   `revisit` start the loop again.
 
+Plain output (built): `plainReporter` (`molecule_plain.go`) reads the one
+`PlaybookState` after every event and prints what is new: a header per
+scenario, a line per assertion, per failed task (with its stage and `msg`) and
+per task that changed in the idempotence stage, and the scenario's result. The
+summary is the TUI's, as with the test filter on (roles without tests only
+counted). No colors. A signal goes on to the loop as SIGINT, so cleanup is the
+same; exit status 1 on failure, 128+signal when stopped. Molecule's own output
+is not printed, except when no event came at all (it refused to start). There
+is no `--tui`: the TUI needs a terminal.
+
 Not built:
 
 - The `role` shortcuts.
-- Plain-text output and JUnit.
+- JUnit.
 - For all roles: `--fail-fast`, several roles as arguments, re-running only the
   failed scenarios, `r` on a single scenario's row, collapsing a scenario's
   rows.
@@ -251,5 +261,5 @@ Not built:
 - Collections (`extensions/molecule`), the `MOLECULE_*` variables, the `--all`
   and `--destroy never` options as features of their own.
 
-Later: JUnit and plain-text output, parallel runs, docker, `tox-ansible`
+Later: JUnit, parallel runs, docker, `tox-ansible`
 integration.

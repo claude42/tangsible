@@ -76,6 +76,12 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 		plan.sourceRoot = abs
 	}
 	_ = config.AppendInvocationEE(config.TangsibleStatePath, "", config.TestHistoryTarget(plan.sourceRoot), config.ArgsToHistoryString(molArgs), "")
+	if a.Plain || !stdoutIsTerminal() {
+		// No terminal to draw on (CI, a pipe), or asked for: a report.
+		plan.done = true
+		plan.exitCode = runMoleculePlain(plan.sourceRoot, molArgs, env.procH, env.cleanup.run)
+		return plan, nil
+	}
 	pending, showTUI, err := runner.StartMoleculeGeneration(plan.sourceRoot, molArgs, env.procH, env.cleanup.run)
 	if err != nil {
 		return sessionPlan{}, startFailure(1, "%v", err)

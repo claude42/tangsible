@@ -299,3 +299,56 @@ func TestE2E_Molecule_AllRoles(t *testing.T) {
 	s.send("q")
 	s.waitForAbsence("2 scenarios", 10*time.Second)
 }
+
+// Plain output, with stdout not a terminal: no TUI, a line per assertion and
+// scenario, the summary, and exit status 1 for a failed scenario.
+func TestE2E_Molecule_Plain(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	for _, sc := range []string{"convergefail", "idem", "default"} {
+		if err := os.RemoveAll(filepath.Join(project, "roles", "spikerole", "molecule", sc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(bin, "test")
+	cmd.Dir = project
+	out, err := cmd.Output() // stdout is a pipe
+	exit := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		exit = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	got := string(out)
+	for _, want := range []string{
+		"spikerole / assertfail\n",
+		"  ✓ First assert passes",
+		"  ✗ Content is wrong",
+		"✗ spikerole / assertfail  1 of 2 assertions failed",
+		"Summary\n=======",
+		"1 scenario: 0 passed, 1 failed.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q:\n%s", want, got)
+		}
+	}
+	if exit != 1 {
+		t.Errorf("exit status %d, want 1:\n%s", exit, got)
+	}
+	if strings.Contains(got, "\x1b[") {
+		t.Errorf("escape sequences in plain output:\n%s", got)
+	}
+}

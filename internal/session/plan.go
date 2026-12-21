@@ -119,6 +119,9 @@ type sessionPlan struct {
 	// found nothing to show (a clean --list-tasks, say) and already printed
 	// what there was. Main just returns, after its cleanup.
 	done bool
+	// exitCode is the exit status of a plan that ended the session itself
+	// (done), when it is not 0.
+	exitCode int
 	// progress is the progress tracker the session starts with, when the
 	// verb probed the playbook's tasks up front (debug); nil otherwise.
 	progress *runner.ProgressTracker

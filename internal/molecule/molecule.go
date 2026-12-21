@@ -66,6 +66,8 @@ type Args struct {
 	Scenario string
 	// Rest is what `molecule test` gets besides the scenario.
 	Rest []string
+	// Plain is --plain: print a report instead of showing the TUI.
+	Plain bool
 }
 
 // valueFlags are the `molecule test` options that take a value, so their
@@ -89,6 +91,8 @@ func ParseArgs(args []string) (Args, error) {
 			}
 			i++
 			a.Scenario = args[i]
+		case arg == "--plain":
+			a.Plain = true
 		case strings.HasPrefix(arg, "--scenario-name="):
 			a.Scenario = strings.TrimPrefix(arg, "--scenario-name=")
 		case strings.HasPrefix(arg, "-"):

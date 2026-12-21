@@ -655,6 +655,9 @@ thin constructor/wiring shell.
   first generation, `requestRerun`, `NewLiveTUI`, the tail after `app.Run()`
   returns. Everything verb-specific is in the plan functions. Called by root
   `main.go`.
+- **molecule_plain.go** - `tangsible test`'s plain output (`plainReporter`: lines
+  from the one `PlaybookState` as events arrive, then the summary;
+  `runMoleculePlain`).
 - **plan_molecule.go**, **molecule_summary.go** - `tangsible test`'s plan (role, scenario,
   source index of the role's files, no `r`) and the end summary
   (`moleculeResultOf`: stages with their status, assert counts;
