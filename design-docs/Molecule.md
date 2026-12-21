@@ -317,16 +317,67 @@ A single-role test goes through the loop too (`SingleLoopArgs`: one item, no
 scenario events, no platform skip), so that `q`/Ctrl-C is followed by `molecule
 destroy` there as well (for the test only, see Steps). `--all` in the options keeps the direct `molecule test`.
 
-Not built:
+## Open items
 
-- For all roles: `--fail-fast`, several roles as arguments, re-running only the
-  failed scenarios, `r` on a single scenario's row, collapsing a scenario's
-  rows.
-- Roles from Ansible's roles path (only `./roles`).
-- Molecule's own stderr (its log) is not shown in the tree, only in the `o`
-  view; it is not printed after exit either.
-- Collections (`extensions/molecule`), the `MOLECULE_*` variables, the `--all`
-  and `--destroy never` options as features of their own.
+What is not built, with what is known about each, so it can be picked up later.
+"Continuing after failures" above is one more.
 
-Later: parallel runs, docker, `tox-ansible`
-integration.
+### Next
+
+- **Resolved tab (and the capturing run) in test sessions.** The drill-down of a
+  test has no Resolved tab. `run` gets it by starting `ansible-playbook` under
+  debug's hook launcher with a private channel (`runner.Capture`,
+  `session/capture.go`, `RunDebugConvergence.md`). In a test Molecule starts
+  `ansible-playbook` itself, 6 to 12 times per scenario, through the wrapper
+  (`internal/molecule/ansible-playbook.sh`). The wrapper would have to start the
+  launcher each time and open a channel, and tangsible would attach to each as
+  it appears (today: once per run). Execution environments already do this with
+  named pipes, so the pattern exists. A spike first: does the launcher survive
+  Molecule's own environment handling (it replaces `ANSIBLE_CALLBACK_PLUGINS`
+  per scenario), and what does it cost per stage? Moderate effort, about the
+  size of the all-roles slice.
+- **`--fail-fast` for all roles.** The default is to go on; `--fail-fast` would
+  stop the loop after the first failed scenario. Small: the loop already
+  decides this.
+- **Several roles as arguments** (`tangsible test web db`). `ParseArgs` takes one
+  role; the loop already takes a list of items, `Discover` would take the
+  names.
+- **Re-run only the failed scenarios** of an all-roles run, from the summary.
+  Needs the failed items kept in the session and a loop over just them; the
+  history entry would record the narrower run.
+- **`r` on a scenario's row** re-runs that scenario alone, and **collapsing a
+  scenario's rows** in the tree. Both belong with the item above (one session,
+  several runs).
+- **The step dialog from the test screen**, so that `t`, `c` converges again
+  without going back to the role. The dialog is built for the role view
+  (`livesession_stepdialog.go`); a test session has the `r` re-run key and
+  its own `t`/`T` meanings (`T` toggles the test filter in the filter dialog).
+  Which key opens it there is open.
+
+### Smaller
+
+- **Continuing inside `verify.yml`**: the `StrategyBase` hooks, see
+  "Continuing after failures".
+- **JUnit of a passing step without assertions** is an empty suite. One case
+  named after the step would tell CI that something ran.
+- **Interrupting `create`** leaves what it had made: only the test destroys
+  (see Steps). A partly created instance may need `destroy` by hand.
+- **A base config given with `--base-config`** (Molecule's top-level option)
+  is not seen by the platform check; the scenario runs and Molecule decides.
+- **Roles from Ansible's roles path** in the all-roles run (only `./roles`).
+- **Molecule's own stderr** (its log) is only in the `o` view, in the tree and
+  after exit it is not shown. A failed run that sent no event prints it.
+- **Collections** (`extensions/molecule`), the `MOLECULE_*` variables, and
+  `--all` and `--destroy never` as features of their own (`--all` today just
+  bypasses the loop).
+- **Moving `tangsible test` to the project root** like the other verbs
+  (`ProjectRoot.md`). Not done on purpose: its scope depends on the current
+  directory (a role, or `roles/`), as for `lint`. Undecided.
+- **Pane widths in the role view.** The two-pane rule (tree grows to 80 before
+  the detail does, `TwoPanedLayout.md`) was made for the run tree. In the role
+  view the file page is the main content and gets only 79 columns up to a
+  terminal width of 160. A per-screen rule is possible.
+
+### Later
+
+Parallel runs (`--workers`), docker, `tox-ansible` integration.
