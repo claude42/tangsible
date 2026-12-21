@@ -272,14 +272,50 @@ affected. Before anything runs, `planMolecule` fails (status 2) when no scenario
 has the platform (a typo must not be an empty, green run), and when the one
 scenario of a single-role test lacks it.
 
-`t` in the role file view runs `tangsible test <role>` (default scenario) in
-`app.Suspend`, on the real terminal, and re-reads the files afterwards. A role
-without `molecule/` ignores it with a notice; the bottom bar offers it only to
-roles that have one.
+## Steps
+
+`--step <step>` (`molecule.Steps`: test, dependency, syntax, create, prepare,
+converge, idempotence, verify, destroy) runs that Molecule command instead of
+`molecule test`. Molecule leaves the instance as the step ends, which is what
+makes a converge/verify loop quick. What follows from it:
+
+- `planMolecule` rejects an unknown step (status 2) and puts `--step x` first in
+  the stored arguments (`molecule.StripStep` takes it off again), so `r` and
+  `revisit` repeat the step. The top bar says `Test: role · converge`.
+- Only the test destroys after an interrupt. The loop runs `molecule destroy`
+  after Ctrl-C only for `test`; another step is run to keep the instance.
+- A step without assertions (`molecule.HasAsserts`: everything but test and
+  verify) keeps the filter on All and has the run's ordinary narrative and host
+  lines (`testNoAsserts`, `tuiconfig.Config.TestNoAsserts`, also set by
+  `revisit` from the stored arguments). `--plain` lists every task
+  (`plainReporter.everyTask`). JUnit has the assertions and failures only, so a
+  passing converge is an empty suite.
+- `syntax` and `dependency` send no event: nothing shows a tree. The run ends
+  as the pre-flight case does and `reportEventlessStep` says "molecule syntax:
+  passed", or prints Molecule's stderr and the exit status when it failed. A
+  test started from the role view then waits for Enter, so the message can be
+  read before the file view comes back.
+
+### The role file view
+
+`t` opens the step dialog (`livesession_stepdialog.go`): the nine steps, each
+with a hotkey (underlined; `c` converge, `r` cReate, `e` dEpendency, the first
+letter otherwise), Up/Down and Enter, and a scenario field. The field starts on
+the scenario used last (`default` or the role's first), completes the role's
+scenarios (`molecule.Scenarios`, the re-run dialog's `uikit.MatchSingleValue`
+with every scenario offered for an empty field) and refuses one the role lacks.
+Tab moves between the list and the field; in the field every key is text. Esc
+or `q` closes. `T` runs the whole test on the scenario used last.
+
+A run is `tangsible test [--step s] [-s scenario] <role>` in `app.Suspend`, on
+the real terminal, started with `TANGSIBLE_TEST_NO_GATE` so its TUI is up at
+once; the terminal stays on the alternate screen between the two TUIs. The
+files are read again afterwards. A role without `molecule/` ignores the keys
+with a notice, and the bottom bar offers them only to roles that have one.
 
 A single-role test goes through the loop too (`SingleLoopArgs`: one item, no
 scenario events, no platform skip), so that `q`/Ctrl-C is followed by `molecule
-destroy` there as well. `--all` in the options keeps the direct `molecule test`.
+destroy` there as well (for the test only, see Steps). `--all` in the options keeps the direct `molecule test`.
 
 Not built:
 

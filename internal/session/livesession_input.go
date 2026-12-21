@@ -61,6 +61,9 @@ func (s *liveSession) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	if result, handled := s.handleRerunDialogKey(event); handled {
 		return result
 	}
+	if result, handled := s.handleStepDialogKey(event); handled {
+		return result
+	}
 	if result, handled := s.handleFilterDialogKey(event); handled {
 		return result
 	}

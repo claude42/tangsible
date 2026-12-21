@@ -56,6 +56,8 @@ func (s *liveSession) closeDialogs() {
 	s.filterDialogOpen = false
 	s.searchDialogOpen = false
 	s.rerunDialogOpen = false
+	s.stepDlg.open = false
+	s.pages.HidePage("teststep")
 	s.pages.HidePage("filter")
 	s.pages.HidePage("search")
 	s.pages.HidePage("rerun")

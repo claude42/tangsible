@@ -51,6 +51,10 @@ type Config struct {
 	// Molecule marks a "tangsible test" session: the filter dialog
 	// offers the Tests filter, and a finished run gets the Molecule summary.
 	Molecule bool
+	// TestNoAsserts marks a test session of one step that has no assertions
+	// (--step converge, say): its filter stays on All and the summary is the
+	// run's own, not the assertions'.
+	TestNoAsserts bool
 
 	// ProcH (shared) holds ansible-playbook's current process, so Ctrl-C/q
 	// can forward SIGINT to it while it still runs (tcell's raw mode

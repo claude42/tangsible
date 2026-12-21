@@ -13,7 +13,7 @@ tangsible-test - run a role'\&s Molecule test and browse the results
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible test\fR [--plain] [--junit \fIfile\fR] [-s \fIscenario\fR] [-p \fIplatform\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR]
+\fBtangsible test\fR [--plain] [--junit \fIfile\fR] [--step \fIstep\fR] [-s \fIscenario\fR] [-p \fIplatform\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -42,6 +42,13 @@ the assert tasks; a scenario without assertions is marked \fI0 assertions\fR.\& 
 summary is a table of roles by scenarios.\& A role without a \fBmolecule\fR directory
 is listed as \fIno tests\fR once the test filter (\fBf\fR, \fBT\fR) is off; with it on, the
 summary only counts them.\& \fB-s\fR limits the run to that scenario.\&
+.PP
+\fB--step\fR \fIstep\fR runs one Molecule command instead of the whole test:
+\fBdependency\fR, \fBsyntax\fR, \fBcreate\fR, \fBprepare\fR, \fBconverge\fR, \fBidempotence\fR,
+\fBverify\fR or \fBdestroy\fR.\& The instance stays as that step leaves it, and Ctrl-C
+does not destroy it.\& A step without assertions shows every task and the
+ordinary summary; \fB--plain\fR lists each task.\& \fBsyntax\fR and \fBdependency\fR run no
+play: \fBtest\fR then says whether they passed.\&
 .PP
 \fB--plain\fR prints a report instead of showing the TUI; so does \fBtest\fR when stdout
 is not a terminal.\& The report has a line per assertion, per failed task and per

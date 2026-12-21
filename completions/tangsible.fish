@@ -250,10 +250,11 @@ complete -c tangsible -n '__fish_seen_subcommand_from run rerun; or __tangsible_
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l dialog -d 'Always show the re-run dialog at startup'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role template vault host hosts inventory revisit debug view; or __tangsible_implicit_run' -l here -d 'Stay in this directory instead of moving to the project directory'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l no-dialog -d 'Never show the re-run dialog at startup'
-# test: tangsible test [--plain] [--junit <file>] [-s <scenario>] [-p <platform>] [molecule test options ...] [<role>]
+# test: tangsible test [--plain] [--junit <file>] [--step <step>] [-s <scenario>] [-p <platform>] [molecule test options ...] [<role>]
 complete -c tangsible -n '__fish_seen_subcommand_from test' -a '(__tangsible_roles)' -d Role
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l plain -d 'Print a report instead of showing the TUI'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l junit -r -F -d 'Write a JUnit report to this file'
+complete -c tangsible -n '__fish_seen_subcommand_from test' -l step -x -a 'test dependency syntax create prepare converge idempotence verify destroy' -d 'Run this Molecule step instead of the whole test'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -s s -l scenario-name -x -d 'Scenario to test'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -s p -l platform-name -x -d 'Test only this platform'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l destroy -x -a 'always never' -d 'When to destroy the instances'

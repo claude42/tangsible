@@ -157,12 +157,12 @@ func moleculeFailedStages(state *playbook.PlaybookState) []string {
 // recapScope is what the end summary of this session is about: the whole run,
 // or for "tangsible test" the assertions only.
 func (s *liveSession) recapScope() recapScope {
-	return recapScope{tests: s.molecule}
+	return recapScope{tests: s.molecule && !s.testNoAsserts}
 }
 
 // recapNarrativeText is the summary's sentence.
 func (s *liveSession) recapNarrativeText(elapsed time.Duration) string {
-	if s.molecule {
+	if s.molecule && !s.testNoAsserts {
 		return tview.Escape(recapTestsNarrative(s.state, elapsed))
 	}
 	return recapNarrativeRowText(s.state, elapsed)

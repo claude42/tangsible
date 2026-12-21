@@ -392,16 +392,86 @@ func TestE2E_Molecule_RoleShortcut(t *testing.T) {
 	}
 	s := startTmuxSession(t)
 	s.send(fmt.Sprintf("cd %s && %s %s role spikerole -i localhost, -c local", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
-	bar := s.waitFor("t: test", 30*time.Second)
+	bar := s.waitFor("t: steps", 30*time.Second)
 	if !strings.Contains(bar, "spikerole/tasks/main.yml") {
 		t.Fatalf("not the role's files:\n%s", bar)
 	}
-	s.send("t")
+	s.send("T")
 	s.waitFor("assertions", 240*time.Second)
 	s.send("q") // out of the test
 	back := s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
 	if !strings.Contains(back, "Role: spikerole") {
 		t.Errorf("not back in the role's files:\n%s", back)
+	}
+	s.send("q")
+}
+
+// `t` in the role file view opens the step dialog: the scenario field
+// completes, a hotkey runs one step, and the instance stays between steps.
+func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	t.Cleanup(func() { _ = exec.Command("podman", "rm", "-f", "instance").Run() })
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s %s role spikerole -i localhost, -c local", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	s.waitFor("t: steps", 30*time.Second)
+
+	s.send("t")
+	dlg := s.waitFor("Test the role", 5*time.Second)
+	for _, want := range []string{"converge", "idempotence", "Scenario: default"} {
+		if !strings.Contains(dlg, want) {
+			t.Errorf("dialog lacks %q:\n%s", want, dlg)
+		}
+	}
+	// The scenario field completes the role's scenarios.
+	s.send("Tab")
+	s.send("C-u")
+	if list := s.waitFor("assertfail", 5*time.Second); !strings.Contains(list, "default") {
+		t.Errorf("no completion list:\n%s", list)
+	}
+	s.send("Escape")                   // the list
+	time.Sleep(500 * time.Millisecond) // else tcell reads Escape + Enter as Alt-Enter
+	s.send("Enter")                    // back to the steps; an empty scenario is the default one
+
+	s.send("c")
+	done := s.waitFor("Completed", 240*time.Second)
+	if !strings.Contains(done, "Test: spikerole · converge") || !strings.Contains(done, "Filter: All") {
+		t.Errorf("converge is not shown as a step:\n%s", done)
+	}
+	s.send("q")
+	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
+
+	// verify finds the instance converge left.
+	s.send("t")
+	s.waitFor("Test the role", 5*time.Second)
+	s.send("v")
+	if v := s.waitFor("2 assertions", 240*time.Second); !strings.Contains(v, "Test: spikerole · verify") {
+		t.Errorf("verify is not shown as a step:\n%s", v)
+	}
+	s.send("q")
+	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
+
+	s.send("t")
+	s.waitFor("Test the role", 5*time.Second)
+	s.send("d")
+	s.waitFor("Completed", 240*time.Second)
+	s.send("q")
+	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
+	if out, _ := exec.Command("podman", "ps", "-a", "--format", "{{.Names}}").Output(); strings.Contains("\n"+string(out), "\ninstance\n") {
+		t.Errorf("destroy left the instance:\n%s", out)
 	}
 	s.send("q")
 }

@@ -76,7 +76,11 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 		return fail(fmt.Errorf("couldn't write the ansible-playbook wrapper: %w", err))
 	}
 
-	name, cmdArgs := "molecule", append([]string{"test"}, args...)
+	step, plainArgs := molecule.StripStep(args)
+	if step == "" {
+		step = "test"
+	}
+	name, cmdArgs := "molecule", append([]string{step}, plainArgs...)
 	if a, _ := molecule.ParseArgs(args); molecule.HasScenarios(roleDir) && !slices.Contains(a.Rest, "--all") {
 		// One role: through the loop too, only so that an interrupt is
 		// followed by `molecule destroy` (the stages are shown as they are).
@@ -84,7 +88,7 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 		if err != nil {
 			return fail(err)
 		}
-		name, cmdArgs = exe, molecule.SingleLoopArgs(roleDir, a.Scenario, a.Rest)
+		name, cmdArgs = exe, molecule.SingleLoopArgs(roleDir, a.Scenario, a.Step, a.Rest)
 	} else if !molecule.HasScenarios(roleDir) {
 		// Not a role: the directory of roles. tangsible's own loop runs
 		// every role's scenarios, one molecule test each.
@@ -97,7 +101,7 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 		if err != nil {
 			return fail(err)
 		}
-		name, cmdArgs = exe, molecule.LoopArgs(items, a.Rest)
+		name, cmdArgs = exe, molecule.LoopArgs(items, a.Step, a.Rest)
 	}
 	cmd = exec.Command(name, cmdArgs...)
 	cmd.Dir = roleDir

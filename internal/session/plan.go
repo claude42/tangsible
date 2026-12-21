@@ -128,6 +128,8 @@ type sessionPlan struct {
 	// junit is --junit's file for a test, and the role and scenario its one
 	// suite is named after (a test of a single role).
 	junit, junitRole, junitScenario string
+	// testNoAsserts: the test is one step that has no assertions.
+	testNoAsserts bool
 	// exitCode is the exit status of a plan that ended the session itself
 	// (done), when it is not 0.
 	exitCode int

@@ -35,6 +35,9 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	if err != nil {
 		return sessionPlan{}, startFailure(2, "%s\n%v", config.UsageLine(config.VerbTest), err)
 	}
+	if a.Step != "" && !molecule.IsStep(a.Step) {
+		return sessionPlan{}, startFailure(2, "%s\nunknown step %q (one of: %s)", config.UsageLine(config.VerbTest), a.Step, strings.Join(molecule.Steps, ", "))
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return sessionPlan{}, startFailure(1, "tangsible: %v", err)
@@ -82,6 +85,10 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 		molArgs = append([]string{"-s", a.Scenario}, molArgs...)
 		name += " (" + a.Scenario + ")"
 	}
+	if a.Step != "" && a.Step != "test" {
+		molArgs = append([]string{"--step", a.Step}, molArgs...)
+		name += " · " + a.Step
+	}
 
 	plan := sessionPlan{
 		displayName:  name,
@@ -92,6 +99,7 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	if abs, err := filepath.Abs(roleDir); err == nil {
 		plan.sourceRoot = abs
 	}
+	plan.testNoAsserts = !molecule.HasAsserts(a.Step)
 	plan.junit, plan.junitRole, plan.junitScenario = a.JUnit, filepath.Base(plan.sourceRoot), a.Scenario
 	_ = config.AppendInvocationEE(config.TangsibleStatePath, "", config.TestHistoryTarget(plan.sourceRoot), config.ArgsToHistoryString(molArgs), "")
 	if a.Plain || !stdoutIsTerminal() {

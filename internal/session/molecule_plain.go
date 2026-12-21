@@ -28,6 +28,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/diff"
+	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -50,6 +51,9 @@ type plainReporter struct {
 	done   map[plainKey]bool
 	headed map[*playbook.ScenarioNode]bool
 	ended  map[*playbook.ScenarioNode]bool
+	// everyTask: a step without assertions (--step converge) is reported by
+	// its tasks, each one, as the assertions are in a test.
+	everyTask bool
 }
 
 func newPlainReporter(w io.Writer, state *playbook.PlaybookState) *plainReporter {
@@ -95,6 +99,9 @@ func (r *plainReporter) tasks(plays []*playbook.PlayNode, indent string) {
 					continue
 				}
 				line := plainTaskLine(t, host)
+				if line == "" && r.everyTask {
+					line = plainEveryTaskLine(t, host)
+				}
 				if line == "" {
 					continue
 				}
@@ -133,6 +140,24 @@ func plainTaskLine(t *playbook.TaskNode, host string) string {
 	return ""
 }
 
+// plainEveryTaskLine is the line of a task that went well, for a step
+// without assertions.
+func plainEveryTaskLine(t *playbook.TaskNode, host string) string {
+	stage := ""
+	if t.Stage != "" {
+		stage = t.Stage + ": "
+	}
+	switch t.Hosts[host] {
+	case playbook.OutcomeSkipped:
+		return fmt.Sprintf("– %s%s  %s  skipped", stage, t.Name, host)
+	case playbook.OutcomeChanged:
+		return fmt.Sprintf("✓ %s%s  %s  changed", stage, t.Name, host)
+	case playbook.OutcomeOK:
+		return fmt.Sprintf("✓ %s%s  %s", stage, t.Name, host)
+	}
+	return ""
+}
+
 func plainFailure(what, host, msg string) string {
 	if msg == "" {
 		return what + "  " + host
@@ -156,10 +181,14 @@ func (r *plainReporter) summary(elapsed time.Duration) {
 	fmt.Fprintln(r.w, "Summary")
 	fmt.Fprintln(r.w, "=======")
 	fmt.Fprintln(r.w)
-	fmt.Fprintln(r.w, recapTestsNarrative(r.state, elapsed))
+	if r.everyTask {
+		fmt.Fprintln(r.w, plainText(recapNarrativeRowText(r.state, elapsed)))
+	} else {
+		fmt.Fprintln(r.w, recapTestsNarrative(r.state, elapsed))
+	}
 	fmt.Fprintln(r.w)
 	rows := moleculeSummaryRows(r.state, true)
-	rows = append(rows, flattenRecapRowsIn(recapScope{tests: true}, r.state, map[string]bool{}, map[recapCategoryRowID]bool{}, nil)...)
+	rows = append(rows, flattenRecapRowsIn(recapScope{tests: !r.everyTask}, r.state, map[string]bool{}, map[recapCategoryRowID]bool{}, nil)...)
 	for _, row := range rows {
 		fmt.Fprintln(r.w, strings.TrimRight(plainText(row.Text), " "))
 	}
@@ -198,6 +227,7 @@ func runMoleculePlain(plan sessionPlan, args []string, procH *runner.ProcHandle,
 	target := config.TestHistoryTarget(roleDir)
 	state := &playbook.PlaybookState{}
 	rep := newPlainReporter(os.Stdout, state)
+	rep.everyTask = plan.testNoAsserts
 	outLog := runner.NewOutputLog()
 	start := time.Now()
 
@@ -237,12 +267,11 @@ func runMoleculePlain(plan sessionPlan, args []string, procH *runner.ProcHandle,
 	cleanup()
 
 	if !events {
-		// Molecule refused to start the test: its own words are the report.
-		if l := lastStderr.Load(); l != nil {
-			for _, line := range runner.DropWarningsRepeatingErrors(*l) {
-				fmt.Fprintln(os.Stderr, "[molecule stderr]", line)
-			}
+		var l []string
+		if p := lastStderr.Load(); p != nil {
+			l = *p
 		}
+		reportEventlessStep(os.Stderr, args, int(exitCode.Load()), l)
 	} else {
 		rep.summary(time.Since(start))
 	}
@@ -252,4 +281,23 @@ func runMoleculePlain(plan sessionPlan, args []string, procH *runner.ProcHandle,
 		}
 	}
 	return plainExitCode(int(exitCode.Load()), int(caught.Load()))
+}
+
+// reportEventlessStep says how a run that sent no event ended: a step like
+// syntax or dependency runs no play to show, and Molecule can refuse to start
+// at all. A pass is one line; a failure brings Molecule's own words, which are
+// then the only report.
+func reportEventlessStep(w io.Writer, args []string, exit int, stderr []string) {
+	step, _ := molecule.StripStep(args)
+	if step == "" {
+		step = "test"
+	}
+	if exit == 0 {
+		fmt.Fprintf(w, "molecule %s: passed\n", step)
+		return
+	}
+	for _, line := range runner.DropWarningsRepeatingErrors(stderr) {
+		fmt.Fprintln(w, "[molecule stderr]", line)
+	}
+	fmt.Fprintf(w, "molecule %s: failed (exit status %d)\n", step, exit)
 }

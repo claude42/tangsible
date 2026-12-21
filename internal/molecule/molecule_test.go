@@ -34,6 +34,9 @@ func TestParseArgs(t *testing.T) {
 		{"role", []string{"web"}, Args{Role: "web"}, false},
 		{"junit file", []string{"--junit", "r/out.xml", "web"}, Args{Role: "web", JUnit: "r/out.xml"}, false},
 		{"junit with equals", []string{"--junit=out.xml"}, Args{JUnit: "out.xml"}, false},
+		{"step", []string{"--step", "converge", "web"}, Args{Role: "web", Step: "converge"}, false},
+		{"step with equals", []string{"--step=verify", "-s", "x"}, Args{Step: "verify", Scenario: "x"}, false},
+		{"step needs a name", []string{"--step"}, Args{}, true},
 		{"junit needs a file", []string{"--junit"}, Args{}, true},
 		{"plain is ours, not molecule's", []string{"--plain", "web"}, Args{Role: "web", Plain: true}, false},
 		{"scenario then role", []string{"-s", "idem", "web"}, Args{Role: "web", Scenario: "idem"}, false},
@@ -182,5 +185,28 @@ func TestWrapperLeavesSyntaxCheckAndVersionAlone(t *testing.T) {
 	ev, seen = runWrapper(t, "", "--version")
 	if ev != "" || !strings.Contains(seen, "ARGS: [--version]\n") {
 		t.Fatalf("--version: events %q, saw %q", ev, seen)
+	}
+}
+
+func TestStepHelpers(t *testing.T) {
+	step, rest := StripStep([]string{"-s", "a", "--step", "verify", "--x"})
+	if step != "verify" || !reflect.DeepEqual(rest, []string{"-s", "a", "--x"}) {
+		t.Errorf("StripStep = %q %v", step, rest)
+	}
+	if step, rest := StripStep([]string{"--step=syntax"}); step != "syntax" || len(rest) != 0 {
+		t.Errorf("StripStep = %q %v", step, rest)
+	}
+	for _, name := range Steps {
+		if !IsStep(name) {
+			t.Errorf("%s is not a step", name)
+		}
+	}
+	if IsStep("lint") {
+		t.Error("lint is no step")
+	}
+	for step, want := range map[string]bool{"": true, "test": true, "verify": true, "converge": false, "destroy": false} {
+		if HasAsserts(step) != want {
+			t.Errorf("HasAsserts(%q) = %v", step, !want)
+		}
 	}
 }

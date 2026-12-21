@@ -6,7 +6,7 @@ tangsible-test - run a role's Molecule test and browse the results
 
 # SYNOPSIS
 
-*tangsible test* [--plain] [--junit _file_] [-s _scenario_] [-p _platform_] [_molecule test options_ ...] [_role_]
+*tangsible test* [--plain] [--junit _file_] [--step _step_] [-s _scenario_] [-p _platform_] [_molecule test options_ ...] [_role_]
 
 # DESCRIPTION
 
@@ -35,6 +35,13 @@ the assert tasks; a scenario without assertions is marked _0 assertions_. The
 summary is a table of roles by scenarios. A role without a *molecule* directory
 is listed as _no tests_ once the test filter (*f*, *T*) is off; with it on, the
 summary only counts them. *-s* limits the run to that scenario.
+
+*--step* _step_ runs one Molecule command instead of the whole test:
+*dependency*, *syntax*, *create*, *prepare*, *converge*, *idempotence*,
+*verify* or *destroy*. The instance stays as that step leaves it, and Ctrl-C
+does not destroy it. A step without assertions shows every task and the
+ordinary summary; *--plain* lists each task. *syntax* and *dependency* run no
+play: *test* then says whether they passed.
 
 *--plain* prints a report instead of showing the TUI; so does *test* when stdout
 is not a terminal. The report has a line per assertion, per failed task and per

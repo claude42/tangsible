@@ -41,7 +41,7 @@ import (
 const roleViewHint = " ?: help  n/N: file  enter: open  esc: close tab  tab: next tab  e: edit  R: reload  r: run  q: quit "
 
 // roleViewHintTest is the same bar of a role with Molecule scenarios.
-const roleViewHintTest = " ?: help  n/N: file  enter: open  esc: close tab  tab: next tab  e: edit  R: reload  r: run  t: test  q: quit "
+const roleViewHintTest = " ?: help  n/N: file  enter: open  esc: close tab  tab: next tab  e: edit  R: reload  r: run  t: steps  T: test  q: quit "
 
 // roleTreeHint is the tree pane's own bottom bar, short: the page beside it has the full one.
 const roleTreeHint = " n/N: move  enter: open "
@@ -486,10 +486,12 @@ func roleHasTests(dir string) bool {
 	return err == nil && st.IsDir()
 }
 
-// roleTest runs the role's Molecule test (tangsible test <role>, the default
-// scenario) on the real terminal and comes back to the files, as editing does.
-func (s *liveSession) roleTest() {
+// roleTestStep runs a Molecule step of the role (tangsible test --step <step>
+// -s <scenario> <role>; "test" for the whole test) on the real terminal and
+// comes back to the files, as editing does.
+func (s *liveSession) roleTestStep(step, scenario string) {
 	r := &s.role
+	r.testStep, r.testScenario = step, scenario
 	if !roleHasTests(r.dir) {
 		r.notice = "no molecule/ directory in this role"
 		s.roleRefresh()
@@ -512,7 +514,14 @@ func (s *liveSession) roleTest() {
 		const altScreen = "\x1b[?1049h\x1b[2J\x1b[H"
 		fmt.Fprint(os.Stdout, altScreen)
 		defer fmt.Fprint(os.Stdout, altScreen)
-		cmd := exec.Command(exe, "test", dir)
+		args := []string{"test"}
+		if step != "" && step != "test" {
+			args = append(args, "--step", step)
+		}
+		if scenario != "" && scenario != "default" {
+			args = append(args, "-s", scenario)
+		}
+		cmd := exec.Command(exe, append(args, dir)...)
 		cmd.Env = append(os.Environ(), runner.NoGateEnv+"=1")
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		_ = cmd.Run()
@@ -562,7 +571,10 @@ func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
 		s.roleReload()
 		return nil
 	case rune_ == 't':
-		s.roleTest()
+		s.openStepDialog()
+		return nil
+	case rune_ == 'T':
+		s.roleTestStep("test", r.testScenario)
 		return nil
 	case rune_ == 'E', rune_ == 'C':
 		r.tree.SetAllExpanded(rune_ == 'E')

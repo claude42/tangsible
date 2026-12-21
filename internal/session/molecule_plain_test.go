@@ -132,3 +132,16 @@ func TestPlainExitCode(t *testing.T) {
 		}
 	}
 }
+
+func TestReportEventlessStep(t *testing.T) {
+	var b strings.Builder
+	reportEventlessStep(&b, []string{"--step", "syntax"}, 0, []string{"noise"})
+	if b.String() != "molecule syntax: passed\n" {
+		t.Errorf("passed: %q", b.String())
+	}
+	b.Reset()
+	reportEventlessStep(&b, nil, 2, []string{"ERROR bad config"})
+	if !strings.Contains(b.String(), "[molecule stderr] ERROR bad config") || !strings.HasSuffix(b.String(), "molecule test: failed (exit status 2)\n") {
+		t.Errorf("failed: %q", b.String())
+	}
+}

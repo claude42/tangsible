@@ -319,7 +319,8 @@ var roleViewHelp = uikit.HelpScreen{
 		}},
 		{Title: "Run", Entries: []uikit.HelpEntry{
 			{Keys: "r", Desc: "Run the role: opens the re-run dialog. q after the run comes back to the files"},
-			{Keys: "t", Desc: "Test the role with Molecule (its default scenario); back to the files afterwards"},
+			{Keys: "t", Desc: "Molecule steps of the role: a hotkey runs one, Tab picks the scenario; q afterwards comes back to the files"},
+			{Keys: "T", Desc: "Test the role with Molecule (the scenario last used)"},
 			{Keys: "?", Desc: "This help"},
 			{Keys: "q / Ctrl-C", Desc: "Quit"},
 		}},

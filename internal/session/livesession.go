@@ -72,10 +72,15 @@ type liveSession struct {
 	// testsFilterSet: a finished "tangsible test" has switched to the test
 	// results once (rebuild).
 	testsFilterSet bool
-	procH          *runner.ProcHandle
-	processDone    *atomic.Bool
-	quitting       *atomic.Bool
-	exitCode       *atomic.Int32
+	// testNoAsserts: a test of one step without assertions (--step converge):
+	// no switch to the Tests filter, the ordinary summary.
+	testNoAsserts bool
+	// stepDlg is the role file view's test step dialog.
+	stepDlg     stepDialogState
+	procH       *runner.ProcHandle
+	processDone *atomic.Bool
+	quitting    *atomic.Bool
+	exitCode    *atomic.Int32
 	// lastStderr is the current/most recent generation's own collected
 	// stderr lines, written by runner.RunOneGeneration right alongside
 	// exitCode (see its own doc comment for the ordering that makes this

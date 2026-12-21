@@ -298,7 +298,7 @@ Shows the role's files as a tree beside tabs; `tasks`, `handlers`, `defaults` an
 
 `r` runs the role through a temporary playbook (`hosts: all`). Normal Ansible options such as `-i` and `-l` select the target hosts. `q` after the run returns to the files.
 
-A role with a `molecule/` directory can be tested with `t`: it runs `tangsible test` for the role and comes back to the files.
+A role with a `molecule/` directory can be tested from here: `t` opens a list of Molecule steps, each with a hotkey, and a scenario field with completion; `T` runs the whole test. The test shows on the terminal and `q` comes back to the files.
 
 Roles can be found in the project's `roles` directory or on Ansible's configured roles path. Roles in collections can be specified as `namespace.collection.role`.
 
@@ -307,7 +307,7 @@ Roles can be found in the project's `roles` directory or on Ansible's configured
 ### Run a role's Molecule test
 
 ```sh
-tangsible test [--plain] [--junit <file>] [-s <scenario>] [-p <platform>] [<role>]
+tangsible test [--plain] [--junit <file>] [--step <step>] [-s <scenario>] [-p <platform>] [<role>]
 ```
 
 Runs `molecule test` for the role (a path, a name in `roles`, or the current directory) and shows the stages (create, converge, idempotence, verify, destroy, ...) as a tree. All stages stay in the tree. When the test is over it shows only the test results: failed tasks, asserts, and the tasks that still changed something in the idempotence stage; `f` then `T` switches this on and off. A summary at the end lists the stages and, per host, the assertions that were ok, skipped and failed.
@@ -315,6 +315,8 @@ Runs `molecule test` for the role (a path, a name in `roles`, or the current dir
 Without a role, in a directory with `roles`, `tangsible test` runs every scenario of every role, one after the other. The tree shows a row per scenario and its assertions, the summary a table of roles by scenarios. Roles without tests are listed. `S` skips the running scenario.
 
 With `--plain`, or when stdout is not a terminal, `tangsible test` prints a report instead: a line per assertion and scenario, then the summary. The exit status is 1 when a scenario failed. `--junit <file>` writes a JUnit report, a suite per scenario and a test case per assertion.
+
+`--step <step>` runs one Molecule command instead of the whole test: `dependency`, `syntax`, `create`, `prepare`, `converge`, `idempotence`, `verify` or `destroy`. The instance stays as that step leaves it, so `converge` then `verify` is a quick edit loop. Steps without assertions show all tasks and the ordinary summary.
 
 `-p <platform>` tests only that platform; over all roles, scenarios without it are skipped. `molecule` must be installed. Playbook verifiers only. `r` runs the test again, and `tangsible revisit` lists earlier runs.
 

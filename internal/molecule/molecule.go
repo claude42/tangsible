@@ -70,6 +70,43 @@ type Args struct {
 	Plain bool
 	// JUnit is --junit's file: where to write the JUnit report, "" for none.
 	JUnit string
+	// Step is --step's value: the Molecule command to run instead of the whole
+	// test ("converge", "verify", ...), "" for the test.
+	Step string
+}
+
+// Steps are the Molecule commands --step takes, in the order of a test, with
+// "test" itself first.
+var Steps = []string{"test", "dependency", "syntax", "create", "prepare", "converge", "idempotence", "verify", "destroy"}
+
+// IsStep says name is one of Steps.
+func IsStep(name string) bool {
+	for _, s := range Steps {
+		if s == name {
+			return true
+		}
+	}
+	return false
+}
+
+// HasAsserts says a run of step (""/"test" for the test) ends with the
+// verifier's assertions, which the test views and the summary are about.
+func HasAsserts(step string) bool { return step == "" || step == "test" || step == "verify" }
+
+// StripStep splits --step off args: the step ("" if none) and the rest.
+func StripStep(args []string) (step string, rest []string) {
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--step" && i+1 < len(args):
+			i++
+			step = args[i]
+		case strings.HasPrefix(args[i], "--step="):
+			step = strings.TrimPrefix(args[i], "--step=")
+		default:
+			rest = append(rest, args[i])
+		}
+	}
+	return step, rest
 }
 
 // valueFlags are the `molecule test` options that take a value, so their
@@ -77,7 +114,7 @@ type Args struct {
 var valueFlags = map[string]bool{
 	"-s": true, "--scenario-name": true, "-e": true, "--exclude": true,
 	"-d": true, "--driver-name": true, "-p": true, "--platform-name": true,
-	"--destroy": true, "--workers": true,
+	"--destroy": true, "--workers": true, "--step": true,
 }
 
 // ParseArgs splits args into the role, the scenario and the options passed on
@@ -95,6 +132,14 @@ func ParseArgs(args []string) (Args, error) {
 			a.Scenario = args[i]
 		case arg == "--plain":
 			a.Plain = true
+		case arg == "--step":
+			if i+1 >= len(args) {
+				return a, fmt.Errorf("--step needs one of: %s", strings.Join(Steps, ", "))
+			}
+			i++
+			a.Step = args[i]
+		case strings.HasPrefix(arg, "--step="):
+			a.Step = strings.TrimPrefix(arg, "--step=")
 		case arg == "--junit":
 			if i+1 >= len(args) {
 				return a, fmt.Errorf("--junit needs a file name")

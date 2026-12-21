@@ -360,7 +360,7 @@ func (s *liveSession) rebuild() {
 	// is built: a finished run redraws only once more.
 	// (A test over all roles starts on it: the stages' tasks would drown the
 	// assertions.)
-	if (frozen || len(s.state.Scenarios) > 0) && s.molecule && !s.testsFilterSet {
+	if (frozen || len(s.state.Scenarios) > 0) && s.molecule && !s.testNoAsserts && !s.testsFilterSet {
 		s.testsFilterSet = true
 		if s.currentFilter.Mode == uikit.FilterAll {
 			next := uikit.FilterQuery{Mode: uikit.FilterTests}

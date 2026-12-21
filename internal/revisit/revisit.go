@@ -767,6 +767,7 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 	// A test run (design-docs/Molecule.md) has no playbook: its tasks are the
 	// role's own files, and a re-run is the same `molecule test`.
 	var testArgs []string
+	var testNoAsserts bool
 	var sourceIndex source.TaskSourceIndex
 	var knownTags, knownPlayNames []string
 	if e.Test != "" {
@@ -775,8 +776,11 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 			testArgs = []string{}
 		}
 		displayName = filepath.Base(e.Test)
-		if a, err := molecule.ParseArgs(testArgs); err == nil && a.Scenario != "" {
-			displayName += " (" + a.Scenario + ")"
+		if a, err := molecule.ParseArgs(testArgs); err == nil {
+			if a.Scenario != "" {
+				displayName += " (" + a.Scenario + ")"
+			}
+			testNoAsserts = !molecule.HasAsserts(a.Step)
 		}
 		sourceIndex = source.IndexOfDir(e.Test)
 	} else {
@@ -886,7 +890,7 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 	}
 
 	app, applyLive = newLiveTUI(tuiconfig.Config{
-		State: state, PlaybookName: displayName, IsRole: e.Role != "", Molecule: e.Test != "",
+		State: state, PlaybookName: displayName, IsRole: e.Role != "", Molecule: e.Test != "", TestNoAsserts: testNoAsserts,
 		ProcH: &procH, ProcessDone: &processDone, Quitting: &quitting,
 		ExitCode: &exitCode, LastStderr: &lastStderr, OutLog: &outLog, ProgH: &progH,
 		SourceIndex: sourceIndex,

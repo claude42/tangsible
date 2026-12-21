@@ -64,6 +64,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.stats.csvName = statsCSVName
 	s.isRole = isRole
 	s.molecule = c.Molecule
+	s.testNoAsserts = c.TestNoAsserts
 	s.procH = procH
 	s.processDone = processDone
 	s.quitting = quitting

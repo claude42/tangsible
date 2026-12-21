@@ -44,24 +44,26 @@ type loopSpec struct {
 	// Quiet: one scenario of one role, run for its cleanup only. No scenario
 	// events (the session shows the plain test), and no platform skip.
 	Quiet bool `json:"quiet,omitempty"`
+	// Step is the molecule command run for every item, "" for test.
+	Step string `json:"step,omitempty"`
 }
 
 // SingleLoopArgs is the loop of one role's one scenario (`tangsible test
 // <role>`): the stages are shown as they are, but an interrupt is followed by
 // `molecule destroy` as it is over all roles. scenario "" is molecule's
 // default one.
-func SingleLoopArgs(roleDir, scenario string, rest []string) []string {
+func SingleLoopArgs(roleDir, scenario, step string, rest []string) []string {
 	if scenario == "" {
 		scenario = "default"
 	}
-	b, _ := json.Marshal(loopSpec{Items: []Item{{Role: filepath.Base(roleDir), Dir: roleDir, Scenario: scenario}}, Rest: rest, Quiet: true})
+	b, _ := json.Marshal(loopSpec{Items: []Item{{Role: filepath.Base(roleDir), Dir: roleDir, Scenario: scenario}}, Rest: rest, Quiet: true, Step: step})
 	return []string{LoopVerb, string(b)}
 }
 
 // LoopArgs is the command line of the loop over items; rest is passed to
 // every `molecule test`.
-func LoopArgs(items []Item, rest []string) []string {
-	b, _ := json.Marshal(loopSpec{Items: items, Rest: rest})
+func LoopArgs(items []Item, step string, rest []string) []string {
+	b, _ := json.Marshal(loopSpec{Items: items, Rest: rest, Step: step})
 	return []string{LoopVerb, string(b)}
 }
 
@@ -80,7 +82,7 @@ func LoopMain(args []string) int {
 	if spec.Quiet {
 		eventFile = ""
 	}
-	return runLoop(spec.Items, spec.Rest, eventFile, spec.Quiet, sig, os.Stdout, os.Stderr)
+	return runLoop(spec.Items, spec.Rest, spec.Step, eventFile, spec.Quiet, sig, os.Stdout, os.Stderr)
 }
 
 // RunLoop runs `molecule test` for every item, one after the other, announcing
@@ -88,10 +90,10 @@ func LoopMain(args []string) int {
 // failure never stops the loop. It returns 0 when everything passed, ExitFailed
 // when a scenario failed, ExitInterrupted after an interrupt.
 func RunLoop(items []Item, rest []string, eventFile string, sig <-chan os.Signal, stdout, stderr io.Writer) int {
-	return runLoop(items, rest, eventFile, false, sig, stdout, stderr)
+	return runLoop(items, rest, "", eventFile, false, sig, stdout, stderr)
 }
 
-func runLoop(items []Item, rest []string, eventFile string, quiet bool, sig <-chan os.Signal, stdout, stderr io.Writer) int {
+func runLoop(items []Item, rest []string, step, eventFile string, quiet bool, sig <-chan os.Signal, stdout, stderr io.Writer) int {
 	emit := func(ev map[string]any) {
 		if eventFile == "" {
 			return
@@ -127,7 +129,7 @@ func runLoop(items []Item, rest []string, eventFile string, quiet bool, sig <-ch
 			continue
 		}
 		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "start", "scenario_index": i + 1})
-		status, code, interrupted := runScenario(it, rest, sig, stdout, stderr)
+		status, code, interrupted := runScenario(it, step, rest, sig, stdout, stderr)
 		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1})
 		if status == "failed" {
 			failed = true
@@ -147,8 +149,11 @@ func runLoop(items []Item, rest []string, eventFile string, quiet bool, sig <-ch
 // whole loop is to stop. An interrupt or skip is followed by `molecule
 // destroy`, so no instance is left behind; a second interrupt does not wait
 // for it.
-func runScenario(it Item, rest []string, sig <-chan os.Signal, stdout, stderr io.Writer) (status string, code int, stop bool) {
-	cmd := exec.Command("molecule", append([]string{"test", "-s", it.Scenario}, rest...)...)
+func runScenario(it Item, step string, rest []string, sig <-chan os.Signal, stdout, stderr io.Writer) (status string, code int, stop bool) {
+	if step == "" {
+		step = "test"
+	}
+	cmd := exec.Command("molecule", append([]string{step, "-s", it.Scenario}, rest...)...)
 	cmd.Dir = it.Dir
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	// Its own process group: molecule's ansible-playbook and the rest must
@@ -195,6 +200,13 @@ wait:
 			return "passed", 0, false
 		}
 		return "failed", code, false
+	}
+	if step != "test" {
+		// Another step is run to keep the instance: an interrupt or skip leaves it.
+		if stopped {
+			return "interrupted", code, true
+		}
+		return "skipped", code, false
 	}
 	// Molecule was cut short: its instances may still be there.
 	d := exec.Command("molecule", "destroy", "-s", it.Scenario)

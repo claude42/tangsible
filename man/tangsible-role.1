@@ -40,8 +40,10 @@ role through a stub playbook (\fBhosts: all\fR) written to the current directory
 and removed when Tangsible exits.\& Narrow the target with \fB-i\fR/\fB-l\fR
 passthrough arguments.\& \fBq\fR after the run returns to the files; \fBq\fR there quits.\&
 .PP
-\fBt\fR tests a role that has a \fBmolecule/\fR directory (see \fBtangsible-test\fR(1)) and
-returns to the files afterwards.\&
+\fBt\fR opens a list of Molecule steps for a role that has a \fBmolecule/\fR directory
+(see \fBtangsible-test\fR(1)): each has a hotkey, and a scenario field completes
+the role'\&s scenarios (\fBTab\fR moves to it).\& \fBT\fR runs the whole test.\& The test
+shows on the terminal; \fBq\fR returns to the files.\&
 .PP
 .SH ADDITIONAL OPTIONS
 .PP

@@ -19,6 +19,7 @@
 package session
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"os/exec"
@@ -627,7 +628,7 @@ func Main(build BuildInfo) {
 	startWithRerunDialog := plan.pending == nil && !plan.idle
 	applyColors() // collects the terminal's answer if color_scheme = "auto" - see above
 	app, applyLive := NewLiveTUI(tuiconfig.Config{
-		State: state, PlaybookName: displayName, IsRole: plan.roleName != "", Molecule: plan.sourceRoot != "",
+		State: state, PlaybookName: displayName, IsRole: plan.roleName != "", Molecule: plan.sourceRoot != "", TestNoAsserts: plan.testNoAsserts,
 		ProcH: &procH, ProcessDone: &processDone, Quitting: &quitting,
 		ExitCode: &exitCode, LastStderr: &lastStderr, OutLog: &outLog, ProgH: &progH,
 		SourceIndex: sourceIndex,
@@ -720,6 +721,15 @@ func Main(build BuildInfo) {
 
 	if plan.pending.NoEvents() && termination.Signal() == 0 {
 		plan.pending.PrintCaptured()
+		if plan.sourceRoot != "" && len(all) > 0 {
+			last := all[len(all)-1]
+			reportEventlessStep(os.Stderr, plan.moleculeArgs, last.ExitCode, last.ChildStderr)
+			if os.Getenv(runner.NoGateEnv) != "" {
+				// Started from the role view: the screen is about to come back.
+				fmt.Fprint(os.Stderr, "Press Enter to return ")
+				_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+			}
+		}
 	}
 
 	if sig := termination.Signal(); sig != 0 {
