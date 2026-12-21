@@ -38,10 +38,10 @@ import (
 // the page), so its cursor moves with n/N and the horizontal arrows and Enter
 // opens the file under it.
 
-const roleViewHint = " ?: help  n/N: file  enter: open  esc: close tab  tab: next tab  e: edit  R: reload  r: run  q: quit "
+const roleViewHint = " ?: help  e: edit  R: reload  r: run  esc: close tab "
 
 // roleViewHintTest is the same bar of a role with Molecule scenarios.
-const roleViewHintTest = " ?: help  n/N: file  enter: open  esc: close tab  tab: next tab  e: edit  R: reload  r: run  t: steps  T: test  q: quit "
+const roleViewHintTest = " ?: help  e: edit  R: reload  r: run  t: test steps  T: full test  esc: close tab "
 
 // roleTreeHint is the tree pane's own bottom bar, short: the page beside it has the full one.
 const roleTreeHint = " n/N: move  enter: open "

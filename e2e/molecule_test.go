@@ -392,7 +392,7 @@ func TestE2E_Molecule_RoleShortcut(t *testing.T) {
 	}
 	s := startTmuxSession(t)
 	s.send(fmt.Sprintf("cd %s && %s %s role spikerole -i localhost, -c local", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
-	bar := s.waitFor("t: steps", 30*time.Second)
+	bar := s.waitFor("t: test steps", 30*time.Second)
 	if !strings.Contains(bar, "spikerole/tasks/main.yml") {
 		t.Fatalf("not the role's files:\n%s", bar)
 	}
@@ -427,7 +427,7 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	t.Cleanup(func() { _ = exec.Command("podman", "rm", "-f", "instance").Run() })
 	s := startTmuxSession(t)
 	s.send(fmt.Sprintf("cd %s && %s %s role spikerole -i localhost, -c local", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
-	s.waitFor("t: steps", 30*time.Second)
+	s.waitFor("t: test steps", 30*time.Second)
 
 	s.send("t")
 	dlg := s.waitFor("Test the role", 5*time.Second)
