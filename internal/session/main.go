@@ -87,7 +87,7 @@ func Main(build BuildInfo) {
 	// --here / TANGSIBLE_HERE: stay in this directory (design-docs/ProjectRoot.md).
 	here := config.HereFromEnv()
 	if rest, saw := config.ExtractHereFlag(args); saw {
-		if v != config.VerbRole && !projectroot.Moves(v) {
+		if v != config.VerbRole && v != config.VerbLint && !projectroot.Moves(v) {
 			fmt.Fprintf(os.Stderr, "tangsible: --here is only supported for %s\n", projectroot.Names())
 			os.Exit(2)
 		}
@@ -297,7 +297,7 @@ func Main(build BuildInfo) {
 	}
 	if v == config.VerbLint {
 		applyColors()
-		code := lint.RunLintVerb(args)
+		code := lint.RunLintVerb(args, here)
 		printStartupWarnings()
 		os.Exit(code)
 	}

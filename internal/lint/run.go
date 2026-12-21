@@ -70,7 +70,7 @@ func effectiveFix(setting, writeList []string) (arg string, ok bool) {
 // schema refresh, no network) and -vv (for the list of examined files). The
 // copy's config has no write_list, so the run changes nothing.
 func Run(ctx context.Context, m *Mirror, files []string) (Result, error) {
-	stdout, stderr, err := runLint(ctx, m, append([]string{"--offline", "-f", "json", "-vv"}, files...))
+	stdout, stderr, err := runLint(ctx, m, append([]string{"--offline", "-f", "json", "-vv"}, m.scopeArgs(files)...))
 	if err != nil {
 		return Result{}, err
 	}
@@ -78,7 +78,8 @@ func Run(ctx context.Context, m *Mirror, files []string) (Result, error) {
 	if perr != nil {
 		return Result{}, fmt.Errorf("ansible-lint failed: %s", tail(stderr, 5))
 	}
-	return Result{Findings: findings, Log: ParseLog(stderr)}, nil
+	findings, log := m.scopeResult(findings, ParseLog(stderr))
+	return Result{Findings: findings, Log: log}, nil
 }
 
 // RunFix runs ansible-lint with fixing (arg is "--fix" or "--fix=a,b", see
@@ -119,7 +120,7 @@ func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []
 			m.Sync(p)
 		}
 	}()
-	stdout, stderr, err := runLint(ctx, m, append([]string{"--offline", "-f", "json", arg}, withFindings...))
+	stdout, stderr, err := runLint(ctx, m, append([]string{"--offline", "-f", "json", arg}, m.scopeArgs(withFindings)...))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -127,6 +128,7 @@ func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []
 	if perr != nil {
 		return nil, nil, fmt.Errorf("ansible-lint --fix failed: %s", tail(stderr, 5))
 	}
+	remaining, _ = m.scopeResult(remaining, Log{})
 	// What the fix run reports is not trusted: ansible-lint 26 drops a
 	// yaml[comments] finding from its output and leaves the comment as it
 	// was. The candidates are the findings that vanished from its output
@@ -139,8 +141,8 @@ func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []
 			continue
 		}
 		seen[f.Path] = true
-		real, err1 := os.ReadFile(filepath.Join(m.Root, f.Path))
-		fixed, err2 := os.ReadFile(filepath.Join(m.Dir, f.Path))
+		real, err1 := os.ReadFile(filepath.Join(m.Root, filepath.FromSlash(m.project(f.Path))))
+		fixed, err2 := os.ReadFile(filepath.Join(m.Dir, filepath.FromSlash(m.project(f.Path))))
 		if err1 == nil && err2 == nil && !bytes.Equal(real, fixed) && len(real) <= uikit.MaxFileBytes && len(fixed) <= uikit.MaxFileBytes {
 			fixes[f.Path] = Fix{Original: string(real), Fixed: string(fixed)}
 		}
@@ -162,7 +164,7 @@ func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []
 			recheck = append(recheck, p)
 		}
 		sort.Strings(recheck)
-		out, errb, err := runLint(ctx, m, append([]string{"--offline", "-f", "json"}, recheck...))
+		out, errb, err := runLint(ctx, m, append([]string{"--offline", "-f", "json"}, m.scopeArgs(recheck)...))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -170,6 +172,7 @@ func RunFix(ctx context.Context, m *Mirror, arg string, files []string, found []
 		if perr != nil {
 			return nil, nil, fmt.Errorf("ansible-lint failed: %s", tail(errb, 5))
 		}
+		after, _ = m.scopeResult(after, Log{})
 		checked := map[string]bool{}
 		for _, p := range recheck {
 			checked[p] = true

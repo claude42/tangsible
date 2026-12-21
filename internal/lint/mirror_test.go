@@ -74,7 +74,7 @@ func TestMirror(t *testing.T) {
 	write(".ansible/roles/x", "never copied")
 	os.Symlink("site.yml", filepath.Join(root, "link.yml"))
 
-	m, err := NewMirror(root)
+	m, err := NewMirror(root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestMirror(t *testing.T) {
 func TestMirrorAlwaysHasConfig(t *testing.T) {
 	root := t.TempDir()
 	os.WriteFile(filepath.Join(root, "a.yml"), []byte("---\n"), 0o644)
-	m, err := NewMirror(root)
+	m, err := NewMirror(root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestRunFixFixture(t *testing.T) {
 	}
 	dir := copyFixture(t)
 	before, _ := os.ReadFile(filepath.Join(dir, "site.yml"))
-	m, err := NewMirror(dir)
+	m, err := NewMirror(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestWriteListDoesNotFixInTheLintRun(t *testing.T) {
 	os.WriteFile(cfg, append(old, []byte("write_list:\n  - fqcn\n")...), 0o644)
 	before, _ := os.ReadFile(filepath.Join(dir, "site.yml"))
 
-	m, err := NewMirror(dir)
+	m, err := NewMirror(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestMirrorLinksWhatGitIgnores(t *testing.T) {
 	os.Symlink("real", filepath.Join(root, "linkdir"))
 	os.Symlink("site.yml", filepath.Join(root, "linkfile.yml"))
 
-	m, err := NewMirror(root)
+	m, err := NewMirror(root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestSyntaxCheckFindsAnIgnoredVaultPasswordFile(t *testing.T) {
 	write(".vault_pass", "secret\n")
 	write("ansible.cfg", "[defaults]\nvault_password_file = ./.vault_pass\n")
 	write("site.yml", "---\n- name: Demo\n  hosts: all\n  gather_facts: false\n  tasks:\n    - name: Ok\n      ansible.builtin.debug:\n        msg: hi\n")
-	m, err := NewMirror(root)
+	m, err := NewMirror(root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +401,7 @@ func TestRunFixIgnoresAReformatThatFixesNothing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "site.yml"), []byte(playbook), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewMirror(root)
+	m, err := NewMirror(root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +443,7 @@ func TestRunFixIgnoresAFindingTheFixerDropsWithoutFixing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "p.yml"), []byte("---\n- name: Play\n  hosts: all\n  tasks:\n    - name: Do it\n      ansible.builtin.debug:\n        msg: hi\n#bad comment\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewMirror(dir)
+	m, err := NewMirror(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,5 +459,82 @@ func TestRunFixIgnoresAFindingTheFixerDropsWithoutFixing(t *testing.T) {
 	}
 	if len(fixes) != 0 || marked[0].Fixable {
 		t.Errorf("fixes %v, marked %+v: the comment is not fixed", fixes, marked)
+	}
+}
+
+// A mirror with a scope copies the whole project, keeps the configuration at
+// its top and speaks in paths relative to the scope.
+func TestMirrorScope(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, text string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".ansible-lint", "exclude_paths: [roles/*/tests/]\n")
+	write("ansible.cfg", "[defaults]\n")
+	write("roles/web/tasks/main.yml", "- x: 1\n")
+	write("other/site.yml", "- y: 1\n")
+	m, err := NewMirror(root, "roles/web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	for _, rel := range []string{".ansible-lint", "ansible.cfg", "roles/web/tasks/main.yml", "other/site.yml"} {
+		if _, err := os.Stat(filepath.Join(m.Dir, rel)); err != nil {
+			t.Errorf("%s not copied: %v", rel, err)
+		}
+	}
+
+	if got := m.scopeArgs(nil); !reflect.DeepEqual(got, []string{"roles/web"}) {
+		t.Errorf("scopeArgs(nil) = %q", got)
+	}
+	if got := m.scopeArgs([]string{"tasks/main.yml", "a b.yml"}); !reflect.DeepEqual(got, []string{"roles/web/tasks/main.yml", "roles/web/a b.yml"}) {
+		t.Errorf("scopeArgs(files) = %q", got)
+	}
+
+	found := []Finding{
+		{Path: "roles/web/tasks/main.yml", Rule: "a"},
+		{Path: "roles/web", Rule: "b"},
+		{Path: "other/site.yml", Rule: "c"},
+	}
+	log := Log{
+		Examined: []string{"roles/web/tasks/main.yml", "other/site.yml", "roles/web"},
+		Excluded: []string{"roles/web/tests"},
+	}
+	gotF, gotL := m.scopeResult(found, log)
+	var paths []string
+	for _, f := range gotF {
+		paths = append(paths, f.Path)
+	}
+	if want := []string{"tasks/main.yml", ".", "../../other/site.yml"}; !reflect.DeepEqual(paths, want) {
+		t.Errorf("finding paths = %q, want %q", paths, want)
+	}
+	if !reflect.DeepEqual(gotL.Examined, []string{"tasks/main.yml"}) || !reflect.DeepEqual(gotL.Excluded, []string{"tests"}) {
+		t.Errorf("log = %+v: only what is inside the scope stays", gotL)
+	}
+
+	// Sync takes a path relative to the scope.
+	write("roles/web/tasks/main.yml", "- x: 2\n")
+	if err := m.Sync("tasks/main.yml"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(m.Dir, "roles/web/tasks/main.yml")); string(b) != "- x: 2\n" {
+		t.Errorf("synced file = %q", b)
+	}
+
+	// No scope: nothing is translated.
+	top, err := NewMirror(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer top.Close()
+	if got := top.scopeArgs(nil); got != nil {
+		t.Errorf("no scope: scopeArgs(nil) = %q", got)
+	}
+	if f, _ := top.scopeResult(found, log); f[0].Path != "roles/web/tasks/main.yml" {
+		t.Errorf("no scope: path changed to %q", f[0].Path)
 	}
 }

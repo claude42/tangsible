@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-lint" "1" "2026-12-19" "Tangsible" "Tangsible Manual"
+.TH "tangsible-lint" "1" "2026-12-21" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,13 +13,19 @@ tangsible-lint - lint a project'\&s YAML files with ansible-lint and browse the 
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible lint\fR [--ee \fIimage\fR | --no-ee] [\fIfile\fR .\&.\&.\&]
+\fBtangsible lint\fR [--ee \fIimage\fR | --no-ee] [--here] [\fIfile\fR .\&.\&.\&]
 .PP
 .SH DESCRIPTION
 .PP
 \fBlint\fR runs \fBansible-lint\fR(1) over the YAML files (names ending in .\&yml or .\&yaml) below the
 current directory and shows them as a tree.\& With \fIfile\fR arguments it lints
 only those files and shows only them.\&
+.PP
+Started below the project directory (the nearest directory above with an
+\fBansible.\&cfg\fR), \fBlint\fR still shows only the current directory, but runs
+\fBansible-lint\fR as it would from the project directory, with the project'\&s
+configuration.\& The header names the project.\& \fB--here\fR, or \fBTANGSIBLE_HERE=1\fR in
+the environment, lints the current directory as a project of its own.\&
 .PP
 Files in \fB.\&git\fR, \fB.\&ansible\fR and \fB.\&tangsible\fR, files ignored by git, and paths
 excluded by the project'\&s \fBansible-lint\fR configuration are not shown.\&

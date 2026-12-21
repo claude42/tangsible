@@ -191,6 +191,23 @@ whole tree is copied, not only the YAML files.
   directory, removed as a whole afterwards (also on a signal). The user's
   `.ansible-lint` (or `.config/ansible-lint.yml`, `.config/ansible-lint.yaml`)
   is part of it, so `exclude_paths`, `skip_list` and the other rules apply.
+* **Scope and project root.** The copy is the *project* (the nearest
+  directory with an `ansible.cfg`, `ProjectRoot.md`), not the directory you
+  stand in; the tree and the run are of that directory, the *scope*.
+  ansible-lint runs at the top of the copy with the scope as its argument (or
+  the named files, prefixed with it), exactly as a run from the project root
+  would, so the project's configuration means what it says. Its paths come back
+  relative to the project and are translated to be relative to the scope
+  (`Mirror.scopeArgs`, `scopeResult`; a finding outside the scope keeps a
+  `../` path, the log keeps only what is inside). The header says
+  `(project: name)` when the two differ. `--here` / `TANGSIBLE_HERE` make the
+  directory its own project, as before. Why not run ansible-lint inside the
+  scope: with the copy's top *there*, a config found above has paths that no
+  longer fit - the project's `exclude_paths: roles/*/tests/` stopped matching
+  from `roles/web`, so `tests/test.yml` (`roles: - roles/web`, a path from the
+  root) was linted and failed. ansible-lint itself behaves the same when run
+  in the role directory: the project root is not enough, the run must start
+  there.
 * **`write_list` is removed from the copied config**, for both runs. A
   `write_list` in the project is never what a tangsible run does.
 * Run 1, the lint run of today (`--offline -f json -vv`), reports every

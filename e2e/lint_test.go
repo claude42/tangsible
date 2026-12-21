@@ -553,3 +553,50 @@ func TestE2E_Lint_ReportsToHerdrAndNotifies(t *testing.T) {
 		t.Errorf("the finished notification was sent %d times, want once", n)
 	}
 }
+
+// TestE2E_Lint_FromASubdirectoryLintsItWithTheProjectsConfiguration: below the
+// project the tree shows the directory, but ansible-lint runs as it would from
+// the root, so the project's exclude_paths still apply; --here lints the
+// directory as a project of its own.
+func TestE2E_Lint_FromASubdirectoryLintsItWithTheProjectsConfiguration(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("ansible-lint"); err != nil {
+		t.Skip("ansible-lint not installed")
+	}
+	bin := buildE2EBinary(t)
+	proj := filepath.Join(t.TempDir(), "proj")
+	for rel, text := range map[string]string{
+		"ansible.cfg":              "[defaults]\n",
+		".ansible-lint":            "exclude_paths:\n  - roles/*/tests/\n",
+		"roles/web/tasks/main.yml": "---\n- name: Say hello\n  ansible.builtin.debug:\n    msg: hello\n",
+		"roles/web/tests/test.yml": "---\n- name: Test the role\n  hosts: localhost\n  roles:\n    - roles/web\n",
+	} {
+		p := filepath.Join(proj, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	role := filepath.Join(proj, "roles", "web")
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s lint", shellQuote(role), shellQuote(bin)), "Enter")
+	got := s.waitFor("lint: clean", 90*time.Second)
+	if !strings.Contains(got, "(project: proj)") || !strings.Contains(got, "tasks/") {
+		t.Errorf("want the role's files and the project in the header:\n%s", got)
+	}
+	if strings.Contains(got, "roles/") {
+		t.Errorf("the tree shows more than the directory:\n%s", got)
+	}
+	s.send("q")
+	s.waitFor("$", 5*time.Second)
+
+	s.send(fmt.Sprintf("cd %s && %s lint --here", shellQuote(role), shellQuote(bin)), "Enter")
+	got = s.waitFor("lint: 1 finding", 90*time.Second)
+	if strings.Contains(got, "(project:") {
+		t.Errorf("--here still moved to the project:\n%s", got)
+	}
+	s.send("q")
+	s.waitFor("$", 5*time.Second)
+}

@@ -295,7 +295,7 @@ func TestRunFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewMirror(dir)
+	m, err := NewMirror(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestRunFixture(t *testing.T) {
 
 func TestRunNotFound(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	m, err := NewMirror(t.TempDir())
+	m, err := NewMirror(t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)
 	}

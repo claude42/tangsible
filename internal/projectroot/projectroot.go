@@ -131,12 +131,13 @@ func Moves(v config.Verb) bool {
 	return ok
 }
 
-// Names lists the verbs --here is for, for its usage error: role
-// and the verbs of projectVerbs, in the order of the usage text.
+// Names lists the verbs --here is for, for its usage error: role, lint
+// (which stays in its directory but takes its settings from the project) and
+// the verbs of projectVerbs, in the order of the usage text.
 func Names() string {
 	var names []string
-	for _, v := range []config.Verb{config.VerbRun, config.VerbRerun, config.VerbRole, config.VerbDebug, config.VerbView, config.VerbTemplate, config.VerbVault, config.VerbHost, config.VerbHosts, config.VerbInventory, config.VerbRevisit} {
-		if v == config.VerbRole || Moves(v) {
+	for _, v := range []config.Verb{config.VerbRun, config.VerbRerun, config.VerbRole, config.VerbDebug, config.VerbView, config.VerbTemplate, config.VerbVault, config.VerbHost, config.VerbHosts, config.VerbInventory, config.VerbRevisit, config.VerbLint} {
+		if v == config.VerbRole || v == config.VerbLint || Moves(v) {
 			names = append(names, string(v))
 		}
 	}

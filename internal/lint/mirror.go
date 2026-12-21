@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -48,6 +49,13 @@ var configNames = []string{
 type Mirror struct {
 	Root string // the real project directory
 	Dir  string // the copy
+	// Scope is the directory ansible-lint is asked to lint, slash-separated
+	// and relative to Root ("" when it is Root itself). ansible-lint runs at
+	// the top of the copy with the scope as its argument, as a run from the
+	// project root would: the project's configuration (exclude_paths, ...)
+	// then means what it says. Paths outside this type are relative to the
+	// scope.
+	Scope string
 
 	// WriteList is the write_list of the project's own config: what ansible-lint
 	// would fix when asked to. It is removed from the copy's config.
@@ -141,8 +149,9 @@ func scanProject(root string) (projectScan, error) {
 // ignores (a vault password file, keys, a cache) and a link to a directory in
 // the project. The copy is a git repository whose exclude file lists them, so
 // ansible-lint leaves them out as it does in the real tree. A link to a file
-// is copied as that file.
-func NewMirror(root string) (*Mirror, error) {
+// is copied as that file. scope is the directory to lint below root (see
+// Mirror.Scope).
+func NewMirror(root, scope string) (*Mirror, error) {
 	sc, err := scanProject(root)
 	if err != nil {
 		return nil, err
@@ -151,7 +160,10 @@ func NewMirror(root string) (*Mirror, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Mirror{Root: root, Dir: dir, canon: root}
+	m := &Mirror{Root: root, Dir: dir, Scope: path.Clean(filepath.ToSlash(scope)), canon: root}
+	if m.Scope == "." {
+		m.Scope = ""
+	}
 	if c, err := filepath.EvalSymlinks(root); err == nil {
 		m.canon = c
 	}
@@ -160,7 +172,7 @@ func NewMirror(root string) (*Mirror, error) {
 		return nil, err
 	}
 	for _, rel := range sc.files {
-		if err := m.Sync(rel); err != nil && !errors.Is(err, errTooBig) {
+		if err := m.syncAt(rel); err != nil && !errors.Is(err, errTooBig) {
 			return fail(err)
 		}
 	}
@@ -171,7 +183,7 @@ func NewMirror(root string) (*Mirror, error) {
 				if m.link(rel) {
 					linked = append(linked, rel)
 				}
-			} else if err := m.Sync(rel); err != nil && !errors.Is(err, errTooBig) {
+			} else if err := m.syncAt(rel); err != nil && !errors.Is(err, errTooBig) {
 				return fail(err)
 			}
 		}
@@ -187,7 +199,7 @@ func NewMirror(root string) (*Mirror, error) {
 	} else {
 		for _, rel := range sc.links { // no git: a link to a file is copied
 			if fi, err := os.Stat(filepath.Join(root, rel)); err == nil && fi.Mode().IsRegular() {
-				m.Sync(rel)
+				m.syncAt(rel)
 			}
 		}
 	}
@@ -237,10 +249,71 @@ func (m *Mirror) Close() { os.RemoveAll(m.Dir) }
 
 var errTooBig = errors.New("file too big to copy")
 
-// Sync copies the real file rel into the copy again (or removes it from the
-// copy when it is gone): after the user changed it, and to undo what a fix run
-// did to the copy.
-func (m *Mirror) Sync(rel string) error {
+// Sync copies the real file rel (relative to the scope) into the copy again
+// (or removes it from the copy when it is gone): after the user changed it,
+// and to undo what a fix run did to the copy.
+func (m *Mirror) Sync(rel string) error { return m.syncAt(m.project(rel)) }
+
+// project turns a path relative to the scope into one relative to the project.
+func (m *Mirror) project(rel string) string {
+	if m.Scope == "" {
+		return rel
+	}
+	return path.Join(m.Scope, rel)
+}
+
+// scoped turns a path relative to the project into one relative to the scope:
+// "." for the scope itself, "../x" for something outside it.
+func (m *Mirror) scoped(rel string) string {
+	if m.Scope == "" {
+		return rel
+	}
+	if r, err := filepath.Rel(filepath.FromSlash(m.Scope), filepath.FromSlash(rel)); err == nil {
+		return filepath.ToSlash(r)
+	}
+	return rel
+}
+
+// scopeArgs are the paths ansible-lint is given for files (relative to the
+// scope; none means the whole scope).
+func (m *Mirror) scopeArgs(files []string) []string {
+	if m.Scope == "" {
+		return files
+	}
+	if len(files) == 0 {
+		return []string{m.Scope}
+	}
+	out := make([]string, len(files))
+	for i, f := range files {
+		out[i] = m.project(f)
+	}
+	return out
+}
+
+// scopeResult puts the paths of an ansible-lint run, which are relative to the
+// project, relative to the scope. The log keeps only what is inside it.
+func (m *Mirror) scopeResult(findings []Finding, l Log) ([]Finding, Log) {
+	if m.Scope == "" {
+		return findings, l
+	}
+	findings = append([]Finding(nil), findings...)
+	for i := range findings {
+		findings[i].Path = m.scoped(findings[i].Path)
+	}
+	in := func(paths []string) []string {
+		var out []string
+		for _, p := range paths {
+			if r := m.scoped(p); r != "." && !strings.HasPrefix(r, "../") {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	return findings, Log{Examined: in(l.Examined), Excluded: in(l.Excluded)}
+}
+
+// syncAt is Sync for a path relative to the project.
+func (m *Mirror) syncAt(rel string) error {
 	src := filepath.Join(m.Root, rel)
 	dst := filepath.Join(m.Dir, rel)
 	fi, err := os.Lstat(src)
