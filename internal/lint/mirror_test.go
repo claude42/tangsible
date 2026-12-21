@@ -390,6 +390,47 @@ func TestSyntaxCheckFindsAnIgnoredVaultPasswordFile(t *testing.T) {
 
 // ansible-lint reformats a whole file that has any finding. A file whose only
 // finding it cannot fix (a missing mode) gets no fix, though its quotes change.
+// A fix run that leaves no finding exits 8 (ansible-lint's "fixed violations"):
+// not a failure.
+func TestRunFixWhenEverythingIsFixed(t *testing.T) {
+	if !Available() {
+		t.Skip("no ansible-lint")
+	}
+	root := t.TempDir()
+	playbook := "---\n- name: Demo\n  hosts: all\n  gather_facts: false\n  tasks:\n" +
+		"    - name: x\n      ansible.builtin.command: \"true\"\n      changed_when: False\n"
+	if err := os.WriteFile(filepath.Join(root, "site.yml"), []byte(playbook), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewMirror(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	ctx := context.Background()
+	res, err := Run(ctx, m, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) == 0 {
+		t.Fatal("the fixture has no finding")
+	}
+	fixes, marked, err := RunFix(ctx, m, "--fix", nil, res.Findings)
+	if err != nil {
+		t.Fatalf("a fix run that fixes everything failed: %v", err)
+	}
+	if _, ok := fixes["site.yml"]; !ok {
+		t.Errorf("no fix offered for site.yml: %v", fixes)
+	}
+	var fixable bool
+	for _, f := range marked {
+		fixable = fixable || f.Fixable
+	}
+	if !fixable {
+		t.Errorf("no finding is marked fixable: %+v", marked)
+	}
+}
+
 func TestRunFixIgnoresAReformatThatFixesNothing(t *testing.T) {
 	if !Available() {
 		t.Skip("no ansible-lint")

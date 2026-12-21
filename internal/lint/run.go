@@ -244,7 +244,8 @@ func runLint(ctx context.Context, m *Mirror, args []string) (stdout, stderr []by
 	} else if runErr != nil {
 		return nil, nil, runErr
 	}
-	if code != 0 && code != 2 {
+	// 8 is a fix run that fixed everything: no failure left, valid output.
+	if code != 0 && code != 2 && code != 8 {
 		return nil, nil, fmt.Errorf("ansible-lint failed (exit %d): %s", code, tail(errb.Bytes(), 5))
 	}
 	return out.Bytes(), errb.Bytes(), nil

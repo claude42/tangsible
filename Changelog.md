@@ -25,6 +25,7 @@
 - The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run
 - The re-run dialog of `tangsible role` no longer offers "Start with play"
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
+- `tangsible lint` no longer reports an error when a fix removes every finding of a file
 
 ## [0.7.0] - 2026-12-13
 
