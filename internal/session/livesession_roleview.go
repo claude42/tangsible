@@ -17,11 +17,13 @@ package session
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/roleview"
+	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -37,6 +39,9 @@ import (
 // opens the file under it.
 
 const roleViewHint = " ?: help  n/N: file  enter: open  esc: close tab  tab: next tab  e: edit  R: reload  r: run  q: quit "
+
+// roleViewHintTest is the same bar of a role with Molecule scenarios.
+const roleViewHintTest = " ?: help  n/N: file  enter: open  esc: close tab  tab: next tab  e: edit  R: reload  r: run  t: test  q: quit "
 
 // roleTreeHint is the tree pane's own bottom bar, short: the page beside it has the full one.
 const roleTreeHint = " n/N: move  enter: open "
@@ -67,7 +72,11 @@ func (s *liveSession) roleInit(dir, name, note string) {
 
 	tabs := uikit.NewTabbedPane()
 	tabs.SetHeaderStyle(s.chromeStyle, s.chromeColorName())
-	r.page = uikit.NewTabPage(s.app, tabs, roleViewHint)
+	hint := roleViewHint
+	if roleHasTests(dir) {
+		hint = roleViewHintTest
+	}
+	r.page = uikit.NewTabPage(s.app, tabs, hint)
 	// NewTabPage registered the search bar's own "a tab switch ends the
 	// search"; this one replaces it, so it does that too.
 	clearSearch := r.page.Search.Clear
@@ -471,6 +480,46 @@ func (s *liveSession) roleEdit() {
 	s.roleReload()
 }
 
+// roleHasTests says the role has Molecule scenarios.
+func roleHasTests(dir string) bool {
+	st, err := os.Stat(filepath.Join(dir, "molecule"))
+	return err == nil && st.IsDir()
+}
+
+// roleTest runs the role's Molecule test (tangsible test <role>, the default
+// scenario) on the real terminal and comes back to the files, as editing does.
+func (s *liveSession) roleTest() {
+	r := &s.role
+	if !roleHasTests(r.dir) {
+		r.notice = "no molecule/ directory in this role"
+		s.roleRefresh()
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		r.notice = "cannot start the test: " + err.Error()
+		s.roleRefresh()
+		return
+	}
+	dir, err := filepath.Abs(r.dir)
+	if err != nil {
+		dir = r.dir
+	}
+	s.app.Suspend(func() {
+		// Suspend leaves the alternate screen, which shows the shell's own screen
+		// until the test's TUI is up (and again before ours is back): go
+		// straight back onto a blank alternate screen so it never shows.
+		const altScreen = "\x1b[?1049h\x1b[2J\x1b[H"
+		fmt.Fprint(os.Stdout, altScreen)
+		defer fmt.Fprint(os.Stdout, altScreen)
+		cmd := exec.Command(exe, "test", dir)
+		cmd.Env = append(os.Environ(), runner.NoGateEnv+"=1")
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		_ = cmd.Run()
+	})
+	s.roleReload()
+}
+
 // handleRoleViewKey is handleKey's dispatch while the role page is frontmost.
 // The dialogs and help were served before it.
 func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
@@ -511,6 +560,9 @@ func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
 		return nil
 	case rune_ == 'R':
 		s.roleReload()
+		return nil
+	case rune_ == 't':
+		s.roleTest()
 		return nil
 	case rune_ == 'E', rune_ == 'C':
 		r.tree.SetAllExpanded(rune_ == 'E')

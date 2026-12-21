@@ -366,3 +366,42 @@ func TestE2E_Molecule_Plain(t *testing.T) {
 		}
 	}
 }
+
+// `t` in the role file view tests the role on the terminal and comes back to
+// the files when the test's own screen is left.
+func TestE2E_Molecule_RoleShortcut(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	for _, sc := range []string{"assertfail", "convergefail", "idem"} {
+		if err := os.RemoveAll(filepath.Join(project, "roles", "spikerole", "molecule", sc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s %s role spikerole -i localhost, -c local", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	bar := s.waitFor("t: test", 30*time.Second)
+	if !strings.Contains(bar, "spikerole/tasks/main.yml") {
+		t.Fatalf("not the role's files:\n%s", bar)
+	}
+	s.send("t")
+	s.waitFor("assertions", 240*time.Second)
+	s.send("q") // out of the test
+	back := s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
+	if !strings.Contains(back, "Role: spikerole") {
+		t.Errorf("not back in the role's files:\n%s", back)
+	}
+	s.send("q")
+}

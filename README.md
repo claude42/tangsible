@@ -298,6 +298,8 @@ Shows the role's files as a tree beside tabs; `tasks`, `handlers`, `defaults` an
 
 `r` runs the role through a temporary playbook (`hosts: all`). Normal Ansible options such as `-i` and `-l` select the target hosts. `q` after the run returns to the files.
 
+A role with a `molecule/` directory can be tested with `t`: it runs `tangsible test` for the role and comes back to the files.
+
 Roles can be found in the project's `roles` directory or on Ansible's configured roles path. Roles in collections can be specified as `namespace.collection.role`.
 
 `role` runs from the nearest directory above you that has an `ansible.cfg`, so it also works from inside a role's directory. Without a name it uses the role you are in. With `--here` the role must be named.

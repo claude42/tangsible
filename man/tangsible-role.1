@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-role" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
+.TH "tangsible-role" "1" "2026-12-21" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -39,6 +39,9 @@ edits the file in \fB$VISUAL\fR or \fB$EDITOR\fR, \fBR\fR reads the files again.
 role through a stub playbook (\fBhosts: all\fR) written to the current directory
 and removed when Tangsible exits.\& Narrow the target with \fB-i\fR/\fB-l\fR
 passthrough arguments.\& \fBq\fR after the run returns to the files; \fBq\fR there quits.\&
+.PP
+\fBt\fR tests a role that has a \fBmolecule/\fR directory (see \fBtangsible-test\fR(1)) and
+returns to the files afterwards.\&
 .PP
 .SH ADDITIONAL OPTIONS
 .PP

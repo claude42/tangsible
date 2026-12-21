@@ -5,6 +5,7 @@
 ### Added
 
 - `tangsible test` runs a role's Molecule test and shows the stages as a tree with asserts, failures and a summary
+- `tangsible role` tests a role with Molecule when you press `t`
 - Shell completion of tags and hosts now works from any directory in a project
 - `tangsible template` now works from any directory in a project and runs from the project directory
 - `tangsible vault` now works from any directory in a project and runs from the project directory

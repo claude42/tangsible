@@ -33,6 +33,9 @@ role through a stub playbook (*hosts: all*) written to the current directory
 and removed when Tangsible exits. Narrow the target with *-i*/*-l*
 passthrough arguments. *q* after the run returns to the files; *q* there quits.
 
+*t* tests a role that has a *molecule/* directory (see *tangsible-test*(1)) and
+returns to the files afterwards.
+
 # ADDITIONAL OPTIONS
 
 *--ee* _image_

@@ -127,6 +127,13 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 	return cmd, stdoutCh, lines, runID, nil
 }
 
+// NoGateEnv, when set, makes StartMoleculeGeneration show the TUI at once
+// instead of holding the terminal back for the first event: a test started
+// from the role file view runs on a terminal the user is looking at, which
+// would show the shell's old screen meanwhile. A run that ends without an
+// event still prints what it wrote, after the TUI.
+const NoGateEnv = "TANGSIBLE_TEST_NO_GATE"
+
 // StartMoleculeGeneration is StartFirstGeneration for `tangsible test`:
 // it spawns the test and holds the terminal back for the first event, at most
 // firstEventWait. A run that ends without any event (molecule rejecting its
@@ -145,7 +152,11 @@ func StartMoleculeGeneration(roleDir string, args []string, procH *ProcHandle, c
 	}
 	var first StreamItem
 	var ok bool
-	timer := time.NewTimer(firstEventWait)
+	wait := firstEventWait
+	if os.Getenv(NoGateEnv) != "" {
+		wait = 0
+	}
+	timer := time.NewTimer(wait)
 	select {
 	case first, ok = <-stdoutCh:
 		timer.Stop()

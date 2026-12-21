@@ -272,9 +272,13 @@ affected. Before anything runs, `planMolecule` fails (status 2) when no scenario
 has the platform (a typo must not be an empty, green run), and when the one
 scenario of a single-role test lacks it.
 
+`t` in the role file view runs `tangsible test <role>` (default scenario) in
+`app.Suspend`, on the real terminal, and re-reads the files afterwards. A role
+without `molecule/` ignores it with a notice; the bottom bar offers it only to
+roles that have one.
+
 Not built:
 
-- The `role` shortcuts.
 - For all roles: `--fail-fast`, several roles as arguments, re-running only the
   failed scenarios, `r` on a single scenario's row, collapsing a scenario's
   rows.

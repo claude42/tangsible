@@ -136,7 +136,9 @@ active search first). `/` searches the tab (`n`/`N` step through matches),
 `y` copies it, `e` edits the file in `$VISUAL`/`$EDITOR` at the first line on
 screen, `R` reads the files and the tree again, `E`/`C` open/close every
 directory, `?`/F1 help. `r` opens the re-run dialog (no "Start with play");
-confirming it runs the role. `q` after the run returns to the files, `q`
+confirming it runs the role. `t` tests the role (`tangsible test <role>`, its
+default scenario) on the terminal and returns to the files; only a role with a
+`molecule/` directory offers it. `q` after the run returns to the files, `q`
 there quits; Ctrl-C quits.
 
 ## Lint (`tangsible lint`)
