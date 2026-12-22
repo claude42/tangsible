@@ -77,8 +77,20 @@ func TestEnterProjectRoot(t *testing.T) {
 	})
 	t.Run("a verb that does not move", func(t *testing.T) {
 		in := []string{"web"}
-		if args, to := Enter(config.VerbLint, in, sub, home); to != "" || !reflect.DeepEqual(args, in) {
+		if args, to := Enter(config.VerbVersion, in, sub, home); to != "" || !reflect.DeepEqual(args, in) {
 			t.Errorf("got %q, %q; want no move", args, to)
+		}
+	})
+	t.Run("lint: where you stand is the scope", func(t *testing.T) {
+		rel, _ := filepath.Rel(proj, sub)
+		args, to := Enter(config.VerbLint, nil, sub, home)
+		if to != proj || !reflect.DeepEqual(args, []string{filepath.ToSlash(rel)}) {
+			t.Errorf("no files: got %q, %q; want the directory", args, to)
+		}
+		args, to = Enter(config.VerbLint, []string{"--ee", "img", "a.yml", "../b.yml"}, sub, home)
+		want := []string{"--ee", "img", filepath.Join(rel, "a.yml"), "b.yml"}
+		if to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("files: got %q, %q; want %q", args, to, want)
 		}
 	})
 	t.Run("vault: a file that is not there yet", func(t *testing.T) {

@@ -76,7 +76,7 @@ The verb *run* is optional: an invocation whose first argument is not a verb is 
 
 # PROJECT DIRECTORY
 
-Every verb except *lint*, *ee*, *version* and *help* runs from the project
+Every verb except *ee*, *version* and *help* runs from the project
 directory: the nearest directory, starting at the current one and going up,
 that has an *ansible.cfg*. A world-writable directory never counts, and neither
 does your home directory or anything above it. Without an *ansible.cfg* above,

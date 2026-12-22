@@ -187,7 +187,7 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible ee push` | Push configured image tags to their registries |
 | `tangsible ee inspect` | Look inside an execution-environment image |
 
-Every command except `lint` and `ee` runs from the project directory: the nearest directory, starting at the current one and going up, that has an `ansible.cfg`. So `tangsible run ../site.yml` works from any subdirectory, and the project's inventory, settings and history are found. Paths you type are taken from where you stand, and the top bar names the project. Without an `ansible.cfg` above you nothing changes. `--here`, or `TANGSIBLE_HERE=1`, stays in the current directory instead.
+Every command except `ee` runs from the project directory: the nearest directory, starting at the current one and going up, that has an `ansible.cfg`. So `tangsible run ../site.yml` works from any subdirectory, and the project's inventory, settings and history are found. Paths you type are taken from where you stand, and the top bar names the project. Without an `ansible.cfg` above you nothing changes. `--here`, or `TANGSIBLE_HERE=1`, stays in the current directory instead.
 
 ## Run and debug playbooks
 
@@ -338,7 +338,7 @@ A variable that is undefined doesn't stop the render: the rest of the template i
 tangsible lint [--ee <image> | --no-ee] [<file or directory> ...]
 ```
 
-Shows the YAML files of the current directory in a tree. A `✗` marks a file that has `ansible-lint` findings, and a red or yellow chevron a directory with such files. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
+Shows the YAML files of the project in a tree; started in a subdirectory it shows only that directory. A `✗` marks a file that has `ansible-lint` findings, and a red or yellow chevron a directory with such files. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
 
 When `ansible-lint --fix` would fix a finding in a file, the file page has a Fix tab with the diff, and `F` applies it. Nothing changes before that. `[lint] fix` in `config.toml` limits what is fixed.
 

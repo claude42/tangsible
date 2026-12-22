@@ -18,7 +18,9 @@ v1 does not use `--fix`; the Fix tab below adds it as a preview the user applies
 
 ### Tree
 
-* The root is the current directory. Directories expand and collapse.
+* The root is the project root (`ProjectRoot.md`): lint moves there, and the
+  directory you stand in is the scope when no file is named. Directories expand
+  and collapse.
 * Skipped: `.git`, `.ansible`, `.tangsible`, paths ignored by `.gitignore`
   (inside a git work tree the file list comes from `git ls-files`), and the
   paths ansible-lint reports as excluded (its `exclude_paths`).

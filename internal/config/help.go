@@ -45,7 +45,7 @@ var VerbHelpTable = []VerbInfo{
 	{VerbEE, "tangsible ee <init | verify | build | push | inspect> [options ...] [playbook.yml | image]\ntangsible ee init [-f file] [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core version] [--python-requirements file] [-t tag ...] [playbook.yml]\ntangsible ee verify [-f file] [--keep] [--no-cache] [--show-output] [ansible-playbook options ...] [playbook.yml]\ntangsible ee build [-f file] [-t tag ...] [--no-cache] [--show-output]\ntangsible ee push [-f file] [-y | --yes]\ntangsible ee inspect [--base image] [--no-playbook] [image] [playbook.yml]", "draft an execution-environment.yml from a playbook, check it, build it, push it, or inspect an image"},
 	{VerbDebug, "tangsible debug [--here] [--ee image | --no-ee] [ansible-playbook options ...] [playbook.yml]", "step through a playbook, set breakpoints, watch variables"},
 	{VerbView, "tangsible view [--here] [--ee image | --no-ee] [ansible-playbook options ...] [playbook.yml]", "browse a playbook's plays and tasks without running anything"},
-	{VerbLint, "tangsible lint [--ee image | --no-ee] [file ...]", "lint a project's YAML files with ansible-lint and browse the findings"},
+	{VerbLint, "tangsible lint [--ee image | --no-ee] [file | directory ...]", "lint a project's YAML files with ansible-lint and browse the findings"},
 	{VerbTest, "tangsible test [--plain] [--junit file] [--step step] [-s scenario] [-p platform] [molecule test options ...] [role]", "run a role's Molecule test and browse the results"},
 	{VerbVersion, "tangsible version", "print version information about tangsible and the components it uses"},
 	{VerbHelp, "tangsible help [verb]", "list all verbs, or show one verb's synopsis"},

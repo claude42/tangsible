@@ -3,7 +3,7 @@
 Status: being built step by step (2026-12-20). `role`, `template`, `vault`,
 `host`, `hosts`, `inventory` and `revisit` do this so far (`Tangsible role.md`,
 "The project root"; the other verbs' docs, "Project root"), and so do `run`,
-`rerun`, `debug` and `view`: every verb of the table except `lint` and `ee`. Built: the shared step (`session/projectroot.go`,
+`rerun`, `debug` and `view`: every verb of the table except `ee`. Built: the shared step (`session/projectroot.go`,
 `projectVerbs`), paths relative to the root (`config.RebaseArgs`), the
 world-writable rule, the opt-out as `--here` and `TANGSIBLE_HERE` (5). Not
 built: the `find_project_root` setting,
@@ -51,7 +51,7 @@ there. The walk (`rolepath.ProjectRoot`) already exists.
 | `vault` | yes | `-a` needs the project to know which files to take; the vault password file is configured there |
 | `host`, `hosts`, `inventory` | yes | the inventory |
 | `revisit` | yes | the history in `.tangsible/runs` |
-| `lint` | **no** | here the current directory is the *scope*, not only a config location: linting from `roles/foo` means that role. A move would lint the project. ansible-lint also finds its own configuration upwards. A later variant could move to the root and keep the old directory as the scope; that changes what the tree shows, so it is a separate step |
+| `lint` | yes | the directory you stand in stays the *scope*: with no file named it becomes the one directory to lint (`lintPaths`), so `tangsible lint` in `roles/foo` lints that role, from the root. A lint of the directory alone copied only that directory, so a role named by its path (`roles/foo` in `tests/test.yml`), `ansible.cfg` or a config above it were not there. The tree shows paths relative to the root |
 | `ee init/build/verify/push/inspect` | **no** | they work with `execution-environment.yml` in the current directory: a different notion of project root |
 | `version`, `help`, `__complete`'s own parts | no | nothing to find; but see "Completion" |
 
@@ -174,8 +174,9 @@ top bar. It is the code `role` has today (`enterRoleProject`, `RebaseArgs`,
 
 ## Open questions
 
-1. ~~`lint`~~: stays as it is, the current directory is its scope (decided
-   2026-12-20).
+1. ~~`lint`~~: moves to the root, the directory stood in stays the scope
+   (first decided 2026-12-20 to stay; changed 2026-12-22 after a role lint
+   from inside the role could not find `roles/vhs`).
 2. ~~`rerun` in a directory with its own `.tangsible/state.toml`~~: stays put
    (decided 2026-12-20; `projectroot.Enter`, `hasOwnHistory`). A history is a
    marker of a project too: a directory used on its own, for instance with

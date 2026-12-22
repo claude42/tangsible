@@ -46,6 +46,32 @@ var projectVerbs = map[config.Verb]func(args []string, cwd, root string) []strin
 	config.VerbHost:      positionalPaths(1), // the host is the first; the playbook the second
 	config.VerbHosts:     positionalPaths(0), // the playbook
 	config.VerbInventory: positionalPaths(0),
+	config.VerbLint:      lintPaths,
+}
+
+// lintPaths rebases lint's files and directories. Where the user stands is the
+// scope of the lint, so with none named the directory itself is the one:
+// tangsible lint in roles/foo lints that role, run from the project root.
+func lintPaths(args []string, cwd, root string) []string {
+	out := make([]string, 0, len(args)+1)
+	named := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--ee" && i+1 < len(args): // its value is an image
+			out = append(out, a, args[i+1])
+			i++
+		case strings.HasPrefix(a, "-"):
+			out = append(out, a)
+		default:
+			named = true
+			out = append(out, config.RebaseTyped(a, cwd, root))
+		}
+	}
+	if !named {
+		out = append(out, config.RebaseTyped(".", cwd, root))
+	}
+	return out
 }
 
 // positionalPaths rebases the options' paths and the given positional

@@ -11,7 +11,7 @@ tangsible-lint - lint a project's YAML files with ansible-lint and browse the fi
 # DESCRIPTION
 
 *lint* runs *ansible-lint*(1) over the YAML files (names ending in .yml or .yaml) below the
-current directory and shows them as a tree. With _file_ arguments it lints
+project directory (see *tangsible*(1)) and shows them as a tree. Started in a subdirectory, it lints that directory. With _file_ arguments it lints
 only those files and shows only them; a _directory_ lints the files below it, leaving out what the project excludes.
 
 Files in *.git*, *.ansible* and *.tangsible*, files ignored by git, and paths

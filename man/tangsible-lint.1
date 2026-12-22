@@ -18,7 +18,7 @@ tangsible-lint - lint a project'\&s YAML files with ansible-lint and browse the 
 .SH DESCRIPTION
 .PP
 \fBlint\fR runs \fBansible-lint\fR(1) over the YAML files (names ending in .\&yml or .\&yaml) below the
-current directory and shows them as a tree.\& With \fIfile\fR arguments it lints
+project directory (see \fBtangsible\fR(1)) and shows them as a tree.\& Started in a subdirectory, it lints that directory.\& With \fIfile\fR arguments it lints
 only those files and shows only them; a \fIdirectory\fR lints the files below it, leaving out what the project excludes.\&
 .PP
 Files in \fB.\&git\fR, \fB.\&ansible\fR and \fB.\&tangsible\fR, files ignored by git, and paths
