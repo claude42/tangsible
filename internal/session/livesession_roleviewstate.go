@@ -47,7 +47,7 @@ type roleViewState struct {
 	syncing     bool   // guards the tabs' change callback while they are refilled
 	notice      string // a problem to show in the footer until the next key
 
-	testScenario, testStep string // what the step dialog last ran: it starts on them, T runs the scenario
+	testScenario, testStep, testPlatform string // what the step dialog last ran: it starts on them, T runs the scenario
 }
 
 // roleTab is one open file.

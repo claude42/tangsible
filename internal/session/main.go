@@ -19,7 +19,6 @@
 package session
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"os/exec"
@@ -646,6 +645,11 @@ func Main(build BuildInfo) {
 		Debug:    plan.debug,
 	})
 
+	// A test started from the role view stays on its own screen when it has no
+	// event to show (syntax, a step without a playbook): the status row says how
+	// it ended and q returns. Printing after the screen closed would have to
+	// wait for a key on the bare terminal, which is not worth the risk.
+	keepEventlessScreen := plan.sourceRoot != "" && os.Getenv(runner.NoGateEnv) != ""
 	runDone := make(chan struct{})
 	if plan.pending != nil {
 		if plan.pending.Waiting {
@@ -657,7 +661,7 @@ func Main(build BuildInfo) {
 			apply = plan.pending.Adopt(apply)
 			go func() {
 				runGeneration(plan.pending.Cmd, plan.pending.StdoutCh, plan.pending.StderrLines, plan.pending.OutLog, plan.pending.RunID)
-				if plan.pending.NoEvents() && !quitting.Load() {
+				if plan.pending.NoEvents() && !quitting.Load() && !keepEventlessScreen {
 					quitting.Store(true)
 					stopAppUntil(app, runDone)
 				}
@@ -719,16 +723,11 @@ func Main(build BuildInfo) {
 		}
 	}
 
-	if plan.pending.NoEvents() && termination.Signal() == 0 {
+	if plan.pending.NoEvents() && termination.Signal() == 0 && !keepEventlessScreen {
 		plan.pending.PrintCaptured()
 		if plan.sourceRoot != "" && len(all) > 0 {
 			last := all[len(all)-1]
 			reportEventlessStep(os.Stderr, plan.moleculeArgs, last.ExitCode, last.ChildStderr)
-			if os.Getenv(runner.NoGateEnv) != "" {
-				// Started from the role view: the screen is about to come back.
-				fmt.Fprint(os.Stderr, "Press Enter to return ")
-				_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
-			}
 		}
 	}
 

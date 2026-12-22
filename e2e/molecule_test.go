@@ -431,10 +431,13 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 
 	s.send("t")
 	dlg := s.waitFor("Test the role", 5*time.Second)
-	for _, want := range []string{"converge", "idempotence", "Scenario: default"} {
+	for _, want := range []string{"converge", "idempotence", "Scenario:   default"} {
 		if !strings.Contains(dlg, want) {
 			t.Errorf("dialog lacks %q:\n%s", want, dlg)
 		}
+	}
+	if strings.Contains(dlg, "Platform:") {
+		t.Errorf("a role with one platform has no platform field:\n%s", dlg)
 	}
 	// The scenario field completes the role's scenarios.
 	s.send("Tab")
@@ -470,8 +473,98 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	s.waitFor("Completed", 240*time.Second)
 	s.send("q")
 	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
+
+	// A step that sends no event keeps its screen, says how it ended, and q
+	// comes back to the files.
+	s.send("t")
+	s.waitFor("Test the role", 5*time.Second)
+	s.send("s")
+	s.waitFor("Test completed successfully", 120*time.Second)
+	s.send("q")
+	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
 	if out, _ := exec.Command("podman", "ps", "-a", "--format", "{{.Names}}").Output(); strings.Contains("\n"+string(out), "\ninstance\n") {
 		t.Errorf("destroy left the instance:\n%s", out)
 	}
 	s.send("q")
+}
+
+// A role with several platforms gets a platform field in the step dialog,
+// which completes them and refuses one the scenario lacks.
+func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	if err := exec.Command("podman", "image", "exists", "localhost/debian-python:13").Run(); err != nil {
+		t.Skip("image localhost/debian-python:13 not available")
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, "localhost/debian-python:13")
+	multi := filepath.Join(project, "roles", "spikerole", "molecule", "multi")
+	if err := os.MkdirAll(multi, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"converge.yml", "verify.yml"} {
+		data, err := os.ReadFile(filepath.Join(project, "roles", "spikerole", "molecule", "default", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(multi, f), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := "---\ndriver:\n  name: podman\nplatforms:\n" +
+		"  - name: tsg-alpha\n    image: localhost/debian-python:13\n    pre_build_image: true\n" +
+		"  - name: tsg-beta\n    image: localhost/debian-python:13\n    pre_build_image: true\n"
+	if err := os.WriteFile(filepath.Join(multi, "molecule.yml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = exec.Command("podman", "rm", "-f", "tsg-alpha", "tsg-beta").Run() })
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s %s role spikerole -i localhost, -c local", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	s.waitFor("t: test steps", 30*time.Second)
+
+	s.send("t")
+	if dlg := s.waitFor("Platform:", 5*time.Second); !strings.Contains(dlg, "Scenario:   default") {
+		t.Errorf("dialog:\n%s", dlg)
+	}
+	// The scenario multi (Tab: platform, scenario), then its platforms are
+	// offered while typing.
+	s.send("Tab")
+	s.send("Tab")
+	s.send("C-u")
+	s.send("multi")
+	s.send("Tab") // the steps
+	s.send("Tab") // the platform
+	s.send("b")
+	s.waitFor("tsg-beta", 5*time.Second)
+	s.send("C-u")
+	s.send("nope")
+	s.send("Tab") // the scenario
+	s.send("Tab") // the steps
+	s.send("Enter")
+	s.waitFor("no platform \"nope\" in multi", 5*time.Second)
+
+	// Only the test step takes a platform: Molecule's other steps have no -p.
+	s.send("Tab")
+	s.send("C-u")
+	s.send("tsg-alpha")
+	s.send("Tab")
+	s.send("Tab")
+	s.send("c")
+	s.waitFor("only the test step takes a platform", 5*time.Second)
+
+	// The test runs on that platform alone.
+	s.send("t")
+	done := s.waitFor("Test completed successfully", 240*time.Second)
+	if strings.Contains(done, "tsg-beta") {
+		t.Errorf("the other platform ran too:\n%s", done)
+	}
+	if !strings.Contains(done, "tsg-alpha") {
+		t.Errorf("the platform did not run:\n%s", done)
+	}
+	s.send("q")
+	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
 }

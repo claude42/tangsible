@@ -47,11 +47,41 @@ func TestStepEntries(t *testing.T) {
 }
 
 func TestStepLabelUnderlinesTheHotkey(t *testing.T) {
-	for name, want := range map[string]string{"converge": "[::u]c[::-]onverge", "create": "c[::u]r[::-]eate", "dependency": "d[::u]e[::-]pendency", "test": "[::u]t[::-]est"} {
+	for name, want := range map[string]string{"converge": "[::u]c[::U]onverge", "create": "c[::u]r[::U]eate", "dependency": "d[::u]e[::U]pendency", "test": "[::u]t[::U]est"} {
 		for _, e := range stepEntries {
 			if e.name == name && stepLabel(e) != want {
 				t.Errorf("label of %s = %q, want %q", name, stepLabel(e), want)
 			}
 		}
+	}
+}
+
+func TestStepRowText(t *testing.T) {
+	get := func(name string) stepEntry {
+		for _, e := range stepEntries {
+			if e.name == name {
+				return e
+			}
+		}
+		t.Fatal(name)
+		return stepEntry{}
+	}
+	for _, c := range []struct {
+		step string
+		seq  []string
+		want string
+	}{
+		{"converge", nil, "role applied"},
+		{"converge", []string{"create", "converge"}, "role applied: create → converge"},
+		{"verify", []string{"verify"}, "assertions pass"},
+		{"test", []string{"destroy", "create"}, "everything, then destroyed"},
+	} {
+		if got := stepRowText(get(c.step), c.seq); got != c.want {
+			t.Errorf("%s %v: %q, want %q", c.step, c.seq, got, c.want)
+		}
+	}
+	long := stepRowText(get("destroy"), []string{"dependency", "cleanup", "destroy", "a", "b", "c", "d", "e"})
+	if n := len([]rune(long)); n > stepTextWidth || !strings.HasSuffix(long, "…") {
+		t.Errorf("a long row is cut to %d characters: %q (%d)", stepTextWidth, long, n)
 	}
 }

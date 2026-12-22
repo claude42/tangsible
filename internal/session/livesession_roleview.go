@@ -489,9 +489,9 @@ func roleHasTests(dir string) bool {
 // roleTestStep runs a Molecule step of the role (tangsible test --step <step>
 // -s <scenario> <role>; "test" for the whole test) on the real terminal and
 // comes back to the files, as editing does.
-func (s *liveSession) roleTestStep(step, scenario string) {
+func (s *liveSession) roleTestStep(step, scenario, platform string) {
 	r := &s.role
-	r.testStep, r.testScenario = step, scenario
+	r.testStep, r.testScenario, r.testPlatform = step, scenario, platform
 	if !roleHasTests(r.dir) {
 		r.notice = "no molecule/ directory in this role"
 		s.roleRefresh()
@@ -520,6 +520,9 @@ func (s *liveSession) roleTestStep(step, scenario string) {
 		}
 		if scenario != "" && scenario != "default" {
 			args = append(args, "-s", scenario)
+		}
+		if platform != "" {
+			args = append(args, "-p", platform)
 		}
 		cmd := exec.Command(exe, append(args, dir)...)
 		cmd.Env = append(os.Environ(), runner.NoGateEnv+"=1")
@@ -574,7 +577,7 @@ func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
 		s.openStepDialog()
 		return nil
 	case rune_ == 'T':
-		s.roleTestStep("test", r.testScenario)
+		s.roleTestStep("test", r.testScenario, "")
 		return nil
 	case rune_ == 'E', rune_ == 'C':
 		r.tree.SetAllExpanded(rune_ == 'E')

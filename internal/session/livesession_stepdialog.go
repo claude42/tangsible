@@ -38,15 +38,15 @@ type stepEntry struct {
 // stepEntries are the dialog's lines. The keys are distinct; c is converge
 // and r is cReate, e dEpendency, as the first letters collide.
 var stepEntries = []stepEntry{
-	{"test", 't', "the whole sequence"},
-	{"dependency", 'e', "install the role's dependencies"},
-	{"syntax", 's', "check the syntax"},
-	{"create", 'r', "create the instance"},
-	{"prepare", 'p', "prepare the instance"},
-	{"converge", 'c', "apply the role"},
-	{"idempotence", 'i', "apply again: nothing may change"},
-	{"verify", 'v', "run the assertions"},
-	{"destroy", 'd', "remove the instance"},
+	{"test", 't', "everything, then destroyed"},
+	{"dependency", 'e', "dependencies installed"},
+	{"syntax", 's', "syntax checked"},
+	{"create", 'r', "instance created"},
+	{"prepare", 'p', "instance prepared"},
+	{"converge", 'c', "role applied"},
+	{"idempotence", 'i', "second run changes nothing"},
+	{"verify", 'v', "assertions pass"},
+	{"destroy", 'd', "instance removed"},
 }
 
 // stepLabel is the step's name with its hotkey letter underlined.
@@ -55,18 +55,36 @@ func stepLabel(e stepEntry) string {
 	if i < 0 {
 		return e.name
 	}
-	return e.name[:i] + "[::u]" + string(e.key) + "[::-]" + e.name[i+1:]
+	return e.name[:i] + "[::u]" + string(e.key) + "[::U]" + e.name[i+1:]
 }
 
-// stepDialogText is the list of steps, row sel highlighted.
-func stepDialogText(sel int, highlight bool) string {
+// stepRowText is a row's description: what the step reaches and, when it runs
+// more than itself, the actions of the scenario's own sequence for it.
+func stepRowText(e stepEntry, seq []string) string {
+	text := e.what
+	if e.name != "test" && len(seq) > 0 && !(len(seq) == 1 && seq[0] == e.name) {
+		text += ": " + strings.Join(seq, " → ")
+	}
+	if r := []rune(text); len(r) > stepTextWidth {
+		text = string(r[:stepTextWidth-1]) + "…"
+	}
+	return text
+}
+
+// stepTextWidth is the room for a row's description.
+const stepTextWidth = 49
+
+// stepDialogText is the list of steps, row sel highlighted; seqs are the
+// sequences found so far, by command.
+func stepDialogText(sel int, highlight bool, seqs map[string][]string) string {
 	var b strings.Builder
 	for i, e := range stepEntries {
 		pad := strings.Repeat(" ", 12-len(e.name))
-		line := " " + stepLabel(e) + pad + e.what
+		what := tview.Escape(stepRowText(e, seqs[e.name]))
+		line := " " + stepLabel(e) + pad + what
 		if i == sel && highlight {
-			visible := 1 + 12 + len(e.what)
-			line = fmt.Sprintf("[%s:%s]%s%s[-:-]", uikit.SelectedRowTextColor, uikit.SelectedRowBackgroundColor, line, strings.Repeat(" ", max(0, 52-visible)))
+			visible := 1 + 12 + len([]rune(stepRowText(e, seqs[e.name])))
+			line = fmt.Sprintf("[%s:%s]%s%s[-:-]", uikit.SelectedRowTextColor, uikit.SelectedRowBackgroundColor, line, strings.Repeat(" ", max(0, stepTextWidth+13-visible)))
 		}
 		b.WriteString(line)
 		if i < len(stepEntries)-1 {
@@ -91,17 +109,61 @@ type stepDialogState struct {
 	open        bool
 	built       bool
 	flex        *tview.Flex
-	list        *tview.TextView
+	top         *tview.TextView // the first step (test), above the platform field
+	list        *tview.TextView // the other steps
 	field       *tview.InputField
+	platField   *tview.InputField // the platform field; in the box only when the role has several platforms
 	hint        *tview.TextView
 	sel         int
-	inField     bool
+	inField     bool // the keys are in the scenario field
+	inPlat      bool // ... or in the platform field
 	acDismissed bool
 	scenarios   []string
+	platforms   []string // the platforms of all the scenarios
+	showPlat    bool
+	roleDir     string
 	notice      string
+	// seqs are the sequences Molecule reported, by scenario and command;
+	// asked marks the scenarios whose sequences were asked for already.
+	seqs  map[string]map[string][]string
+	asked map[string]bool
 }
 
-const stepDialogHint = " Enter/key: run  Tab: scenario  Esc: close "
+// current is the scenario the field names, "" if it is none of the role's.
+func (d *stepDialogState) current() string {
+	name := strings.TrimSpace(d.field.GetText())
+	if name == "" {
+		return "default"
+	}
+	return name
+}
+
+// active is the field the keys are in, nil in the list of steps.
+func (d *stepDialogState) active() *tview.InputField {
+	switch {
+	case d.inField:
+		return d.field
+	case d.inPlat:
+		return d.platField
+	}
+	return nil
+}
+
+// platformChoices are the platforms to offer: those of the scenario the field
+// names, or all of the role's when they can't be told.
+func (d *stepDialogState) platformChoices() []string {
+	if names, known := molecule.Platforms(d.roleDir, d.current()); known && len(names) > 0 {
+		return names
+	}
+	return d.platforms
+}
+
+// stepFieldWidth is the width of the two input fields: the box's inside
+// (66 - 2 for the border) less the label (13) less two, so that the field
+// stops short of the border.
+const stepFieldWidth = 66 - 2 - 13 - 2
+
+const stepDialogHint = " Enter/key: run  Tab: fields  Esc: close "
 
 // build creates the dialog's widgets once.
 func (d *stepDialogState) build(s *liveSession) {
@@ -109,9 +171,13 @@ func (d *stepDialogState) build(s *liveSession) {
 		return
 	}
 	d.built = true
+	d.seqs = map[string]map[string][]string{}
+	d.asked = map[string]bool{}
+	d.top = tview.NewTextView().SetDynamicColors(true)
+	d.top.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 	d.list = tview.NewTextView().SetDynamicColors(true)
 	d.list.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	d.field = tview.NewInputField().SetLabel(" Scenario: ")
+	d.field = tview.NewInputField().SetLabel(" Scenario:   ").SetFieldWidth(stepFieldWidth)
 	uikit.StyleInputField(d.field)
 	d.field.SetLabelColor(tcell.GetColor(uikit.StandardTextColor))
 	uikit.StyleAutocomplete(d.field)
@@ -125,18 +191,62 @@ func (d *stepDialogState) build(s *liveSession) {
 			d.acDismissed = true
 			return true
 		})
-	d.field.SetChangedFunc(func(string) { d.acDismissed = false; d.notice = ""; d.drawHint() })
+	d.field.SetChangedFunc(func(string) {
+		d.acDismissed = false
+		d.notice = ""
+		d.drawHint()
+		s.askSequences()
+		d.drawList()
+	})
+	d.platField = tview.NewInputField().SetLabel(" Platform:   ").SetFieldWidth(stepFieldWidth)
+	uikit.StyleInputField(d.platField)
+	d.platField.SetLabelColor(tcell.GetColor(uikit.StandardTextColor))
+	uikit.StyleAutocomplete(d.platField)
+	d.platField.SetAutocompleteFunc(func(text string) []string {
+		choices := d.platformChoices()
+		if strings.TrimSpace(text) == "" {
+			return choices
+		}
+		return uikit.MatchSingleValue(choices, text)
+	}).
+		SetAutocompleteUseTags(false).
+		SetAutocompletedFunc(func(text string, index, source int) bool {
+			if source == tview.AutocompletedNavigate {
+				return false
+			}
+			d.platField.SetText(text)
+			d.acDismissed = true
+			return true
+		})
+	d.platField.SetChangedFunc(func(string) {
+		d.acDismissed = false
+		d.notice = ""
+		d.drawHint()
+	})
 	d.hint = tview.NewTextView().SetDynamicColors(true)
 	d.hint.SetTextColor(tcell.GetColor(uikit.NothingReportedColor))
-	d.flex = tview.NewFlex().SetDirection(tview.FlexRow).
+	d.flex = tview.NewFlex().SetDirection(tview.FlexRow)
+	d.flex.SetBorder(true).SetBorderColor(tcell.GetColor(uikit.DialogBorderColor)).
+		SetTitleColor(tcell.GetColor(uikit.StandardTextColor)).SetTitle(" Test the role ")
+}
+
+// layout fills the box: the platform field is in it only for a role with
+// several platforms, and the page is put in again with the height that gives.
+func (d *stepDialogState) layout(s *liveSession) {
+	d.flex.Clear().
 		AddItem(tview.NewBox(), 1, 0, false).
-		AddItem(d.list, len(stepEntries), 0, false).
+		AddItem(d.top, 1, 0, false)
+	height := len(stepEntries) + 6
+	if d.showPlat {
+		d.flex.AddItem(d.platField, 1, 0, false).
+			AddItem(tview.NewBox(), 1, 0, false)
+		height += 2
+	}
+	d.flex.AddItem(d.list, len(stepEntries)-1, 0, false).
 		AddItem(tview.NewBox(), 1, 0, false).
 		AddItem(d.field, 1, 0, true).
 		AddItem(d.hint, 1, 0, false)
-	d.flex.SetBorder(true).SetBorderColor(tcell.GetColor(uikit.DialogBorderColor)).
-		SetTitleColor(tcell.GetColor(uikit.StandardTextColor)).SetTitle(" Test the role ")
-	s.pages.AddPage("teststep", uikit.CenteredModal(d.flex, 56, len(stepEntries)+6), true, false)
+	s.pages.AddPage("teststep", uikit.CenteredModal(d.flex, 66, height), true, false)
 }
 
 // match is the scenario field's autocompletion: all scenarios for an empty
@@ -149,7 +259,9 @@ func (d *stepDialogState) match(text string) []string {
 }
 
 func (d *stepDialogState) drawList() {
-	d.list.SetText(stepDialogText(d.sel, !d.inField))
+	first, rest, _ := strings.Cut(stepDialogText(d.sel, d.active() == nil, d.seqs[d.current()]), "\n")
+	d.top.SetText(first)
+	d.list.SetText(rest)
 }
 
 func (d *stepDialogState) drawHint() {
@@ -157,8 +269,12 @@ func (d *stepDialogState) drawHint() {
 		d.hint.SetText(fmt.Sprintf(" [%s]%s[-]", uikit.OutcomeFailedColor, tview.Escape(d.notice)))
 		return
 	}
+	if d.inPlat {
+		d.hint.SetText(" Empty: all. Only the test step takes one.  Esc: close ")
+		return
+	}
 	if d.inField {
-		d.hint.SetText(" Enter/Tab: back to the steps  Esc: close ")
+		d.hint.SetText(" Enter/Tab: next  Esc: close ")
 		return
 	}
 	d.hint.SetText(stepDialogHint)
@@ -166,7 +282,20 @@ func (d *stepDialogState) drawHint() {
 
 // autocompleteOpen: the field's drop-down is showing.
 func (d *stepDialogState) autocompleteOpen() bool {
-	return d.inField && !d.acDismissed && len(d.match(d.field.GetText())) > 0
+	if d.acDismissed {
+		return false
+	}
+	switch {
+	case d.inField:
+		return len(d.match(d.field.GetText())) > 0
+	case d.inPlat:
+		text := d.platField.GetText()
+		if strings.TrimSpace(text) == "" {
+			return len(d.platformChoices()) > 0
+		}
+		return len(uikit.MatchSingleValue(d.platformChoices(), text)) > 0
+	}
+	return false
 }
 
 // openStepDialog shows the dialog for the role in the file view.
@@ -179,7 +308,16 @@ func (s *liveSession) openStepDialog() {
 		return
 	}
 	d.build(s)
+	d.roleDir = r.dir
 	d.scenarios = molecule.Scenarios(r.dir)
+	d.platforms = molecule.RolePlatforms(r.dir, d.scenarios)
+	d.showPlat = molecule.HasSeveralPlatforms(r.dir, d.scenarios)
+	d.layout(s)
+	platform := r.testPlatform
+	if !contains(d.platforms, platform) {
+		platform = ""
+	}
+	d.platField.SetText(platform)
 	scenario := r.testScenario
 	if scenario == "" {
 		scenario = "default"
@@ -188,7 +326,7 @@ func (s *liveSession) openStepDialog() {
 		}
 	}
 	d.field.SetText(scenario)
-	d.sel, d.inField, d.acDismissed, d.notice = 0, false, true, ""
+	d.sel, d.inField, d.inPlat, d.acDismissed, d.notice = 0, false, false, true, ""
 	for i, e := range stepEntries {
 		if e.name == r.testStep {
 			d.sel = i
@@ -197,26 +335,48 @@ func (s *liveSession) openStepDialog() {
 	d.drawList()
 	d.drawHint()
 	d.open = true
+	s.askSequences()
 	s.pages.ShowPage("teststep")
 	s.app.SetFocus(d.list)
 }
 
-// focusStepField moves the keys to the scenario field.
-func (s *liveSession) focusStepField() {
+// focusStep moves the keys to the list (0), the scenario field (1) or the
+// platform field (2).
+func (s *liveSession) focusStep(where int) {
 	d := &s.stepDlg
-	d.inField, d.acDismissed = true, true // text that is there was not typed just now
+	d.inField, d.inPlat = where == 1, where == 2
+	d.acDismissed = true // text that is there was not typed just now
 	d.drawList()
 	d.drawHint()
-	s.app.SetFocus(d.field)
+	switch where {
+	case 1:
+		s.app.SetFocus(d.field)
+	case 2:
+		s.app.SetFocus(d.platField)
+	default:
+		s.app.SetFocus(d.list)
+	}
 }
 
-// focusStepList moves the keys back to the steps.
-func (s *liveSession) focusStepList() {
-	d := &s.stepDlg
-	d.inField = false
-	d.drawList()
-	d.drawHint()
-	s.app.SetFocus(d.list)
+// stepFocusNext is where Tab (dir 1) or Shift-Tab (dir -1) goes from here.
+func (d *stepDialogState) stepFocusNext(dir int) int {
+	order := []int{0, 1}
+	if d.showPlat {
+		order = []int{0, 2, 1} // as the fields stand: platform above scenario
+	}
+	cur := 0
+	switch {
+	case d.inField:
+		cur = 1
+	case d.inPlat:
+		cur = 2
+	}
+	for i, w := range order {
+		if w == cur {
+			return order[(i+dir+len(order))%len(order)]
+		}
+	}
+	return 0
 }
 
 // runStep closes the dialog and runs the step on the chosen scenario, unless
@@ -229,8 +389,23 @@ func (s *liveSession) runStep(e stepEntry) {
 		d.drawHint()
 		return
 	}
+	platform := ""
+	if d.showPlat {
+		platform = strings.TrimSpace(d.platField.GetText())
+	}
+	if platform != "" && e.name != "test" {
+		d.notice = "only the test step takes a platform"
+		d.drawHint()
+		return
+	}
+	if platform != "" && !molecule.HasPlatform(d.roleDir, d.current(), platform) {
+		have, _ := molecule.Platforms(d.roleDir, d.current())
+		d.notice = fmt.Sprintf("no platform %q in %s (have: %s)", platform, d.current(), strings.Join(have, ", "))
+		d.drawHint()
+		return
+	}
 	s.closeDialogs()
-	s.roleTestStep(e.name, scenario)
+	s.roleTestStep(e.name, scenario, platform)
 }
 
 // handleStepDialogKey: the keys of the open dialog. In the list the hotkeys
@@ -241,15 +416,17 @@ func (s *liveSession) handleStepDialogKey(event *tcell.EventKey) (*tcell.EventKe
 	if !d.open {
 		return nil, false
 	}
-	if d.inField {
+	if d.active() != nil {
 		switch event.Key() {
-		case tcell.KeyTab, tcell.KeyBacktab:
-			s.focusStepList()
+		case tcell.KeyTab:
+			s.focusStep(d.stepFocusNext(1))
+		case tcell.KeyBacktab:
+			s.focusStep(d.stepFocusNext(-1))
 		case tcell.KeyEnter:
 			if d.autocompleteOpen() {
 				return event, true
 			}
-			s.focusStepList()
+			s.focusStep(d.stepFocusNext(1))
 		case tcell.KeyEscape:
 			if d.autocompleteOpen() {
 				d.acDismissed = true
@@ -264,8 +441,10 @@ func (s *liveSession) handleStepDialogKey(event *tcell.EventKey) (*tcell.EventKe
 	switch event.Key() {
 	case tcell.KeyEscape:
 		s.closeDialogs()
-	case tcell.KeyTab, tcell.KeyBacktab:
-		s.focusStepField()
+	case tcell.KeyTab:
+		s.focusStep(d.stepFocusNext(1))
+	case tcell.KeyBacktab:
+		s.focusStep(d.stepFocusNext(-1))
 	case tcell.KeyUp:
 		d.sel = (d.sel + len(stepEntries) - 1) % len(stepEntries)
 		d.drawList()
@@ -295,12 +474,54 @@ func (s *liveSession) handleStepDialogMouse(event *tcell.EventMouse, action tvie
 	if !uikit.InRect(x, y, d.flex) {
 		return nil, action, true
 	}
-	if action == tview.MouseLeftClick && uikit.InRect(x, y, d.list) {
-		_, ry, _, _ := d.list.GetRect()
-		if i := y - ry; i >= 0 && i < len(stepEntries) {
-			s.runStep(stepEntries[i])
+	if action == tview.MouseLeftClick {
+		if uikit.InRect(x, y, d.top) {
+			s.runStep(stepEntries[0])
+			return nil, action, true
 		}
-		return nil, action, true
+		if uikit.InRect(x, y, d.list) {
+			_, ry, _, _ := d.list.GetRect()
+			if i := y - ry + 1; i >= 1 && i < len(stepEntries) {
+				s.runStep(stepEntries[i])
+			}
+			return nil, action, true
+		}
 	}
 	return event, action, false
+}
+
+// askSequences asks Molecule, in the background, what each command runs for
+// the scenario the field names, once per scenario; the rows fill in as the
+// answers come. Without an answer a row shows just its goal.
+func (s *liveSession) askSequences() {
+	d := &s.stepDlg
+	scenario := d.current()
+	if d.asked[scenario] || !contains(d.scenarios, scenario) {
+		return
+	}
+	d.asked[scenario] = true
+	dir := s.role.dir
+	for _, e := range stepEntries {
+		if e.name == "test" {
+			continue
+		}
+		go func(command string) {
+			seq, err := molecule.Sequence(dir, scenario, command)
+			if err != nil || s.quitting.Load() {
+				return
+			}
+			s.app.QueueUpdateDraw(func() {
+				if s.quitting.Load() {
+					return
+				}
+				if d.seqs[scenario] == nil {
+					d.seqs[scenario] = map[string][]string{}
+				}
+				d.seqs[scenario][command] = seq
+				if d.open {
+					d.drawList()
+				}
+			})
+		}(e.name)
+	}
 }

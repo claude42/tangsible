@@ -35,7 +35,9 @@ passthrough arguments. *q* after the run returns to the files; *q* there quits.
 
 *t* opens a list of Molecule steps for a role that has a *molecule/* directory
 (see *tangsible-test*(1)): each has a hotkey, and a scenario field completes
-the role's scenarios (*Tab* moves to it). *T* runs the whole test. The test
+the role's scenarios (*Tab* moves to it). A role with several platforms also
+gets a platform field, which limits the test step to one. *T* runs the whole
+test. The test
 shows on the terminal; *q* returns to the files.
 
 # ADDITIONAL OPTIONS

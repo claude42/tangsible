@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"syscall"
@@ -199,6 +200,29 @@ func TestPlatforms(t *testing.T) {
 	}
 }
 
+func TestRolePlatforms(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := t.TempDir()
+	write := func(scenario, text string) {
+		dir := filepath.Join(root, "molecule", scenario)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "molecule.yml"), []byte(text), 0o644)
+	}
+	write("a", "platforms:\n  - name: fedora44\n  - name: debian13\n")
+	write("b", "platforms:\n  - name: debian13\n")
+	write("t", "platforms:\n  - name: \"{{ x }}\"\n")
+	got := RolePlatforms(root, Scenarios(root))
+	if len(got) != 2 || got[0] != "debian13" || got[1] != "fedora44" {
+		t.Errorf("RolePlatforms = %v, want each name once, sorted, none from the templated scenario", got)
+	}
+	if got := RolePlatforms(root, []string{"t"}); len(got) != 0 {
+		t.Errorf("a templated name is unknown: %v", got)
+	}
+	if !HasSeveralPlatforms(root, []string{"b", "a"}) || HasSeveralPlatforms(root, []string{"b", "t"}) {
+		t.Error("HasSeveralPlatforms: a has two platforms, b and the templated t do not count")
+	}
+}
+
 // A scenario without the platform -p names is announced and not run.
 func TestRunLoopSkipsScenariosWithoutPlatform(t *testing.T) {
 	log := stubMolecule(t)
@@ -303,5 +327,19 @@ func TestLoopStepInterruptDoesNotDestroy(t *testing.T) {
 	calls, _ := os.ReadFile(log)
 	if !strings.Contains(string(calls), "converge -s slow") || strings.Contains(string(calls), "destroy") {
 		t.Errorf("calls:\n%s", calls)
+	}
+}
+
+func TestParseMatrix(t *testing.T) {
+	out := "Converge matrix\n---------------\n\x1b[32mdefault\x1b[0m\n" +
+		"  ├─ \x1b[33mdependency\x1b[0m \x1b[2mMissing playbook (remove from converge_sequence to suppress)\x1b[0m\n" +
+		"  ├─ \x1b[33mcreate\x1b[0m \x1b[2m/x/create.yml\x1b[0m\n" +
+		"  ├─ \x1b[33mprepare\x1b[0m \x1b[2mMissing playbook (remove from converge_sequence to suppress)\x1b[0m\n" +
+		"  └─ \x1b[33mconverge\x1b[0m \x1b[2m/x/converge.yml\x1b[0m\n"
+	if got := ParseMatrix(out); !reflect.DeepEqual(got, []string{"create", "converge"}) {
+		t.Errorf("ParseMatrix = %v", got)
+	}
+	if got := ParseMatrix("nothing useful\n"); len(got) != 0 {
+		t.Errorf("ParseMatrix(noise) = %v", got)
 	}
 }

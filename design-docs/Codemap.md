@@ -223,6 +223,11 @@ Pure part of `tangsible test` (`design-docs/Molecule.md`).
   behind the hidden `__test-loop` argument, `RunLoop`): one `molecule test`
   per scenario, `tangsible_test_scenario` events on the event FIFO, SIGUSR1
   skips and SIGINT stops a scenario with a `molecule destroy` after it.
+- **platform.go** - `PlatformArg` (`-p` among the options), `Platforms`/
+  `HasPlatform`/`HasSeveralPlatforms`/`RolePlatforms` (a scenario's platform
+  names, from its `molecule.yml` or the base config).
+- **matrix.go** - `ParseMatrix`/`Sequence`: the actions a step runs in a
+  scenario, from `molecule matrix` (the step dialog's rows).
 - **ansible-playbook.sh** - the embedded wrapper Molecule runs instead of
   `ansible-playbook`: announces the stage on the event FIFO, adds the plugin
   directory and `--diff`, runs the real one.

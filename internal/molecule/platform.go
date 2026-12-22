@@ -17,6 +17,7 @@ package molecule
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -128,4 +129,36 @@ func HasPlatform(roleDir, scenario, platform string) bool {
 		}
 	}
 	return false
+}
+
+// HasSeveralPlatforms says some scenario has more than one platform, so that
+// naming one can make a difference.
+func HasSeveralPlatforms(roleDir string, scenarios []string) bool {
+	for _, sc := range scenarios {
+		if names, known := Platforms(roleDir, sc); known && len(names) > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// RolePlatforms lists the platform names of all the scenarios, each once,
+// sorted; those whose platforms can't be told are left out.
+func RolePlatforms(roleDir string, scenarios []string) []string {
+	seen := map[string]bool{}
+	var all []string
+	for _, sc := range scenarios {
+		names, known := Platforms(roleDir, sc)
+		if !known {
+			continue
+		}
+		for _, n := range names {
+			if !seen[n] {
+				seen[n] = true
+				all = append(all, n)
+			}
+		}
+	}
+	sort.Strings(all)
+	return all
 }
