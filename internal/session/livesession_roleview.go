@@ -38,10 +38,10 @@ import (
 // the page), so its cursor moves with n/N and the horizontal arrows and Enter
 // opens the file under it.
 
-const roleViewHint = " ?: help  e: edit  R: reload  r: run  esc: close tab "
+const roleViewHint = " ?: help  e: edit  R: reload  r: run  l: lint  esc: close tab "
 
 // roleViewHintTest is the same bar of a role with Molecule scenarios.
-const roleViewHintTest = " ?: help  e: edit  R: reload  r: run  t: test steps  T: full test  esc: close tab "
+const roleViewHintTest = " ?: help  e: edit  R: reload  r: run  l: lint  t: test steps  T: full test  esc: close tab "
 
 // roleTreeHint is the tree pane's own bottom bar, short: the page beside it has the full one.
 const roleTreeHint = " n/N: move  enter: open "
@@ -497,9 +497,27 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 		s.roleRefresh()
 		return
 	}
+	args := []string{"test"}
+	if step != "" && step != "test" {
+		args = append(args, "--step", step)
+	}
+	if scenario != "" && scenario != "default" {
+		args = append(args, "-s", scenario)
+	}
+	if platform != "" {
+		args = append(args, "-p", platform)
+	}
+	s.roleRunVerb(args, "the test")
+}
+
+// roleRunVerb runs another tangsible verb on the role (the args, then the
+// role's directory) on the real terminal and comes back to the files. what
+// names it in a notice when it cannot start.
+func (s *liveSession) roleRunVerb(args []string, what string) {
+	r := &s.role
 	exe, err := os.Executable()
 	if err != nil {
-		r.notice = "cannot start the test: " + err.Error()
+		r.notice = "cannot start " + what + ": " + err.Error()
 		s.roleRefresh()
 		return
 	}
@@ -509,27 +527,22 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 	}
 	s.app.Suspend(func() {
 		// Suspend leaves the alternate screen, which shows the shell's own screen
-		// until the test's TUI is up (and again before ours is back): go
+		// until the verb's TUI is up (and again before ours is back): go
 		// straight back onto a blank alternate screen so it never shows.
 		const altScreen = "\x1b[?1049h\x1b[2J\x1b[H"
 		fmt.Fprint(os.Stdout, altScreen)
 		defer fmt.Fprint(os.Stdout, altScreen)
-		args := []string{"test"}
-		if step != "" && step != "test" {
-			args = append(args, "--step", step)
-		}
-		if scenario != "" && scenario != "default" {
-			args = append(args, "-s", scenario)
-		}
-		if platform != "" {
-			args = append(args, "-p", platform)
-		}
 		cmd := exec.Command(exe, append(args, dir)...)
 		cmd.Env = append(os.Environ(), runner.NoGateEnv+"=1")
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		_ = cmd.Run()
 	})
 	s.roleReload()
+}
+
+// roleLint lints the role's files (tangsible lint <role directory>).
+func (s *liveSession) roleLint() {
+	s.roleRunVerb([]string{"lint"}, "the lint")
 }
 
 // handleRoleViewKey is handleKey's dispatch while the role page is frontmost.
@@ -578,6 +591,9 @@ func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
 		return nil
 	case rune_ == 'T':
 		s.roleTestStep("test", r.testScenario, "")
+		return nil
+	case rune_ == 'l':
+		s.roleLint()
 		return nil
 	case rune_ == 'E', rune_ == 'C':
 		r.tree.SetAllExpanded(rune_ == 'E')

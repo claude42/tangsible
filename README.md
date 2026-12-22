@@ -335,7 +335,7 @@ A variable that is undefined doesn't stop the render: the rest of the template i
 ### Lint a project
 
 ```sh
-tangsible lint [--ee <image> | --no-ee] [<file> ...]
+tangsible lint [--ee <image> | --no-ee] [<file or directory> ...]
 ```
 
 Shows the YAML files of the current directory in a tree. A `✗` marks a file that has `ansible-lint` findings, and a red or yellow chevron a directory with such files. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.

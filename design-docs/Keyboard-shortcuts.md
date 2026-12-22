@@ -140,7 +140,7 @@ confirming it runs the role. In a role with a `molecule/` directory `t` opens
 the step dialog (hotkeys `t` test, `e` dependency, `s` syntax, `r` create, `p`
 prepare, `c` converge, `i` idempotence, `v` verify, `d` destroy; Up/Down and
 Enter; Tab to the scenario field, which completes, and, when a scenario has several platforms, the platform field (the test step only); Esc or `q` closes) and `T`
-runs the whole test on the scenario used last. The run is `tangsible test
+runs the whole test on the scenario used last; `l` lints the role (`tangsible lint <role>`). The run is `tangsible test
 [--step ...] <role>` on the terminal; its `q` returns to the files. `q` after the run returns to the files, `q`
 there quits; Ctrl-C quits.
 

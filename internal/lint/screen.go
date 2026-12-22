@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,13 +46,13 @@ func RunLintVerb(args []string) int {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
 		return 1
 	}
-	const usage = "usage: tangsible lint [--ee image | --no-ee] [file ...]"
+	const usage = "usage: tangsible lint [--ee image | --no-ee] [file or directory ...]"
 	o, args, err := config.ExtractEEFlags(args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, usage)
 		return 2
 	}
-	named, err := namedFiles(cwd, args)
+	named, dirs, err := namedFiles(cwd, args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, usage)
 		return 2
@@ -75,17 +76,19 @@ func RunLintVerb(args []string) int {
 	if !hasGit {
 		config.QueueWarning("tangsible: lint: " + image + " has no git: ansible-lint then lints files that git ignores")
 	}
-	runLintTUI(cwd, named, cfg.Lint.Fix, image, rep, config.NotifyPlaybookFinishedKind(cfg))
+	runLintTUI(cwd, named, dirs, cfg.Lint.Fix, image, rep, config.NotifyPlaybookFinishedKind(cfg))
 	return 0
 }
 
-// namedFiles turns the file arguments into slash-separated paths relative to
-// cwd. An option, a directory, a missing file or a file outside cwd is an error.
-func namedFiles(cwd string, args []string) ([]string, error) {
-	var out []string
+// namedFiles turns the file and directory arguments into slash-separated
+// paths relative to cwd: files are the files named, dirs the directories
+// (ansible-lint finds the files below one itself, so the project's excluded
+// paths apply). An option, a missing path or a path outside cwd is an error,
+// and so is a directory with no YAML file.
+func namedFiles(cwd string, args []string) (files, dirs []string, err error) {
 	for _, a := range args {
 		if strings.HasPrefix(a, "-") {
-			return nil, fmt.Errorf("unknown option %q", a)
+			return nil, nil, fmt.Errorf("unknown option %q", a)
 		}
 		abs := a
 		if !filepath.IsAbs(abs) {
@@ -93,18 +96,37 @@ func namedFiles(cwd string, args []string) ([]string, error) {
 		}
 		fi, err := os.Stat(abs)
 		if err != nil {
-			return nil, fmt.Errorf("%s: no such file", a)
-		}
-		if fi.IsDir() {
-			return nil, fmt.Errorf("%s: is a directory (name files)", a)
+			return nil, nil, fmt.Errorf("%s: no such file", a)
 		}
 		rel, err := filepath.Rel(cwd, abs)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return nil, fmt.Errorf("%s: outside the current directory", a)
+			return nil, nil, fmt.Errorf("%s: outside the current directory", a)
 		}
-		out = append(out, filepath.ToSlash(rel))
+		rel = filepath.ToSlash(rel)
+		if !fi.IsDir() {
+			files = append(files, rel)
+			continue
+		}
+		below, err := Discover(abs)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %v", a, err)
+		}
+		if len(below) == 0 {
+			return nil, nil, fmt.Errorf("%s: no YAML files", a)
+		}
+		dirs = append(dirs, rel)
 	}
-	return out, nil
+	return files, dirs, nil
+}
+
+// underAny reports whether the slash-separated path lies in one of dirs.
+func underAny(path string, dirs []string) bool {
+	for _, d := range dirs {
+		if d == "." || path == d || strings.HasPrefix(path, d+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // runLintTUI shows the tree while ansible-lint runs in the background. fixSetting
@@ -112,7 +134,7 @@ func namedFiles(cwd string, args []string) ([]string, error) {
 // environment ansible-lint runs in ("" on the host); rep reports to herdr
 // (nil outside it) and notify is the notification sent once when the first
 // result, fix check included, is there.
-func runLintTUI(cwd string, named []string, fixSetting []string, image string, rep *herdr.Reporter, notify config.NotificationKind) {
+func runLintTUI(cwd string, named, dirs []string, fixSetting []string, image string, rep *herdr.Reporter, notify config.NotificationKind) {
 	defer rep.Close(true)
 	app := tview.NewApplication()
 	app.EnableMouse(true)
@@ -135,7 +157,7 @@ func runLintTUI(cwd string, named []string, fixSetting []string, image string, r
 	var (
 		result       Result
 		files        []string // the files of the tree
-		opts         = Options{Named: len(named) > 0}
+		opts         = Options{Named: len(named) > 0 && len(dirs) == 0}
 		root         *Node // nil until the first run has finished
 		runErr       error
 		notice       string // a problem to show in the top bar
@@ -783,11 +805,25 @@ func runLintTUI(cwd string, named []string, fixSetting []string, image string, r
 			}
 			mirror.Store(m)
 			runMu.Lock()
-			if len(named) > 0 {
+			if len(named) > 0 && len(dirs) == 0 {
 				found = named
 				res, err = Run(ctx, m, named)
 			} else if found, err = Discover(cwd); err == nil {
-				res, err = Run(ctx, m, nil)
+				if len(dirs) > 0 {
+					// Only what was asked for: the files below the directories and
+					// the files named; ansible-lint applies the project's excludes.
+					scope := append(append([]string{}, dirs...), named...)
+					var keep []string
+					for _, f := range found {
+						if underAny(f, dirs) || slices.Contains(named, f) {
+							keep = append(keep, f)
+						}
+					}
+					found = keep
+					res, err = Run(ctx, m, scope)
+				} else {
+					res, err = Run(ctx, m, nil)
+				}
 			}
 			runMu.Unlock()
 		}

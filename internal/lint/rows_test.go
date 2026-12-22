@@ -151,14 +151,32 @@ func TestNamedFiles(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "c.yml")
 	os.WriteFile(outside, nil, 0o644)
 
-	got, err := namedFiles(cwd, []string{"a.yml", "./d/b.yml", filepath.Join(cwd, "d", "b.yml")})
-	if err != nil || !reflect.DeepEqual(got, []string{"a.yml", "d/b.yml", "d/b.yml"}) {
-		t.Errorf("got %v, %v", got, err)
+	files, dirs, err := namedFiles(cwd, []string{"a.yml", "./d/b.yml", filepath.Join(cwd, "d", "b.yml")})
+	if err != nil || !reflect.DeepEqual(files, []string{"a.yml", "d/b.yml", "d/b.yml"}) || dirs != nil {
+		t.Errorf("got %v, %v, %v", files, dirs, err)
 	}
-	for _, bad := range []string{"-x", "missing.yml", "d", outside} {
-		if _, err := namedFiles(cwd, []string{bad}); err == nil {
+	// A directory is passed on as it is: ansible-lint applies the excludes.
+	files, dirs, err = namedFiles(cwd, []string{"d", "a.yml"})
+	if err != nil || !reflect.DeepEqual(dirs, []string{"d"}) || !reflect.DeepEqual(files, []string{"a.yml"}) {
+		t.Errorf("directory: got %v, %v, %v", files, dirs, err)
+	}
+	os.MkdirAll(filepath.Join(cwd, "empty"), 0o755)
+	for _, bad := range []string{"-x", "missing.yml", "empty", outside} {
+		if _, _, err := namedFiles(cwd, []string{bad}); err == nil {
 			t.Errorf("namedFiles(%q) gave no error", bad)
 		}
+	}
+}
+
+func TestUnderAny(t *testing.T) {
+	dirs := []string{"roles/vhs"}
+	for path, want := range map[string]bool{"roles/vhs/tasks/main.yml": true, "roles/vhs": true, "roles/vhs2/x.yml": false, "site.yml": false} {
+		if got := underAny(path, dirs); got != want {
+			t.Errorf("underAny(%q) = %v, want %v", path, got, want)
+		}
+	}
+	if !underAny("a.yml", []string{"."}) {
+		t.Error("the project directory holds every file")
 	}
 }
 

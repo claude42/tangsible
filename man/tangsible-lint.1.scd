@@ -6,13 +6,13 @@ tangsible-lint - lint a project's YAML files with ansible-lint and browse the fi
 
 # SYNOPSIS
 
-*tangsible lint* [--ee _image_ | --no-ee] [_file_ ...]
+*tangsible lint* [--ee _image_ | --no-ee] [_file_ | _directory_ ...]
 
 # DESCRIPTION
 
 *lint* runs *ansible-lint*(1) over the YAML files (names ending in .yml or .yaml) below the
 current directory and shows them as a tree. With _file_ arguments it lints
-only those files and shows only them.
+only those files and shows only them; a _directory_ lints the files below it, leaving out what the project excludes.
 
 Files in *.git*, *.ansible* and *.tangsible*, files ignored by git, and paths
 excluded by the project's *ansible-lint* configuration are not shown.

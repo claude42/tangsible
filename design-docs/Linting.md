@@ -23,7 +23,10 @@ v1 does not use `--fix`; the Fix tab below adds it as a preview the user applies
   (inside a git work tree the file list comes from `git ls-files`), and the
   paths ansible-lint reports as excluded (its `exclude_paths`).
 * With files named on the command line, only those files and their
-  directories are shown.
+  directories are shown. A named directory is handed to ansible-lint as it
+  is, so the project's excluded paths apply (named files are always linted),
+  and the tree shows the files below it; the role view's `l` runs `tangsible lint <role directory>`
+  on the real terminal and comes back to the role's files.
 * Column 1 holds a marker. A directory shows a chevron (`▾` open, `▸` closed),
   a file with findings a `✗`; the color is the worst finding's:
   * failure red: severity major or above.

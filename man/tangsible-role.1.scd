@@ -40,6 +40,8 @@ gets a platform field, which limits the test step to one. *T* runs the whole
 test. The test
 shows on the terminal; *q* returns to the files.
 
+*l* lints the role (see *tangsible-lint*(1)); *q* returns to the files.
+
 # ADDITIONAL OPTIONS
 
 *--ee* _image_
