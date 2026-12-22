@@ -151,7 +151,7 @@ func TestTestsFilter(t *testing.T) {
 	want := map[string]bool{
 		"work": false,                  // a change in converge is expected
 		"same": false, "changed": true, // in idempotence a change is a finding
-		"assert": true, "read": false, "broken": true,
+		"assert": true, "read": true, "broken": true, // all of verify
 	}
 	for name, w := range want {
 		if visible[name] != w {
@@ -176,7 +176,7 @@ func TestMoleculeRecordedRuns(t *testing.T) {
 		visible []string
 	}{
 		{"default", []stage{{"destroy", true}, {"create", true}, {"converge", true}, {"idempotence", true}, {"verify", true}, {"destroy", true}}, 2, 0,
-			[]string{"File has expected content", "Second assert"}},
+			[]string{"Read file", "File has expected content", "Second assert"}},
 		{"idem", []stage{{"destroy", true}, {"create", true}, {"converge", true}, {"idempotence", false}, {"destroy", true}}, 0, 0,
 			[]string{"Not idempotent command"}},
 		{"assertfail", []stage{{"destroy", true}, {"create", true}, {"converge", true}, {"idempotence", true}, {"verify", false}, {"destroy", true}}, 1, 1,

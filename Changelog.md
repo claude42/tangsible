@@ -4,7 +4,7 @@
 
 ### Added
 
-- `tangsible test` runs a role's Molecule test and shows the stages as a tree with asserts, failures and a summary
+- `tangsible test` runs a role's Molecule test and shows the stages as a tree with the verify tasks, failures and a summary
 - `tangsible role` tests a role with Molecule: `t` runs a single step, `T` the whole test
 - `tangsible test --step` runs a single Molecule step such as `converge` or `verify`
 - Shell completion of tags and hosts now works from any directory in a project

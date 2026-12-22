@@ -534,10 +534,13 @@ func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {
 	// offered while typing.
 	s.send("Tab")
 	s.send("Tab")
+	s.waitFor("Enter/Tab: next", 5*time.Second)
 	s.send("C-u")
 	s.send("multi")
+	s.waitFor("Scenario:   multi", 5*time.Second)
 	s.send("Tab") // the steps
 	s.send("Tab") // the platform
+	s.waitFor("Only the test step takes one", 5*time.Second)
 	s.send("b")
 	s.waitFor("tsg-beta", 5*time.Second)
 	s.send("C-u")

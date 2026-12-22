@@ -33,8 +33,9 @@ const (
 	FilterChanged
 	FilterFailed
 	FilterSearch // Filters.md's "Contents"/M filter - see filterQuery.search
-	// FilterTests is the Molecule sessions' test view (Molecule.md): failed
-	// tasks, asserts, and the changes of the idempotence stage.
+	// FilterTests is the Molecule sessions' test view (Molecule.md): every
+	// task of the verify stage, the changes of the idempotence stage, and
+	// failed tasks of any stage.
 	FilterTests
 )
 
@@ -240,7 +241,7 @@ func TaskVisible(t *playbook.TaskNode, q FilterQuery, sourceIndex map[string]str
 		return failed || changed || TaskHasAnyWarning(t) || TaskHasAnyStderr(t) ||
 			TaskHasDebugMessage(t) || TaskIsMetaFlow(t, sourceIndex)
 	case FilterTests:
-		return failed || TaskIsAssert(t) || (t.Stage == "idempotence" && changed)
+		return failed || t.Stage == "verify" || (t.Stage == "idempotence" && changed)
 	case FilterSearch:
 		return TaskMatchesSearch(t, q.Search, sourceIndex)
 	default:

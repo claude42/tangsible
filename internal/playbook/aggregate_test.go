@@ -955,6 +955,48 @@ func TestApplyMoleculeStageLabelsPlays(t *testing.T) {
 	}
 }
 
+// A stage whose ansible-playbook stops before it reports anything (a task
+// ansible cannot parse) still fails in the tree; one that already shows a
+// failed task, or that passed, gets nothing added.
+func TestApplyMoleculeStageEndShowsAStoppedRun(t *testing.T) {
+	failedTasks := func(s *PlaybookState) (n int) {
+		for _, p := range s.Plays {
+			for _, tk := range p.Tasks {
+				for _, o := range tk.Hosts {
+					if o == OutcomeFailed {
+						n++
+					}
+				}
+			}
+		}
+		return n
+	}
+
+	s := &PlaybookState{}
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "converge"})
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage_end", Stage: "converge", Exit: 4})
+	if len(s.Plays) != 1 || s.Plays[0].Stage != "converge" || failedTasks(s) != 1 {
+		t.Fatalf("a run that stopped silently: plays = %d, failed = %d", len(s.Plays), failedTasks(s))
+	}
+
+	ok := &PlaybookState{}
+	ok.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "converge"})
+	ok.Apply(RawEvent{Event: "tangsible_molecule_stage_end", Stage: "converge", Exit: 0})
+	if len(ok.Plays) != 0 {
+		t.Fatalf("a passed run added %d plays", len(ok.Plays))
+	}
+
+	shown := &PlaybookState{}
+	shown.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "converge"})
+	shown.Apply(playStartEvent("Converge"))
+	shown.Apply(taskStartEvent("id-1", "t", "/p/converge.yml:3"))
+	shown.Apply(RawEvent{Event: "v2_runner_on_failed", Task: &TaskRef{ID: "id-1", Name: "t"}, Hosts: map[string]json.RawMessage{"h": json.RawMessage(`{}`)}})
+	shown.Apply(RawEvent{Event: "tangsible_molecule_stage_end", Stage: "converge", Exit: 2})
+	if failedTasks(shown) != 1 {
+		t.Fatalf("a run with a failed task: failed = %d, want 1", failedTasks(shown))
+	}
+}
+
 func TestResetClearsMoleculeStage(t *testing.T) {
 	s := &PlaybookState{}
 	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "verify"})

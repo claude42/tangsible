@@ -23,8 +23,8 @@ test*. *molecule* and *ansible-playbook* must be
 installed.
 
 The tree shows every task of every stage. When the test is over, it switches
-to the test results: failed tasks, assert tasks, and the tasks that changed
-something in the *idempotence* stage. *f* then *T* switches this on and off. A
+to the test results: the tasks of *verify.yml*, the tasks that changed
+something in the *idempotence* stage, and failed tasks. *f* then *T* switches this on and off. A
 summary lists the stages that ran, which passed, and for each host how many
 assertions were ok, skipped and failed.
 
@@ -62,7 +62,7 @@ lists earlier test runs.
 As in *tangsible-run*(1), and in the filter dialog (*f*):
 
 *T*
-	Show test results (failed tasks, asserts, idempotence changes) or all tasks.
+	Show test results (verify tasks, idempotence changes, failed tasks) or all tasks.
 
 *S*
 	Over all roles: skip the running scenario and go on with the next. Ctrl-C

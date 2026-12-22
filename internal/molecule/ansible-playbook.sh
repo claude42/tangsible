@@ -20,6 +20,7 @@ fi
 playbook=
 syntax=
 idempotence=
+stage=
 for a in "$@"; do
 	case "$a" in
 	--version | --help | -h | --list-tasks | --list-hosts | --list-tags)
@@ -54,4 +55,14 @@ if [ -n "$TANGSIBLE_MOLECULE_PLUGIN_DIR" ]; then
 fi
 
 # --diff: the drill-down's Diff tab, as for every other verb.
-exec "$real" "$@" --diff
+if [ -z "$stage" ]; then
+	exec "$real" "$@" --diff
+fi
+# A run that stops before it reports anything (a task ansible cannot parse)
+# sends no event at all: tell tangsible how it ended.
+"$real" "$@" --diff
+rc=$?
+if [ "$rc" -ne 0 ]; then
+	printf '{"_event":"tangsible_molecule_stage_end","stage":"%s","exit":%d}\n' "$stage" "$rc" >>"$TANGSIBLE_EVENT_FILE"
+fi
+exit "$rc"

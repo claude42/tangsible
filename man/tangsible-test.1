@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-test" "1" "2026-12-21" "Tangsible" "Tangsible Manual"
+.TH "tangsible-test" "1" "2026-12-22" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -30,8 +30,8 @@ test\fR.\& \fBmolecule\fR and \fBansible-playbook\fR must be
 installed.\&
 .PP
 The tree shows every task of every stage.\& When the test is over, it switches
-to the test results: failed tasks, assert tasks, and the tasks that changed
-something in the \fBidempotence\fR stage.\& \fBf\fR then \fBT\fR switches this on and off.\& A
+to the test results: the tasks of \fBverify.\&yml\fR, the tasks that changed
+something in the \fBidempotence\fR stage, and failed tasks.\& \fBf\fR then \fBT\fR switches this on and off.\& A
 summary lists the stages that ran, which passed, and for each host how many
 assertions were ok, skipped and failed.\&
 .PP
@@ -70,7 +70,7 @@ As in \fBtangsible-run\fR(1), and in the filter dialog (\fBf\fR):
 .PP
 \fBT\fR
 .RS 4
-Show test results (failed tasks, asserts, idempotence changes) or all tasks.\&
+Show test results (verify tasks, idempotence changes, failed tasks) or all tasks.\&
 .PP
 .RE
 \fBS\fR

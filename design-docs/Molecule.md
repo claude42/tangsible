@@ -50,8 +50,9 @@ failures".
 - Full `molecule test`, or only `molecule verify` (shortcut).
 - The tree is grouped by stage: create, prepare, converge, idempotence,
   verify, destroy.
-- Default filter: failed tasks and asserts (passed and failed). The usual
-  filters apply.
+- Default filter: every task of `verify.yml` (a check need not be an
+  `assert`), the idempotence changes, and failed tasks of the other stages. The
+  usual filters apply.
 - The idempotence stage lists the tasks that reported `changed`.
 - A summary at the end.
 - Selecting a task or failure opens its source file. Edit and run again as in
@@ -69,7 +70,7 @@ itself: only that role).
   default). Roles without one are listed as `no tests`: the list shows the gaps. The `T` filter hides them, in the tree and the matrix; the summary's totals line still counts them, and a note above the summary says the view is filtered.
 - **Scenarios:** run one after the other. A failure never stops the rest; a
   `--fail-fast` option may come later.
-- **Tree:** role, scenario, then only the asserts. Stages are not nodes. A
+- **Tree:** role, scenario, then only the tasks of `verify.yml`. Stages are not nodes. A
   failure in any stage (create, converge, ...) shows under its scenario, with the
   idempotence changes, as the `Tests` filter does today.
 - **Silent scenarios:** a scenario that passes with no assertion (no or empty
@@ -134,6 +135,14 @@ after an `r`).
   `verify.yml`, `destroy.yml`). The idempotence run is `converge.yml` started
   with `molecule-idempotence-notest` in `--skip-tags`. The callback can read
   the tags, the wrapper the arguments.
+- **Stopped runs:** Ansible exits before it reports anything for a task it cannot
+  parse (`command: true`: "unexpected parameter type"), so the stage has no
+  failed task. The wrapper runs the real `ansible-playbook` instead of `exec`ing
+  it and sends `tangsible_molecule_stage_end` with a non-zero exit code;
+  `PlaybookState` then adds one failed task, "ansible-playbook stopped with
+  exit code N", on localhost, unless the stage already shows a failure. The
+  error text itself is only in the `o` view; the wrapper does not capture
+  stderr, which would reorder it against stdout.
 - **Scenario:** `MOLECULE_SCENARIO_NAME` is in the environment of every
   `ansible-playbook` (also `MOLECULE_PROJECT_DIRECTORY`).
 - **Idempotence failure:** Molecule decides it, not Ansible (the playbook

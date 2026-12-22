@@ -88,7 +88,7 @@ func (s *liveSession) roleInit(dir, name, note string) {
 	r.placeholder.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 
 	r.md = uikit.NewMasterDetail(s.app, listPane, r.list, r.header, r.footer)
-	r.md.Hold = func() bool { return !r.active || s.help.IsOpen() || s.rerunDialogOpen }
+	r.md.Hold = func() bool { return !r.active || s.help.IsOpen() || s.rerunDialogOpen || s.stepDlg.open }
 	r.md.Open(r.page.Root, tabs.Primitive(), r.page.Header, r.page.Search.Primitive())
 	r.md.WatchResize(s.quitting.Load)
 

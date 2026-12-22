@@ -16,6 +16,7 @@ package playbook
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -323,6 +324,9 @@ type PlaybookState struct {
 	// pendingStage is the Molecule stage announced by the latest
 	// tangsible_molecule_stage event; plays created after it carry it.
 	pendingStage string
+	// stageFirstPlay is the index in Plays where the stage announced last
+	// begins.
+	stageFirstPlay int
 
 	// Scenarios are the role/scenario pairs of a `tangsible test` over all
 	// roles, in run order; ScenarioTotal is how many the run has in all.
@@ -545,9 +549,14 @@ func (s *PlaybookState) Apply(ev RawEvent) {
 	// plays converge.yml again).
 	case "tangsible_molecule_stage":
 		s.pendingStage = ev.Stage
+		s.stageFirstPlay = len(s.Plays)
 		if s.currentScenario != nil {
 			s.currentScenario.Stage = ev.Stage
 		}
+
+	// The wrapper's ansible-playbook run ended with a failure.
+	case "tangsible_molecule_stage_end":
+		s.applyStageEnd(ev)
 
 	// "tangsible test" over all roles: one scenario starts, ends, or a role
 	// has none.
@@ -850,4 +859,49 @@ func (s *PlaybookState) applyScenarioEvent(ev RawEvent) {
 		s.currentScenario = nil
 		s.currentPlay = nil
 	}
+}
+
+// applyStageEnd makes a failed ansible-playbook run of a Molecule stage show
+// up when no task of it failed: ansible stops before it reports anything for
+// a task it cannot parse, and the exit code is all there is.
+func (s *PlaybookState) applyStageEnd(ev RawEvent) {
+	if ev.Exit == 0 {
+		return
+	}
+	from := min(s.stageFirstPlay, len(s.Plays))
+	for _, p := range s.Plays[from:] {
+		for _, t := range p.Tasks {
+			for host, o := range t.Hosts {
+				if (o == OutcomeFailed || o == OutcomeUnreachable) && !t.Ignored[host] {
+					return
+				}
+			}
+		}
+	}
+	if s.currentPlay == nil || s.currentPlay.Stage != ev.Stage {
+		name := s.pendingPlayName
+		if name == "" {
+			name = "ansible-playbook"
+		}
+		s.currentPlay = &PlayNode{Name: name, Stage: ev.Stage, Scenario: s.currentScenario}
+		s.Plays = append(s.Plays, s.currentPlay)
+		if s.currentScenario != nil {
+			s.currentScenario.Plays = append(s.currentScenario.Plays, s.currentPlay)
+		}
+		if s.OnPlayAdded != nil {
+			s.OnPlayAdded(s.currentPlay)
+		}
+	}
+	const host = "localhost"
+	name := fmt.Sprintf("ansible-playbook stopped with exit code %d", ev.Exit)
+	id := fmt.Sprintf("tangsible-stage-end-%d", len(s.Plays))
+	task := s.findOrCreateTask(RawEvent{Task: &TaskRef{ID: id, Name: name}}, "")
+	if task == nil {
+		return
+	}
+	msg, _ := json.Marshal(map[string]any{
+		"msg": "ansible-playbook stopped before it reported a result: the output (o) shows why",
+	})
+	s.NoteHost(host)
+	s.recordHost(task, host, OutcomeFailed, msg, time.Time{})
 }

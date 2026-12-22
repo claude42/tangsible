@@ -407,8 +407,8 @@ spec). A plain menu (A/I/C/F) plus a Cancel button - no text entry.
               immediately and closes the dialog.
 * S (main tree) - `tangsible test` over all roles, while it runs: skip the
               running scenario (SIGUSR1 to the loop) and go on with the next
-* T          - `tangsible test` only: toggle the test results (failed tasks,
-              asserts, and the changes of the idempotence stage; on by
+* T          - `tangsible test` only: toggle the test results (the verify
+              tasks, the changes of the idempotence stage, failed tasks; on by
               itself when the test is over; `Molecule.md`)
 * Esc / q    - close the dialog, no change to the active filter
 * Ctrl-C     - close the dialog *and* quit/interrupt the playbook, same as
