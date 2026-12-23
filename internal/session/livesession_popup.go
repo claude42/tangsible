@@ -98,7 +98,10 @@ func (s *liveSession) closePopup() {
 
 // drawPopup paints the pop-up on top of whatever tview just drew; wired as
 // the application's after-draw func.
-func (s *liveSession) drawPopup(screen tcell.Screen) { s.popup.Draw(screen) }
+func (s *liveSession) drawPopup(screen tcell.Screen) {
+	s.popup.Draw(screen)
+	s.sw.line.Draw(screen)
+}
 
 // handlePopupKey owns the keyboard while the pop-up is open: Esc closes,
 // Enter presses the first button (or, with none, closes). Everything else is

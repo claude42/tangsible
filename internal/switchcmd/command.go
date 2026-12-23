@@ -22,7 +22,6 @@ package switchcmd
 import (
 	"fmt"
 	"strings"
-	"sync/atomic"
 	"unicode"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -125,19 +124,6 @@ func quote(w string) string {
 	return "'" + strings.ReplaceAll(w, "'", `'\''`) + "'"
 }
 
-// requested holds the command a screen asked to switch to; session.Main takes
-// it once the screen has closed.
-var requested atomic.Pointer[Command]
-
-// Request asks session.Main to start c in place of the running verb once the
-// screen has been closed.
-func Request(c Command) { requested.Store(&c) }
-
-// Requested returns the command asked for, if any.
-func Requested() (Command, bool) {
-	c := requested.Load()
-	if c == nil {
-		return Command{}, false
-	}
-	return *c, true
-}
+// Started is the command this process was started with (after the project
+// root was found and --here taken out), set by session.Main.
+var Started Command

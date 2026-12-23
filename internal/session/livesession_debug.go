@@ -1012,6 +1012,7 @@ func (s *liveSession) debugSubmitRestart() {
 	parsed.SkipTags = strings.TrimSpace(s.rerunFields.skipTagsField.GetText())
 	parsed.Hosts = strings.TrimSpace(s.rerunFields.hostsField.GetText())
 	s.closeDialogs()
+	s.noteFilters(parsed.Tags, parsed.SkipTags, parsed.Hosts)
 	s.debugRestart(parsed.Reassemble())
 }
 

@@ -41,6 +41,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/role"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/tuiconfig"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
@@ -117,6 +118,9 @@ func RunRevisitVerb(args []string, newLiveTUI NewLiveTUIFunc) int {
 		}
 		lastRunID = selected.RunID
 		OpenRevisitEntry(selected, newLiveTUI, rerun)
+		if _, asked := switchcmd.Requested(); asked {
+			return 0 // the screen asked to switch to another verb (session.Main starts it)
+		}
 	}
 }
 

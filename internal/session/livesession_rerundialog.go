@@ -601,6 +601,7 @@ func (s *liveSession) submitRerun() {
 	if s.role.active {
 		s.roleLeave() // the run takes the screen; q brings the files back
 	}
+	s.noteFilters(tags, skipTags, hosts)
 	s.requestRerun(startAtPlay, tags, skipTags, hosts) // resets
 	// processDone/exitCode/state synchronously (see main.go) - by the
 	// time this returns, s.rebuild() below already sees a running, empty
