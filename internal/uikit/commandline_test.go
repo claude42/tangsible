@@ -132,6 +132,18 @@ func TestCommandLineEnterTakesTheVerbAndCtrlFTheSuggestion(t *testing.T) {
 	}
 }
 
+func TestCommandLineEnterRunsWhenTheEntryIsAlreadyTyped(t *testing.T) {
+	var ran []string
+	c := testLine(&ran)
+	c.Show()
+	typeText(c, "debug")
+	c.items = []string{"debug"}
+	c.HandleKey(key(tcell.KeyEnter))
+	if len(ran) != 1 || ran[0] != "debug" {
+		t.Errorf("ran %q", ran)
+	}
+}
+
 func TestCommandLineDropDownKeys(t *testing.T) {
 	var ran []string
 	c := testLine(&ran)

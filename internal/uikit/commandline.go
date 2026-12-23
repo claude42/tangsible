@@ -15,8 +15,6 @@
 package uikit
 
 import (
-	"strings"
-
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 )
@@ -122,8 +120,8 @@ func (c *CommandLine) HandleKey(ev *tcell.EventKey) bool {
 		c.Close()
 	case tcell.KeyEnter:
 		line := string(c.text)
-		if len(c.items) > 0 && !strings.ContainsRune(line, ' ') {
-			// A verb is being picked: Enter takes the selected one, as in fish.
+		if len(c.items) > 0 && c.items[c.sel] != line {
+			// An entry is being picked: Enter takes the selected one, as in fish.
 			c.accept()
 			break
 		}
