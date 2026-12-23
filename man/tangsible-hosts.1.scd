@@ -46,6 +46,9 @@ be used.
 *n / N*
 	Jump to the next / previous match when search is active.
 
+*:*
+	Switch to another verb (see *tangsible*(1)).
+
 *q / Ctrl-C*
 	Quit.
 

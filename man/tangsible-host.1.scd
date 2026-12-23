@@ -73,6 +73,9 @@ be used.
 *Esc*
 	Close search dialog.
 
+*:*
+	Switch to another verb (see *tangsible*(1)).
+
 *q / Ctrl-C*
 	Quit.
 

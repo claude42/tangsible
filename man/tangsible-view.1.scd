@@ -81,6 +81,9 @@ Standard *ansible-playbook*(1) arguments can be given; they are kept for
 *Esc*
 	Back from the task view.
 
+*:*
+	Switch to another verb (see *tangsible*(1)).
+
 *q / Ctrl-C*
 	Quit.
 

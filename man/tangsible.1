@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible" "1" "2026-12-21" "Tangsible" "Tangsible Manual"
+.TH "tangsible" "1" "2026-12-23" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -282,6 +282,18 @@ Global user settings.\&
 Project-local, user settings.\&
 .PP
 .RE
+.SH SWITCHING VERBS
+.PP
+\fB:\fR in a screen opens a command line at the bottom: type another verb and press
+Enter to leave the screen and start that verb.\& The line completes as you type:
+a list of the verbs, then, after the verb, a dimmed suggestion made of the
+playbook and options of the current screen, which Tab accepts.\& Without Tab,
+Enter starts the verb as if it had been typed in the shell.\& Esc closes the
+line.\& In a text field, \fB:\fR is just a colon.\&
+.PP
+It works in \fBrun\fR, \fBrerun\fR, \fBrole\fR, \fBdebug\fR, \fBview\fR, \fBrevisit\fR, \fBtemplate\fR,
+\fBhost\fR, \fBhosts\fR and \fBinventory\fR, once nothing is running.\&
+.PP
 .SH EXIT STATUS
 .PP
 \fB0\fR

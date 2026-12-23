@@ -1,7 +1,8 @@
 # Switching verbs inside tangsible
 
-Status: designed, nothing built. The decisions below are the user's; the open
-questions at the end are what is left.
+Status: first version built (2026-12-24): `:` in `view`, `run`, `rerun`, `role`,
+`debug`, `revisit`, `template`, `host`, `hosts` and `inventory`. "Built in the
+first version" below lists what differs from the design.
 
 ## Situation
 
@@ -161,7 +162,16 @@ Run the session's normal tail, then replace the process with `tangsible
   the release may be unnecessary, and without it the pane does not flicker
   to idle in between.
 
-## Seamless switch
+## Seamless switch (not built; the first version closes the screen normally)
+
+The first version stops the application the normal way (the terminal leaves the
+alternate screen) and then execs. The shell's screen shows for the gap, which is
+short. The seamless variant was tried and dropped for now: a new process that
+exits *without* opening a screen of its own (`debug` refusing a playbook with no
+tasks was the case) leaves the terminal in the old alternate screen, and what it
+printed there is lost when the screen is left later. A way out would have to
+leave the alternate screen before the first line of plain output and at every
+exit, including the many `os.Exit`s of `session.Main`. Until then:
 
 A normal exit leaves the terminal's alternate screen and shows the shell's
 old screen until the new process enters it again. With the verb's start-up
@@ -193,6 +203,26 @@ logs) to be reset between sessions first.
 - From a run in progress, only after a confirmed stop of the child. Not in
   the first version.
 - No confirmation when the run is finished.
+
+## Built in the first version
+
+- `internal/switchcmd` (parsing, `Check`, `Suggest`, the completion engine),
+  `uikit.CommandLine`, `internal/switchline` for the standalone screens and
+  `session/livesession_switch.go` for the live session.
+- The screen is closed normally, then `session.Main` (`finish`, or right after
+  the live application returns) runs the cleanups and execs. No seamless
+  switch (above).
+- Not opened from a dialog: with the re-run, search or filter dialog open `:`
+  does nothing (in a text field it is a colon, as designed). The "focus on a
+  button" case waits.
+- The previous command of `template`, `host`, `hosts`, `inventory` and
+  `revisit`'s list is the command line they were started with: a host picked
+  later (the template's `h`, a host opened in `hosts`) is not in it yet. In the
+  live session the re-run dialog's tags, skip-tags and hosts are.
+- Inside a revisited run the previous command is the `revisit` command line.
+- Offered only when nothing runs (a finished run, `view`, an idle `debug`).
+- `template`'s hostSpec suggestion is not made when no template file is known:
+  the file comes first on the line.
 
 ## Version 1 and later
 

@@ -42,6 +42,9 @@ subprocesses.
 - **bars.go**/**headered.go** - `LabeledBar`/`SpanBar` (bars with the
   name drawn inside) and `HeaderedText` (a header row, e.g. a drop-down,
   over a TextView, drawn last so an open list isn't overpainted).
+- **commandline.go** - `CommandLine`, the one-line prompt of the verb switch
+  (`:`): text, a dimmed suggestion or a drop-down, history; painted from the
+  after-draw hook like `InfoPopup`.
 - **tabs.go** - `TabbedPane`, the shared tab-bar widget (drill-down
   view, template page).
 - **dividerdrag.go** - `DividerDrag`: mouse-draggable divider of the
@@ -151,6 +154,30 @@ drawn by `session/livesession_roleview.go`).
   arguments are paths (`positionalPaths`, `filePositionals`); `ForCompletion`
   for the shell completion; `Moves`, `Names`. Pure: the caller does the
   `os.Chdir`. `role` does its own (`session/roleproject.go`).
+
+## internal/switchcmd
+
+The logic behind the verb-switch command line (`design-docs/SwitchVerb.md`),
+pure apart from the lookups it is given.
+
+- **command.go** - `Command` (a verb with its arguments), `Split`/`Join`
+  (shell-like words), `Started` (what this process was started with).
+- **check.go** - `Check` refuses what cannot work before anything is closed;
+  `Verbs`/`Offered`; `Checkers` for the verbs whose own check lives elsewhere
+  (revisit's).
+- **suggest.go** - `Suggest`: what carries over from the previous command to
+  the verb typed (step 2 of the completion).
+- **engine.go** - `Engine.Complete`: the verbs, the suggestion, else the shell
+  completion's own rules for the last word (tags, hosts, files, roles), from
+  lookups prefetched in the background.
+- **perform.go** - `Request`/`Requested`, `Perform`: undo what the screen
+  registered (`AtSwitch`) and `exec` tangsible again.
+
+## internal/switchline
+
+- **switchline.go** - `Line`: the command line wired to a screen of the
+  standalone verbs (`template`, `host`, `hosts`, `inventory`, revisit's list).
+  The live session has its own wiring in `session/livesession_switch.go`.
 
 ## internal/rolepath
 

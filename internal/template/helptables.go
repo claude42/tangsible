@@ -19,7 +19,7 @@ import "code.aw.net/claude/tangsible/internal/uikit"
 // The template view's help table and bottom bar (design-docs/Help.md) -
 // the place to edit when one of the template view's bindings changes.
 
-const templateBar = " ?: help  tab: next tab  e: edit  h: host  /: search  y: copy  q: quit "
+const templateBar = " ?: help  tab: next tab  e: edit  h: host  /: search  y: copy  :: switch  q: quit "
 
 var templateHelp = uikit.HelpScreen{
 	Title: "template",
@@ -46,6 +46,7 @@ var templateHelp = uikit.HelpScreen{
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},
 			{Keys: "Esc", Desc: "Clear an active search (otherwise does nothing here, so it can't quit by accident)"},
+			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
 			{Keys: "q / Ctrl-C", Desc: "Quit"},
 		}},
 		{Title: "Mouse", Entries: []uikit.HelpEntry{

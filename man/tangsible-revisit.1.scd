@@ -30,7 +30,7 @@ Once a run is open, every normal live-tree key applies (see
 *tangsible-run*(1)), including *r* to rerun it and *d* to diff it against
 another recorded run.
 
-In the list, *R* names the selected run (an empty name clears it), *Delete* or
+In the list, *:* switches to another verb (see *tangsible*(1)), *R* names the selected run (an empty name clears it), *Delete* or
 *Backspace* removes it with its saved files (after a confirmation), and *E*
 exports it to one plain text file in the current directory.
 

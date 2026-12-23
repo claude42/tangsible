@@ -250,6 +250,10 @@ Previous runs can be renamed, deleted or exported. Exported files can be re-impo
 tangsible revisit exported-run.txt
 ```
 
+### Switching verbs
+
+Press `:` in a screen to switch to another verb, for example from `view` to `run` or `debug`, or from `template` to `host`. Type the verb, press Tab to take along the playbook and options of the current screen, and Enter to go.
+
 ## Explore hosts and inventories
 
 Inspect one host:

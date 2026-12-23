@@ -58,6 +58,9 @@ environment, stays in the current directory instead.
 *Esc*
 	Close search or host dialog.
 
+*:*
+	Switch to another verb (see *tangsible*(1)).
+
 *q / Ctrl-C*
 	Quit.
 
