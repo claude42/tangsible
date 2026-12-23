@@ -78,12 +78,33 @@ func TestE2E_Switch_EnterOnTheBareVerbInheritsNothing(t *testing.T) {
 
 	s.send(":")
 	s.send("run", "Enter") // plain "tangsible run", not the suggestion
-	// No playbook is given and none is configured: the real command line's
-	// own message, on the normal screen, and the shell is back.
-	out := s.waitFor("no playbook given", 10*time.Second)
-	if strings.Contains(out, "View: outcomes.yml") {
-		t.Errorf("still the view:\n%s", out)
+	// No playbook is given and none is configured: the line says so, in the
+	// screen, and the view stays.
+	out := s.waitFor("run needs a playbook", 10*time.Second)
+	if !strings.Contains(out, "View: outcomes.yml") {
+		t.Errorf("the view went away:\n%s", out)
 	}
+}
+
+func TestE2E_Switch_MissingOperandsAreRefusedInTheScreen(t *testing.T) {
+	s, _ := startSwitchView(t)
+
+	s.send(":") // an error leaves the line open
+	for _, c := range []struct{ line, want string }{
+		{"host", "host needs a host name"},
+		{"template", "template needs a template file"},
+		{"template nope.j2", "template nope.j2 not found"},
+	} {
+		s.send("C-u")
+		s.send(c.line, "Enter")
+		out := s.waitFor(c.want, 5*time.Second)
+		if !strings.Contains(out, "View: outcomes.yml") {
+			t.Errorf(":%s: the view went away:\n%s", c.line, out)
+		}
+	}
+	s.send("Escape")
+	s.waitForAbsence("template nope.j2 not found", 5*time.Second) // Esc is not Alt-q
+	s.send("q")
 	s.send("echo back-$((20+22))", "Enter")
 	s.waitFor("back-42", 10*time.Second)
 }

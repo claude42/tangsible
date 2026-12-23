@@ -245,6 +245,12 @@ Version 2:
 - more vim-like additions to the command line; the user has more ideas, to
   collect then. Built already: `:q` and `:q!` quit tangsible (the same, since
   the line only opens when nothing runs). They are not in the drop-down.
+- Missing operands are refused in the command line, before anything closes:
+  `host` without a host, `template` without a file or with one that does not
+  exist, a playbook that does not exist, `run`/`debug`/`view` without a playbook
+  and no default. What only the new verb can find out (an inventory that does not
+  load, a host that is not in it) still ends the screen with the verb's own
+  message; a dry-run of the verb would be needed to catch that.
 - The playbook (or role) is suggested only when it was typed on the command
   line; a default (`site.yml`, the last run's, the directory's role) is not.
 

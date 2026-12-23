@@ -52,6 +52,10 @@ func TestSplitJoin(t *testing.T) {
 }
 
 func TestCheck(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("site.yml", []byte("---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	ok := map[string]config.Verb{
 		"debug -l web1 -t x":   config.VerbDebug,
 		"view site.yml --ee i": config.VerbView,
@@ -85,6 +89,12 @@ func TestCheck(t *testing.T) {
 		"view --dialog":     "--dialog",
 		"run 'x":            "quote",
 		"site.yml":          "unknown command",
+		"host":              "needs a host name",
+		"host -l x":         "needs a host name",
+		"template":          "needs a template file",
+		"template nope.j2":  "template nope.j2 not found",
+		"run nope.yml":      "playbook nope.yml not found",
+		"hosts nope.yml":    "playbook nope.yml not found",
 	}
 	for line, want := range bad {
 		if _, err := Check(line); err == nil || !strings.Contains(err.Error(), want) {

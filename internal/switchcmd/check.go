@@ -16,6 +16,7 @@ package switchcmd
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -91,12 +92,54 @@ func Check(line string) (Command, error) {
 			return Command{}, fmt.Errorf("role needs a role name")
 		}
 	}
+	if err := checkOperands(v, args); err != nil {
+		return Command{}, err
+	}
 	if chk := Checkers[v]; chk != nil {
 		if err := chk(args); err != nil {
 			return Command{}, err
 		}
 	}
 	return Command{Verb: v, Args: args, Here: here}, nil
+}
+
+// checkOperands refuses what the verb would only complain about once the screen
+// is gone: a missing host, template or playbook (the file is looked for from
+// the current directory, which is where the verb will run too).
+func checkOperands(v config.Verb, args []string) error {
+	first, rest, explicit := config.SplitPlaybookArgsAmongOptions(args)
+	exists := func(what, path string) error {
+		if _, err := os.Stat(path); err != nil {
+			return fmt.Errorf("%s %s not found", what, path)
+		}
+		return nil
+	}
+	switch v {
+	case config.VerbHost:
+		if !explicit {
+			return fmt.Errorf("host needs a host name")
+		}
+		if pb, _, ok := config.SplitPlaybookArgsAmongOptions(rest); ok {
+			return exists("playbook", pb)
+		}
+	case config.VerbTemplate:
+		if !explicit {
+			return fmt.Errorf("template needs a template file")
+		}
+		return exists("template", first)
+	case config.VerbRun, config.VerbDebug, config.VerbView:
+		if explicit {
+			return exists("playbook", first)
+		}
+		if pb, _ := config.ResolvePlaybook(); pb == "" {
+			return fmt.Errorf("%s needs a playbook: none given, and no default found (site.yml)", v)
+		}
+	case config.VerbHosts, config.VerbInventory:
+		if explicit {
+			return exists("playbook", first)
+		}
+	}
+	return nil
 }
 
 // isFlag says whether w is an option.
