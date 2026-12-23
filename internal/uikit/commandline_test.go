@@ -113,6 +113,25 @@ func TestCommandLineCompletion(t *testing.T) {
 	}
 }
 
+func TestCommandLineEnterTakesTheVerbAndCtrlFTheSuggestion(t *testing.T) {
+	var ran []string
+	c := testLine(&ran)
+	c.Show()
+	typeText(c, "de")
+	c.HandleKey(key(tcell.KeyEnter)) // picks the verb, runs nothing
+	if c.Text() != "debug" || len(ran) != 0 || !c.Open {
+		t.Fatalf("Enter on the drop-down: %q ran %q open %v", c.Text(), ran, c.Open)
+	}
+	c.HandleKey(key(tcell.KeyCtrlF)) // the dimmed suggestion
+	if c.Text() != "debug -l web1" {
+		t.Errorf("after Ctrl-F: %q", c.Text())
+	}
+	c.HandleKey(key(tcell.KeyEnter))
+	if len(ran) != 1 || ran[0] != "debug -l web1" {
+		t.Errorf("ran %q", ran)
+	}
+}
+
 func TestCommandLineDropDownKeys(t *testing.T) {
 	var ran []string
 	c := testLine(&ran)

@@ -35,10 +35,11 @@ template, diff, the run list) each wired just a few of them by hand.
 (there `:` is a colon) or a dialog is open.
 
 - type: the verbs, narrowing; after a verb a dimmed suggestion
-- **Tab** (or **→** / **End** at the end of the text): take the suggestion or
-  the highlighted verb
+- **Tab** (or **→** / **End** / **Ctrl-F** at the end of the text): take the
+  suggestion or the highlighted verb
+- **Enter** on the verb drop-down also takes the highlighted verb
 - **↑ / ↓**: in the drop-down, else the commands entered before
-- **Enter**: run what is typed (not the suggestion); an error stays in the line
+- **Enter**: run what is typed (not the suggestion), after the verb; an error stays in the line
 - **Esc**, **Ctrl-C**: close; **←/→**, **Home/End**, **Ctrl-A/E/U/K/W**: edit
 
 ## In the main tree view

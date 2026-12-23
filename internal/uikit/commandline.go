@@ -15,13 +15,15 @@
 package uikit
 
 import (
+	"strings"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 )
 
 // CommandLine is the one-line prompt that ":" opens at the bottom of a screen
 // (design-docs/SwitchVerb.md): the text typed, one dimmed suggestion after it
-// that Tab (or Right at the end) accepts, or a drop-down above it. Like
+// that Tab (or Right at the end, or Ctrl-F) accepts, or a drop-down above it. Like
 // InfoPopup it is painted from the application's after-draw hook and never
 // takes tview focus: the screen's key capture hands every key to HandleKey while
 // Open. The zero value is closed.
@@ -120,6 +122,11 @@ func (c *CommandLine) HandleKey(ev *tcell.EventKey) bool {
 		c.Close()
 	case tcell.KeyEnter:
 		line := string(c.text)
+		if len(c.items) > 0 && !strings.ContainsRune(line, ' ') {
+			// A verb is being picked: Enter takes the selected one, as in fish.
+			c.accept()
+			break
+		}
 		if c.Run == nil {
 			c.Close()
 			break
@@ -138,7 +145,7 @@ func (c *CommandLine) HandleKey(ev *tcell.EventKey) bool {
 		c.arrow(ev.Key() == tcell.KeyUp)
 	case tcell.KeyLeft:
 		c.cur = max(0, c.cur-1)
-	case tcell.KeyRight:
+	case tcell.KeyRight, tcell.KeyCtrlF:
 		if c.cur < len(c.text) {
 			c.cur++
 		} else {

@@ -205,8 +205,8 @@ image per invocation; see *tangsible-run*(1). Keys:
 *:* in a screen opens a command line at the bottom: type another verb and press
 Enter to leave the screen and start that verb. The line completes as you type:
 a list of the verbs, then, after the verb, a dimmed suggestion made of the
-playbook and options of the current screen, which Tab accepts. Without Tab,
-Enter starts the verb as if it had been typed in the shell. Esc closes the
+playbook and options of the current screen, which Tab accepts. In the list of
+verbs, Enter takes the highlighted one. Without Tab, Enter starts the verb as if it had been typed in the shell. Esc closes the
 line. In a text field, *:* is just a colon.
 
 It works in *run*, *rerun*, *role*, *debug*, *view*, *revisit*, *template*,
