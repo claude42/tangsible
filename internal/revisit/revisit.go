@@ -69,6 +69,10 @@ var ProjectNote string
 // newLiveTUI is main.go's own tui.NewLiveTUI - see NewLiveTUIFunc's own
 // doc comment for why this is injected rather than called directly.
 func RunRevisitVerb(args []string, newLiveTUI NewLiveTUIFunc) int {
+	if err := CheckArgs(args); err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		return 2
+	}
 	// "tangsible revisit <export file>": open a shared run straight into its
 	// tree - no list, nothing recorded in history.
 	if target, _, explicit := config.SplitPlaybookArgsAmongOptions(args); explicit && IsExportFile(target) {

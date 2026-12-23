@@ -15,6 +15,7 @@
 package revisit
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -86,6 +87,26 @@ func ResolveRevisitEntries(args []string, cfg config.StateConfig) []RevisitEntry
 
 	SortRevisitEntries(entries)
 	return entries
+}
+
+// CheckArgs refuses what revisit would otherwise ignore without a word: it
+// replays saved runs and starts nothing, so apart from the playbook or role
+// (or an exported run) only --tags/-t and --limit/-l mean anything, as list
+// filters. Another ansible-playbook option, a second name or --skip-tags is an
+// error naming the first such argument. Run before any screen opens.
+func CheckArgs(args []string) error {
+	_, rest, _ := config.SplitPlaybookArgsAmongOptions(args)
+	filter := config.ParsePassthroughArgs(rest)
+	bad := ""
+	switch {
+	case len(filter.Rest) > 0:
+		bad = filter.Rest[0]
+	case filter.SkipTags != "":
+		bad = "--skip-tags"
+	default:
+		return nil
+	}
+	return fmt.Errorf("revisit takes a playbook or role name, --tags/-t and --limit/-l, not %s", bad)
 }
 
 // NewRevisitEntry builds one RevisitEntry from a PlaybookHistory entry and

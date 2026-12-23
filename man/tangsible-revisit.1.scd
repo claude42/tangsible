@@ -24,6 +24,7 @@ instead.
 With no arguments, every recorded run is shown. A _playbook.yml_ or _role_
 narrows the list to that target; *--tags*/*-t* and *--limit*/*-l* to runs whose
 recorded tags/hosts overlap the value.
+Any other option is an error.
 
 Once a run is open, every normal live-tree key applies (see
 *tangsible-run*(1)), including *r* to rerun it and *d* to diff it against

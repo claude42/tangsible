@@ -15,6 +15,7 @@
 package revisit
 
 import (
+	"strings"
 	"testing"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -162,5 +163,33 @@ func TestResolveRevisitEntriesOptionsBeforeTarget(t *testing.T) {
 	got = ResolveRevisitEntries([]string{"--tags", "x", "-l", "web1"}, cfg)
 	if len(got) != 0 {
 		t.Errorf("a tag filter nothing recorded matches should list nothing, got %+v", got)
+	}
+}
+
+func TestCheckArgs(t *testing.T) {
+	ok := [][]string{
+		nil,
+		{"site.yml"},
+		{"-t", "web", "-l", "zen", "site.yml"},
+		{"--tags=web", "--limit", "zen"},
+		{"-t", "web", "--", "site.yml"},
+	}
+	for _, args := range ok {
+		if err := CheckArgs(args); err != nil {
+			t.Errorf("CheckArgs(%q) = %v, want nil", args, err)
+		}
+	}
+	bad := map[string][]string{
+		"-i":          {"-i", "hosts.ini", "site.yml"},
+		"--check":     {"site.yml", "--check"},
+		"-e":          {"-e", "x=1"},
+		"--skip-tags": {"site.yml", "--skip-tags", "slow"},
+		"b.yml":       {"a.yml", "b.yml"},
+	}
+	for want, args := range bad {
+		err := CheckArgs(args)
+		if err == nil || !strings.Contains(err.Error(), "not "+want) {
+			t.Errorf("CheckArgs(%q) = %v, want an error naming %s", args, err, want)
+		}
 	}
 }
