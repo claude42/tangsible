@@ -627,6 +627,13 @@ directory (`Linting.md`). Developed against ansible-lint 25.6.1.
   of the second run (`CRITICAL Idempotence test failed because of the following
   tasks`); the playbook itself exits 0. Tangsible does not read that text: it
   lists the `changed` tasks of the idempotence stage.
+* **Our own variable reaches every stage (class D).** The loop sets
+  `TANGSIBLE_TEST_JOB` (a scenario's number) on the `molecule` it starts; the
+  wrapper and the callback plugin read it and put `job` on every event, so
+  several scenarios at once can be told apart (`Molecule.md`, "Parallel runs").
+  It relies on Molecule handing its environment on to `ansible-playbook`,
+  which it does (checked with 26.12.0, three scenarios, every event tagged).
+  Without it the events carry no job and a test runs as before.
 * **Environment of the stages (class D).** `MOLECULE_SCENARIO_NAME`,
   `MOLECULE_PROJECT_DIRECTORY` and a dozen more `MOLECULE_*` variables reach
   every run. Not used yet.

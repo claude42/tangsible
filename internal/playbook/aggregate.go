@@ -320,12 +320,19 @@ type PlaybookState struct {
 	// stream, rather than trusting the exit code alone.
 	HadUnreachable bool
 
+	// activeJob and jobs: the fields below that follow one ansible-playbook
+	// run (pendingPlayName, pendingStage, stageFirstPlay, currentScenario and
+	// currentPlay) belong to the job whose event came last; a job's own are
+	// kept in jobs while another one's events are applied (switchJob).
+	activeJob int
+	jobs      map[int]*jobCursor
+
 	pendingPlayName string
 	// pendingStage is the Molecule stage announced by the latest
 	// tangsible_molecule_stage event; plays created after it carry it.
 	pendingStage string
-	// stageFirstPlay is the index in Plays where the stage announced last
-	// begins.
+	// stageFirstPlay is the index where the stage announced last begins, in
+	// the plays of currentScenario, or in Plays when there is none.
 	stageFirstPlay int
 
 	// Scenarios are the role/scenario pairs of a `tangsible test` over all
@@ -386,6 +393,9 @@ func (s *PlaybookState) Reset() {
 	s.HadUnreachable = false
 	s.pendingPlayName = ""
 	s.pendingStage = ""
+	s.stageFirstPlay = 0
+	s.activeJob = 0
+	s.jobs = nil
 	s.Scenarios = nil
 	s.ScenarioTotal = 0
 	s.currentScenario = nil
@@ -516,6 +526,7 @@ func (s *PlaybookState) findOrCreateTask(ev RawEvent, host string) *TaskNode {
 }
 
 func (s *PlaybookState) Apply(ev RawEvent) {
+	s.switchJob(ev.Job)
 	switch ev.Event {
 	case "v2_playbook_on_play_start":
 		if ev.Play != nil {
@@ -549,7 +560,7 @@ func (s *PlaybookState) Apply(ev RawEvent) {
 	// plays converge.yml again).
 	case "tangsible_molecule_stage":
 		s.pendingStage = ev.Stage
-		s.stageFirstPlay = len(s.Plays)
+		s.stageFirstPlay = len(s.stagePlays())
 		if s.currentScenario != nil {
 			s.currentScenario.Stage = ev.Stage
 		}
@@ -861,6 +872,45 @@ func (s *PlaybookState) applyScenarioEvent(ev RawEvent) {
 	}
 }
 
+// jobCursor is what PlaybookState keeps for one job while another one's
+// events are applied.
+type jobCursor struct {
+	pendingPlayName string
+	pendingStage    string
+	stageFirstPlay  int
+	currentScenario *ScenarioNode
+	currentPlay     *PlayNode
+}
+
+// switchJob makes job's events the ones the cursor fields follow. Job 0 is
+// the only one a run of anything but `tangsible test` has, and is the state a
+// fresh PlaybookState starts in: nothing is saved or loaded then.
+func (s *PlaybookState) switchJob(job int) {
+	if job == s.activeJob {
+		return
+	}
+	if s.jobs == nil {
+		s.jobs = map[int]*jobCursor{}
+	}
+	s.jobs[s.activeJob] = &jobCursor{s.pendingPlayName, s.pendingStage, s.stageFirstPlay, s.currentScenario, s.currentPlay}
+	c := s.jobs[job]
+	if c == nil {
+		c = &jobCursor{}
+	}
+	s.pendingPlayName, s.pendingStage, s.stageFirstPlay, s.currentScenario, s.currentPlay = c.pendingPlayName, c.pendingStage, c.stageFirstPlay, c.currentScenario, c.currentPlay
+	s.activeJob = job
+}
+
+// stagePlays are the plays stageFirstPlay counts in: those of the scenario
+// that runs, so that another scenario's plays, which interleave with them
+// when several run at once, are not taken for this stage's.
+func (s *PlaybookState) stagePlays() []*PlayNode {
+	if s.currentScenario != nil {
+		return s.currentScenario.Plays
+	}
+	return s.Plays
+}
+
 // applyStageEnd makes a failed ansible-playbook run of a Molecule stage show
 // up when no task of it failed: ansible stops before it reports anything for
 // a task it cannot parse, and the exit code is all there is.
@@ -868,8 +918,9 @@ func (s *PlaybookState) applyStageEnd(ev RawEvent) {
 	if ev.Exit == 0 {
 		return
 	}
-	from := min(s.stageFirstPlay, len(s.Plays))
-	for _, p := range s.Plays[from:] {
+	plays := s.stagePlays()
+	from := min(s.stageFirstPlay, len(plays))
+	for _, p := range plays[from:] {
 		for _, t := range p.Tasks {
 			for host, o := range t.Hosts {
 				if (o == OutcomeFailed || o == OutcomeUnreachable) && !t.Ignored[host] {

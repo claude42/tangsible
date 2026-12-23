@@ -408,14 +408,17 @@ before the workers start avoids that).
 
 ### Plan
 
-1. **Events that name their scenario.** The loop announces a scenario's start
-   and end, and `PlaybookState` attributes the stage and task events in
-   between to "the scenario that runs now". With parallel jobs they interleave.
-   Every event has to carry role and scenario (the wrapper adds them from the
-   job's environment; Molecule also exports the scenario name to what it
-   runs, to be checked) and the state keeps one cursor per scenario instead
-   of one "current play". The largest change; it can be done and tested
-   with the loop still serial.
+1. **Events that name their scenario.** Done. The loop gives each scenario
+   it announces a number (`TANGSIBLE_TEST_JOB`, `molecule.EnvJob`) in the
+   environment of its `molecule`; the wrapper and the callback plugin put it
+   on every event as `job`, as do the loop's own start and end events.
+   `PlaybookState.Apply` follows the job of the event it gets (`switchJob`):
+   the cursor fields (current play, pending stage, current scenario, where
+   the stage began) are kept per job, so interleaved events land under their
+   own scenario, and `stageFirstPlay` counts in the scenario's own plays.
+   The loop is still serial; nothing changes for a test that ran before.
+   Tests: `TestApply_InterleavedJobsStayApart`, the wrapper test, the
+   plugin's `JobTests`.
 2. **Workers.** `-j N` (default 1) in `internal/molecule/loop.go`: a pool that
    starts a job with the two settings above and removes the job's directories
    at its end. A scenario that names a platform no job could have is no

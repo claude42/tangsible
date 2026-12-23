@@ -128,6 +128,12 @@ const fakeAnsible = `#!/bin/sh
 // and what the fake ansible-playbook saw.
 func runWrapper(t *testing.T, plugins string, args ...string) (events, seen string) {
 	t.Helper()
+	return runWrapperEnv(t, nil, plugins, args...)
+}
+
+// runWrapperEnv is runWrapper with more environment for the wrapper.
+func runWrapperEnv(t *testing.T, extra []string, plugins string, args ...string) (events, seen string) {
+	t.Helper()
 	dir := t.TempDir()
 	if err := WriteWrapper(dir); err != nil {
 		t.Fatal(err)
@@ -141,6 +147,7 @@ func runWrapper(t *testing.T, plugins string, args ...string) (events, seen stri
 	cmd := exec.Command(filepath.Join(dir, "ansible-playbook"), args...)
 	cmd.Env = append([]string{"PATH=/usr/bin:/bin", "FAKE_LOG=" + log, "ANSIBLE_CALLBACK_PLUGINS=" + plugins},
 		EnvEventFile+"="+eventFile, EnvRealAnsible+"="+real, EnvPluginDir+"=/tangsible/plugin")
+	cmd.Env = append(cmd.Env, extra...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("wrapper: %v\n%s", err, out)
 	}
@@ -229,5 +236,22 @@ func TestContainersEnv(t *testing.T) {
 	t.Setenv("CONTAINERS_CONF_OVERRIDE", "/mine.conf")
 	if got := ContainersEnv(dir); got != nil {
 		t.Errorf("the user's own override must stay: got %q", got)
+	}
+}
+
+// With several scenarios at once the stage events say which one they are
+// from: the job number the loop put in the environment.
+func TestWrapperStageEventNamesTheJob(t *testing.T) {
+	ev, _ := runWrapperEnv(t, []string{EnvJob + "=7"}, "", "converge.yml")
+	if !strings.Contains(ev, `"stage":"converge","job":7}`) {
+		t.Errorf("event = %q, want the job 7", ev)
+	}
+	ev, _ = runWrapperEnv(t, nil, "", "converge.yml")
+	if strings.Contains(ev, "job") {
+		t.Errorf("no job set, event = %q", ev)
+	}
+	ev, _ = runWrapperEnv(t, []string{EnvJob + "=x\"y"}, "", "converge.yml")
+	if strings.Contains(ev, "job") {
+		t.Errorf("a job that is no number must not reach the event: %q", ev)
 	}
 }

@@ -10,6 +10,7 @@
 #   TANGSIBLE_MOLECULE_ANSIBLE_PLAYBOOK  the real ansible-playbook
 #   TANGSIBLE_MOLECULE_PLUGIN_DIR        tangsible's callback plugin directory
 #   TANGSIBLE_EVENT_FILE                 the event pipe
+#   TANGSIBLE_TEST_JOB                   the scenario's number, when several run at once
 
 real=$TANGSIBLE_MOLECULE_ANSIBLE_PLAYBOOK
 if [ -z "$real" ]; then
@@ -21,6 +22,11 @@ playbook=
 syntax=
 idempotence=
 stage=
+jobfield=
+case "$TANGSIBLE_TEST_JOB" in
+'' | *[!0-9]*) ;;
+*) jobfield=,\"job\":$TANGSIBLE_TEST_JOB ;;
+esac
 for a in "$@"; do
 	case "$a" in
 	--version | --help | -h | --list-tasks | --list-hosts | --list-tags)
@@ -41,7 +47,7 @@ if [ -n "$TANGSIBLE_EVENT_FILE" ] && [ -z "$syntax" ] && [ -n "$playbook" ]; the
 	fi
 	stage=$(printf '%s' "$stage" | tr -c 'A-Za-z0-9_.-' '_')
 	# One short line: written atomically, in order with the plugin's events.
-	printf '{"_event":"tangsible_molecule_stage","stage":"%s"}\n' "$stage" >>"$TANGSIBLE_EVENT_FILE"
+	printf '{"_event":"tangsible_molecule_stage","stage":"%s"%s}\n' "$stage" "$jobfield" >>"$TANGSIBLE_EVENT_FILE"
 fi
 
 if [ -n "$TANGSIBLE_MOLECULE_PLUGIN_DIR" ]; then
@@ -63,6 +69,6 @@ fi
 "$real" "$@" --diff
 rc=$?
 if [ "$rc" -ne 0 ]; then
-	printf '{"_event":"tangsible_molecule_stage_end","stage":"%s","exit":%d}\n' "$stage" "$rc" >>"$TANGSIBLE_EVENT_FILE"
+	printf '{"_event":"tangsible_molecule_stage_end","stage":"%s","exit":%d%s}\n' "$stage" "$rc" "$jobfield" >>"$TANGSIBLE_EVENT_FILE"
 fi
 exit "$rc"

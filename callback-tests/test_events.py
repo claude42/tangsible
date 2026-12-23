@@ -205,6 +205,33 @@ class EventFileTransportTests(OutputFormatTests):
     transport = "file"
 
 
+class JobTests(Base):
+    """`tangsible test` runs several scenarios at once: the number the loop
+    puts in the environment is on every event, so they can be told apart."""
+    PLAY = """
+        - hosts: localhost
+          gather_facts: false
+          tasks:
+            - ping:
+        """
+
+    def test_every_event_names_its_job(self):
+        events = self.events(self.PLAY, everything=True,
+                             env={"TANGSIBLE_TEST_JOB": "7"})
+        self.assertTrue(events)
+        self.assertEqual({e.get("job") for e in events}, {7})
+
+    def test_no_job_without_the_variable(self):
+        events = self.events(self.PLAY, everything=True)
+        self.assertTrue(events)
+        self.assertFalse([e for e in events if "job" in e])
+
+    def test_a_value_that_is_no_number_is_ignored(self):
+        events = self.events(self.PLAY, everything=True,
+                             env={"TANGSIBLE_TEST_JOB": "x"})
+        self.assertFalse([e for e in events if "job" in e])
+
+
 class EventFdPrecedenceTests(Base):
     def test_fd_wins_when_both_are_set(self):
         other = os.path.join(self.tmp, "other.out")

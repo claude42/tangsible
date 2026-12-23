@@ -17,6 +17,7 @@ package playbook
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -1049,5 +1050,62 @@ func TestApply_ScenariosGroupPlays(t *testing.T) {
 	s.Reset()
 	if len(s.Scenarios) != 0 || s.ScenarioTotal != 0 {
 		t.Error("Reset keeps scenarios")
+	}
+}
+
+// Several scenarios at once (design-docs/Molecule.md, "Parallel runs"): their
+// events interleave, and each event names its scenario's job. Every play and
+// task must land under its own scenario, and a stage that stopped silently
+// must not be judged by another scenario's plays.
+func TestApply_InterleavedJobsStayApart(t *testing.T) {
+	job := func(n int, ev RawEvent) RawEvent { ev.Job = n; return ev }
+	start := func(n int, role string) RawEvent {
+		return job(n, RawEvent{Event: "tangsible_test_scenario", Role: role, Scenario: "default", Status: "start", ScenarioTotal: 2})
+	}
+	failed := func(n int, id, name string) RawEvent {
+		return job(n, RawEvent{Event: "v2_runner_on_failed", Task: &TaskRef{ID: id, Name: name}, Hosts: map[string]json.RawMessage{"h": json.RawMessage(`{}`)}})
+	}
+
+	s := &PlaybookState{}
+	s.Apply(start(1, "a"))
+	s.Apply(start(2, "b"))
+	s.Apply(job(1, RawEvent{Event: "tangsible_molecule_stage", Stage: "converge"}))
+	s.Apply(job(2, RawEvent{Event: "tangsible_molecule_stage", Stage: "create"}))
+	s.Apply(job(1, playStartEvent("Converge a")))
+	s.Apply(job(2, playStartEvent("Create b")))
+	s.Apply(job(1, taskStartEvent("a1", "task of a", "/a/converge.yml:3")))
+	s.Apply(job(2, taskStartEvent("b1", "task of b", "/b/create.yml:3")))
+	s.Apply(failed(1, "a1", "task of a"))
+	// b's stage stops without reporting a failure of its own: a's failed task
+	// is not b's.
+	s.Apply(job(2, RawEvent{Event: "tangsible_molecule_stage_end", Stage: "create", Exit: 4}))
+	s.Apply(job(1, RawEvent{Event: "tangsible_test_scenario", Role: "a", Scenario: "default", Status: "failed", Exit: 2}))
+	s.Apply(job(2, RawEvent{Event: "tangsible_test_scenario", Role: "b", Scenario: "default", Status: "passed"}))
+
+	if len(s.Scenarios) != 2 {
+		t.Fatalf("scenarios = %d, want 2", len(s.Scenarios))
+	}
+	a, b := s.Scenarios[0], s.Scenarios[1]
+	if a.Role != "a" || b.Role != "b" {
+		t.Fatalf("roles = %q, %q", a.Role, b.Role)
+	}
+	if a.Status != ScenarioFailed || b.Status != ScenarioPassed {
+		t.Errorf("statuses = %q, %q; each scenario ends with its own event", a.Status, b.Status)
+	}
+	names := func(sc *ScenarioNode) (out []string) {
+		for _, p := range sc.Plays {
+			out = append(out, p.Name+"/"+p.Stage)
+			for _, tk := range p.Tasks {
+				out = append(out, "  "+tk.Name)
+			}
+		}
+		return out
+	}
+	if got := names(a); len(got) != 2 || got[0] != "Converge a/converge" || got[1] != "  task of a" {
+		t.Errorf("a's plays: %q", got)
+	}
+	// b: its play and its task, plus the task that shows the stopped run.
+	if got := names(b); len(got) != 3 || got[0] != "Create b/create" || got[1] != "  task of b" || !strings.Contains(got[2], "stopped with exit code 4") {
+		t.Errorf("b's plays: %q", got)
 	}
 }

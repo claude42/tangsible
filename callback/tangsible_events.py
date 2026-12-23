@@ -408,6 +408,10 @@ class CallbackModule(CallbackBase):
     def _emit(self, event, **payload):
         payload["_event"] = event
         payload["_timestamp"] = _stamp()
+        job = os.environ.get("TANGSIBLE_TEST_JOB")
+        if job and job.isdigit():
+            # `tangsible test`: which scenario this run belongs to.
+            payload["job"] = int(job)
         indent = self.get_option("json_indent")
         document = json.dumps(
             payload,

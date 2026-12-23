@@ -35,6 +35,10 @@ const (
 	EnvRealAnsible = "TANGSIBLE_MOLECULE_ANSIBLE_PLAYBOOK"
 	EnvPluginDir   = "TANGSIBLE_MOLECULE_PLUGIN_DIR"
 	EnvEventFile   = "TANGSIBLE_EVENT_FILE"
+	// EnvJob is the number the loop gives a scenario it announces: the
+	// wrapper and the callback plugin put it on every event as "job", so a
+	// scenario's events are told apart when several run at once.
+	EnvJob = "TANGSIBLE_TEST_JOB"
 )
 
 // WriteWrapper writes the wrapper into dir under the name Molecule looks up

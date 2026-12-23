@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -128,9 +129,13 @@ func runLoop(items []Item, rest []string, step, eventFile string, quiet bool, si
 			emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "noplatform", "platform": platform, "scenario_index": i + 1})
 			continue
 		}
-		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "start", "scenario_index": i + 1})
-		status, code, interrupted := runScenario(it, step, rest, sig, stdout, stderr)
-		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1})
+		job := 0 // a quiet loop announces nothing, so its events need no scenario
+		if eventFile != "" {
+			job = i + 1
+		}
+		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "start", "scenario_index": i + 1, "job": job})
+		status, code, interrupted := runScenario(it, step, rest, job, sig, stdout, stderr)
+		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1, "job": job})
 		if status == "failed" {
 			failed = true
 		}
@@ -149,12 +154,17 @@ func runLoop(items []Item, rest []string, step, eventFile string, quiet bool, si
 // whole loop is to stop. An interrupt or skip is followed by `molecule
 // destroy`, so no instance is left behind; a second interrupt does not wait
 // for it.
-func runScenario(it Item, step string, rest []string, sig <-chan os.Signal, stdout, stderr io.Writer) (status string, code int, stop bool) {
+func runScenario(it Item, step string, rest []string, job int, sig <-chan os.Signal, stdout, stderr io.Writer) (status string, code int, stop bool) {
 	if step == "" {
 		step = "test"
 	}
+	env := os.Environ()
+	if job > 0 {
+		env = append(env, EnvJob+"="+strconv.Itoa(job))
+	}
 	cmd := exec.Command("molecule", append([]string{step, "-s", it.Scenario}, rest...)...)
 	cmd.Dir = it.Dir
+	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	// Its own process group: molecule's ansible-playbook and the rest must
 	// stop with it, or they would hold the output open after the loop is done.
@@ -211,6 +221,7 @@ wait:
 	// Molecule was cut short: its instances may still be there.
 	d := exec.Command("molecule", "destroy", "-s", it.Scenario)
 	d.Dir = it.Dir
+	d.Env = env
 	d.Stdout, d.Stderr = stdout, stderr
 	if d.Start() == nil {
 		dd := make(chan error, 1)

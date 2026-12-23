@@ -58,6 +58,13 @@ type RawEvent struct {
 	// (design-docs/Molecule.md), not by the callback plugin.
 	Stage string `json:"stage"`
 
+	// Job names which scenario of a `tangsible test` an event belongs to,
+	// when several run at once: the loop gives each scenario a number
+	// (TANGSIBLE_TEST_JOB) that the wrapper and the callback plugin put on
+	// every event of the ansible-playbook runs below it. 0: not a test, or
+	// a test that runs one scenario at a time without telling.
+	Job int `json:"job"`
+
 	// Role, Scenario, ScenarioIndex, ScenarioTotal, Status and Exit are
 	// only populated on a "tangsible_test_scenario" event, written by the
 	// loop of `tangsible test` over all roles (design-docs/Molecule.md).
