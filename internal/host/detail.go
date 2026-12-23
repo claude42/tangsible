@@ -21,6 +21,8 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/ansiblever"
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
+	"code.aw.net/claude/tangsible/internal/switchline"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"code.aw.net/claude/tangsible/internal/variables"
 	"github.com/gdamore/tcell/v2"
@@ -495,6 +497,12 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 	}
 	pages := tview.NewPages().AddPage("main", page.Root, true, true)
 	help := uikit.NewHelpOverlay(app, pages)
+	sl := switchline.New(switchline.Config{
+		Prev:    func() switchcmd.Command { return switchcmd.Started },
+		Allowed: func() bool { return !searchBar.IsComposing() },
+		Stop:    app.Stop,
+	})
+	app.SetAfterDrawFunc(sl.Draw)
 
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyCtrlC {
@@ -506,6 +514,9 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 		// shaped branch: bypasses normal focus-driven dispatch, confirmed
 		// live to not reliably reach a primitive nested this deep.
 		if help.HandleKey(event) {
+			return nil
+		}
+		if sl.HandleKey(event) { // ":" - switch to another verb
 			return nil
 		}
 		if page.HandleComposing(event) {

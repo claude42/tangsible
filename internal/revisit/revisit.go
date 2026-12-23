@@ -42,6 +42,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
 	"code.aw.net/claude/tangsible/internal/switchcmd"
+	"code.aw.net/claude/tangsible/internal/switchline"
 	"code.aw.net/claude/tangsible/internal/tuiconfig"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
@@ -579,6 +580,18 @@ func RunRevisitListTUI(entries []RevisitEntry, initialRunID, purpose string, all
 		rebuildRows()
 	}
 
+	// The list of "tangsible revisit" itself switches to other verbs; the one
+	// inside a diff does not.
+	var sl *switchline.Line
+	if allowRerun && !nested {
+		sl = switchline.New(switchline.Config{
+			Prev:    func() switchcmd.Command { return switchcmd.Started },
+			Allowed: func() bool { return !deleteOpen && !exportOpen && !renameOpen },
+			Stop:    app.Stop,
+		})
+		app.SetAfterDrawFunc(sl.Draw)
+	}
+
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if deleteOpen {
 			switch {
@@ -604,6 +617,9 @@ func RunRevisitListTUI(entries []RevisitEntry, initialRunID, purpose string, all
 			return event
 		}
 		if help.HandleKey(event) {
+			return nil
+		}
+		if sl != nil && sl.HandleKey(event) { // ":" - switch to another verb
 			return nil
 		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G

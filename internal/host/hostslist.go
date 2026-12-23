@@ -19,6 +19,8 @@ import (
 	"os"
 	"sync/atomic"
 
+	"code.aw.net/claude/tangsible/internal/switchcmd"
+	"code.aw.net/claude/tangsible/internal/switchline"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -249,6 +251,13 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		}()
 	}
 
+	sl := switchline.New(switchline.Config{
+		Prev:    func() switchcmd.Command { return switchcmd.Started },
+		Allowed: func() bool { return !(md.Viewing() && detailPage.Search.IsComposing()) },
+		Stop:    func() { quitting.Store(true); app.Stop() },
+	})
+	app.SetAfterDrawFunc(sl.Draw)
+
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyCtrlC {
 			if md.Viewing() {
@@ -262,6 +271,9 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		// shaped branch: bypasses normal focus-driven dispatch, confirmed
 		// live to not reliably reach a primitive nested this deep.
 		if help.HandleKey(event) {
+			return nil
+		}
+		if sl.HandleKey(event) { // ":" - switch to another verb
 			return nil
 		}
 		if md.Viewing() && detailPage.HandleComposing(event) {
