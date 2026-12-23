@@ -99,7 +99,7 @@ itself: only that role).
   `revisit` opens the whole run. `r` on a scenario's row runs just that
   scenario again and records it as its own entry.
 - **Later:** several roles as arguments, re-run only the failed scenarios,
-  parallel runs (instance names must be unique first).
+  parallel runs ("Parallel runs" below).
 
 ### JUnit
 
@@ -352,6 +352,76 @@ A single-role test goes through the loop too (`SingleLoopArgs`: one item, no
 scenario events, no platform skip), so that `q`/Ctrl-C is followed by `molecule
 destroy` there as well (for the test only, see Steps). `--all` in the options keeps the direct `molecule test`.
 
+## Parallel runs
+
+Not built. A spike (2026-12-23, Molecule 26.12.0, podman 5.4.2, the podman
+driver) shows that it can work with unmodified `molecule.yml` files.
+
+### The problem
+
+Several scenarios at once collide on their instance names: a platform is named
+literally (`debian13`), and nearly every role of a project uses the same one or
+two names. Scheduling around the collisions (never two scenarios with a common
+platform name at once) gains next to nothing for such a project. Unique names
+per job (an environment lookup in each `name:`) would need every `molecule.yml`
+prepared, and host names would change for tests that use them.
+
+### What the spike found
+
+A job gets its own container namespace and its own Molecule state; the spike
+ran two full `molecule test` of the same role and scenario, same instance name,
+at the same time: both passed, 32 s for both against 31 s for one.
+
+- **Own podman storage.** `CONTAINERS_STORAGE_CONF` names a file with
+  `rootless_storage_path` (a private directory per job) and
+  `additionalimagestores` (the user's normal store, read-only). The job sees
+  the images of the normal store without a pull or a copy (228 KB per job),
+  and neither the user's containers nor another job's. `graphroot` in that
+  file is ignored for a rootless user, silently: the job then shares the main
+  storage. The run directory (`runroot`) stays shared; that caused no problem
+  with two jobs. `--root`/`--runroot` flags would isolate too, but Molecule
+  runs podman itself, so only the environment can carry the setting.
+- **Own scenario directory.** `MOLECULE_EPHEMERAL_DIRECTORY` per job. Molecule
+  derives the default (`~/.ansible/tmp/molecule.<checksum of the role's directory
+  name>.<scenario>`) from the role, not from the run, so two runs of one
+  scenario share it and the first to finish deletes what the other still
+  needs (its final destroy then fails).
+- **Cleanup.** The private directories belong to the user namespace: remove
+  them with `podman unshare rm -rf`, also after an interrupt.
+- **Cost.** Most of a run is not setup but the two destroys, about 10 s each
+  (the default container command ignores SIGTERM, so podman waits its stop
+  timeout); that is worth fixing first, parallel or not.
+
+Not tried: fixed host ports in a platform, docker, another driver, more than
+two jobs, an image that is not in the normal store (it would be pulled into
+each job's storage and thrown away; pulling it once into the normal store
+before the workers start avoids that).
+
+### Plan
+
+1. **Events that name their scenario.** The loop announces a scenario's start
+   and end, and `PlaybookState` attributes the stage and task events in
+   between to "the scenario that runs now". With parallel jobs they interleave.
+   Every event has to carry role and scenario (the wrapper adds them from the
+   job's environment; Molecule also exports the scenario name to what it
+   runs, to be checked) and the state keeps one cursor per scenario instead
+   of one "current play". The largest change; it can be done and tested
+   with the loop still serial.
+2. **Workers.** `-j N` (default 1) in `internal/molecule/loop.go`: a pool that
+   starts a job with the two settings above and removes the job's directories
+   at its end. A scenario that names a platform no job could have is no
+   different from today.
+3. **Controls.** `S` skip is one signal today (SIGUSR1) and has to address one
+   scenario; Ctrl-C destroys all running scenarios at once; `o` and the plain
+   output need a view or prefix per scenario; the tree shows several running
+   rows (spinner, following, progress by scenarios).
+4. **Fallback.** If a project's platform names or ports cannot be isolated
+   this way, `-j 1` stays correct; documenting unique names is the
+   alternative.
+
+Molecule's own `--workers` only runs the scenarios of one role side by side
+and gives no attribution of their events, so it does not replace this.
+
 ## Open items
 
 What is not built, with what is known about each, so it can be picked up later.
@@ -405,9 +475,6 @@ What is not built, with what is known about each, so it can be picked up later.
 - **Collections** (`extensions/molecule`), the `MOLECULE_*` variables, and
   `--all` and `--destroy never` as features of their own (`--all` today just
   bypasses the loop).
-- **Moving `tangsible test` to the project root** like the other verbs
-  (`ProjectRoot.md`). Not done on purpose: its scope depends on the current
-  directory (a role, or `roles/`), as for `lint`. Undecided.
 - **Pane widths in the role view.** The two-pane rule (tree grows to 80 before
   the detail does, `TwoPanedLayout.md`) was made for the run tree. In the role
   view the file page is the main content and gets only 79 columns up to a
@@ -415,4 +482,4 @@ What is not built, with what is known about each, so it can be picked up later.
 
 ### Later
 
-Parallel runs (`--workers`), docker, `tox-ansible` integration.
+Parallel runs (planned in "Parallel runs" above), docker, `tox-ansible` integration.
