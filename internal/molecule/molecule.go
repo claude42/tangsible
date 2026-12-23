@@ -38,9 +38,32 @@ const (
 )
 
 // WriteWrapper writes the wrapper into dir under the name Molecule looks up
-// on PATH.
+// on PATH, and the podman settings of a test next to it (ContainersEnv).
 func WriteWrapper(dir string) error {
+	if err := os.WriteFile(filepath.Join(dir, containersConfName), []byte(containersConf), 0o600); err != nil {
+		return err
+	}
 	return os.WriteFile(filepath.Join(dir, "ansible-playbook"), wrapperScript, 0o700)
+}
+
+const (
+	containersConfName = "containers.conf"
+	// A test container is thrown away. Molecule's default one ignores SIGTERM
+	// (it is the container's first process), so every destroy waited podman's
+	// stop timeout of 10 s. The timeout is stored with the container when it
+	// is created, which is why it must be set for the whole test.
+	containersConf = "[engine]\nstop_timeout = 2\n"
+)
+
+// ContainersEnv makes podman, which the test runs, apply the short stop
+// timeout: a containers.conf that is read last (CONTAINERS_CONF_OVERRIDE),
+// so the user's own settings stay. A user who sets that variable themselves
+// keeps theirs. Docker ignores it.
+func ContainersEnv(wrapperDir string) []string {
+	if os.Getenv("CONTAINERS_CONF_OVERRIDE") != "" {
+		return nil
+	}
+	return []string{"CONTAINERS_CONF_OVERRIDE=" + filepath.Join(wrapperDir, containersConfName)}
 }
 
 // Env is what the molecule process needs on top of its own environment: the

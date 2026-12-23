@@ -633,5 +633,13 @@ directory (`Linting.md`). Developed against ansible-lint 25.6.1.
 * **Roles (class D).** Molecule runs in the role's directory and wants a
   `namespace` in `meta/main.yml`; a converge play names the role
   `namespace.role`.
+* **Container stop timeout (podman, class B).** The podman driver's container
+  ignores SIGTERM, so each destroy waited podman's `stop_timeout` of 10 s.
+  tangsible writes a `containers.conf` with `[engine] stop_timeout = 2` next to
+  the wrapper and passes it as `CONTAINERS_CONF_OVERRIDE` (read last, the user's
+  own files stay; a variable the user set is kept). The value is stored with the
+  container at creation, so it must be set for the whole test; set only for the
+  destroy it does nothing (checked with podman 5.4.2). Without it a destroy is
+  slow again, nothing breaks.
 * **Options (class B).** `-s`, `--destroy`, `--all` and `--workers` (more than one
   only for a collection, with `--continue-on-failure`), as of 26.12.0.

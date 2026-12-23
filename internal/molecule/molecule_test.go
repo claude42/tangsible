@@ -210,3 +210,24 @@ func TestStepHelpers(t *testing.T) {
 		}
 	}
 }
+
+func TestContainersEnv(t *testing.T) {
+	dir := t.TempDir()
+	if err := WriteWrapper(dir); err != nil {
+		t.Fatal(err)
+	}
+	conf := filepath.Join(dir, "containers.conf")
+	data, err := os.ReadFile(conf)
+	if err != nil || !strings.Contains(string(data), "[engine]") || !strings.Contains(string(data), "stop_timeout = 2") {
+		t.Fatalf("containers.conf: %q, %v", data, err)
+	}
+
+	t.Setenv("CONTAINERS_CONF_OVERRIDE", "")
+	if got := ContainersEnv(dir); len(got) != 1 || got[0] != "CONTAINERS_CONF_OVERRIDE="+conf {
+		t.Errorf("got %q, want the file next to the wrapper", got)
+	}
+	t.Setenv("CONTAINERS_CONF_OVERRIDE", "/mine.conf")
+	if got := ContainersEnv(dir); got != nil {
+		t.Errorf("the user's own override must stay: got %q", got)
+	}
+}

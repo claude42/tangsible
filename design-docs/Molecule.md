@@ -388,9 +388,18 @@ at the same time: both passed, 32 s for both against 31 s for one.
   needs (its final destroy then fails).
 - **Cleanup.** The private directories belong to the user namespace: remove
   them with `podman unshare rm -rf`, also after an interrupt.
-- **Cost.** Most of a run is not setup but the two destroys, about 10 s each
-  (the default container command ignores SIGTERM, so podman waits its stop
-  timeout); that is worth fixing first, parallel or not.
+- **Cost.** Most of a run is not setup but waiting. The default container
+  command ignores SIGTERM, so podman waited its stop timeout of 10 s at every
+  destroy. Done: a test runs with a containers.conf override
+  (`CONTAINERS_CONF_OVERRIDE`, `molecule.ContainersEnv`) that sets
+  `stop_timeout = 2`; podman stores the value with the container when it is
+  created, so it has to be set for the whole test, not only for the destroy.
+  That took the scratch role from 31.5 s to 26.4 s. What is left is the
+  podman driver's own polling: `Wait for instance(s) creation/deletion` has
+  no `delay`, so Ansible's default of 5 s applies and each create and each
+  destroy costs at least one interval even when the container is ready at
+  once. A scenario can avoid it with its own create/destroy playbooks;
+  tangsible cannot change it from outside.
 
 Not tried: fixed host ports in a platform, docker, another driver, more than
 two jobs, an image that is not in the normal store (it would be pulled into

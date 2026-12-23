@@ -8,6 +8,7 @@
 - `tangsible role` tests a role with Molecule: `t` runs a single step, `T` the whole test
 - `tangsible role` lints a role with `l`, and `tangsible lint` accepts a directory and runs from the project root
 - `tangsible test` now works from any directory in a project and records its runs in the project, where `revisit` finds them
+- `tangsible test` no longer waits ten seconds for each test container to stop
 - `tangsible test --step` runs a single Molecule step such as `converge` or `verify`
 - Shell completion of tags and hosts now works from any directory in a project
 - `tangsible template` now works from any directory in a project and runs from the project directory

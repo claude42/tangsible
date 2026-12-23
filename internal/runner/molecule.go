@@ -107,7 +107,7 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 	cmd.Dir = roleDir
 	cmd.Env = append(append(os.Environ(),
 		molecule.Env(dir, os.Getenv("PATH"), filepath.Join(dir, "events"), realAnsible, pluginDir)...),
-		forceColorEnv()...)
+		append(molecule.ContainersEnv(dir), forceColorEnv()...)...)
 	if extraStdout != nil {
 		cmd.Stdout = io.MultiWriter(outLog.Stdout(), extraStdout)
 	} else {
