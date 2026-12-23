@@ -41,7 +41,7 @@ template, diff, the run list) each wired just a few of them by hand.
 - **↑ / ↓**: in the drop-down, else the commands entered before
 - **Enter**: run what is typed (not the suggestion), after the verb; an error stays in the line
 - **`q`**, **`q!`** (after `:`): quit tangsible
-- **Esc**, **Ctrl-C**: close; **←/→**, **Home/End**, **Ctrl-A/E/U/K/W**: edit
+- **Esc**, **Ctrl-C**, **Backspace** on an empty line: close; **←/→**, **Home/End**, **Ctrl-A/E/U/K/W**: edit
 
 ## In the main tree view
 

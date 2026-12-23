@@ -158,7 +158,10 @@ func (c *CommandLine) HandleKey(ev *tcell.EventKey) bool {
 			c.accept()
 		}
 	case tcell.KeyBackspace, tcell.KeyBackspace2:
-		if c.cur > 0 {
+		switch {
+		case len(c.text) == 0:
+			c.Close() // as in vim: Backspace on an empty line leaves it
+		case c.cur > 0:
 			c.deleteRange(c.cur-1, c.cur)
 		}
 	case tcell.KeyDelete:

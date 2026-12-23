@@ -144,6 +144,21 @@ func TestCommandLineEnterRunsWhenTheEntryIsAlreadyTyped(t *testing.T) {
 	}
 }
 
+func TestCommandLineBackspaceOnAnEmptyLineCloses(t *testing.T) {
+	var ran []string
+	c := testLine(&ran)
+	c.Show()
+	typeText(c, "r")
+	c.HandleKey(key(tcell.KeyBackspace2))
+	if !c.Open || c.Text() != "" {
+		t.Fatalf("Backspace deletes first: open %v text %q", c.Open, c.Text())
+	}
+	c.HandleKey(key(tcell.KeyBackspace2))
+	if c.Open {
+		t.Error("Backspace on the empty line closes it")
+	}
+}
+
 func TestCommandLineDropDownKeys(t *testing.T) {
 	var ran []string
 	c := testLine(&ran)
