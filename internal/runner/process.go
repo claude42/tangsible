@@ -443,7 +443,7 @@ func StartFirstGeneration(playbook string, rest []string, procH *ProcHandle, his
 		childStderr := <-stderrLines
 		waitErr := cmd.Wait()
 		outLog.Finish()
-		config.WriteRunStderr(config.TangsibleStatePath, runID, childStderr)
+		writeRunStderr(runID, childStderr)
 		if histRole != "" {
 			_ = config.FinalizeInvocation(config.TangsibleStatePath, "", histRole, ExitCodeOf(waitErr), runID)
 		} else {
@@ -755,7 +755,7 @@ func ScanEvents(r io.Reader, logFile *os.File) <-chan StreamItem {
 
 			if len(raw) > 0 || readErr == nil {
 				if logFile != nil {
-					logFile.Write(raw)
+					logFile.Write(maskLogJSON(raw))
 					logFile.Write([]byte{'\n'})
 				}
 

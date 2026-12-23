@@ -81,7 +81,7 @@ as a fallback for the open-on-Enter model.
   when no playbook is given (undecided).
 - **`revisit`** (`Revisit.md`): export in ansible-navigator or ansible-runner
   format (a `<RunID>.meta.json` for the run-level metadata was proposed);
-  redaction of secrets in an export; the bottom bar of an opened export file
+  the bottom bar of an opened export file
   still says "Esc: back to the list" although Esc leaves.
 - **Autocomplete**: rank suggestions by recency; highlight the matched text
   (unchecked) (`Autocomplete.md`, "Not in this pass").

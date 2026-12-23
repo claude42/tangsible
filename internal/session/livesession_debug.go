@@ -610,6 +610,7 @@ func captureSnapshot(sess debugrun.Driver) (json.RawMessage, snapshotMeta, bool)
 	if err == nil {
 		vars, mask, origins, parsed := parseSnapshotQuery(raw)
 		if parsed {
+			registerLogSecrets(mask.Secrets) // before the task runs: saved runs never hold them
 			raw = vars
 			meta.mask = mask
 			base, _ := os.Getwd()

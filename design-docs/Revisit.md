@@ -707,7 +707,8 @@ scanner. Anyone can stop reading at the events marker.
 * Known wart: the bottom bar of an opened export still says "Esc: back to
   the list", although Esc leaves; fixing it means threading another flag
   through `NewLiveTUI`. Still there (`RevisitReturn` is always set).
-* Not done: redaction of secrets; navigator/runner formats (see above).
+* Not done: navigator/runner formats (see above). Secrets: see "Secrets in
+  saved runs" below.
 
 ## Pin runs - decisions and status (2026-10-28)
 
@@ -719,3 +720,34 @@ so only matching pins show. The cursor follows the toggled run to its new
 row. Retention: pinned runs are never evicted and don't count toward
 `MaxHistoryPerPlaybook` (`config.AppendCapped`). A rerun starts unpinned;
 delete and export treat pinned runs like any other.
+
+## Secrets in saved runs (2026-12-23)
+
+An export copies the saved files, so what the files hold is what the export
+holds. A vaulted value that a task prints (`debug: msg: "{{ api_token }}"`) is
+in ansible's own output and in the event stream, and `no_log` does not cover a
+task that does not set it. Decided: mask when the run is saved, not when it is
+exported - then neither the saved run nor any export can leak it, and `revisit`
+needs no vault password.
+
+* A capturing run (`RunDebugConvergence.md`) learns the decrypted vault values
+  of every task before the task runs (`tangsible_snapshot`; `captureSnapshot`
+  hands them to `registerLogSecrets`, `session/logmask.go`). They are kept for
+  the process and masked in everything written under `.tangsible/runs`: the
+  event stream, the output and stderr (`runner.SetLogMasks`, applied in
+  `ScanEvents`, `OutputLog.writeFileLocked` and `writeRunStderr`). The live
+  session shows what it always did.
+* The rules are those of the Resolved tab and the watch panel
+  (`secretMasker`: ansible-core 2.22's, a secret under four characters is
+  never searched for, case is ignored); the placeholder is `<vaulted>`.
+* A line of the event stream that holds a secret (in any of its JSON
+  spellings: plain, escaped, `\uXXXX`) is decoded, masked string by string and
+  written again, so its keys come out sorted; other lines stay byte for byte.
+  This ends "byte-identical" for those lines only. Replay reads JSON, not
+  bytes.
+* Not covered: a run that was not captured (`capture_variables = false`,
+  ansible-core before 2.19, an image that cannot be hooked): it has no list of
+  secrets. Runs saved before this change stay as they were. A secret that is
+  not vaulted in ansible's own sense (a plain-text password in `group_vars`)
+  is not known to be one.
+

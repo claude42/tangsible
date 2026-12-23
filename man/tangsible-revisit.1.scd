@@ -36,7 +36,8 @@ exports it to one plain text file in the current directory.
 An export holds a header, the ansible output (colors stripped), stderr and the
 saved event stream. *tangsible revisit* _exported-run.txt_ opens it as a frozen
 tree without touching the recorded history. It contains task results; check it
-for secrets before sharing. A task's source is only shown if the playbook is
+for secrets before sharing. Values from vaulted variables are masked in runs
+saved from now on. A task's source is only shown if the playbook is
 present locally.
 
 # EXIT STATUS

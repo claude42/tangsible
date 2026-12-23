@@ -108,7 +108,7 @@ func (l *OutputLog) writeFileLocked(line string) {
 	if l.file == nil {
 		return
 	}
-	if _, err := l.file.WriteString(line + "\n"); err != nil {
+	if _, err := l.file.WriteString(maskLogText(line) + "\n"); err != nil {
 		// Best-effort, same as every other run-data file: stop trying
 		// rather than failing every later line the same way.
 		l.file.Close()
