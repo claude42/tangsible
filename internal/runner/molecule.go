@@ -76,6 +76,7 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 		return fail(fmt.Errorf("couldn't write the ansible-playbook wrapper: %w", err))
 	}
 
+	jobs := TestJobs(args)
 	step, plainArgs := molecule.StripStep(args)
 	if step == "" {
 		step = "test"
@@ -101,7 +102,7 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 		if err != nil {
 			return fail(err)
 		}
-		name, cmdArgs = exe, molecule.LoopArgs(items, a.Step, a.Rest)
+		name, cmdArgs = exe, molecule.LoopArgs(items, a.Step, a.Rest, jobs)
 	}
 	cmd = exec.Command(name, cmdArgs...)
 	cmd.Dir = roleDir
@@ -146,6 +147,15 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 // would show the shell's old screen meanwhile. A run that ends without an
 // event still prints what it wrote, after the TUI.
 const NoGateEnv = "TANGSIBLE_TEST_NO_GATE"
+
+// TestJobs is how many scenarios of the test run at once: -j among args, else
+// [test] jobs, else one.
+func TestJobs(args []string) int {
+	if a, err := molecule.ParseArgs(args); err == nil && a.Jobs > 0 {
+		return a.Jobs
+	}
+	return config.TestJobs(config.MergedSettingsConfig())
+}
 
 // StartMoleculeGeneration is StartFirstGeneration for `tangsible test`:
 // it spawns the test and holds the terminal back for the first event, at most

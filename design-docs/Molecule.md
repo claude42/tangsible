@@ -419,14 +419,32 @@ before the workers start avoids that).
    The loop is still serial; nothing changes for a test that ran before.
    Tests: `TestApply_InterleavedJobsStayApart`, the wrapper test, the
    plugin's `JobTests`.
-2. **Workers.** `-j N` (default 1) in `internal/molecule/loop.go`: a pool that
-   starts a job with the two settings above and removes the job's directories
-   at its end. A scenario that names a platform no job could have is no
-   different from today.
-3. **Controls.** `S` skip is one signal today (SIGUSR1) and has to address one
-   scenario; Ctrl-C destroys all running scenarios at once; `o` and the plain
-   output need a view or prefix per scenario; the tree shows several running
-   rows (spinner, following, progress by scenarios).
+2. **Workers.** Done. `-j N` or `[test] jobs` (default 1), over all roles
+   (`internal/molecule/loop_parallel.go`, `isolate.go`):
+   - A dispatcher walks the items in order and announces each start itself,
+     so the tree keeps the order of the items however long each takes. A slot
+     per job; with one scenario left to run, nothing is isolated.
+   - A job gets its own podman storage (it sees the user's images
+     read-only) and `MOLECULE_EPHEMERAL_DIRECTORY` under
+     `<cache>/tangsible/jobs/<pid>-<job>`, removed with `podman unshare rm -rf`
+     when the job ends; the next run sweeps the directories of dead runs.
+   - The images the scenarios name (`pre_build_image`, no template) are pulled
+     once into the user's storage before the first starts; the line says so in
+     the `o` view, the tree shows nothing yet.
+   - A scenario of another driver than podman runs on its own: the dispatcher
+     waits for the running ones, runs it, then goes on.
+   - A signal goes to every running scenario: Ctrl-C and SIGTERM stop them all
+     (each is destroyed first) and keep the rest from starting; SIGUSR1 (`S`)
+     skips them all, until step 3 gives it an address.
+   - The output of the loop is whole lines, each led by `[role/scenario]`;
+     the plain report names the scenario on each line instead of a heading.
+   - `-j 1`, a role of its own, or one runnable scenario run as before, with
+     the user's own storage and no prefix.
+3. **Controls.** `S` skip has to address one scenario (it skips all that run
+   today); `o` needs a view per scenario; the host list of a task shows every
+   host of the run, also those of other scenarios (greyed); following and
+   progress by scenarios need a look with several rows running. The tree
+   already shows one running row per scenario.
 4. **Fallback.** If a project's platform names or ports cannot be isolated
    this way, `-j 1` stays correct; documenting unique names is the
    alternative.

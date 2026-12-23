@@ -141,6 +141,12 @@ override it. Cascades project → global → system. Never `[execution_environme
 image`; that table's other keys apply, except the SSH ones and `read_only`. The
 image needs `ansible-lint` (an error without) and `git` (a warning without).
 
+## `[test]`
+
+`jobs` (`tangsible test`, `Molecule.md`): how many scenarios run at once over all
+roles; `-j` overrides it. Cascades project → global → system. Unset, or below 1,
+one at a time (below 1 is also a warning).
+
 ## `[execution_environment]`
 
 Runs `run`/`rerun`/`role` (and a rerun started from `revisit`) inside an

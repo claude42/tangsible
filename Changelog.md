@@ -7,6 +7,7 @@
 - `tangsible test` runs a role's Molecule test and shows the stages as a tree with the verify tasks, failures and a summary
 - `tangsible role` tests a role with Molecule: `t` runs a single step, `T` the whole test
 - `tangsible role` lints a role with `l`, and `tangsible lint` accepts a directory and runs from the project root
+- `tangsible test -j` runs several scenarios at once
 - `tangsible test` now works from any directory in a project and records its runs in the project, where `revisit` finds them
 - `tangsible test` no longer waits ten seconds for each test container to stop
 - `tangsible test --step` runs a single Molecule step such as `converge` or `verify`

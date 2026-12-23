@@ -58,6 +58,9 @@ func settingsWarnings(path string, cfg SettingsConfig, undecoded []toml.Key) []s
 	for _, k := range undecoded {
 		warnings = append(warnings, fmt.Sprintf("tangsible: %s: unknown setting %s, ignored", path, k))
 	}
+	if cfg.Test.Jobs != nil && *cfg.Test.Jobs < 1 {
+		warnings = append(warnings, fmt.Sprintf("tangsible: %s: invalid value %d for [test] jobs (1 or more), using 1", path, *cfg.Test.Jobs))
+	}
 	e := cfg.ExecutionEnvironment
 	if e.Engine != "" && !containsString(eeEngines, strings.ToLower(e.Engine)) {
 		warnings = append(warnings, fmt.Sprintf("tangsible: %s: unsupported value %q for [execution_environment] engine (supported: %s), using %q", path, e.Engine, strings.Join(eeEngines, ", "), "podman"))

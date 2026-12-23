@@ -47,6 +47,8 @@ type loopSpec struct {
 	Quiet bool `json:"quiet,omitempty"`
 	// Step is the molecule command run for every item, "" for test.
 	Step string `json:"step,omitempty"`
+	// Jobs is how many scenarios run at once; 0 and 1 run them one by one.
+	Jobs int `json:"jobs,omitempty"`
 }
 
 // SingleLoopArgs is the loop of one role's one scenario (`tangsible test
@@ -63,8 +65,8 @@ func SingleLoopArgs(roleDir, scenario, step string, rest []string) []string {
 
 // LoopArgs is the command line of the loop over items; rest is passed to
 // every `molecule test`.
-func LoopArgs(items []Item, step string, rest []string) []string {
-	b, _ := json.Marshal(loopSpec{Items: items, Rest: rest, Step: step})
+func LoopArgs(items []Item, step string, rest []string, jobs int) []string {
+	b, _ := json.Marshal(loopSpec{Items: items, Rest: rest, Step: step, Jobs: jobs})
 	return []string{LoopVerb, string(b)}
 }
 
@@ -83,7 +85,7 @@ func LoopMain(args []string) int {
 	if spec.Quiet {
 		eventFile = ""
 	}
-	return runLoop(spec.Items, spec.Rest, spec.Step, eventFile, spec.Quiet, sig, os.Stdout, os.Stderr)
+	return runLoop(spec.Items, spec.Rest, spec.Step, spec.Jobs, eventFile, spec.Quiet, sig, os.Stdout, os.Stderr)
 }
 
 // RunLoop runs `molecule test` for every item, one after the other, announcing
@@ -91,28 +93,13 @@ func LoopMain(args []string) int {
 // failure never stops the loop. It returns 0 when everything passed, ExitFailed
 // when a scenario failed, ExitInterrupted after an interrupt.
 func RunLoop(items []Item, rest []string, eventFile string, sig <-chan os.Signal, stdout, stderr io.Writer) int {
-	return runLoop(items, rest, "", eventFile, false, sig, stdout, stderr)
+	return runLoop(items, rest, "", 1, eventFile, false, sig, stdout, stderr)
 }
 
-func runLoop(items []Item, rest []string, step, eventFile string, quiet bool, sig <-chan os.Signal, stdout, stderr io.Writer) int {
-	emit := func(ev map[string]any) {
-		if eventFile == "" {
-			return
-		}
-		ev["_event"] = "tangsible_test_scenario"
-		ev["_timestamp"] = time.Now().UTC().Format(time.RFC3339Nano)
-		ev["scenario_total"] = len(items)
-		b, err := json.Marshal(ev)
-		if err != nil {
-			return
-		}
-		f, err := os.OpenFile(eventFile, os.O_WRONLY|os.O_APPEND, 0)
-		if err != nil {
-			return
-		}
-		defer f.Close()
-		// One write: atomic on a pipe, in order with the plugin's events.
-		f.Write(append(b, '\n'))
+func runLoop(items []Item, rest []string, step string, jobs int, eventFile string, quiet bool, sig <-chan os.Signal, stdout, stderr io.Writer) int {
+	emit := scenarioEmitter(eventFile, len(items))
+	if jobs > 1 && !quiet && eventFile != "" && countRunnable(items, rest) > 1 {
+		return runLoopParallel(items, rest, step, jobs, emit, sig, stdout, stderr)
 	}
 	failed := false
 	platform := PlatformArg(rest)
@@ -134,7 +121,11 @@ func runLoop(items []Item, rest []string, step, eventFile string, quiet bool, si
 			job = i + 1
 		}
 		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "start", "scenario_index": i + 1, "job": job})
-		status, code, interrupted := runScenario(it, step, rest, job, sig, stdout, stderr)
+		var extra []string
+		if job > 0 {
+			extra = []string{EnvJob + "=" + strconv.Itoa(job)}
+		}
+		status, code, interrupted := runScenario(it, step, rest, extra, sig, stdout, stderr)
 		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1, "job": job})
 		if status == "failed" {
 			failed = true
@@ -149,19 +140,52 @@ func runLoop(items []Item, rest []string, step, eventFile string, quiet bool, si
 	return 0
 }
 
+// countRunnable is how many items a loop over them would run: those with a
+// scenario that has the platform -p names.
+func countRunnable(items []Item, rest []string) (n int) {
+	platform := PlatformArg(rest)
+	for _, it := range items {
+		if it.Scenario != "" && (platform == "" || HasPlatform(it.Dir, it.Scenario, platform)) {
+			n++
+		}
+	}
+	return n
+}
+
+// scenarioEmitter returns what announces a scenario's events on eventFile ("":
+// nothing). Each event is one write, in order with the plugin's own.
+func scenarioEmitter(eventFile string, total int) func(map[string]any) {
+	return func(ev map[string]any) {
+		if eventFile == "" {
+			return
+		}
+		ev["_event"] = "tangsible_test_scenario"
+		ev["_timestamp"] = time.Now().UTC().Format(time.RFC3339Nano)
+		ev["scenario_total"] = total
+		b, err := json.Marshal(ev)
+		if err != nil {
+			return
+		}
+		f, err := os.OpenFile(eventFile, os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			return
+		}
+		defer f.Close()
+		// One write: atomic on a pipe, in order with the plugin's events.
+		f.Write(append(b, '\n'))
+	}
+}
+
 // runScenario runs `molecule test` of one scenario and returns its status
 // (passed, failed, skipped, interrupted), molecule's exit code, and whether the
 // whole loop is to stop. An interrupt or skip is followed by `molecule
 // destroy`, so no instance is left behind; a second interrupt does not wait
 // for it.
-func runScenario(it Item, step string, rest []string, job int, sig <-chan os.Signal, stdout, stderr io.Writer) (status string, code int, stop bool) {
+func runScenario(it Item, step string, rest []string, extra []string, sig <-chan os.Signal, stdout, stderr io.Writer) (status string, code int, stop bool) {
 	if step == "" {
 		step = "test"
 	}
-	env := os.Environ()
-	if job > 0 {
-		env = append(env, EnvJob+"="+strconv.Itoa(job))
-	}
+	env := append(os.Environ(), extra...)
 	cmd := exec.Command("molecule", append([]string{step, "-s", it.Scenario}, rest...)...)
 	cmd.Dir = it.Dir
 	cmd.Env = env

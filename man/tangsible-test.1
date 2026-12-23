@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-test" "1" "2026-12-22" "Tangsible" "Tangsible Manual"
+.TH "tangsible-test" "1" "2026-12-23" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-test - run a role'\&s Molecule test and browse the results
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible test\fR [--plain] [--junit \fIfile\fR] [--step \fIstep\fR] [-s \fIscenario\fR] [-p \fIplatform\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR]
+\fBtangsible test\fR [--plain] [--junit \fIfile\fR] [--step \fIstep\fR] [-s \fIscenario\fR] [-p \fIplatform\fR] [-j \fIjobs\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -42,6 +42,13 @@ the assert tasks; a scenario without assertions is marked \fI0 assertions\fR.\& 
 summary is a table of roles by scenarios.\& A role without a \fBmolecule\fR directory
 is listed as \fIno tests\fR once the test filter (\fBf\fR, \fBT\fR) is off; with it on, the
 summary only counts them.\& \fB-s\fR limits the run to that scenario.\&
+.PP
+\fB-j\fR \fIjobs\fR runs that many scenarios at once, over all roles.\& Without it, the
+\fBjobs\fR setting of \fB[test]\fR in the configuration applies, else one.\& Each scenario
+gets its own container storage, so roles may name their instances alike; the
+images the normal storage has are not pulled again, the others are pulled once
+before the first scenario starts.\& A scenario that does not use the podman
+driver runs on its own.\& The output of the scenarios is prefixed with their name.\&
 .PP
 \fB--step\fR \fIstep\fR runs one Molecule command instead of the whole test:
 \fBdependency\fR, \fBsyntax\fR, \fBcreate\fR, \fBprepare\fR, \fBconverge\fR, \fBidempotence\fR,
@@ -75,8 +82,9 @@ Show test results (verify tasks, idempotence changes, failed tasks) or all tasks
 .RE
 \fBS\fR
 .RS 4
-Over all roles: skip the running scenario and go on with the next.\& Ctrl-C
-stops the run; the instance of the running scenario is destroyed first.\&
+Over all roles: skip the running scenario and go on with the next.\& With
+\fB-j\fR, it skips every scenario that runs.\& Ctrl-C stops the run; the instances
+of the running scenarios are destroyed first.\&
 .PP
 .RE
 .SH EXIT STATUS

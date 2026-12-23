@@ -6,7 +6,7 @@ tangsible-test - run a role's Molecule test and browse the results
 
 # SYNOPSIS
 
-*tangsible test* [--plain] [--junit _file_] [--step _step_] [-s _scenario_] [-p _platform_] [_molecule test options_ ...] [_role_]
+*tangsible test* [--plain] [--junit _file_] [--step _step_] [-s _scenario_] [-p _platform_] [-j _jobs_] [_molecule test options_ ...] [_role_]
 
 # DESCRIPTION
 
@@ -35,6 +35,13 @@ the assert tasks; a scenario without assertions is marked _0 assertions_. The
 summary is a table of roles by scenarios. A role without a *molecule* directory
 is listed as _no tests_ once the test filter (*f*, *T*) is off; with it on, the
 summary only counts them. *-s* limits the run to that scenario.
+
+*-j* _jobs_ runs that many scenarios at once, over all roles. Without it, the
+*jobs* setting of *[test]* in the configuration applies, else one. Each scenario
+gets its own container storage, so roles may name their instances alike; the
+images the normal storage has are not pulled again, the others are pulled once
+before the first scenario starts. A scenario that does not use the podman
+driver runs on its own. The output of the scenarios is prefixed with their name.
 
 *--step* _step_ runs one Molecule command instead of the whole test:
 *dependency*, *syntax*, *create*, *prepare*, *converge*, *idempotence*,
@@ -65,8 +72,9 @@ As in *tangsible-run*(1), and in the filter dialog (*f*):
 	Show test results (verify tasks, idempotence changes, failed tasks) or all tasks.
 
 *S*
-	Over all roles: skip the running scenario and go on with the next. Ctrl-C
-	stops the run; the instance of the running scenario is destroyed first.
+	Over all roles: skip the running scenario and go on with the next. With
+	*-j*, it skips every scenario that runs. Ctrl-C stops the run; the instances
+	of the running scenarios are destroyed first.
 
 # EXIT STATUS
 

@@ -223,9 +223,17 @@ Pure part of `tangsible test` (`design-docs/Molecule.md`).
   behind the hidden `__test-loop` argument, `RunLoop`): one `molecule test`
   per scenario, `tangsible_test_scenario` events on the event FIFO, SIGUSR1
   skips and SIGINT stops a scenario with a `molecule destroy` after it.
+- **loop_parallel.go** - the loop with `-j` scenarios at once
+  (`runLoopParallel`): a dispatcher that announces the starts in item order, a
+  slot per job, a signal broadcast, prefixed whole-line output; a scenario of
+  another driver than podman runs on its own.
+- **isolate.go** - what a parallel job gets (`Isolation.Env`: its own podman
+  storage that sees the user's images read-only, its own Molecule scenario
+  directory), `Prefetch` (pull the images once), the sweep of dead runs' dirs.
 - **platform.go** - `PlatformArg` (`-p` among the options), `Platforms`/
   `HasPlatform`/`HasSeveralPlatforms`/`RolePlatforms` (a scenario's platform
-  names, from its `molecule.yml` or the base config).
+  names, from its `molecule.yml` or the base config), `Driver` and
+  `PrebuiltImages` (the driver and the plain images of a scenario).
 - **matrix.go** - `ParseMatrix`/`Sequence`: the actions a step runs in a
   scenario, from `molecule matrix` (the step dialog's rows).
 - **ansible-playbook.sh** - the embedded wrapper Molecule runs instead of

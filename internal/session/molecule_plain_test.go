@@ -145,3 +145,37 @@ func TestReportEventlessStep(t *testing.T) {
 		t.Errorf("failed: %q", b.String())
 	}
 }
+
+// With scenarios at once, no line may rely on a header above it: each starts
+// with its scenario's name.
+func TestPlainReporterParallelNamesEveryLine(t *testing.T) {
+	var out bytes.Buffer
+	state := &playbook.PlaybookState{}
+	rep := newPlainReporter(&out, state)
+	rep.parallel = true
+	job := func(n int, ev playbook.RawEvent) playbook.RawEvent { ev.Job = n; return ev }
+	apply := func(ev playbook.RawEvent) { state.Apply(ev); rep.update() }
+
+	apply(job(1, scenarioEv("web", "default", "start", 2)))
+	apply(job(2, scenarioEv("db", "default", "start", 2)))
+	apply(job(1, mustEvent(t, stageEv("verify"))))
+	apply(job(2, mustEvent(t, stageEv("verify"))))
+	apply(job(1, mustEvent(t, playEv("Verify web"))))
+	apply(job(2, mustEvent(t, playEv("Verify db"))))
+	apply(job(1, mustEvent(t, taskEv("w1", "Port is open"))))
+	apply(job(2, mustEvent(t, taskEv("d1", "Schema exists"))))
+	apply(job(1, mustEvent(t, resultEv("v2_runner_on_ok", "w1", "i", `{`+assertAction+`}`))))
+	apply(job(2, mustEvent(t, resultEv("v2_runner_on_ok", "d1", "i", `{`+assertAction+`}`))))
+	apply(job(1, scenarioEv("web", "default", "passed", 2)))
+	apply(job(2, scenarioEv("db", "default", "passed", 2)))
+
+	got := out.String()
+	for _, want := range []string{"web / default: ✓ Port is open  i\n", "db / default: ✓ Schema exists  i\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "web / default\n") || strings.Contains(got, "db / default\n") {
+		t.Errorf("a header line would not say whose the lines below are:\n%s", got)
+	}
+}

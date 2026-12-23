@@ -168,6 +168,13 @@ type SettingsConfig struct {
 		Image string `toml:"image"`
 	} `toml:"lint"`
 
+	// Test is the [test] table (design-docs/Molecule.md).
+	Test struct {
+		// Jobs is how many scenarios `tangsible test` runs at once; -j
+		// overrides it. Unset or below 1: one at a time.
+		Jobs *int `toml:"jobs"`
+	} `toml:"test"`
+
 	// ExecutionEnvironment is the [execution_environment] table
 	// (design-docs/ExecutionEnvironments.md); see EESettings for the
 	// defaults each key gets.
@@ -265,6 +272,15 @@ func NotifyTaskFailedMax(cfg SettingsConfig) int {
 // defaultTemplateHostsMax is design-docs/Tangsible template.md's own
 // default for General.TemplateHostsMax.
 const defaultTemplateHostsMax = 10
+
+// TestJobs is how many scenarios `tangsible test` runs at once when -j does
+// not say: [test] jobs, else 1.
+func TestJobs(cfg SettingsConfig) int {
+	if cfg.Test.Jobs == nil || *cfg.Test.Jobs < 1 {
+		return 1
+	}
+	return *cfg.Test.Jobs
+}
 
 // TemplateHostsMax reads cfg.General.TemplateHostsMax, defaulting to
 // defaultTemplateHostsMax when unset (design-docs/Tangsible template.md).
@@ -655,6 +671,7 @@ func MergedSettingsConfig() SettingsConfig {
 		}
 	}
 	merged.Lint.Image = firstNonEmpty(project.Lint.Image, global.Lint.Image, system.Lint.Image)
+	merged.Test.Jobs = firstNonNil(project.Test.Jobs, global.Test.Jobs, system.Test.Jobs)
 	merged.General.CaptureVariables = firstNonNil(project.General.CaptureVariables, global.General.CaptureVariables, system.General.CaptureVariables)
 	merged.General.Theme = firstNonEmpty(project.General.Theme, global.General.Theme, system.General.Theme)
 	mergeEE(&merged, project, global, system)

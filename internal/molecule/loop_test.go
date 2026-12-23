@@ -296,7 +296,7 @@ func TestSingleLoopDestroysAfterInterruptAndSaysNothing(t *testing.T) {
 		sig <- syscall.SIGINT
 	}()
 	var out bytes.Buffer
-	code := runLoop(spec.Items, spec.Rest, spec.Step, "", spec.Quiet, sig, &out, &out)
+	code := runLoop(spec.Items, spec.Rest, spec.Step, spec.Jobs, "", spec.Quiet, sig, &out, &out)
 	if code != ExitInterrupted {
 		t.Errorf("exit = %d, want %d", code, ExitInterrupted)
 	}
@@ -320,7 +320,7 @@ func TestLoopStepInterruptDoesNotDestroy(t *testing.T) {
 	}()
 	var out bytes.Buffer
 	items := []Item{{Role: "r", Dir: t.TempDir(), Scenario: "slow"}}
-	code := runLoop(items, nil, "converge", "", true, sig, &out, &out)
+	code := runLoop(items, nil, "converge", 1, "", true, sig, &out, &out)
 	if code != ExitInterrupted {
 		t.Errorf("exit = %d, want %d", code, ExitInterrupted)
 	}

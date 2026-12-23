@@ -107,6 +107,10 @@ func TestEnterProjectRoot(t *testing.T) {
 		if want := []string{"-p", "fedora44", filepath.ToSlash(rel)}; !reflect.DeepEqual(args, want) {
 			t.Errorf("a path: got %q; want %q", args, want)
 		}
+		args, _ = Enter(config.VerbTest, []string{"-j", "3", "other"}, sub, home)
+		if want := []string{"-j", "3", "other"}; !reflect.DeepEqual(args, want) {
+			t.Errorf("the value of -j is not a role: got %q; want %q", args, want)
+		}
 		args, _ = Enter(config.VerbTest, []string{"other"}, sub, home)
 		if want := []string{"other"}; !reflect.DeepEqual(args, want) {
 			t.Errorf("a name stays a name: got %q; want %q", args, want)

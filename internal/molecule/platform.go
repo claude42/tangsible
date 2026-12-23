@@ -162,3 +162,62 @@ func RolePlatforms(roleDir string, scenarios []string) []string {
 	sort.Strings(all)
 	return all
 }
+
+// scenarioConfig is what of a molecule.yml the parallel run needs.
+type scenarioConfig struct {
+	Driver struct {
+		Name string `yaml:"name"`
+	} `yaml:"driver"`
+	Platforms []struct {
+		Image         string `yaml:"image"`
+		PreBuildImage *bool  `yaml:"pre_build_image"`
+	} `yaml:"platforms"`
+}
+
+// readScenarioConfig reads one config file; ok false when it can't be read or parsed.
+func readScenarioConfig(file string) (c scenarioConfig, ok bool) {
+	b, err := os.ReadFile(file)
+	if err != nil || yaml.Unmarshal(b, &c) != nil {
+		return c, false
+	}
+	return c, true
+}
+
+// Driver is the name of the driver of a scenario: its molecule.yml's, else the
+// base config's. "" when none says, or it can't be read; the caller then does
+// not assume podman.
+func Driver(roleDir, scenario string) string {
+	if c, ok := readScenarioConfig(filepath.Join(roleDir, "molecule", scenario, "molecule.yml")); ok && c.Driver.Name != "" {
+		return c.Driver.Name
+	}
+	if base := baseConfig(roleDir); base != "" {
+		if c, ok := readScenarioConfig(base); ok {
+			return c.Driver.Name
+		}
+	}
+	return ""
+}
+
+// PrebuiltImages are the images a scenario's platforms name that Molecule uses
+// as they are (pre_build_image), without a template: what can be pulled before
+// the scenario starts. The scenario's own platforms list wins over the base
+// config's, as when Molecule merges them.
+func PrebuiltImages(roleDir, scenario string) []string {
+	c, ok := readScenarioConfig(filepath.Join(roleDir, "molecule", scenario, "molecule.yml"))
+	if !ok || len(c.Platforms) == 0 {
+		base := baseConfig(roleDir)
+		if base == "" {
+			return nil
+		}
+		if c, ok = readScenarioConfig(base); !ok {
+			return nil
+		}
+	}
+	var images []string
+	for _, p := range c.Platforms {
+		if p.PreBuildImage != nil && *p.PreBuildImage && p.Image != "" && !strings.Contains(p.Image, "{{") && !strings.Contains(p.Image, "${") {
+			images = append(images, p.Image)
+		}
+	}
+	return images
+}

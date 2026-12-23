@@ -17,6 +17,7 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -89,6 +90,9 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 		molArgs = append([]string{"--step", a.Step}, molArgs...)
 		name += " · " + a.Step
 	}
+	if a.Jobs > 0 {
+		molArgs = append([]string{"-j", strconv.Itoa(a.Jobs)}, molArgs...)
+	}
 
 	plan := sessionPlan{
 		displayName:  name,
@@ -100,6 +104,7 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 		plan.sourceRoot = abs
 	}
 	plan.testNoAsserts = !molecule.HasAsserts(a.Step)
+	plan.parallel = allRoles && runner.TestJobs(molArgs) > 1
 	plan.junit, plan.junitRole, plan.junitScenario = a.JUnit, filepath.Base(plan.sourceRoot), a.Scenario
 	_ = config.AppendInvocationEE(config.TangsibleStatePath, "", config.TestHistoryTarget(plan.sourceRoot), config.ArgsToHistoryString(molArgs), "")
 	if a.Plain || !stdoutIsTerminal() {

@@ -51,6 +51,9 @@ type plainReporter struct {
 	done   map[plainKey]bool
 	headed map[*playbook.ScenarioNode]bool
 	ended  map[*playbook.ScenarioNode]bool
+	// parallel: scenarios run at once, so no line may rely on a heading above
+	// it: each one starts with its scenario's name.
+	parallel bool
 	// everyTask: a step without assertions (--step converge) is reported by
 	// its tasks, each one, as the assertions are in a test.
 	everyTask bool
@@ -75,11 +78,14 @@ func (r *plainReporter) update() {
 		if sc.NothingToRun() {
 			continue
 		}
-		if !r.headed[sc] {
+		indent := "  "
+		if r.parallel {
+			indent = uikit.ScenarioName(sc) + ": "
+		} else if !r.headed[sc] {
 			r.headed[sc] = true
 			fmt.Fprintln(r.w, uikit.ScenarioName(sc))
 		}
-		r.tasks(sc.Plays, "  ")
+		r.tasks(sc.Plays, indent)
 		if sc.Over() && !r.ended[sc] {
 			r.ended[sc] = true
 			mark, _ := uikit.ScenarioMark(sc)
@@ -228,6 +234,7 @@ func runMoleculePlain(plan sessionPlan, args []string, procH *runner.ProcHandle,
 	state := &playbook.PlaybookState{}
 	rep := newPlainReporter(os.Stdout, state)
 	rep.everyTask = plan.testNoAsserts
+	rep.parallel = plan.parallel
 	outLog := runner.NewOutputLog()
 	start := time.Now()
 

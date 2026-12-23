@@ -640,6 +640,20 @@ directory (`Linting.md`). Developed against ansible-lint 25.6.1.
 * **Roles (class D).** Molecule runs in the role's directory and wants a
   `namespace` in `meta/main.yml`; a converge play names the role
   `namespace.role`.
+* **Private podman storage per job (podman, class B/D).** A parallel job runs
+  with `CONTAINERS_STORAGE_CONF` naming a file with `rootless_storage_path` (a
+  rootless user's graph root; `graphroot` there is silently ignored, the job
+  would then share the user's containers) and `additionalimagestores` (the
+  user's own graph root, found with `podman info`, read-only: its images show
+  up without a pull). `runroot` stays the shared one for a rootless user, which
+  two jobs did not mind (checked with podman 5.4.2). Containers of one job are
+  invisible to another and to the user. Its files belong to a user id of
+  podman's user namespace: `podman unshare rm -rf` removes them. Without
+  podman the scenarios run one at a time.
+* **Molecule's scenario directory (class D).** `MOLECULE_EPHEMERAL_DIRECTORY`
+  replaces the default `~/.ansible/tmp/molecule.<checksum of the role's
+  directory name>.<scenario>`, which two runs of one scenario share (the
+  first to end deletes what the other still needs). A parallel job sets it.
 * **Container stop timeout (podman, class B).** The podman driver's container
   ignores SIGTERM, so each destroy waited podman's `stop_timeout` of 10 s.
   tangsible writes a `containers.conf` with `[engine] stop_timeout = 2` next to

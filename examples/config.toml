@@ -43,6 +43,12 @@ color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "lig
 # fix = ["fqcn", "jinja"]
 # image = "localhost/myproject-lint:latest"
 
+# How many scenarios `tangsible test` runs at once over all roles; -j overrides
+# it. Each gets its own container storage (podman), so roles may name their
+# instances alike.
+# [test]
+# jobs = 4
+
 # Run run/rerun/role inside an execution environment (podman, Linux) instead
 # of with the host's ansible-core - see design-docs/ExecutionEnvironments.md.
 # Without an image everything runs on the host; --ee <image> / --no-ee

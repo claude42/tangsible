@@ -113,7 +113,7 @@ _tangsible_flags_for_verb()
 		echo "$_tangsible_ee_flags"
 		;;
 	test)
-		echo "--plain --junit --step -s --scenario-name -d --driver-name -p --platform-name --destroy --report --no-report"
+		echo "--plain --junit --step -j --jobs -s --scenario-name -d --driver-name -p --platform-name --destroy --report --no-report"
 		;;
 	vault)
 		echo "$_tangsible_vault_flags"
@@ -346,7 +346,7 @@ _tangsible()
 		fi
 		;;
 	test)
-		# tangsible test [--plain] [--junit file] [--step step] [-s scenario] [-p platform] [molecule test options ...] [role]
+		# tangsible test [--plain] [--junit file] [--step step] [-s scenario] [-p platform] [-j jobs] [molecule test options ...] [role]
 		if [ "$pos" -eq 0 ]; then
 			COMPREPLY=($(compgen -W "$(_tangsible_roles)" -- "$cur"))
 		fi

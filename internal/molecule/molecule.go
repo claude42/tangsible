@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -93,6 +94,9 @@ type Args struct {
 	Scenario string
 	// Rest is what `molecule test` gets besides the scenario.
 	Rest []string
+	// Jobs is -j/--jobs: how many scenarios run at once, 0 for the
+	// configured number ([test] jobs, else 1).
+	Jobs int
 	// Plain is --plain: print a report instead of showing the TUI.
 	Plain bool
 	// JUnit is --junit's file: where to write the JUnit report, "" for none.
@@ -142,6 +146,7 @@ var valueFlags = map[string]bool{
 	"-s": true, "--scenario-name": true, "-e": true, "--exclude": true,
 	"-d": true, "--driver-name": true, "-p": true, "--platform-name": true,
 	"--destroy": true, "--workers": true, "--step": true,
+	"-j": true, "--jobs": true,
 }
 
 // TakesValue reports whether the `molecule test` option arg is followed by its
@@ -161,6 +166,20 @@ func ParseArgs(args []string) (Args, error) {
 			}
 			i++
 			a.Scenario = args[i]
+		case arg == "-j" || arg == "--jobs" || strings.HasPrefix(arg, "--jobs=") || (strings.HasPrefix(arg, "-j") && len(arg) > 2 && arg[2] >= '0' && arg[2] <= '9'):
+			val := strings.TrimPrefix(strings.TrimPrefix(arg, "--jobs="), "-j")
+			if arg == "-j" || arg == "--jobs" {
+				if i+1 >= len(args) {
+					return a, fmt.Errorf("%s needs a number", arg)
+				}
+				i++
+				val = args[i]
+			}
+			n, err := strconv.Atoi(val)
+			if err != nil || n < 1 {
+				return a, fmt.Errorf("%s needs a number of 1 or more, not %q", strings.SplitN(arg, "=", 2)[0], val)
+			}
+			a.Jobs = n
 		case arg == "--plain":
 			a.Plain = true
 		case arg == "--step":

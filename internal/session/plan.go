@@ -130,6 +130,9 @@ type sessionPlan struct {
 	junit, junitRole, junitScenario string
 	// testNoAsserts: the test is one step that has no assertions.
 	testNoAsserts bool
+	// parallel: several scenarios of the test run at once, so a line of the
+	// plain report has to say whose it is.
+	parallel bool
 	// exitCode is the exit status of a plan that ended the session itself
 	// (done), when it is not 0.
 	exitCode int

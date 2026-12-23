@@ -72,3 +72,26 @@ func TestExampleConfigIsWarningFree(t *testing.T) {
 		t.Errorf("examples/config.toml triggers warnings: %q", pendingWarnings)
 	}
 }
+
+func TestTestJobs(t *testing.T) {
+	n := func(v int) *int { return &v }
+	var cfg SettingsConfig
+	if got := TestJobs(cfg); got != 1 {
+		t.Errorf("unset: %d, want 1", got)
+	}
+	cfg.Test.Jobs = n(4)
+	if got := TestJobs(cfg); got != 4 {
+		t.Errorf("4: %d", got)
+	}
+	cfg.Test.Jobs = n(0)
+	if got := TestJobs(cfg); got != 1 {
+		t.Errorf("0: %d, want 1", got)
+	}
+	if w := settingsWarnings("c.toml", cfg, nil); len(w) != 1 || !strings.Contains(w[0], "[test] jobs") {
+		t.Errorf("warnings for jobs = 0: %q", w)
+	}
+	cfg.Test.Jobs = n(2)
+	if w := settingsWarnings("c.toml", cfg, nil); len(w) != 0 {
+		t.Errorf("warnings for jobs = 2: %q", w)
+	}
+}
