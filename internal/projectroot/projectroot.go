@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/vault"
 )
@@ -47,6 +48,7 @@ var projectVerbs = map[config.Verb]func(args []string, cwd, root string) []strin
 	config.VerbHosts:     positionalPaths(0), // the playbook
 	config.VerbInventory: positionalPaths(0),
 	config.VerbLint:      lintPaths,
+	config.VerbTest:      testPaths,
 }
 
 // lintPaths rebases lint's files and directories. Where the user stands is the
@@ -69,6 +71,43 @@ func lintPaths(args []string, cwd, root string) []string {
 		}
 	}
 	if !named {
+		out = append(out, config.RebaseTyped(".", cwd, root))
+	}
+	return out
+}
+
+// testPaths rebases test's role and its --junit file. The role you stand in
+// stays the role: with none named and a molecule/ here, that directory is
+// named, as the move would otherwise turn it into a test of all roles. A role
+// given as a name is left to be found from the root.
+func testPaths(args []string, cwd, root string) []string {
+	out := make([]string, 0, len(args)+1)
+	named := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--junit" && i+1 < len(args):
+			out = append(out, a, config.RebaseTyped(args[i+1], cwd, root))
+			i++
+		case strings.HasPrefix(a, "--junit="):
+			out = append(out, "--junit="+config.RebaseTyped(strings.TrimPrefix(a, "--junit="), cwd, root))
+		case strings.HasPrefix(a, "-"):
+			out = append(out, a)
+			if molecule.TakesValue(a) && i+1 < len(args) {
+				i++
+				out = append(out, args[i])
+			}
+		default:
+			named = true
+			if dir, err := molecule.RoleDir(a, cwd, nil); err == nil {
+				if rel, err := filepath.Rel(cwd, dir); err == nil {
+					a = config.RebaseTyped(rel, cwd, root)
+				}
+			}
+			out = append(out, a)
+		}
+	}
+	if !named && molecule.HasScenarios(cwd) {
 		out = append(out, config.RebaseTyped(".", cwd, root))
 	}
 	return out

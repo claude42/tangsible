@@ -52,6 +52,7 @@ there. The walk (`rolepath.ProjectRoot`) already exists.
 | `host`, `hosts`, `inventory` | yes | the inventory |
 | `revisit` | yes | the history in `.tangsible/runs` |
 | `lint` | yes | the directory you stand in stays the *scope*: with no file named it becomes the one directory to lint (`lintPaths`), so `tangsible lint` in `roles/foo` lints that role, from the root. A lint of the directory alone copied only that directory, so a role named by its path (`roles/foo` in `tests/test.yml`), `ansible.cfg` or a config above it were not there. The tree shows paths relative to the root |
+| `test` | yes | the history in `.tangsible/` is the project's, so `revisit` finds a test run wherever it was started (a test started inside a role was recorded in the role's own `.tangsible/` before). The role you stand in stays the role: with none named and a `molecule/` here, `testPaths` names that directory, otherwise the move would make it a test of all roles; a role path and the `--junit` file are rebased, a role name is found from the root |
 | `ee init/build/verify/push/inspect` | **no** | they work with `execution-environment.yml` in the current directory: a different notion of project root |
 | `version`, `help`, `__complete`'s own parts | no | nothing to find; but see "Completion" |
 

@@ -117,6 +117,10 @@ var valueFlags = map[string]bool{
 	"--destroy": true, "--workers": true, "--step": true,
 }
 
+// TakesValue reports whether the `molecule test` option arg is followed by its
+// value, which is then not the role.
+func TakesValue(arg string) bool { return valueFlags[arg] }
+
 // ParseArgs splits args into the role, the scenario and the options passed on
 // to `molecule test`. The role may stand anywhere among the options.
 func ParseArgs(args []string) (Args, error) {

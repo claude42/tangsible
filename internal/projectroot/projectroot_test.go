@@ -93,6 +93,35 @@ func TestEnterProjectRoot(t *testing.T) {
 			t.Errorf("files: got %q, %q; want %q", args, to, want)
 		}
 	})
+	t.Run("test: the role you stand in stays the role", func(t *testing.T) {
+		if err := os.MkdirAll(filepath.Join(sub, "molecule", "default"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rel, _ := filepath.Rel(proj, sub)
+		args, to := Enter(config.VerbTest, []string{"-p", "fedora44", "--junit", "out.xml"}, sub, home)
+		want := []string{"-p", "fedora44", "--junit", filepath.Join(rel, "out.xml"), filepath.ToSlash(rel)}
+		if to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q, %q; want %q", args, to, want)
+		}
+		args, _ = Enter(config.VerbTest, []string{"-p", "fedora44", "."}, sub, home)
+		if want := []string{"-p", "fedora44", filepath.ToSlash(rel)}; !reflect.DeepEqual(args, want) {
+			t.Errorf("a path: got %q; want %q", args, want)
+		}
+		args, _ = Enter(config.VerbTest, []string{"other"}, sub, home)
+		if want := []string{"other"}; !reflect.DeepEqual(args, want) {
+			t.Errorf("a name stays a name: got %q; want %q", args, want)
+		}
+	})
+	t.Run("test: with no molecule/ here it stays all roles", func(t *testing.T) {
+		other := filepath.Join(proj, "roles")
+		if err := os.MkdirAll(other, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		args, to := Enter(config.VerbTest, []string{"--plain"}, other, home)
+		if to != proj || !reflect.DeepEqual(args, []string{"--plain"}) {
+			t.Errorf("got %q, %q; want all roles from the root", args, to)
+		}
+	})
 	t.Run("vault: a file that is not there yet", func(t *testing.T) {
 		args, to := Enter(config.VerbVault, []string{"--vault-password-file", "../hosts", "fresh.yml"}, sub, home)
 		want := []string{"--vault-password-file", "hosts", filepath.Join("templates", "fresh.yml")}
