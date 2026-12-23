@@ -60,7 +60,7 @@ func takesPlaybookOptions(v config.Verb) bool {
 // Check reads line as a command to switch to and refuses what cannot work, so
 // the screen can say so before anything is closed: an unknown verb, a verb the
 // command line does not offer, options the verb does not take, a role without
-// a name.
+// a name. ":q" and ":q!" are not verbs but ask to quit tangsible (Command.Quit).
 func Check(line string) (Command, error) {
 	words, err := Split(line)
 	if err != nil {
@@ -68,6 +68,9 @@ func Check(line string) (Command, error) {
 	}
 	if len(words) == 0 {
 		return Command{}, fmt.Errorf("no command")
+	}
+	if len(words) == 1 && (words[0] == "q" || words[0] == "q!") {
+		return Command{Quit: true}, nil
 	}
 	v, args, ok := config.ParseVerb(words)
 	if !ok || (config.Verb(words[0]) != v) {

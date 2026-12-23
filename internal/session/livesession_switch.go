@@ -57,12 +57,17 @@ func (s *liveSession) switchPrev() switchcmd.Command {
 	if s.sw.chosen {
 		tags, skip, lim = s.sw.tags, s.sw.skipTags, s.sw.lim
 	}
+	// The role or playbook is offered only if it was typed: a default the
+	// user never entered (site.yml, the last run's playbook, the role of the
+	// directory) is not suggested.
 	var args []string
-	switch {
-	case s.targetRole != "":
-		args = append(args, s.targetRole)
-	case s.targetPlaybook != "":
-		args = append(args, s.targetPlaybook)
+	if _, _, typed := config.SplitPlaybookArgsAmongOptions(start.Args); typed {
+		switch {
+		case s.targetRole != "":
+			args = append(args, s.targetRole)
+		case s.targetPlaybook != "":
+			args = append(args, s.targetPlaybook)
+		}
 	}
 	// Tangsible's own options come from the command line; the rest of the
 	// ansible-playbook options are the ones the current generation carries.

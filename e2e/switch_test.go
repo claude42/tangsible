@@ -119,3 +119,34 @@ func TestE2E_Switch_ColonTypesInATextField(t *testing.T) {
 		t.Errorf("a command line opened:\n%s", got)
 	}
 }
+
+func TestE2E_Switch_QuitLikeVim(t *testing.T) {
+	for _, q := range []string{"q", "q!"} {
+		s, _ := startSwitchView(t)
+		s.send(":")
+		s.send(q, "Enter")
+		s.send("echo gone-$((20+22))", "Enter")
+		out := s.waitFor("gone-42", 10*time.Second)
+		if strings.Contains(out, "View: outcomes.yml") {
+			t.Errorf(":%s did not quit:\n%s", q, out)
+		}
+	}
+}
+
+func TestE2E_Switch_DoesNotSuggestAPlaybookTheUserNeverTyped(t *testing.T) {
+	requireE2ETools(t)
+	bin := buildE2EBinary(t)
+	playbook := filepath.Join(repoRoot(t), "testdata", "outcomes.yml")
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && TANGSIBLE_PLAYBOOK=%s %s %s view -i localhost,", shellQuote(t.TempDir()), shellQuote(playbook), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	s.waitFor("View: outcomes.yml", 20*time.Second)
+	s.send(":")
+	s.send("run")
+	prompt := s.waitFor(":run ", 5*time.Second)
+	if strings.Contains(prompt, "outcomes.yml") && strings.Contains(prompt, ":run outcomes") {
+		t.Errorf("the playbook was never typed, yet it is suggested:\n%s", prompt)
+	}
+	if !strings.Contains(prompt, "-i localhost,") {
+		t.Errorf("the typed options should be suggested:\n%s", prompt)
+	}
+}

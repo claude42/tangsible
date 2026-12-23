@@ -33,6 +33,8 @@ type Command struct {
 	Verb config.Verb
 	Args []string
 	Here bool
+	// Quit asks to leave tangsible instead (":q", ":q!"); nothing else is set.
+	Quit bool
 }
 
 // Line is the command as the user would type it after "tangsible ".

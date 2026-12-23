@@ -670,7 +670,7 @@ func Main(build BuildInfo) {
 
 	// The command line switched to another verb: the screen is closed, so
 	// undo this session and start it (design-docs/SwitchVerb.md).
-	if _, ok := switchcmd.Requested(); ok {
+	if c, ok := switchcmd.Requested(); ok && !c.Quit {
 		finish(0)
 	}
 
@@ -751,7 +751,7 @@ func Main(build BuildInfo) {
 // verb: then it is replaced by that (switchcmd.Perform). A switch that cannot be
 // done says why and ends with 1.
 func finish(code int) {
-	if c, ok := switchcmd.Requested(); ok {
+	if c, ok := switchcmd.Requested(); ok && !c.Quit {
 		if err := switchcmd.Perform(c); err != nil {
 			fmt.Fprintf(os.Stderr, "tangsible: cannot switch to %s: %v\n", c.Verb, err)
 			code = 1

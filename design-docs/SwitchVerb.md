@@ -242,8 +242,11 @@ Next step (not the first version):
 
 Version 2:
 
-- vim-like additions to the command line (`:q` and friends); the user has
-  more ideas, to collect then.
+- more vim-like additions to the command line; the user has more ideas, to
+  collect then. Built already: `:q` and `:q!` quit tangsible (the same, since
+  the line only opens when nothing runs). They are not in the drop-down.
+- The playbook (or role) is suggested only when it was typed on the command
+  line; a default (`site.yml`, the last run's, the directory's role) is not.
 
 ## Decided
 

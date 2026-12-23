@@ -65,6 +65,11 @@ func TestCheck(t *testing.T) {
 			t.Errorf("Check(%q) = %+v, %v", line, c, err)
 		}
 	}
+	for _, q := range []string{"q", "q!", " q "} {
+		if c, err := Check(q); err != nil || !c.Quit {
+			t.Errorf("Check(%q) = %+v, %v: want Quit", q, c, err)
+		}
+	}
 	if c, _ := Check("run --here site.yml"); !c.Here || slices.Contains(c.Args, "--here") {
 		t.Errorf("--here is moved to Here: %+v", c)
 	}

@@ -4,7 +4,7 @@
 
 ### Added
 
-- Pressing `:` in a screen now opens a command line to switch to another verb, taking the options along
+- Pressing `:` in a screen now opens a command line to switch to another verb, taking the options along, and `:q` quits
 - `tangsible lint` now lints with the project's configuration when started below the project directory
 - Shell completion of tags and hosts now works from any directory in a project
 - `tangsible template` now works from any directory in a project and runs from the project directory
