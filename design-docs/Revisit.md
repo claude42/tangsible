@@ -178,6 +178,9 @@ proposed rather than asked:
 
 ## Open questions
 
+(All answered since: 1 and 2 by the implementation, 3 by a freshly generated
+stub, 4 below. Kept as the record.)
+
 A few things I don't think I should just decide unilaterally:
 
 1. Does the above match what you had in mind for `invocationRecord`, or did
@@ -197,6 +200,8 @@ A few things I don't think I should just decide unilaterally:
    behavior source lookup already has for any other miss, not an error).
    Fine to accept as a known gap, or worth persisting the stub's content
    too so source lookup still works?
+   **Answered:** `OpenRevisitEntry` generates a fresh stub for a role entry,
+   so the source lookup works.
 4. ~~If the saved `<id>.jsonl`/`.stderr` files are missing at revisit
    time...~~ **Resolved differently**: instead of erroring at selection
    time, the list-building step itself stats each candidate entry's
@@ -701,7 +706,7 @@ scanner. Anyone can stop reading at the events marker.
   playbook exists locally; the `o` view shows the (color-stripped) output.
 * Known wart: the bottom bar of an opened export still says "Esc: back to
   the list", although Esc leaves; fixing it means threading another flag
-  through `NewLiveTUI`.
+  through `NewLiveTUI`. Still there (`RevisitReturn` is always set).
 * Not done: redaction of secrets; navigator/runner formats (see above).
 
 ## Pin runs - decisions and status (2026-10-28)

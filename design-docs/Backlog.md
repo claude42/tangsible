@@ -7,8 +7,10 @@ decided against, and what is only an accepted limit (`meta` tasks never pause
 in `debug`, roles outside the project tree get no breakpoints, docker and
 macOS for execution environments).
 
-Not checked: `Keyboard-shortcuts.md` against the code, and the middle of the
-long logs (`Revisit.md`, `Restructuring.md`, `StrategyFree.md`).
+Not checked: `Keyboard-shortcuts.md` against the code. `Revisit.md`,
+`Restructuring.md` and `StrategyFree.md` were read in full afterwards:
+`Restructuring.md` and `StrategyFree.md` have nothing open (an optional idea
+in the latter: progress as a plain counter of completed host/task pairs).
 
 ## Features with a design
 
@@ -77,9 +79,10 @@ as a fallback for the open-on-Enter model.
 
 - **`inventory`**: `/` search in the tree (`HostVerb.md`); hide the Plays tab
   when no playbook is given (undecided).
-- **`revisit`**: export in ansible-navigator or ansible-runner format
-  (`Revisit.md`); a role run's stub playbook is deleted, so its TASK source
-  may be missing (unchecked).
+- **`revisit`** (`Revisit.md`): export in ansible-navigator or ansible-runner
+  format (a `<RunID>.meta.json` for the run-level metadata was proposed);
+  redaction of secrets in an export; the bottom bar of an opened export file
+  still says "Esc: back to the list" although Esc leaves.
 - **Autocomplete**: rank suggestions by recency; highlight the matched text
   (unchecked) (`Autocomplete.md`, "Not in this pass").
 - **`diff` mode**: a Resolved tab.
