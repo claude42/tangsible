@@ -94,13 +94,25 @@ func (i *Isolation) Env(job int) (env []string, done func(), err error) {
 	return env, func() { removeJobDir(dir) }, nil
 }
 
-// removeJobDir deletes a job's directory. What a rootless container wrote
-// belongs to a user id of its own, which only podman's user namespace can
-// remove.
+// removeJobDir deletes a job's directory. The containers in its storage go
+// first: nothing but that storage knows them, so deleting it under a running
+// one would leave a process nobody can list or stop. What a rootless container
+// wrote belongs to a user id of its own, which only podman's user namespace
+// can remove.
 func removeJobDir(dir string) {
+	if conf := filepath.Join(dir, "storage.conf"); fileExists(conf) {
+		rm := exec.Command("podman", "rm", "--all", "--force", "--time", "0")
+		rm.Env = append(os.Environ(), "CONTAINERS_STORAGE_CONF="+conf)
+		_ = rm.Run()
+	}
 	if err := exec.Command("podman", "unshare", "rm", "-rf", dir).Run(); err != nil {
 		os.RemoveAll(dir)
 	}
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
 
 // sweep removes the directories of jobs whose tangsible is no longer there.
