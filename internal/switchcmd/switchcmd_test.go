@@ -1,0 +1,272 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package switchcmd
+
+import (
+	"io/fs"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"code.aw.net/claude/tangsible/internal/complete"
+	"code.aw.net/claude/tangsible/internal/config"
+)
+
+func TestSplitJoin(t *testing.T) {
+	cases := map[string][]string{
+		`run site.yml -l 'a b'`:     {"run", "site.yml", "-l", "a b"},
+		`run "x y" z\ w`:            {"run", "x y", "z w"},
+		`  run   -t  a,b `:          {"run", "-t", "a,b"},
+		`run -e '{"a": "it'\''s"}'`: {"run", "-e", `{"a": "it's"}`},
+	}
+	for line, want := range cases {
+		got, err := Split(line)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("Split(%q) = %q, %v; want %q", line, got, err, want)
+		}
+		// Join then Split gives the words back.
+		again, err := Split(Join(want))
+		if err != nil || !reflect.DeepEqual(again, want) {
+			t.Errorf("Split(Join(%q)) = %q, %v", want, again, err)
+		}
+	}
+	if _, err := Split(`run 'x`); err == nil {
+		t.Error("an open quote is an error")
+	}
+}
+
+func TestCheck(t *testing.T) {
+	ok := map[string]config.Verb{
+		"debug -l web1 -t x":   config.VerbDebug,
+		"view site.yml --ee i": config.VerbView,
+		"run --here site.yml":  config.VerbRun,
+		"role web":             config.VerbRole,
+		"host web1":            config.VerbHost,
+	}
+	for line, verb := range ok {
+		c, err := Check(line)
+		if err != nil || c.Verb != verb {
+			t.Errorf("Check(%q) = %+v, %v", line, c, err)
+		}
+	}
+	if c, _ := Check("run --here site.yml"); !c.Here || slices.Contains(c.Args, "--here") {
+		t.Errorf("--here is moved to Here: %+v", c)
+	}
+	bad := map[string]string{
+		"":                  "no command",
+		"frobnicate":        "unknown command",
+		"vault x":           "cannot be switched",
+		"lint":              "cannot be switched",
+		"ee verify":         "cannot be switched",
+		"role":              "needs a role name",
+		"role -t x":         "needs a role name",
+		"template --ee i f": "--ee",
+		"view --dialog":     "--dialog",
+		"run 'x":            "quote",
+		"site.yml":          "unknown command",
+	}
+	for line, want := range bad {
+		if _, err := Check(line); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Check(%q) = %v, want an error with %q", line, err, want)
+		}
+	}
+	old := Checkers[config.VerbRevisit]
+	defer func() { Checkers[config.VerbRevisit] = old }()
+	Checkers[config.VerbRevisit] = func(args []string) error {
+		if len(args) > 0 && args[0] == "-i" {
+			return os.ErrInvalid
+		}
+		return nil
+	}
+	if _, err := Check("revisit -i x"); err == nil {
+		t.Error("a verb's own check is run")
+	}
+}
+
+func cmd(line string) Command {
+	w, _ := Split(line)
+	v, args, _ := config.ParseVerb(w)
+	args, here := config.ExtractHereFlag(args)
+	return Command{Verb: v, Args: args, Here: here}
+}
+
+func TestSuggest(t *testing.T) {
+	cases := []struct {
+		prev, to, want string
+	}{
+		// The examples of the design document.
+		{"run -l somehost -t sometag", "debug", "-l somehost -t sometag"},
+		{"template some/template.j2 somehost", "host", "somehost"},
+		{"template some/template.j2 somehost", "view", "-l somehost"},
+		// The playbook and every option carry over, tangsible's own where they apply.
+		{"run site.yml -i hosts.ini -e x=1 --check", "debug", "site.yml -i hosts.ini -e x=1 --check"},
+		{"run site.yml --start-at-play p --ee img --dialog", "rerun", "site.yml --start-at-play p --ee img"},
+		{"run site.yml --start-at-play p --ee img", "debug", "site.yml --ee img"},
+		{"rerun site.yml --only-failed", "run", "site.yml"},
+		{"run --here site.yml", "view", "site.yml --here"},
+		// Verbs that take less.
+		{"run site.yml -i hosts.ini -l web -t x", "revisit", "site.yml -l web -t x"},
+		{"run site.yml -i hosts.ini -l web -t x", "hosts", "site.yml -i hosts.ini"},
+		{"run site.yml -i hosts.ini -l web", "host", "web site.yml -i hosts.ini"},
+		{"run site.yml -l web1,web2", "host", "site.yml"[:0]},
+		{"host web1 site.yml -i h", "run", "site.yml -l web1 -i h"},
+		// A role: only a role offers its name.
+		{"role web -t x", "role", "web -t x"},
+		{"role web -t x", "run", "-t x"},
+		{"run site.yml", "role", ""},
+		{"role web", "revisit", "web"},
+		// A template keeps its file and hosts for itself only.
+		{"template f.j2 web1", "template", "f.j2 web1"},
+		{"run site.yml -l web1", "template", ""},
+	}
+	for _, c := range cases {
+		to := config.Verb(c.to)
+		got := Join(Suggest(cmd(c.prev), to))
+		if got != c.want {
+			t.Errorf("Suggest(%q -> %s) = %q, want %q", c.prev, c.to, got, c.want)
+		}
+	}
+}
+
+// testEngine returns an engine with fixed lookups, prefetched.
+func testEngine(prev string) *Engine {
+	fsys := fstest.MapFS{
+		"site.yml": {}, "other.yaml": {}, "notes.txt": {},
+		"playbooks/a.yml": {}, "playbooks/b.yml": {}, ".hidden.yml": {},
+		"inventory/hosts.ini": {},
+	}
+	d := Deps{
+		Complete: complete.Deps{
+			Tags:            func(string) []string { return []string{"web", "db", "webhooks"} },
+			Hosts:           func([]string) []string { return []string{"web1", "web2", "db1", "all"} },
+			DefaultPlaybook: func() string { return "site.yml" },
+		},
+		ReadDir: func(dir string) ([]fs.DirEntry, error) { return fs.ReadDir(fsys, dir) },
+		Roles:   func() []string { return []string{"nginx", "postgres"} },
+	}
+	e := NewEngine(cmd(prev), d)
+	e.Prefetch()
+	// Wait for the background lookups.
+	for i := 0; i < 1000; i++ {
+		e.mu.Lock()
+		ready := e.hostsReady && e.tagsReady && e.rolesReady
+		e.mu.Unlock()
+		if ready {
+			break
+		}
+		<-after()
+	}
+	return e
+}
+
+func TestCompleteVerbs(t *testing.T) {
+	e := testEngine("run site.yml -l web1")
+	// Step 1: all verbs, narrowing as typed.
+	if r := e.Complete(""); len(r.Items) != len(offered) || r.Ghost != "" {
+		t.Errorf("empty line: %+v", r)
+	}
+	if r := e.Complete("re"); !reflect.DeepEqual(r.Items, []string{"rerun", "revisit"}) {
+		t.Errorf("re: %+v", r)
+	}
+	if r := e.Complete("ho"); !reflect.DeepEqual(r.Items, []string{"host", "hosts"}) {
+		t.Errorf("ho: %+v", r)
+	}
+	// A verb typed in full gets step 2's suggestion, also when it is a prefix of another.
+	if r := e.Complete("debug"); r.Ghost != " site.yml -l web1" || r.Items != nil {
+		t.Errorf("debug: %+v", r)
+	}
+	if r := e.Complete("host"); r.Ghost != " web1 site.yml" {
+		t.Errorf("host: %+v", r)
+	}
+	if r := e.Complete("nosuch "); r.Ghost != "" || r.Items != nil {
+		t.Errorf("unknown verb: %+v", r)
+	}
+	if r := e.Complete("vault "); r.Ghost != "" || r.Items != nil {
+		t.Errorf("vault is not offered: %+v", r)
+	}
+}
+
+func TestCompleteSuggestionStep(t *testing.T) {
+	e := testEngine("run site.yml -l web1")
+	// What is typed so far is a prefix of the suggestion: the rest is the ghost.
+	for line, ghost := range map[string]string{
+		"debug ":                "site.yml -l web1",
+		"debug si":              "te.yml -l web1",
+		"debug site.yml -":      "l web1",
+		"debug site.yml -l web": "1",
+	} {
+		if r := e.Complete(line); r.Ghost != ghost || r.Items != nil {
+			t.Errorf("Complete(%q) = %+v, want ghost %q", line, r, ghost)
+		}
+	}
+}
+
+func TestCompleteOwnWords(t *testing.T) {
+	e := testEngine("run site.yml -l web1")
+	cases := []struct {
+		line  string
+		items []string
+		ghost string
+	}{
+		// Different from the suggestion: the shell completion's own rules.
+		{"debug -t w", []string{"debug -t web", "debug -t webhooks"}, ""},
+		{"debug -t d", nil, "b"},
+		{"debug -t web,d", nil, "b"},
+		{"debug -l d", nil, "b1"},
+		{"debug -l web", []string{"debug -l web1", "debug -l web2"}, ""},
+		{"debug -l web1,d", nil, "b1"},
+		{"debug -l !d", nil, "b1"},
+		{"run o", nil, "ther.yaml"},
+		{"run p", nil, "laybooks/"},
+		{"run playbooks/", []string{"run playbooks/a.yml", "run playbooks/b.yml"}, ""},
+		{"run n", nil, ""},               // notes.txt is no playbook
+		{"run .", nil, "hidden.yml"},     // hidden only when asked for
+		{"debug -i i", nil, "nventory/"}, // any file or directory
+		{"debug -e @s", nil, "ite.yml"},
+		{"role n", nil, "ginx"},
+		{"role ", []string{"role nginx", "role postgres"}, ""},
+		{"revisit n", nil, "ginx"},
+		{"host d", nil, "b1"},
+		{"host db1 s", nil, "ite.yml"},
+		{"template s", nil, "ite.yml"},
+		{"template site.yml d", nil, "b1"},
+		{"run --ti", nil, ""},
+		{"rerun --only-f", nil, "ailed"},
+		{"run --only-f", nil, ""}, // only rerun has it
+		{"run --ee ", nil, ""},    // an image: nothing to offer
+	}
+	for _, c := range cases {
+		r := e.Complete(c.line)
+		if !reflect.DeepEqual(r.Items, c.items) || r.Ghost != c.ghost {
+			t.Errorf("Complete(%q) = %+v, want items %q ghost %q", c.line, r, c.items, c.ghost)
+		}
+	}
+}
+
+func TestCompleteBeforePrefetchOffersNothingForLookups(t *testing.T) {
+	e := NewEngine(cmd("run site.yml"), Deps{
+		Complete: complete.Deps{Hosts: func([]string) []string { return []string{"web1"} }},
+		ReadDir:  os.ReadDir,
+	})
+	if r := e.Complete("debug -l w"); r.Ghost != "" || r.Items != nil {
+		t.Errorf("nothing is ready yet: %+v", r)
+	}
+}
+
+func after() <-chan time.Time { return time.After(2 * time.Millisecond) }

@@ -107,3 +107,34 @@ func join(a, b []string) []string {
 	out := make([]string, 0, len(a)+len(b))
 	return append(append(out, a...), b...)
 }
+
+// SplitOptions separates args into the options (each a flag with its value,
+// as one group, in typed order) and the positional arguments, with the same
+// rules SplitPlaybookArgsAmongOptions uses; everything after "--" is
+// positional. The groups, joined, are args minus the positionals.
+func SplitOptions(args []string) (options [][]string, positionals []string) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			return options, append(positionals, args[i+1:]...)
+		case strings.HasPrefix(a, "--"):
+			if !strings.Contains(a, "=") && ansiblePlaybookValueFlags[a] && i+1 < len(args) {
+				options = append(options, []string{a, args[i+1]})
+				i++
+			} else {
+				options = append(options, []string{a})
+			}
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			if shortClusterTakesNext(a[1:]) && i+1 < len(args) {
+				options = append(options, []string{a, args[i+1]})
+				i++
+			} else {
+				options = append(options, []string{a})
+			}
+		default:
+			positionals = append(positionals, a)
+		}
+	}
+	return options, positionals
+}

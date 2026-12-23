@@ -1,0 +1,100 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package switchcmd
+
+import (
+	"fmt"
+	"strings"
+
+	"code.aw.net/claude/tangsible/internal/config"
+)
+
+// offered are the verbs the command line switches between, in the order the
+// drop-down lists them. Not offered: vault, ee, version, help, and lint (no
+// playbook context).
+var offered = []config.Verb{
+	config.VerbView, config.VerbRun, config.VerbRerun, config.VerbDebug, config.VerbRole,
+	config.VerbRevisit, config.VerbTemplate, config.VerbHost, config.VerbHosts, config.VerbInventory,
+}
+
+// Verbs returns the verbs the command line offers.
+func Verbs() []config.Verb { return append([]config.Verb(nil), offered...) }
+
+// Offered says whether the command line may switch to or from v.
+func Offered(v config.Verb) bool {
+	for _, o := range offered {
+		if o == v {
+			return true
+		}
+	}
+	return false
+}
+
+// Checkers are per-verb argument checks run before anything is torn down; the
+// session package fills in the ones that live in packages this one cannot
+// import (revisit's, for one).
+var Checkers = map[config.Verb]func(args []string) error{}
+
+// aVerb says whether v takes ansible-playbook's own options, and so
+// tangsible's --ee and the like.
+func takesPlaybookOptions(v config.Verb) bool {
+	switch v {
+	case config.VerbRun, config.VerbRerun, config.VerbRole, config.VerbDebug, config.VerbView:
+		return true
+	}
+	return false
+}
+
+// Check reads line as a command to switch to and refuses what cannot work, so
+// the screen can say so before anything is closed: an unknown verb, a verb the
+// command line does not offer, options the verb does not take, a role without
+// a name.
+func Check(line string) (Command, error) {
+	words, err := Split(line)
+	if err != nil {
+		return Command{}, err
+	}
+	if len(words) == 0 {
+		return Command{}, fmt.Errorf("no command")
+	}
+	v, args, ok := config.ParseVerb(words)
+	if !ok || (config.Verb(words[0]) != v) {
+		return Command{}, fmt.Errorf("unknown command: %s", words[0])
+	}
+	if !Offered(v) {
+		return Command{}, fmt.Errorf("%s cannot be switched to from here", v)
+	}
+	args, here := config.ExtractHereFlag(args)
+	if config.HasDialogFlag(args) && v != config.VerbRun && v != config.VerbRerun && v != config.VerbRole {
+		return Command{}, fmt.Errorf("--dialog and --no-dialog are only for run, rerun and role")
+	}
+	if config.HasEEFlag(args) && !takesPlaybookOptions(v) {
+		return Command{}, fmt.Errorf("--ee and --no-ee are only for run, rerun, role, debug and view")
+	}
+	if v == config.VerbRole {
+		if _, _, explicit := config.SplitPlaybookArgsAmongOptions(args); !explicit {
+			return Command{}, fmt.Errorf("role needs a role name")
+		}
+	}
+	if chk := Checkers[v]; chk != nil {
+		if err := chk(args); err != nil {
+			return Command{}, err
+		}
+	}
+	return Command{Verb: v, Args: args, Here: here}, nil
+}
+
+// isFlag says whether w is an option.
+func isFlag(w string) bool { return strings.HasPrefix(w, "-") && len(w) > 1 }
