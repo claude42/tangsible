@@ -214,10 +214,13 @@ fills the General tab at once; the container probe fills the others, one wait.
 
 ## Status (2026-11-30)
 
+(`--pull-base` is not planned: a missing base is pulled under the user's
+`pull_policy`. The later sections of this document are newer than this status.)
+
 v1 is implemented as decided above (and the Playbook tab with `--playbook`, which shares `eeverify.CheckImage` with `ee verify`): `internal/eeinspect`, `tangsible ee
 inspect [--base image] [image]`, four tabs (General, Ansible, Python, System
 packages), the base found by its layers and probed a second time when it is
-local. Not done yet: ansible-playbook options for the Playbook tab's syntax check (inventory, `-e`), `--json`, `--pull-base`, a cache of probe results by image
+local. Not done yet: ansible-playbook options for the Playbook tab's syntax check (inventory, `-e`), `--json`, a cache of probe results by image
 digest (every run starts one container per image, about 2 s each), and the
 dnf-history "installed on request" refinement.
 

@@ -114,10 +114,9 @@ without building one.
   mode (costs the `o` view in EE mode). `--preserve-fds` (podman-only) was
   considered and rejected as non-portable to docker.
 - **Verbs:** `run`, `rerun`, `role` in v1. `revisit` needs no EE support
-  itself, but a rerun started from inside revisit must work. `debug`
-  rejects EE mode with a clear message in v1 (like its `--step`
-  rejection), but is wanted later - see below. `host`/`template` stay
-  host-only.
+  itself, but a rerun started from inside revisit must work. `debug` first
+  rejected EE mode (like its `--step` rejection); it is supported now, see
+  "Debug mode in an EE" below. `host`/`template` stay host-only.
 - **Side processes** (progress probe, `ansible-doc`, File/Resolved tabs,
   start-with-play, `role` stub) run in the same EE, otherwise the tabs
   describe the host's collections rather than the EE's.
@@ -579,9 +578,9 @@ bundled, default `HOME=/runner`, entrypoint `dumb-init`).
   (the name resolves; the run then stopped at authentication, because the
   test hosts had rejected the key by then - the error text is what
   distinguishes the two). Not covered: a generic way to pass engine
-  options (as ansible-navigator's `--container-options`), a possible later
-  addition (it would need guarding against the flags the builder owns); only
-  this one gap is closed automatically.
+  options (as ansible-navigator's `--container-options`; added later as
+  `container_options`, comparison item 9, below); only this one gap was
+  closed automatically at the time.
 - **System-wide known_hosts (found on the user's workstation with 12
   inventory hosts, 7 answering in the container and 5 not, while all 12
   answered on the host, with no pattern in IPv6/dual-stack):** ssh reads

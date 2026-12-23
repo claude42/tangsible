@@ -189,13 +189,17 @@ ideas for what could build on top of this (a more powerful, opt-in,
 full-fidelity mode that actually re-runs the playbook for real for full
 `register`/`set_fact` visibility was discussed and deliberately deferred,
 not ruled out) once this first version is in place and has proven itself
-useful in practice. See `design-docs/Tangsible role, Debug mode.md` for a
-scoped-down version of that idea - real re-execution, but of one role at a
-time via the existing `tangsible role` verb.
+useful in practice. It was built differently: the capturing run
+(`RunDebugConvergence.md`) gives `run`/`rerun`/`role` Resolved and Variables
+tabs for every task, and `debug` the full-fidelity pause.
 
-## Open idea: a Resolved tab for `run`/`role` via the callback plugin (2026-11-15)
+## Parked idea (2026-11-15), built differently: a Resolved tab for `run`/`role`
 
-Parked, not started. The Resolved tab was removed from `run`/`role` in
+Built as the capturing run (`[general] capture_variables`, on by default;
+`RunDebugConvergence.md`, "Capturing run"), which hooks ansible with debug's
+launcher instead of patching `TaskExecutor._execute` from the callback plugin.
+The notes below are the investigation that led there. Original status: parked,
+not started. The Resolved tab was removed from `run`/`role` in
 `655e9b1` (extra `ansible-playbook` runs, no registers/facts) and restored
 for `debug` only in `47f040e`, where the debugger's pause provides the
 variables. Question: can `run`/`role` get a comparable tab with no debugger?

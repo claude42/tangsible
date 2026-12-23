@@ -383,15 +383,14 @@ copy can be read afterwards.
 
 * **`write_list` changes files.** With the key in the project's
   `.ansible-lint`, the lint run of today rewrites the user's files. The
-  scratch copy (above) fixes that; `lint` is not released, so there is no
-  stopgap.
+  scratch copy (above) fixes that.
 * **ansible-lint litters.** It creates `.ansible/` (empty `roles`,
   `collections`, `modules`, `.lock`) in the project directory it detects. It
   runs in the scratch copy, so the litter goes with the copy.
   `AnsibleInternals.md`.
 * **Execution environments.** ansible-lint runs on the host (an EE rarely
   has it), so its ansible-core can differ from the one a run uses. Running it
-  in an image of the user's own is designed, not built (above).
+  in an image of the user's own is built (`[lint] image`, `--ee`; above).
 * **Noise.** ansible-lint is chatty (casing, FQCN, formatting). Its own
   config (`.ansible-lint`: profile, `skip_list`, `warn_list`) is the knob;
   tangsible adds none.

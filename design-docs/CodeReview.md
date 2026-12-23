@@ -17,7 +17,7 @@ Status: **done**, **partly**, **open**, **declined**.
 
 ## Weaknesses, most important first
 
-### 1. `session.Main` is a god function - done (on `refactor-main`)
+### 1. `session.Main` is a god function - done
 
 It ran 1,072 lines at complexity 87 with about 30 closure-captured locals,
 each verb's setup interleaved with the others; `NewLiveTUI` had 879 lines and
@@ -30,9 +30,9 @@ about 35 positional parameters.
 - Known gap: SIGTERM/SIGHUP before the TUI exists leaves the role stub,
   trimmed copy behind (`watchTermination` only covers
   the TUI phase; documented in `CLAUDE.md`).
-- To do: merge `refactor-main` into main once it has been used for a while.
+- `refactor-main` is merged into main.
 
-### 2. `liveSession` is a god object - partly (on `refactor-main`)
+### 2. `liveSession` is a god object - partly
 
 154 fields and 151 methods, split over `livesession_*.go` by topic, but one
 namespace. Debug alone had 26 methods; `view`, `watch` and `stats` 8-16 each.
@@ -65,10 +65,9 @@ screens differ (tree+detail, editor-like `template`, plain list `revisit`).
 Prefer extracting only the identical parts as plain helpers (mouse-capture
 rule, resize redraw) when a verb is touched; build a full scaffold only if a
 new standalone verb of this layout is planned. First step if started: diff
-the six input handlers (read-only). Do not start while `view-lint` is
-unmerged (it touches `uikit` heavily).
+the six input handlers (read-only).
 
-### 4. `host/host.go` is a 2,724-line grab bag - done (on `refactor-main`)
+### 4. `host/host.go` is a 2,724-line grab bag - done
 
 Argument parsing, ansible fetchers, fact formatting, run-history collection
 and TUI code in one file; many functions exported only for tests.
@@ -196,14 +195,10 @@ excluded explicitly. Leave the pre-TUI spawns alone (Ctrl-C covers them).
 2. The `NewLiveTUI` config struct and the `.gitignore` line. *Done.*
 3. Move the editor helper and `InterpreterOf` (item 8). *Done.*
 4. The `host.go` split (item 4). *Done.*
-5. Split `Main` by verb (item 1). *Done on `refactor-main`.*
+5. Split `Main` by verb (item 1). *Done.*
 6. The `uikit` scaffold and the `liveSession` sub-structs (items 3 and 2),
    opportunistically.
 
-The lint work on `view-lint` stays out of any restructuring until it is merged,
-since it touches `session` and `uikit` heavily.
-
 ## Parked, not from the review
 
-- The `view-lint` branch (local only) and the project-wide scope of the lint.
-- The EE inspect design (four open questions).
+- (The lint and `ee inspect` work parked here is built and merged.)

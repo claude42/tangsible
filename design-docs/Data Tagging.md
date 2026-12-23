@@ -184,11 +184,9 @@ in the panel reads `(set in debugger)` for that pause.
 
 ### Variables tab on the host verb
 
-Built on the same `Origin` data: the host verb's Variables tab (see
-`HostVerb.md`) runs a stub play whose task is an embedded action plugin,
-because origins exist only inside a real ansible run, and renders the
-variables as YAML with the origin as a trailing comment. Scope decisions:
-inventory level only, facts left out, vaulted values as `<vaulted>`,
-alphabetical. The origin-label code moved to `internal/origin`, shared with
-the debug watch panel. Only variables with a file (or `-e`) origin are shown.
+Superseded. The host verb's Variables tab first ran a stub play whose task
+was an embedded action plugin; it is now `internal/varscrawl` and
+`internal/variables` (`Variables.md`), which read each variable source in
+ansible's order without running a play. The origin-label code is still
+`internal/origin`, shared with the debug watch panel.
 

@@ -1,5 +1,11 @@
 # tangsible role: debug mode
 
+Status: **superseded, not built**. Injecting a `debug: var: vars` task after
+every task was replaced by two features that see the real run: the capturing
+run (`RunDebugConvergence.md`, "Capturing run": Variables and Resolved tabs
+for `run`/`rerun`/`role`) and the `debug` verb with its watch explorer
+(`DebugHooks.md`, `DebugMode.md`). Kept as the record of the idea.
+
 ## Problem
 
 `design-docs/Drilldown, Resolved Values.md` resolves a task's variables by
