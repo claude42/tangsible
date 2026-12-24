@@ -207,11 +207,11 @@ func TestE2E_Host_ShowsSummaryAndGroups(t *testing.T) {
 	// so it would match the command line before the TUI is up.
 	got := s.waitFor("Plays", 30*time.Second)
 	// The Variables tab is not offered before ansible-core 2.19.
-	tabs := []string{"Summary", "Facts", "Groups"}
-	toGroups := []string{"Tab", "Tab"} // Facts, Groups
+	tabs := []string{"Summary", "Facts", "Packages", "Services", "Groups"}
+	toGroups := []string{"Tab", "Tab", "Tab", "Tab"} // Facts, Packages, Services, Groups
 	if ansiblever.AtLeast(ansibleBanner(t), ansiblever.MinOrigins) {
-		tabs = []string{"Summary", "Facts", "Variables", "Groups"}
-		toGroups = []string{"Tab", "Tab", "Tab"} // Facts, Variables, Groups
+		tabs = []string{"Summary", "Facts", "Variables", "Packages", "Services", "Groups"}
+		toGroups = []string{"Tab", "Tab", "Tab", "Tab", "Tab"} // Facts, Variables, Packages, Services, Groups
 	}
 	for _, tab := range tabs {
 		if !strings.Contains(got, tab) {
