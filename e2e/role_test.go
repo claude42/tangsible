@@ -206,10 +206,9 @@ func TestE2E_Role_FileViewTabsTreeEditAndRun(t *testing.T) {
 	s.send("Enter")
 	s.waitFor("Playbook completed successfully", 20*time.Second)
 	s.send("q")
-	back := s.waitFor("Role: web", 5*time.Second)
-	if !strings.Contains(back, "# edited") && !strings.Contains(back, "- name: web task") {
-		t.Errorf("the view did not come back with its tabs:\n%s", back)
-	}
+	// Not "Role: web": the run's top bar says that too, so it would match
+	// before q was handled. The edited file is only in the file view.
+	s.waitFor("# edited", 10*time.Second)
 	s.send("q")
 	time.Sleep(time.Second)
 	if _, err := os.Stat(filepath.Join(workDir, ".tangsible-role-web.yml")); err == nil {
