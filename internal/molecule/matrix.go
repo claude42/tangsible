@@ -49,6 +49,46 @@ func ParseMatrix(out string) []string {
 	return actions
 }
 
+// ParseMatrixStages counts the ansible-playbook runs the matrix lists: the
+// entries with a playbook, and the idempotence run, which plays converge
+// again and is listed as having no playbook of its own.
+func ParseMatrixStages(out string) int {
+	n := 0
+	converge := false
+	idempotence := false
+	for _, line := range strings.Split(ansiColor.ReplaceAllString(out, ""), "\n") {
+		line = strings.TrimSpace(line)
+		var rest string
+		switch {
+		case strings.HasPrefix(line, "├─ "):
+			rest = strings.TrimPrefix(line, "├─ ")
+		case strings.HasPrefix(line, "└─ "):
+			rest = strings.TrimPrefix(line, "└─ ")
+		default:
+			continue
+		}
+		fields := strings.Fields(rest)
+		if len(fields) == 0 {
+			continue
+		}
+		missing := strings.Contains(rest, "Missing playbook")
+		switch fields[0] {
+		case "converge":
+			converge = !missing
+		case "idempotence":
+			idempotence = true
+			continue // counted below, with or without a playbook of its own
+		}
+		if !missing {
+			n++
+		}
+	}
+	if idempotence && converge {
+		n++
+	}
+	return n
+}
+
 // Sequence asks Molecule which actions the command runs for the scenario of
 // the role in roleDir, with the scenario's own sequences applied (`molecule
 // matrix`). An error says it could not be told; the caller shows nothing then.
@@ -62,4 +102,18 @@ func Sequence(roleDir, scenario, command string) ([]string, error) {
 		return nil, err
 	}
 	return ParseMatrix(string(out)), nil
+}
+
+// StageCount asks Molecule how many ansible-playbook runs the command makes
+// for the scenario (`molecule matrix`), for the progress bar.
+func StageCount(roleDir, scenario, command string) (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "molecule", "matrix", "-s", scenario, command)
+	cmd.Dir = roleDir
+	out, err := cmd.Output()
+	if err != nil {
+		return 0, err
+	}
+	return ParseMatrixStages(string(out)), nil
 }

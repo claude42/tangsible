@@ -35,6 +35,7 @@ func stubMolecule(t *testing.T) (log string) {
 	dir := t.TempDir()
 	log = filepath.Join(dir, "calls")
 	script := `#!/bin/sh
+[ "$1" = matrix ] && exit 1 # the progress plan asks; the default stages do
 echo "$PWD $*" >> ` + log + `
 case "$*" in
 *"-s bad"*) exit 2 ;;
@@ -121,7 +122,7 @@ func TestRunLoopSkipAndInterrupt(t *testing.T) {
 		sig <- syscall.SIGUSR1 // skip r1
 		for {                  // stop in r2, once it runs
 			b, _ := os.ReadFile(events)
-			if strings.Contains(string(b), `"role":"r2"`) {
+			if strings.Contains(withoutPlans(string(b)), `"role":"r2"`) {
 				break
 			}
 			time.Sleep(50 * time.Millisecond)
@@ -135,7 +136,7 @@ func TestRunLoopSkipAndInterrupt(t *testing.T) {
 		t.Errorf("exit = %d, want %d", code, ExitInterrupted)
 	}
 	b, _ := os.ReadFile(events)
-	ev := string(b)
+	ev := withoutPlans(string(b))
 	if !strings.Contains(ev, `"status":"skipped"`) || !strings.Contains(ev, `"status":"interrupted"`) {
 		t.Errorf("events:\n%s", ev)
 	}
@@ -403,4 +404,16 @@ func TestRoleItemsAndOnlyScenario(t *testing.T) {
 	if got := OnlyScenario(several, "multi"); got != "multi" {
 		t.Errorf("OnlyScenario(-s multi) = %q", got)
 	}
+}
+
+// withoutPlans drops the "plan" events (the progress bar's, sent in the
+// background) from the events file's text.
+func withoutPlans(events string) string {
+	var keep []string
+	for _, l := range strings.Split(events, "\n") {
+		if !strings.Contains(l, `"status":"plan"`) {
+			keep = append(keep, l)
+		}
+	}
+	return strings.Join(keep, "\n")
 }

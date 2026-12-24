@@ -339,6 +339,9 @@ type PlaybookState struct {
 	// roles, in run order; ScenarioTotal is how many the run has in all.
 	Scenarios     []*ScenarioNode
 	ScenarioTotal int
+	// scenarioPlans is the number of ansible-playbook runs each scenario
+	// will make, by scenario index, as the loop announced them (TestProgress).
+	scenarioPlans map[int]int
 	// currentScenario is the one running, nil between two.
 	currentScenario *ScenarioNode
 
@@ -398,6 +401,7 @@ func (s *PlaybookState) Reset() {
 	s.jobs = nil
 	s.Scenarios = nil
 	s.ScenarioTotal = 0
+	s.scenarioPlans = nil
 	s.currentScenario = nil
 	s.currentPlay = nil
 	s.tasksByID = nil
@@ -563,6 +567,7 @@ func (s *PlaybookState) Apply(ev RawEvent) {
 		s.stageFirstPlay = len(s.stagePlays())
 		if s.currentScenario != nil {
 			s.currentScenario.Stage = ev.Stage
+			s.currentScenario.StagesStarted++
 		}
 
 	// The wrapper's ansible-playbook run ended with a failure.
@@ -809,6 +814,8 @@ type ScenarioNode struct {
 	Status   ScenarioStatus
 	// Stage is the stage running now (or last run).
 	Stage string
+	// StagesStarted counts the ansible-playbook runs (stages) it has started.
+	StagesStarted int
 	// ExitCode is molecule's, once the scenario is over.
 	ExitCode       int
 	Started, Ended time.Time
@@ -874,6 +881,50 @@ func (s *PlaybookState) ScenariosDone() int {
 	return n
 }
 
+// TestProgress is how far a `tangsible test` has come, in half steps of its
+// ansible-playbook runs (stages): a finished stage is two, the running one
+// counts one, so the total is twice the stages of all scenarios. The loop
+// announces each scenario's stages up front ("plan"); one not yet announced
+// counts as the average of those that are. ok is false when nothing is
+// announced (a run saved before plans existed, the first moments): the caller
+// falls back to counting scenarios.
+func (s *PlaybookState) TestProgress() (position, total int, ok bool) {
+	known, sum := 0, 0
+	for _, n := range s.scenarioPlans {
+		if n > 0 {
+			known++
+			sum += n
+		}
+	}
+	if known == 0 {
+		return 0, 0, false
+	}
+	avg := (sum + known/2) / known
+	planned := func(index int) int {
+		if n, ok := s.scenarioPlans[index]; ok {
+			return n
+		}
+		return avg
+	}
+	total = 2 * sum
+	if unknown := s.ScenarioTotal - len(s.scenarioPlans); unknown > 0 {
+		total += 2 * unknown * avg
+	}
+	for _, sc := range s.Scenarios {
+		if sc.Index == 0 {
+			continue // no tests, or no platform: nothing to run
+		}
+		full := 2 * planned(sc.Index)
+		switch {
+		case sc.Over():
+			position += full
+		case sc.StagesStarted > 0:
+			position += min(full, 2*sc.StagesStarted-1)
+		}
+	}
+	return min(position, total), total, true
+}
+
 func (s *PlaybookState) applyScenarioEvent(ev RawEvent) {
 	switch ev.Status {
 	case "start":
@@ -882,6 +933,14 @@ func (s *PlaybookState) applyScenarioEvent(ev RawEvent) {
 		s.currentScenario = sc
 		s.currentPlay = nil
 		s.pendingStage = ""
+		if ev.ScenarioTotal > 0 {
+			s.ScenarioTotal = ev.ScenarioTotal
+		}
+	case "plan":
+		if s.scenarioPlans == nil {
+			s.scenarioPlans = map[int]int{}
+		}
+		s.scenarioPlans[ev.ScenarioIndex] = ev.Stages
 		if ev.ScenarioTotal > 0 {
 			s.ScenarioTotal = ev.ScenarioTotal
 		}

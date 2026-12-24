@@ -34,9 +34,20 @@ import (
 // yet at all).
 func (s *liveSession) progressPosition() (position, total int) {
 	if s.molecule && s.state.ScenarioTotal > 0 {
-		// A test over all roles: the scenarios done of all (the time of one
-		// is not known up front, so tasks are no measure).
-		return s.state.ScenariosDone(), s.state.ScenarioTotal
+		// A test over all roles: its ansible-playbook runs, in half steps
+		// (design-docs/Molecule.md, "Progress").
+		if pos, total, ok := s.state.TestProgress(); ok {
+			return pos, total
+		}
+		// Nothing announced yet, or a run saved before the plans existed:
+		// the scenarios that ran, of those that have tests.
+		skipped := 0
+		for _, sc := range s.state.Scenarios {
+			if sc.NothingToRun() {
+				skipped++
+			}
+		}
+		return s.state.ScenariosDone() - skipped, s.state.ScenarioTotal - skipped
 	}
 	return s.progH.Load().Position()
 }

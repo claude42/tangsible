@@ -77,6 +77,9 @@ type RawEvent struct {
 	ScenarioTotal int    `json:"scenario_total"`
 	Status        string `json:"status"`
 	Exit          int    `json:"exit"`
+	// Stages is only populated on a status "plan" event: how many
+	// ansible-playbook runs the scenario with ScenarioIndex will make.
+	Stages int `json:"stages"`
 
 	// TimestampText is the event's own "_timestamp" (empirically RFC3339
 	// with fractional seconds, e.g. "2026-08-06T12:41:02.439015Z").

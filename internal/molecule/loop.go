@@ -100,6 +100,9 @@ func RunLoop(items []Item, rest []string, eventFile string, sig <-chan os.Signal
 
 func runLoop(items []Item, rest []string, step string, jobs int, eventFile string, quiet bool, sig <-chan os.Signal, stdout, stderr io.Writer) int {
 	emit := scenarioEmitter(eventFile, len(items))
+	if !quiet && eventFile != "" {
+		announcePlan(items, rest, step, emit)
+	}
 	if jobs > 1 && !quiet && eventFile != "" && countRunnable(items, rest) > 1 {
 		return runLoopParallel(items, rest, step, jobs, emit, sig, stdout, stderr)
 	}
@@ -145,6 +148,49 @@ func runLoop(items []Item, rest []string, step string, jobs int, eventFile strin
 		return ExitFailed
 	}
 	return 0
+}
+
+// Stage counts assumed for a scenario Molecule could not be asked about: a
+// test (destroy, create, converge, idempotence, verify, destroy), and any
+// other step.
+const (
+	defaultTestStages = 6
+	defaultStepStages = 1
+)
+
+// announcePlan tells the session how many ansible-playbook runs each item
+// will make ("plan" events, for the progress bar): none for a role without
+// tests or a scenario that lacks the platform, else what `molecule matrix`
+// says. The answers arrive in the background, a few at a time, while the
+// first scenarios already run.
+func announcePlan(items []Item, rest []string, step string, emit func(map[string]any)) {
+	platform := PlatformArg(rest)
+	command := step
+	if command == "" {
+		command = "test"
+	}
+	sem := make(chan struct{}, 4)
+	for i, it := range items {
+		ev := map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "plan", "scenario_index": i + 1}
+		if it.Scenario == "" || (platform != "" && !HasPlatform(it.Dir, it.Scenario, platform)) {
+			ev["stages"] = 0
+			emit(ev)
+			continue
+		}
+		go func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			n, err := StageCount(it.Dir, it.Scenario, command)
+			if err != nil || n <= 0 {
+				n = defaultStepStages
+				if command == "test" {
+					n = defaultTestStages
+				}
+			}
+			ev["stages"] = n
+			emit(ev)
+		}()
+	}
 }
 
 // countRunnable is how many items a loop over them would run: those with a

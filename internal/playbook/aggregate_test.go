@@ -1149,3 +1149,43 @@ func TestApply_EachScenarioKeepsItsOwnHosts(t *testing.T) {
 		t.Error("ScenarioOf of a stranger should be nil")
 	}
 }
+
+func TestTestProgressCountsStagesInHalfSteps(t *testing.T) {
+	s := &PlaybookState{}
+	if _, _, ok := s.TestProgress(); ok {
+		t.Fatal("progress without any plan")
+	}
+	apply := func(e RawEvent) { s.Apply(e) }
+	// Three items: a role with no tests, a scenario of 4 stages, one of 6
+	// that is not announced yet.
+	apply(RawEvent{Event: "tangsible_test_scenario", Status: "plan", ScenarioIndex: 1, Stages: 0, ScenarioTotal: 3})
+	apply(RawEvent{Event: "tangsible_test_scenario", Status: "plan", ScenarioIndex: 2, Stages: 4, ScenarioTotal: 3})
+	pos, total, ok := s.TestProgress()
+	// Known 4; the unannounced third counts as the average, 4.
+	if !ok || pos != 0 || total != 16 {
+		t.Fatalf("before the run: %d of %d (%v), want 0 of 16", pos, total, ok)
+	}
+	apply(RawEvent{Event: "tangsible_test_scenario", Status: "notests", ScenarioIndex: 1})
+	apply(RawEvent{Event: "tangsible_test_scenario", Status: "start", Role: "a", Scenario: "default", ScenarioIndex: 2, Job: 1})
+	apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "create", Job: 1})
+	if pos, _, _ = s.TestProgress(); pos != 1 {
+		t.Errorf("first stage running: %d, want 1 (half a step)", pos)
+	}
+	apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "converge", Job: 1})
+	if pos, _, _ = s.TestProgress(); pos != 3 {
+		t.Errorf("second stage running: %d, want 3", pos)
+	}
+	// A failure cuts the scenario short: all of it is done.
+	apply(RawEvent{Event: "tangsible_test_scenario", Status: "failed", Role: "a", Scenario: "default", ScenarioIndex: 2, Job: 1})
+	if pos, _, _ = s.TestProgress(); pos != 8 {
+		t.Errorf("scenario over: %d, want 8", pos)
+	}
+	// The third announces 2 stages: the total follows, and finishing it ends at the total.
+	apply(RawEvent{Event: "tangsible_test_scenario", Status: "plan", ScenarioIndex: 3, Stages: 2})
+	apply(RawEvent{Event: "tangsible_test_scenario", Status: "start", Role: "b", Scenario: "default", ScenarioIndex: 3, Job: 2})
+	apply(RawEvent{Event: "tangsible_test_scenario", Status: "passed", Role: "b", Scenario: "default", ScenarioIndex: 3, Job: 2})
+	pos, total, _ = s.TestProgress()
+	if pos != total || total != 12 {
+		t.Errorf("finished: %d of %d, want 12 of 12", pos, total)
+	}
+}

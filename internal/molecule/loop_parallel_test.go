@@ -41,6 +41,7 @@ func parallelFixture(t *testing.T, drivers []string, body func(dir string) strin
 	t.Cleanup(func() { newIsolation = old })
 
 	script := `#!/bin/sh
+[ "$1" = matrix ] && exit 1 # the progress plan asks; the default stages do
 echo "$TANGSIBLE_TEST_JOB|$CONTAINERS_STORAGE_CONF|$MOLECULE_EPHEMERAL_DIRECTORY|$*" >> ` + dir + `/env
 echo hello from "$*"
 `
@@ -314,7 +315,7 @@ func statusesOf(t *testing.T, file string) map[string]string {
 	t.Helper()
 	got := map[string]string{}
 	for _, e := range eventLines(t, file) {
-		if s, _ := e["status"].(string); s != "start" {
+		if s, _ := e["status"].(string); s != "start" && s != "plan" {
 			got[e["role"].(string)] = s
 		}
 	}

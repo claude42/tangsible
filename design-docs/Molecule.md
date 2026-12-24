@@ -253,7 +253,21 @@ All roles (first version of "All roles of a project"):
   runs, then the result) and only the visible tasks below, no play rows. The
   `Tests` filter is on from the first scenario and hides the running task as
   well (`TaskVisible`).
-- The progress bar counts scenarios (`progressPosition`). The host columns are
+- **Progress** (`progressPosition`, `PlaybookState.TestProgress`): the unit is
+  an `ansible-playbook` run, a stage. The loop announces each item's stage
+  count up front in a `plan` scenario event (`announcePlan`; `molecule matrix`
+  asked four at a time in the background, so the first scenarios already run;
+  0 for a role without tests or without the platform; a default of 6 for a test,
+  1 for a step when Molecule cannot be asked). `ParseMatrixStages` counts the
+  entries with a playbook plus idempotence, which plays converge again. A
+  finished stage is a full step, the running one half (the wrapper announces a
+  stage's start only, so *k* stages started is *k*-½ steps); a scenario that is
+  over counts whole, so a failure or `S` leaves no gap. A scenario not yet
+  announced counts as the average of those that are. Nothing announced (the
+  first moments, a run saved before plans existed) falls back to scenarios
+  done of those with tests. No task counts, no history: an edit cannot
+  skew it. Stages differ in length, so the bar is uneven, never going back.
+  The host columns are
   those of every other verb, with the same fallback to counts when the terminal
   is too narrow.
 - The summary is a line of totals and the roles-by-scenarios table
@@ -489,8 +503,8 @@ What is not built, with what is known about each, so it can be picked up later.
   exact prefix of a known scenario only.
 - **Following and progress with several rows running.** The tree has one
   running row per scenario, but following (`F`, the cursor on the newest row)
-  and the progress bar (scenarios done of total) were designed for one running
-  row at a time; look at what they do with three. Image pulls before the first
+  was designed for one running row at a time; look at what it does with three
+  (the progress bar sums over the scenarios, see above). Image pulls before the first
   scenario show only in the `o` view; a tree row for them is possible.
 - **The real error text of a stopped stage.** When an `ansible-playbook` ends
   before it reports (`true` where `/usr/bin/true` was meant), the tree shows a
