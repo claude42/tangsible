@@ -88,8 +88,8 @@ func TestMoleculeResultOfFailedVerify(t *testing.T) {
 			t.Errorf("stage %d = %+v, want %+v", i, got.Stages[i], want[i])
 		}
 	}
-	if got.AssertsPassed != 1 || got.AssertsFailed != 1 {
-		t.Errorf("asserts = %d passed, %d failed; want 1 and 1", got.AssertsPassed, got.AssertsFailed)
+	if got.ChecksPassed != 1 || got.ChecksFailed != 1 {
+		t.Errorf("checks = %d passed, %d failed; want 1 and 1", got.ChecksPassed, got.ChecksFailed)
 	}
 	for i, ok := range []bool{true, true, true, false, true} {
 		if got.Stages[i].OK() != ok {
@@ -175,7 +175,7 @@ func TestMoleculeRecordedRuns(t *testing.T) {
 		// visible are the tasks the Tests filter shows, in order.
 		visible []string
 	}{
-		{"default", []stage{{"destroy", true}, {"create", true}, {"converge", true}, {"idempotence", true}, {"verify", true}, {"destroy", true}}, 2, 0,
+		{"default", []stage{{"destroy", true}, {"create", true}, {"converge", true}, {"idempotence", true}, {"verify", true}, {"destroy", true}}, 3, 0,
 			[]string{"Read file", "File has expected content", "Second assert"}},
 		{"idem", []stage{{"destroy", true}, {"create", true}, {"converge", true}, {"idempotence", false}, {"destroy", true}}, 0, 0,
 			[]string{"Not idempotent command"}},
@@ -198,8 +198,8 @@ func TestMoleculeRecordedRuns(t *testing.T) {
 			if !reflect.DeepEqual(got, c.stages) {
 				t.Errorf("stages = %v, want %v", got, c.stages)
 			}
-			if res.AssertsPassed != c.passed || res.AssertsFailed != c.failed {
-				t.Errorf("asserts = %d passed, %d failed; want %d and %d", res.AssertsPassed, res.AssertsFailed, c.passed, c.failed)
+			if res.ChecksPassed != c.passed || res.ChecksFailed != c.failed {
+				t.Errorf("checks = %d passed, %d failed; want %d and %d", res.ChecksPassed, res.ChecksFailed, c.passed, c.failed)
 			}
 			var visible []string
 			for _, task := range uikit.AllTasks(st) {
@@ -214,7 +214,7 @@ func TestMoleculeRecordedRuns(t *testing.T) {
 	}
 }
 
-// The summary of a test covers the assertions only: ok, skipped and failed per
+// The summary of a test covers the checks only (the asserts and the other tasks of verify.yml): ok, skipped and failed per
 // host, and not the controller's own localhost (recapScope.tests).
 func TestRecapScopeTestsRecordedRuns(t *testing.T) {
 	cases := []struct {
@@ -223,8 +223,8 @@ func TestRecapScopeTestsRecordedRuns(t *testing.T) {
 		ok, fail  int
 		narrative string
 	}{
-		{"default", "instance", 2, 0, "Ran 2 assertions on 1 host in 00:30 minutes."},
-		{"assertfail", "instance-assertfail", 1, 1, "Ran 2 assertions on 1 host in 00:30 minutes. 1 host failed."},
+		{"default", "instance", 3, 0, "Ran 3 checks on 1 host in 00:30 minutes."},
+		{"assertfail", "instance-assertfail", 1, 1, "Ran 2 checks on 1 host in 00:30 minutes. 1 host failed."},
 	}
 	scope := recapScope{tests: true}
 	for _, c := range cases {
@@ -241,7 +241,7 @@ func TestRecapScopeTestsRecordedRuns(t *testing.T) {
 				t.Errorf("%s: ok=%d skipped=%d failed=%d, want ok=%d skipped=0 failed=%d", c.host, sum.OK, sum.Skipped, sum.Failed, c.ok, c.fail)
 			}
 			if sum.Changed != 0 || sum.Unreachable != 0 || sum.HasDuration {
-				t.Errorf("the summary counts more than assertions: %+v", sum)
+				t.Errorf("the summary counts more than checks: %+v", sum)
 			}
 			line := stripTags(recapHostRowText(c.host, sum, recapComputeColumnWidthsIn(scope, st), false))
 			want := fmt.Sprintf("%s : ok=%d  skipped=0  failed=%d", c.host, c.ok, c.fail)

@@ -94,8 +94,8 @@ func (r *plainReporter) update() {
 	}
 }
 
-// tasks prints each assertion result, each failed task and each task that
-// changed in the idempotence run, once.
+// tasks prints each check result (an assert, or any task of verify.yml), each
+// failed task and each task that changed in the idempotence run, once.
 func (r *plainReporter) tasks(plays []*playbook.PlayNode, indent string) {
 	for _, play := range plays {
 		for _, t := range play.Tasks {
@@ -119,11 +119,11 @@ func (r *plainReporter) tasks(plays []*playbook.PlayNode, indent string) {
 }
 
 // plainTaskLine is the line for one host's result of a task, or "" when it
-// needs none: a task that went well and is not an assertion.
+// needs none: a task that went well and is not a check.
 func plainTaskLine(t *playbook.TaskNode, host string) string {
 	o := t.Hosts[host]
 	failed := o == playbook.OutcomeFailed || o == playbook.OutcomeUnreachable
-	if uikit.TaskIsAssert(t) {
+	if uikit.TaskIsCheck(t) {
 		switch {
 		case failed:
 			return plainFailure("✗ "+t.Name, host, plainMessage(t, host))

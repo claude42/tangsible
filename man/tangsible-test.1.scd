@@ -26,12 +26,12 @@ The tree shows every task of every stage. When the test is over, it switches
 to the test results: the tasks of *verify.yml*, the tasks that changed
 something in the *idempotence* stage, and failed tasks. *f* then *T* switches this on and off. A
 summary lists the stages that ran, which passed, and for each host how many
-assertions were ok, skipped and failed.
+checks were ok, skipped and failed. A check is an assert or any other task of *verify.yml*.
 
 Without _role_, in a directory that is not a role, *test* runs every scenario
 of every role in *./roles*, one after the other. A failure does not stop the
 rest. The tree has a row per scenario with its stage and result, and under it
-the assert tasks; a scenario without assertions is marked _0 assertions_. The
+the checks; a scenario without checks is marked _0 checks_. The
 summary is a table of roles by scenarios. A role without a *molecule* directory
 is listed as _no tests_ once the test filter (*f*, *T*) is off; with it on, the
 summary only counts them. *-s* limits the run to that scenario.
@@ -46,17 +46,17 @@ driver runs on its own. The output of the scenarios is prefixed with their name.
 *--step* _step_ runs one Molecule command instead of the whole test:
 *dependency*, *syntax*, *create*, *prepare*, *converge*, *idempotence*,
 *verify* or *destroy*. The instance stays as that step leaves it, and Ctrl-C
-does not destroy it. A step without assertions shows every task and the
+does not destroy it. A step without checks shows every task and the
 ordinary summary; *--plain* lists each task. *syntax* and *dependency* run no
 play: *test* then says whether they passed.
 
 *--plain* prints a report instead of showing the TUI; so does *test* when stdout
-is not a terminal. The report has a line per assertion, per failed task and per
+is not a terminal. The report has a line per check, per failed task and per
 scenario, then the summary. It has no colors. Ctrl-C stops the test and
 destroys the running instance.
 
 *--junit* _file_ writes a JUnit report when the test is over (in the TUI, when
-you quit). It has a suite per role and scenario and a test case per assertion
+you quit). It has a suite per role and scenario and a test case per check
 and host. A failed task and a task that changed in the *idempotence* stage are
 cases of their own, so a scenario that fails before *verify* is a failure too.
 

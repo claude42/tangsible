@@ -114,12 +114,12 @@ func sameEnvAsTest() string {
 
 // A failing assert: the finished test shows the test results by default
 // (the filter dialog's T toggles them off); the summary names the failed stage
-// and counts the assertions per host, without localhost.
+// and counts the checks per host, without localhost.
 func TestE2E_Molecule_AssertFailure(t *testing.T) {
-	s, screen := startMolecule(t, "assertfail", "Ran 2 assertions")
+	s, screen := startMolecule(t, "assertfail", "Ran 2 checks")
 	for _, want := range []string{
 		"Filter: Tests", "verify · Verify", "First assert passes", "Content is wrong", "content should have been world",
-		"Test failed", "Ran 2 assertions on 1 host", "✗ verify", "1 task failed",
+		"Test failed", "Ran 2 checks on 1 host", "✗ verify", "1 task failed",
 		"instance-assertfail : ok=1  skipped=0  failed=1",
 	} {
 		if !strings.Contains(screen, want) {
@@ -175,8 +175,8 @@ func TestE2E_Molecule_IdempotenceFailure(t *testing.T) {
 // A passing test: every stage is marked, and quitting ends tangsible without
 // printing Molecule's output to the terminal.
 func TestE2E_Molecule_Passes(t *testing.T) {
-	s, screen := startMolecule(t, "default", "Ran 2 assertions")
-	for _, want := range []string{"Test completed successfully", "✓ verify", "instance : ok=2  skipped=0  failed=0"} {
+	s, screen := startMolecule(t, "default", "Ran 3 checks")
+	for _, want := range []string{"Test completed successfully", "✓ verify", "instance : ok=3  skipped=0  failed=0"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("screen lacks %q:\n%s", want, screen)
 		}
@@ -197,13 +197,13 @@ func TestE2E_Molecule_Passes(t *testing.T) {
 // r runs the test again in the same session; both runs are in the history,
 // and revisit opens a saved test run.
 func TestE2E_Molecule_RerunAndRevisit(t *testing.T) {
-	s, _, project, bin := startMoleculeIn(t, "default", "Ran 2 assertions")
+	s, _, project, bin := startMoleculeIn(t, "default", "Ran 3 checks")
 
 	s.send("r")
 	s.waitForAbsence("Test completed successfully", 20*time.Second)
 	s.waitFor("Test completed successfully", 240*time.Second)
 	s.send("End")
-	again := s.waitFor("Ran 2 assertions", 30*time.Second)
+	again := s.waitFor("Ran 3 checks", 30*time.Second)
 	if !strings.Contains(again, "Filter: Tests") {
 		t.Errorf("the second run does not end on the test results:\n%s", again)
 	}
@@ -227,8 +227,8 @@ func TestE2E_Molecule_RerunAndRevisit(t *testing.T) {
 		t.Errorf("revisit lists %d test runs, want 2:\n%s", n, list)
 	}
 	s.send("Enter")
-	opened := s.waitFor("Ran 2 assertions", 20*time.Second)
-	for _, want := range []string{"Filter: Tests", "verify · Verify", "instance : ok=2  skipped=0  failed=0"} {
+	opened := s.waitFor("Ran 3 checks", 20*time.Second)
+	for _, want := range []string{"Filter: Tests", "verify · Verify", "instance : ok=3  skipped=0  failed=0"} {
 		if !strings.Contains(opened, want) {
 			t.Errorf("the revisited run lacks %q:\n%s", want, opened)
 		}
@@ -237,7 +237,7 @@ func TestE2E_Molecule_RerunAndRevisit(t *testing.T) {
 }
 
 // A test over all roles: roles without tests are listed, every scenario is a
-// row with its result, the assertions below it, and the summary is a table.
+// row with its result, the checks below it, and the summary is a table.
 func TestE2E_Molecule_AllRoles(t *testing.T) {
 	requireE2ETools(t)
 	for _, tool := range []string{"molecule", "podman"} {
@@ -268,7 +268,7 @@ func TestE2E_Molecule_AllRoles(t *testing.T) {
 	s.send("End")
 	screen := s.waitFor("2 scenarios: 1 passed, 1 failed", 240*time.Second)
 	for _, want := range []string{
-		"✓ spikerole / default  2 assertions",
+		"✓ spikerole / default  3 checks",
 		"✗ spikerole / idem  failed in idempotence",
 		"1 role with no tests",
 		"Showing only test results",
@@ -300,7 +300,7 @@ func TestE2E_Molecule_AllRoles(t *testing.T) {
 	s.waitForAbsence("2 scenarios", 10*time.Second)
 }
 
-// Plain output, with stdout not a terminal: no TUI, a line per assertion and
+// Plain output, with stdout not a terminal: no TUI, a line per check and
 // scenario, the summary, and exit status 1 for a failed scenario.
 func TestE2E_Molecule_Plain(t *testing.T) {
 	requireE2ETools(t)
@@ -338,7 +338,7 @@ func TestE2E_Molecule_Plain(t *testing.T) {
 		"spikerole / assertfail\n",
 		"  ✓ First assert passes",
 		"  ✗ Content is wrong",
-		"✗ spikerole / assertfail  1 of 2 assertions failed",
+		"✗ spikerole / assertfail  1 of 2 checks failed",
 		"Summary\n=======",
 		"1 scenario: 0 passed, 1 failed.",
 	} {
@@ -397,7 +397,7 @@ func TestE2E_Molecule_RoleShortcut(t *testing.T) {
 		t.Fatalf("not the role's files:\n%s", bar)
 	}
 	s.send("T")
-	s.waitFor("assertions", 240*time.Second)
+	s.waitFor("checks", 240*time.Second)
 	s.send("q") // out of the test
 	back := s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
 	if !strings.Contains(back, "Role: spikerole") {
@@ -461,7 +461,7 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	s.send("t")
 	s.waitFor("Test the role", 5*time.Second)
 	s.send("v")
-	if v := s.waitFor("2 assertions", 240*time.Second); !strings.Contains(v, "Test: spikerole (default) · verify") {
+	if v := s.waitFor("3 checks", 240*time.Second); !strings.Contains(v, "Test: spikerole (default) · verify") {
 		t.Errorf("verify is not shown as a step:\n%s", v)
 	}
 	s.send("q")

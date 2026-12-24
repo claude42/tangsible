@@ -77,7 +77,7 @@ func TestPlainReporterAllRoles(t *testing.T) {
 
 	got := out.String()
 	for _, want := range []string{
-		"web / default\n  ✓ Port is open  i\n  ✗ Content is right  i: content was wrong\n✗ web / default  1 of 2 assertions failed",
+		"web / default\n  ✓ Port is open  i\n  ✗ Content is right  i: content was wrong\n✗ web / default  1 of 2 checks failed",
 		"web / idem\n  ✗ converge: work  i2: boom\n✗ web / idem  failed in converge",
 		"Summary\n=======",
 		"2 scenarios: 0 passed, 2 failed. 1 role with no tests.",
@@ -177,5 +177,32 @@ func TestPlainReporterParallelNamesEveryLine(t *testing.T) {
 	}
 	if strings.Contains(got, "web / default\n") || strings.Contains(got, "db / default\n") {
 		t.Errorf("a header line would not say whose the lines below are:\n%s", got)
+	}
+}
+
+// Every task of verify.yml has a line, an assert or not; the converge task
+// that went well has none.
+func TestPlainReporterVerifyTasksAreChecks(t *testing.T) {
+	var out bytes.Buffer
+	state := &playbook.PlaybookState{}
+	rep := newPlainReporter(&out, state)
+	for _, l := range []string{
+		stageEv("converge"), playEv("Converge"), taskEv("c1", "prepare"),
+		resultEv("v2_runner_on_ok", "c1", "i", `{}`),
+		stageEv("verify"), playEv("Verify"),
+		taskEv("v1", "Read file"), resultEv("v2_runner_on_ok", "v1", "i", `{}`),
+		taskEv("v2", "Port check"), resultEv("v2_runner_on_failed", "v2", "i", `{"msg":"port closed"}`),
+	} {
+		state.Apply(mustEvent(t, l))
+		rep.update()
+	}
+	got := out.String()
+	for _, want := range []string{"✓ Read file  i", "✗ Port check  i: port closed"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "prepare") {
+		t.Errorf("a converge task that went well is no check:\n%s", got)
 	}
 }

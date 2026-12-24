@@ -46,8 +46,8 @@ func (st moleculeStage) OK() bool {
 // moleculeResult is what the summary of a Molecule test shows.
 type moleculeResult struct {
 	Stages []moleculeStage
-	// AssertsPassed and AssertsFailed count assert results per host.
-	AssertsPassed, AssertsFailed int
+	// ChecksPassed and ChecksFailed count assert results per host.
+	ChecksPassed, ChecksFailed int
 }
 
 // moleculeResultOf reads the stages and asserts off the tree. Consecutive
@@ -82,13 +82,13 @@ func moleculeResultOf(state *playbook.PlaybookState) moleculeResult {
 			if changed {
 				st.Changed++
 			}
-			if uikit.TaskIsAssert(task) {
+			if uikit.TaskIsCheck(task) {
 				for _, o := range task.Hosts {
 					switch o {
 					case playbook.OutcomeOK, playbook.OutcomeChanged:
-						res.AssertsPassed++
+						res.ChecksPassed++
 					case playbook.OutcomeFailed, playbook.OutcomeUnreachable:
-						res.AssertsFailed++
+						res.ChecksFailed++
 					}
 				}
 			}
@@ -155,7 +155,7 @@ func moleculeFailedStages(state *playbook.PlaybookState) []string {
 }
 
 // recapScope is what the end summary of this session is about: the whole run,
-// or for "tangsible test" the assertions only.
+// or for "tangsible test" the checks only.
 func (s *liveSession) recapScope() recapScope {
 	return recapScope{tests: s.molecule && !s.testNoAsserts}
 }
@@ -221,7 +221,7 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 	}
 	totals := fmt.Sprintf("%s: %d passed, %d failed", countOf(len(state.Scenarios)-noTests-noPlatform, "scenario"), passed+silent, failed)
 	if silent > 0 {
-		totals += fmt.Sprintf(" (%d with no assertion)", silent)
+		totals += fmt.Sprintf(" (%d with no check)", silent)
 	}
 	if notRun > 0 {
 		totals += fmt.Sprintf(", %d not run", notRun)

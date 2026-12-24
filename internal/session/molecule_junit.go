@@ -28,7 +28,7 @@ import (
 )
 
 // JUnit report of a test (design-docs/Molecule.md, "JUnit"): one suite per
-// role and scenario, one test case per assertion and host. A failed task or a
+// role and scenario, one test case per check and host. A failed task or a
 // task that changed in the idempotence run is a case of its own, so a
 // scenario that fails before verify still fails in the report.
 
@@ -173,8 +173,9 @@ func junitSuiteOf(sc *playbook.ScenarioNode) junitSuite {
 	return suite
 }
 
-// junitCaseOf is the test case of one host's result of a task: an assertion,
-// a failed task or a change in the idempotence run. ok is false for any other.
+// junitCaseOf is the test case of one host's result of a task: a check (an
+// assert, or any task of verify.yml), a failed task or a change in the
+// idempotence run. ok is false for any other.
 func junitCaseOf(t *playbook.TaskNode, host, class string) (junitCase, bool) {
 	o := t.Hosts[host]
 	failed := o == playbook.OutcomeFailed || o == playbook.OutcomeUnreachable
@@ -186,10 +187,14 @@ func junitCaseOf(t *playbook.TaskNode, host, class string) (junitCase, bool) {
 		c.Properties = []junitProperty{{"stage", t.Stage}}
 	}
 	switch {
-	case uikit.TaskIsAssert(t):
+	case uikit.TaskIsCheck(t):
 		switch {
 		case failed:
-			c.Failure = &junitProblem{Message: plainMessage(t, host), Type: "AssertionError", Text: junitDetail(t, host)}
+			typ := "TaskFailed"
+			if uikit.TaskIsAssert(t) {
+				typ = "AssertionError"
+			}
+			c.Failure = &junitProblem{Message: plainMessage(t, host), Type: typ, Text: junitDetail(t, host)}
 		case o == playbook.OutcomeSkipped:
 			c.Skipped = &junitProblem{Message: "skipped"}
 		}

@@ -118,3 +118,30 @@ func TestMoleculeJUnitOneRole(t *testing.T) {
 		t.Errorf("a passing test with no assertions has no cases: %+v", s)
 	}
 }
+
+// A task of verify.yml is a check whether or not it asserts: a case when it
+// passes, a failure when it fails; other stages still list failures only.
+func TestMoleculeJUnitVerifyTasksAreChecks(t *testing.T) {
+	state := moleculeState(t,
+		stageEv("converge"), playEv("Converge"), taskEv("c1", "prepare"),
+		resultEv("v2_runner_on_ok", "c1", "i", `{"changed":true}`),
+		stageEv("verify"), playEv("Verify"),
+		taskEv("v1", "Read file"),
+		resultEv("v2_runner_on_ok", "v1", "i", `{}`),
+		taskEv("v2", "Port check"),
+		resultEv("v2_runner_on_failed", "v2", "i", `{"msg":"port closed"}`),
+		taskEv("v3", "Optional check"),
+		resultEv("v2_runner_on_skipped", "v3", "i", `{}`),
+	)
+	got, raw := junitOf(t, state, "web", "", 2)
+	s := got.Suites[0]
+	if s.Tests != 3 || s.Failures != 1 || s.Errors != 0 || s.Skipped != 1 {
+		t.Fatalf("suite = tests %d failures %d errors %d skipped %d, want 3/1/0/1:\n%s", s.Tests, s.Failures, s.Errors, s.Skipped, raw)
+	}
+	if c := s.Cases[0]; c.Name != "Read file [i]" || c.Failure != nil || c.Error != nil {
+		t.Errorf("passing verify task = %+v", c)
+	}
+	if f := s.Cases[1].Failure; f == nil || f.Type != "TaskFailed" || f.Message != "port closed" {
+		t.Errorf("failed verify task = %+v", s.Cases[1])
+	}
+}

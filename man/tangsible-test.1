@@ -33,12 +33,12 @@ The tree shows every task of every stage.\& When the test is over, it switches
 to the test results: the tasks of \fBverify.\&yml\fR, the tasks that changed
 something in the \fBidempotence\fR stage, and failed tasks.\& \fBf\fR then \fBT\fR switches this on and off.\& A
 summary lists the stages that ran, which passed, and for each host how many
-assertions were ok, skipped and failed.\&
+checks were ok, skipped and failed.\& A check is an assert or any other task of \fBverify.\&yml\fR.\&
 .PP
 Without \fIrole\fR, in a directory that is not a role, \fBtest\fR runs every scenario
 of every role in \fB.\&/roles\fR, one after the other.\& A failure does not stop the
 rest.\& The tree has a row per scenario with its stage and result, and under it
-the assert tasks; a scenario without assertions is marked \fI0 assertions\fR.\& The
+the checks; a scenario without checks is marked \fI0 checks\fR.\& The
 summary is a table of roles by scenarios.\& A role without a \fBmolecule\fR directory
 is listed as \fIno tests\fR once the test filter (\fBf\fR, \fBT\fR) is off; with it on, the
 summary only counts them.\& \fB-s\fR limits the run to that scenario.\&
@@ -53,17 +53,17 @@ driver runs on its own.\& The output of the scenarios is prefixed with their nam
 \fB--step\fR \fIstep\fR runs one Molecule command instead of the whole test:
 \fBdependency\fR, \fBsyntax\fR, \fBcreate\fR, \fBprepare\fR, \fBconverge\fR, \fBidempotence\fR,
 \fBverify\fR or \fBdestroy\fR.\& The instance stays as that step leaves it, and Ctrl-C
-does not destroy it.\& A step without assertions shows every task and the
+does not destroy it.\& A step without checks shows every task and the
 ordinary summary; \fB--plain\fR lists each task.\& \fBsyntax\fR and \fBdependency\fR run no
 play: \fBtest\fR then says whether they passed.\&
 .PP
 \fB--plain\fR prints a report instead of showing the TUI; so does \fBtest\fR when stdout
-is not a terminal.\& The report has a line per assertion, per failed task and per
+is not a terminal.\& The report has a line per check, per failed task and per
 scenario, then the summary.\& It has no colors.\& Ctrl-C stops the test and
 destroys the running instance.\&
 .PP
 \fB--junit\fR \fIfile\fR writes a JUnit report when the test is over (in the TUI, when
-you quit).\& It has a suite per role and scenario and a test case per assertion
+you quit).\& It has a suite per role and scenario and a test case per check
 and host.\& A failed task and a task that changed in the \fBidempotence\fR stage are
 cases of their own, so a scenario that fails before \fBverify\fR is a failure too.\&
 .PP

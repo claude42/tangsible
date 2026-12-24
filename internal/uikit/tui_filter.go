@@ -262,6 +262,13 @@ func TaskIsAssert(t *playbook.TaskNode) bool {
 	return false
 }
 
+// TaskIsCheck reports whether t is a check of a test: an assert, or any task
+// of the verify stage (verify.yml is the test, and a task that reads or runs
+// something there is part of it).
+func TaskIsCheck(t *playbook.TaskNode) bool {
+	return t.Stage == "verify" || TaskIsAssert(t)
+}
+
 // AllTasks returns every task across every play, in run order (play order,
 // then task order within each play) - the host-agnostic sibling of
 // tasksForHost below, backing the main tree's n/N task-hop and E (expand

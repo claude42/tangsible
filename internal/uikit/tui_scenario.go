@@ -23,12 +23,12 @@ import (
 	"code.aw.net/claude/tangsible/internal/playbook"
 )
 
-// ScenarioAsserts counts the assert results (per host) of a scenario that
+// ScenarioChecks counts the check results (per host) of a scenario that
 // passed and that failed.
-func ScenarioAsserts(sc *playbook.ScenarioNode) (passed, failed int) {
+func ScenarioChecks(sc *playbook.ScenarioNode) (passed, failed int) {
 	for _, play := range sc.Plays {
 		for _, task := range play.Tasks {
-			if !TaskIsAssert(task) {
+			if !TaskIsCheck(task) {
 				continue
 			}
 			for _, o := range task.Hosts {
@@ -55,7 +55,7 @@ func ScenarioName(sc *playbook.ScenarioNode) string {
 // ScenarioMark is the glyph and color of a scenario's result: passed with
 // assertions, passed with none (a warning), failed, or not run.
 func ScenarioMark(sc *playbook.ScenarioNode) (mark, color string) {
-	passed, failed := ScenarioAsserts(sc)
+	passed, failed := ScenarioChecks(sc)
 	switch sc.Status {
 	case playbook.ScenarioPassed:
 		if passed+failed == 0 {
@@ -74,7 +74,7 @@ func ScenarioMark(sc *playbook.ScenarioNode) (mark, color string) {
 // ScenarioNote is the words after a scenario's name: what it is doing, or how
 // it ended.
 func ScenarioNote(sc *playbook.ScenarioNode) string {
-	passed, failed := ScenarioAsserts(sc)
+	passed, failed := ScenarioChecks(sc)
 	took := ""
 	if d := sc.Duration(); d >= time.Second {
 		took = fmt.Sprintf("  %02d:%02d", int(d.Minutes()), int(d.Seconds())%60)
@@ -87,12 +87,12 @@ func ScenarioNote(sc *playbook.ScenarioNode) string {
 		return sc.Stage + "…"
 	case playbook.ScenarioPassed:
 		if passed+failed == 0 {
-			return "0 assertions" + took
+			return "0 checks" + took
 		}
-		return countText(passed, "assertion") + took
+		return countText(passed, "check") + took
 	case playbook.ScenarioFailed:
 		if failed > 0 {
-			return fmt.Sprintf("%d of %s failed%s", failed, countText(passed+failed, "assertion"), took)
+			return fmt.Sprintf("%d of %s failed%s", failed, countText(passed+failed, "check"), took)
 		}
 		if st := ScenarioFailedStage(sc); st != "" {
 			return "failed in " + st + took

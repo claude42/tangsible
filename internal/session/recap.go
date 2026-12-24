@@ -125,7 +125,7 @@ func recapForHost(state *playbook.PlaybookState, host string) recapHostSummary {
 
 // recapScope narrows the recap to what a verb's summary is about. The zero
 // value is the whole run, as "run" shows it; tests is "tangsible test": only
-// the assertions count, the lines show ok, skipped and failed, and the
+// the checks count, the lines show ok, skipped and failed, and the
 // controller's own host (localhost) is left out (design-docs/Molecule.md).
 type recapScope struct {
 	tests bool
@@ -156,7 +156,7 @@ func recapForHostIn(scope recapScope, state *playbook.PlaybookState, host string
 				continue
 			}
 			if scope.tests {
-				if !uikit.TaskIsAssert(task) {
+				if !uikit.TaskIsCheck(task) {
 					continue
 				}
 				switch o {
@@ -399,12 +399,12 @@ func recapNarrativeSummary(state *playbook.PlaybookState, elapsed time.Duration)
 // own fixed sentence templates and never echoes anything user-authored
 // (a hostname, a task name) that could itself contain a literal "[".
 // recapTestsNarrative is the sentence of a "tangsible test" summary: how many
-// assertions ran, on how many hosts, and how many of those failed.
+// checks ran, on how many hosts, and how many of those failed.
 func recapTestsNarrative(state *playbook.PlaybookState, elapsed time.Duration) string {
 	scope := recapScope{tests: true}
 	asserts := 0
 	for _, t := range uikit.AllTasks(state) {
-		if uikit.TaskIsAssert(t) {
+		if uikit.TaskIsCheck(t) {
 			asserts++
 		}
 	}
@@ -416,7 +416,7 @@ func recapTestsNarrative(state *playbook.PlaybookState, elapsed time.Duration) s
 		}
 	}
 	mm, ss := uikit.MinutesSeconds(elapsed)
-	sentence := fmt.Sprintf("Ran %d assertion%s on %d host%s in %02d:%02d minutes.",
+	sentence := fmt.Sprintf("Ran %d check%s on %d host%s in %02d:%02d minutes.",
 		asserts, pluralS(asserts), len(hosts), pluralS(len(hosts)), mm, ss)
 	if failedHosts > 0 {
 		sentence += fmt.Sprintf(" %d host%s failed.", failedHosts, pluralS(failedHosts))

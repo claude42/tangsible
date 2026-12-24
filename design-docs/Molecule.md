@@ -73,14 +73,14 @@ itself: only that role).
 - **Tree:** role, scenario, then only the tasks of `verify.yml`. Stages are not nodes. A
   failure in any stage (create, converge, ...) shows under its scenario, with the
   idempotence changes, as the `Tests` filter does today.
-- **Silent scenarios:** a scenario that passes with no assertion (no or empty
-  `verify.yml`) is marked `0 assertions`, not green.
+- **Silent scenarios:** a scenario that passes with no check (no or empty
+  `verify.yml`) is marked `0 checks`, not green.
 - **Busy display:** the tree is empty during create, prepare and converge, so
   the running scenario's row shows its stage and a spinner, and the top bar a
   counter (`scenario 3 of 12`) with a progress bar like `run`'s. The scenario
   count is known up front; the time per scenario is not, so the bar counts
   scenarios, not tasks.
-- **Summary:** a table of roles by scenarios (pass, fail, `0 assertions`,
+- **Summary:** a table of roles by scenarios (pass, fail, `0 checks`,
   `no tests`) with the time of each.
 - **Skip:** a key skips the running scenario (stops it, then
   `molecule destroy` for it) and goes on with the next.
@@ -107,12 +107,15 @@ Built: `--junit <file>` (`molecule_junit.go`), written from the final
 `PlaybookState` when the run ends (the TUI: on quit; the file of the last run
 after an `r`).
 
-- One test case per assert task (per host), not per task. Named `task [host]`,
+- One test case per check (per host): an assert, or any task of `verify.yml`
+  (`uikit.TaskIsCheck`: the verify stage is the test, so its tasks that read or
+  run something count with its asserts). Named `task [host]`,
   classname `role.scenario`, time from the host's own start and finish.
 - One suite per role and scenario, with `role` and `scenario` properties; the
   stage is a property of each case. A role without tests has no suite.
 - Failures carry the assert message (`AssertionError`), and the assertion and
-  what it evaluated to as text.
+  what it evaluated to as text; a failed verify task that is no assert is a
+  `failure` of type `TaskFailed`.
 - A failed task is an `error` case (`stage: task [host]`), a task that changed
   in the idempotence run a `failure` case. A scenario failed with nothing to
   blame (Molecule's own error) gets an `error` case `scenario` with the exit
@@ -214,9 +217,9 @@ Built:
   finished one that is no finding, so a running test showed one row at a time
   and flickered. It switches on when the test is over, unless the user chose a
   filter meanwhile.
-- End summary: one sentence (assertions run, hosts, time), the stages that ran
+- End summary: one sentence (checks run, hosts, time), the stages that ran
   with their status, and one line per host with ok, skipped and failed. The
-  host lines count the assertions only (`recapScope`); localhost, the
+  host lines count the checks only (`recapScope`); localhost, the
   controller, is left out.
 - The wrapper on `PATH` carries the events (see Architecture).
 - Re-run: `r` (once the test is over) starts the same `molecule test` again,
@@ -266,7 +269,7 @@ All roles (first version of "All roles of a project"):
 
 Plain output (built): `plainReporter` (`molecule_plain.go`) reads the one
 `PlaybookState` after every event and prints what is new: a header per
-scenario, a line per assertion, per failed task (with its stage and `msg`) and
+scenario, a line per check, per failed task (with its stage and `msg`) and
 per task that changed in the idempotence stage, and the scenario's result. The
 summary is the TUI's, as with the test filter on (roles without tests only
 counted). No colors. A signal goes on to the loop as SIGINT, so cleanup is the
@@ -301,7 +304,7 @@ makes a converge/verify loop quick. What follows from it:
   verify) keeps the filter on All and has the run's ordinary narrative and host
   lines (`testNoAsserts`, `tuiconfig.Config.TestNoAsserts`, also set by
   `revisit` from the stored arguments). `--plain` lists every task
-  (`plainReporter.everyTask`). JUnit has the assertions and failures only, so a
+  (`plainReporter.everyTask`). JUnit has the checks and failures only, so a
   passing converge is an empty suite.
 - `syntax` and `dependency` send no event: nothing shows a tree. The run ends
   as the pre-flight case does and `reportEventlessStep` says "molecule syntax:

@@ -700,7 +700,7 @@ thin constructor/wiring shell.
   returns. Everything verb-specific is in the plan functions. Called by root
   `main.go`.
 - **molecule_junit.go** - `--junit`: `moleculeJUnit` (suite per scenario, case per
-  assertion and host) and `writeJUnit`; called by the plain run and, after the
+  check and host) and `writeJUnit`; called by the plain run and, after the
   TUI ends, by `Main`.
 - **molecule_plain.go** - `tangsible test`'s plain output (`plainReporter`: lines
   from the one `PlaybookState` as events arrive, then the summary;
