@@ -402,6 +402,7 @@ func RunInventoryVerb(args []string) int {
 		return 1
 	}
 	defer os.Remove(stubPath)
+	defer CleanupExtraStubs()
 
 	pingStubPath, err := WriteHostPingStub()
 	if err != nil {

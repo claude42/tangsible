@@ -277,6 +277,7 @@ The host view brings together information that is otherwise spread across invent
 - Variables, including where they are defined.
 - Direct and inherited group membership.
 - Plays that will run for the host.
+- Installed packages and services.
 
 Explore the inventory as a tree:
 

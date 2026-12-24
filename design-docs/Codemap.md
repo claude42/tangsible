@@ -630,10 +630,10 @@ run/rerun/role session and by revisit's own rerun.
 
 ## internal/host
 
-The "host"/"hosts" verbs: a standalone five-tab view of everything
+The "host"/"hosts" verbs: a standalone seven-tab view of everything
 Tangsible can determine about one host (live facts, all facts as YAML,
-inventory variables with their origin, inventory group chain, which plays
-would run; a host_vars tab exists but is hidden). One package, split by
+inventory variables with their origin, packages, services, inventory group
+chain, which plays would run; a host_vars tab exists but is hidden). One package, split by
 concern (it was a single 2,700-line `host.go`):
 
 - **host.go** - `ParseHostArgs`, `RunHostVerb`, `RunHostsVerb`.
@@ -647,6 +647,9 @@ concern (it was a single 2,700-line `host.go`):
   `FetchHostPing`.
 - **facts.go** - fetching facts: `runHostStub*`, `FetchHostFacts` (fact-cache
   fast path), extra mounts.
+- **extrafacts.go** - the Packages and Services tabs: one play and one run
+  each (`FetchHostExtraFacts`), fact-cache fast path keyed on the fact's name,
+  rendering.
 - **factformat.go** - formatting them: RAM, processors, mounts,
   virtualization, host keys, the characteristics block.
 - **recent.go** - the Summary tab's recent-runs section
@@ -658,7 +661,7 @@ concern (it was a single 2,700-line `host.go`):
   the playbook's saved run logs newest first (`LastPlayRuns`).
 - **inventory.go** - the "inventory" verb: a collapsible tree view of the
   whole inventory (groups as nodes, hosts as leaves), reusing the
-  host package's own stub-playbook/ping/five-tab detail machinery to open a host.
+  host package's own stub-playbook/ping/seven-tab detail machinery to open a host.
 - **helptables.go** - shared by all three verbs: help tables and bottom
   bars.
 

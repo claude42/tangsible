@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-host" "1" "2026-12-23" "Tangsible" "Tangsible Manual"
+.TH "tangsible-host" "1" "2026-12-24" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -51,6 +51,17 @@ definition in order of precedence; \fBEnter\fR on a definition shows its file
 with the line marked.\& A variable where our reading of the order disagrees
 with Ansible'\&s is marked \fB?\&\fR.\& Vaulted values show as \fB<vaulted>\fR; variables
 of the play itself (\fBvars:\fR, \fBvars_files:\fR) are not covered.\&
+.PP
+.RE
+\fBPackages\fR
+.RS 4
+Installed packages and their versions, from \fBpackage_facts\fR.\&
+.PP
+.RE
+\fBServices\fR
+.RS 4
+Services with their state and status, the running ones first, from
+\fBservice_facts\fR.\&
 .PP
 .RE
 \fBGroups\fR

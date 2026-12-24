@@ -42,13 +42,17 @@ two-paned list, not a plain picker with `Esc` as its only extra
 behavior). `Esc` from a full-screen detail view returns to the list
 there, the one behavioral difference from standalone `host`.
 
-## The five tabs
+## The seven tabs
 
 **Summary** - live gathered facts, restructured into three sections (see
 its own section below).
 **Facts** - every gathered fact, as YAML (see "Facts tab" below).
 **Variables** - the host's inventory-level variables as YAML, each with
 where it is defined (see "Variables tab" below).
+**Packages** - installed packages and versions (`package_facts`), see
+"Packages and Services tabs" below.
+**Services** - services with state and status (`service_facts`), running
+ones first.
 **Groups** - the host's full transitive inventory-group chain.
 **Plays** - which plays/tasks would run for this host, from the target
 playbook.
@@ -57,7 +61,7 @@ Two former tabs are gone: **host_vars** is hidden (the Variables tab covers
 it; the code is kept behind `hostVarsTabEnabled`, see "host_vars tab"), and
 **Everything known** was removed (see its section below).
 
-All five are fetched concurrently, each on its own goroutine, the
+All seven are fetched concurrently, each on its own goroutine, the
 instant the view opens - not deferred until a tab is first viewed. The
 view itself renders immediately with a per-tab loading placeholder; each
 goroutine populates its own tab via `app.QueueUpdateDraw` once its own
@@ -88,6 +92,27 @@ Every tab is now syntax-highlighted rather than plain text: a "key"
 green; the "value" next to it is `lightsteelblue`. See "Coloring" below
 for the exact scope and the regex-based, not-a-real-parser mechanics
 behind it.
+
+## Packages and Services tabs
+
+Each tab has its own stub play (`HostPackagesStubYAML`,
+`HostServicesStubYAML`, `extrafacts.go`) and its own `ansible-playbook` run,
+started with the other fetches: a slow package list never holds another tab
+back, at the price of one more connection per tab. The stubs set no `become`:
+what the project's configuration says applies, as for every tab.
+
+`FetchHostExtraFacts` first asks `ansible-inventory --host` for the fact cache
+(key `packages` / `services`, the way Summary uses `ansible_architecture`). A
+hit is only trusted after `withoutInventoryVars`, since `--host` merges in
+inventory variables and a variable may be called `services`. A hit needs no
+connection and is marked `(from fact cache)`. `skipLive` (a host the list's
+ping found unreachable) skips only the live run. Unreachable and failed
+results are tab text; only successful text is cached for the session
+(`HostDetailCache.packages`/`services`).
+
+Packages: sorted by name, all versions of a package on one line. Services:
+running first, then by name; state colored (running green, failed red, other
+quiet). Neither fact set is merged into the Facts tab.
 
 ## Summary tab
 

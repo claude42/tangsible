@@ -55,7 +55,7 @@ func TestHostDetailTabsWithoutVariables(t *testing.T) {
 			t.Errorf("variables tab on=%v: tab names %v", on, names)
 		}
 		p := tview.NewBox()
-		if got := len(detailTabViews(p, p, p, p, p, p)); got != len(names) {
+		if got := len(detailTabViews(p, p, p, p, p, p, p, p)); got != len(names) {
 			t.Errorf("on=%v: %d views for %d tabs", on, got, len(names))
 		}
 	}

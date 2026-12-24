@@ -84,6 +84,7 @@ func RunHostVerb(args []string) int {
 		return 1
 	}
 	defer os.Remove(stubPath)
+	defer CleanupExtraStubs()
 
 	RunHostDetailStandalone(hostname, playbook, rest, stubPath)
 	return 0
@@ -116,6 +117,7 @@ func RunHostsVerb(args []string) int {
 		return 1
 	}
 	defer os.Remove(stubPath)
+	defer CleanupExtraStubs()
 
 	pingStubPath, err := WriteHostPingStub()
 	if err != nil {

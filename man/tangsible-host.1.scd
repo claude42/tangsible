@@ -40,6 +40,13 @@ be used.
 	with Ansible's is marked *?*. Vaulted values show as *<vaulted>*; variables
 	of the play itself (*vars:*, *vars_files:*) are not covered.
 
+*Packages*
+	Installed packages and their versions, from *package_facts*.
+
+*Services*
+	Services with their state and status, the running ones first, from
+	*service_facts*.
+
 *Groups*
 	Every inventory group this host belongs to, direct or transitive.
 

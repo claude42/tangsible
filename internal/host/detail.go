@@ -75,7 +75,7 @@ func HostDetailTabNames() []string {
 	if variablesTabEnabled() {
 		names = append(names, "Variables")
 	}
-	names = append(names, "Groups", "Plays")
+	names = append(names, "Packages", "Services", "Groups", "Plays")
 	if hostVarsTabEnabled {
 		names = append(names, "host_vars")
 	}
@@ -95,12 +95,12 @@ var variablesTabEnabled = ansiblever.HostOrigins
 const hostVarsTabEnabled = false
 
 // detailTabViews lists the tab bodies in HostDetailTabNames' order.
-func detailTabViews(summary, facts, variables, groups, plays, hostVars tview.Primitive) []tview.Primitive {
+func detailTabViews(summary, facts, variables, groups, plays, packages, services, hostVars tview.Primitive) []tview.Primitive {
 	views := []tview.Primitive{summary, facts}
 	if variablesTabEnabled() {
 		views = append(views, variables)
 	}
-	views = append(views, groups, plays)
+	views = append(views, packages, services, groups, plays)
 	if hostVarsTabEnabled {
 		views = append(views, hostVars)
 	}
@@ -157,6 +157,8 @@ type HostDetailCache struct {
 	variables    *variables.Cache
 	groups       map[string]string
 	plays        map[string]string
+	packages     map[string]string
+	services     map[string]string
 	hostVars     map[string]string
 }
 
@@ -170,6 +172,8 @@ func NewHostDetailCache() *HostDetailCache {
 		variables:    variables.NewCache(),
 		groups:       map[string]string{},
 		plays:        map[string]string{},
+		packages:     map[string]string{},
+		services:     map[string]string{},
 		hostVars:     map[string]string{},
 	}
 }
@@ -215,17 +219,21 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 	factsView := tview.NewTextView().SetDynamicColors(true)
 	groupsView := tview.NewTextView().SetDynamicColors(true)
 	playsView := tview.NewTextView().SetDynamicColors(true)
+	packagesView := tview.NewTextView().SetDynamicColors(true)
+	servicesView := tview.NewTextView().SetDynamicColors(true)
 	hostVarsView := tview.NewTextView().SetDynamicColors(true)
 	uikit.AnimatePlaceholders(app, map[*tview.TextView]string{
 		summaryView:  "Gathering facts...",
 		factsView:    "Gathering facts...",
 		groupsView:   "Loading...",
 		playsView:    "Loading...",
+		packagesView: "Gathering packages...",
+		servicesView: "Gathering services...",
 		hostVarsView: "Loading...",
 	})
 	// Untagged text (the placeholders, most content) needs an explicit color -
 	// tview's default is white, invisible on a light [colors] background.
-	for _, v := range []*tview.TextView{summaryView, factsView, groupsView, playsView, hostVarsView} {
+	for _, v := range []*tview.TextView{summaryView, factsView, groupsView, playsView, packagesView, servicesView, hostVarsView} {
 		v.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 	}
 
@@ -245,7 +253,7 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 	tabs := uikit.NewTabbedPane()
 	tabs.SetTabs(
 		HostDetailTabNames(),
-		detailTabViews(summaryView, factsView, varsView, groupsView, playsView, hostVarsView),
+		detailTabViews(summaryView, factsView, varsView, groupsView, playsView, packagesView, servicesView, hostVarsView),
 	)
 
 	// searchBar (design-docs/Search.md) replaces the plain footer TextView
@@ -456,6 +464,18 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 			}
 		})
 	}()
+	// Packages and Services each get their own run, started now like every
+	// other tab, so a slow package list never holds anything else back.
+	var packagesCache, servicesCache map[string]string
+	if cache != nil {
+		packagesCache, servicesCache = cache.packages, cache.services
+	}
+	fetch(packagesView, packagesCache, func() (string, error) {
+		return FetchHostExtraFacts(packagesKind, hostname, rest, pingKnown && !pingOK)
+	})
+	fetch(servicesView, servicesCache, func() (string, error) {
+		return FetchHostExtraFacts(servicesKind, hostname, rest, pingKnown && !pingOK)
+	})
 	if hostVarsTabEnabled {
 		fetch(hostVarsView, hostVarsCache, func() (string, error) { return FetchHostVars(hostname, playbook, rest) })
 	}
