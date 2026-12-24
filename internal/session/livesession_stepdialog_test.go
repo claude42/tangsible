@@ -85,3 +85,16 @@ func TestStepRowText(t *testing.T) {
 		t.Errorf("a long row is cut to %d characters: %q (%d)", stepTextWidth, long, n)
 	}
 }
+
+func TestStepSpotsOrder(t *testing.T) {
+	d := &stepDialogState{}
+	spots := d.stepSpots()
+	if len(spots) != len(stepEntries)+1 || spots[0] != (stepSpot{step: 0}) || spots[len(spots)-1] != (stepSpot{field: 1}) {
+		t.Errorf("without a platform field: %+v", spots)
+	}
+	d.showPlat = true
+	spots = d.stepSpots()
+	if len(spots) != len(stepEntries)+2 || spots[0] != (stepSpot{step: 0}) || spots[1] != (stepSpot{field: 2}) || spots[2] != (stepSpot{step: 1}) {
+		t.Errorf("with a platform field: %+v", spots)
+	}
+}

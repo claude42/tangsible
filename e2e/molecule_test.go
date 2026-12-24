@@ -439,8 +439,9 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	if strings.Contains(dlg, "Platform:") {
 		t.Errorf("a role with one platform has no platform field:\n%s", dlg)
 	}
-	// The scenario field completes the role's scenarios.
-	s.send("Tab")
+	// The scenario field completes the role's scenarios; Shift-Tab from the
+	// first step goes round to it.
+	s.send("BTab")
 	s.send("C-u")
 	if list := s.waitFor("assertfail", 5*time.Second); !strings.Contains(list, "default") {
 		t.Errorf("no completion list:\n%s", list)
@@ -530,32 +531,29 @@ func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {
 	if dlg := s.waitFor("Platform:", 5*time.Second); !strings.Contains(dlg, "Scenario:   default") {
 		t.Errorf("dialog:\n%s", dlg)
 	}
-	// The scenario multi (Tab: platform, scenario), then its platforms are
-	// offered while typing.
-	s.send("Tab")
-	s.send("Tab")
+	// The scenario multi (Shift-Tab goes round to the scenario field), then its
+	// platforms are offered while typing.
+	s.send("BTab")
 	s.waitFor("Enter/Tab: next", 5*time.Second)
 	s.send("C-u")
 	s.send("multi")
 	s.waitFor("Scenario:   multi", 5*time.Second)
 	s.send("Tab") // the steps
-	s.send("Tab") // the platform
+	s.send("Down") // the platform: the arrows go through the fields too
 	s.waitFor("Only the test step takes one", 5*time.Second)
 	s.send("b")
 	s.waitFor("tsg-beta", 5*time.Second)
 	s.send("C-u")
 	s.send("nope")
-	s.send("Tab") // the scenario
-	s.send("Tab") // the steps
+	s.send("BTab") // the steps: the test step
 	s.send("Enter")
 	s.waitFor("no platform \"nope\" in multi", 5*time.Second)
 
 	// Only the test step takes a platform: Molecule's other steps have no -p.
-	s.send("Tab")
+	s.send("Tab") // the platform field follows the test step
 	s.send("C-u")
 	s.send("tsg-alpha")
-	s.send("Tab")
-	s.send("Tab")
+	s.send("Tab") // the next step
 	s.send("c")
 	s.waitFor("only the test step takes a platform", 5*time.Second)
 

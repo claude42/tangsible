@@ -163,7 +163,7 @@ func (d *stepDialogState) platformChoices() []string {
 // stops short of the border.
 const stepFieldWidth = 66 - 2 - 13 - 2
 
-const stepDialogHint = " Enter/key: run  Tab: fields  Esc: close "
+const stepDialogHint = " Enter/key: run  ↑↓/Tab: move  Esc: close "
 
 // build creates the dialog's widgets once.
 func (d *stepDialogState) build(s *liveSession) {
@@ -355,25 +355,44 @@ func (s *liveSession) focusStep(where int) {
 	}
 }
 
-// stepFocusNext is where Tab (dir 1) or Shift-Tab (dir -1) goes from here.
-func (d *stepDialogState) stepFocusNext(dir int) int {
-	order := []int{0, 1}
+// stepSpot is one place the cursor can be in the dialog: a step of the list,
+// the platform field or the scenario field.
+type stepSpot struct {
+	step  int // the step's index, when it is a step
+	field int // 0: a step, 1: the scenario field, 2: the platform field
+}
+
+// stepSpots are the places in the order they stand on the screen: the test
+// step, the platform field (only for a role with several platforms), the other
+// steps, then the scenario field.
+func (d *stepDialogState) stepSpots() []stepSpot {
+	spots := []stepSpot{{step: 0}}
 	if d.showPlat {
-		order = []int{0, 2, 1} // as the fields stand: platform above scenario
+		spots = append(spots, stepSpot{field: 2})
 	}
+	for i := 1; i < len(stepEntries); i++ {
+		spots = append(spots, stepSpot{step: i})
+	}
+	return append(spots, stepSpot{field: 1})
+}
+
+// stepMove moves the cursor dir places (1 down, -1 up) through steps and
+// fields alike, round the ends.
+func (s *liveSession) stepMove(dir int) {
+	d := &s.stepDlg
+	spots := d.stepSpots()
 	cur := 0
-	switch {
-	case d.inField:
-		cur = 1
-	case d.inPlat:
-		cur = 2
-	}
-	for i, w := range order {
-		if w == cur {
-			return order[(i+dir+len(order))%len(order)]
+	for i, sp := range spots {
+		switch {
+		case d.inField && sp.field == 1, d.inPlat && sp.field == 2, d.active() == nil && sp.field == 0 && sp.step == d.sel:
+			cur = i
 		}
 	}
-	return 0
+	next := spots[(cur+dir+len(spots))%len(spots)]
+	if next.field == 0 {
+		d.sel = next.step
+	}
+	s.focusStep(next.field)
 }
 
 // defaultScenario is the scenario a step runs on when the field is empty:
@@ -421,7 +440,8 @@ func (s *liveSession) runStep(e stepEntry) {
 
 // handleStepDialogKey: the keys of the open dialog. In the list the hotkeys
 // run a step; in the field every key is text (the re-run dialog's rule), but
-// Tab, and Enter or Esc once no drop-down is open.
+// the arrows and Tab, which move on unless a drop-down is open (then it has
+// them), and Enter or Esc once none is open.
 func (s *liveSession) handleStepDialogKey(event *tcell.EventKey) (*tcell.EventKey, bool) {
 	d := &s.stepDlg
 	if !d.open {
@@ -429,15 +449,22 @@ func (s *liveSession) handleStepDialogKey(event *tcell.EventKey) (*tcell.EventKe
 	}
 	if d.active() != nil {
 		switch event.Key() {
-		case tcell.KeyTab:
-			s.focusStep(d.stepFocusNext(1))
+		case tcell.KeyTab, tcell.KeyDown, tcell.KeyUp:
+			if d.autocompleteOpen() {
+				return event, true // the drop-down has the arrows and Tab
+			}
+			if event.Key() == tcell.KeyUp {
+				s.stepMove(-1)
+			} else {
+				s.stepMove(1)
+			}
 		case tcell.KeyBacktab:
-			s.focusStep(d.stepFocusNext(-1))
+			s.stepMove(-1)
 		case tcell.KeyEnter:
 			if d.autocompleteOpen() {
 				return event, true
 			}
-			s.focusStep(d.stepFocusNext(1))
+			s.stepMove(1)
 		case tcell.KeyEscape:
 			if d.autocompleteOpen() {
 				d.acDismissed = true
@@ -452,16 +479,10 @@ func (s *liveSession) handleStepDialogKey(event *tcell.EventKey) (*tcell.EventKe
 	switch event.Key() {
 	case tcell.KeyEscape:
 		s.closeDialogs()
-	case tcell.KeyTab:
-		s.focusStep(d.stepFocusNext(1))
-	case tcell.KeyBacktab:
-		s.focusStep(d.stepFocusNext(-1))
-	case tcell.KeyUp:
-		d.sel = (d.sel + len(stepEntries) - 1) % len(stepEntries)
-		d.drawList()
-	case tcell.KeyDown:
-		d.sel = (d.sel + 1) % len(stepEntries)
-		d.drawList()
+	case tcell.KeyTab, tcell.KeyDown:
+		s.stepMove(1)
+	case tcell.KeyBacktab, tcell.KeyUp:
+		s.stepMove(-1)
 	case tcell.KeyEnter:
 		s.runStep(stepEntries[d.sel])
 	case tcell.KeyRune:

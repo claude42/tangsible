@@ -327,7 +327,10 @@ letter otherwise), Up/Down and Enter, and a scenario field. The field starts on
 the scenario used last (`default` or the role's first), completes the role's
 scenarios (`molecule.Scenarios`, the re-run dialog's `uikit.MatchSingleValue`
 with every scenario offered for an empty field) and refuses one the role lacks.
-Tab moves between the list and the field(s); in a field every key is text. Esc
+Up/Down and Tab/Shift-Tab move through the steps and the field(s) alike, in the
+order they stand on the screen (the test step, the platform field if there is
+one, the other steps, the scenario field), round the ends; an open completion
+list has the arrows and Tab while it is open. In a field every key is text. Esc
 or `q` closes.
 
 A role in which some scenario has several platforms (`molecule.HasSeveralPlatforms`;
