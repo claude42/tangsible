@@ -69,6 +69,10 @@ type liveSession struct {
 	// molecule marks a "tangsible test" session (Config.Molecule): the
 	// filter dialog has a row for the Tests filter, and the end summary.
 	molecule bool
+	// fromRoleView: this test was started by the role file view, which runs
+	// it as a child process and takes the screen back when it ends.
+	fromRoleView bool
+	stepsHint    bool // the bottom bar offers t (fromRoleView, run finished)
 	// testsFilterSet: a finished "tangsible test" has switched to the test
 	// results once (rebuild).
 	testsFilterSet bool

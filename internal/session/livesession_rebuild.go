@@ -196,6 +196,9 @@ func (s *liveSession) currentMainBottomBarText() string {
 	if s.skippableScenario() {
 		text = strings.Replace(text, "r: re-run  ", "S: skip  r: re-run  ", 1)
 	}
+	if s.fromRoleView && s.processDone.Load() {
+		text = strings.Replace(text, "s: stats  q: quit", "s: stats  t: steps  q: back", 1)
+	}
 	if s.requestRerun == nil {
 		// Matches handleTreeKey's own 'r' guard: nothing to advertise a
 		// key that's a guaranteed no-op right now.
@@ -632,8 +635,9 @@ func (s *liveSession) rebuild() {
 
 	activeTasks := s.activeTasks()
 
-	if hint := s.skippableScenario(); hint != s.skipHint {
-		s.skipHint = hint
+	hint, stepsHint := s.skippableScenario(), s.fromRoleView && s.processDone.Load()
+	if hint != s.skipHint || stepsHint != s.stepsHint {
+		s.skipHint, s.stepsHint = hint, stepsHint
 		if s.currentPageName == "main" {
 			s.bottomBar.SetText(s.currentMainBottomBarText())
 		}

@@ -460,21 +460,19 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	if !strings.Contains(done, "Test: spikerole (default) · converge") || !strings.Contains(done, "Filter: All") {
 		t.Errorf("converge is not shown as a step:\n%s", done)
 	}
-	s.send("q")
-	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
-
+	if !strings.Contains(done, "t: steps") {
+		t.Errorf("the bottom bar does not offer t:\n%s", done)
+	}
+	// t in the finished step opens the dialog for the next one, no q between.
 	// verify finds the instance converge left.
 	s.send("t")
-	s.waitFor("Test the role", 5*time.Second)
+	s.waitFor("Test the role", 10*time.Second)
 	s.send("v")
 	if v := s.waitFor("3 checks", 240*time.Second); !strings.Contains(v, "Test: spikerole (default) · verify") {
 		t.Errorf("verify is not shown as a step:\n%s", v)
 	}
-	s.send("q")
-	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
-
 	s.send("t")
-	s.waitFor("Test the role", 5*time.Second)
+	s.waitFor("Test the role", 10*time.Second)
 	s.send("d")
 	s.waitFor("Completed", 240*time.Second)
 	s.send("q")

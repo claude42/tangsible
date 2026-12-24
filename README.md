@@ -305,7 +305,7 @@ Shows the role's files as a tree beside tabs; `tasks`, `handlers`, `defaults` an
 
 `r` runs the role through a temporary playbook (`hosts: all`). Normal Ansible options such as `-i` and `-l` select the target hosts. `q` after the run returns to the files.
 
-A role with a `molecule/` directory can be tested from here: `t` opens a list of Molecule steps, each with a hotkey, a scenario field with completion, and a platform field for the test step when a scenario has several platforms; `T` runs the whole test. The test shows on the terminal and `q` comes back to the files.
+A role with a `molecule/` directory can be tested from here: `t` opens a list of Molecule steps, each with a hotkey, a scenario field with completion, and a platform field for the test step when a scenario has several platforms; `T` runs the whole test. The test shows on the terminal; once it has finished, `t` opens the list again for the next step and `q` comes back to the files.
 
 Roles can be found in the project's `roles` directory or on Ansible's configured roles path. Roles in collections can be specified as `namespace.collection.role`.
 

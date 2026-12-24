@@ -95,6 +95,9 @@ func (s *liveSession) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	if result, handled := s.handleOutputViewQuit(event); handled {
 		return result
 	}
+	if result, handled := s.handleStepsKey(event); handled {
+		return result
+	}
 	if result, handled := s.handleGlobalQuit(event); handled {
 		return result
 	}
@@ -301,6 +304,20 @@ func (s *liveSession) handleOutputViewQuit(event *tcell.EventKey) (*tcell.EventK
 		return nil, false
 	}
 	s.closeOutput()
+	return nil, true
+}
+
+// handleStepsKey: t in a test that the role file view started, once it has
+// finished, ends it the way q does and asks the role view to open its steps
+// dialog (stepDialogExitCode), so one step after another can be run
+// without a q in between.
+func (s *liveSession) handleStepsKey(event *tcell.EventKey) (*tcell.EventKey, bool) {
+	if !s.fromRoleView || !s.processDone.Load() || event.Key() != tcell.KeyRune || event.Rune() != 't' {
+		return nil, false
+	}
+	stepDialogRequested.Store(true)
+	s.quitting.Store(true) // before Stop() - see main.go's race note
+	s.app.Stop()
 	return nil, true
 }
 

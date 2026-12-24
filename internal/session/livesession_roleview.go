@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/molecule"
@@ -520,19 +521,21 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 	if platform != "" {
 		args = append(args, "-p", platform)
 	}
-	s.roleRunVerb(args, "the test")
+	if s.roleRunVerb(args, "the test") == stepDialogExitCode {
+		s.openStepDialog() // t in the test: the next step
+	}
 }
 
 // roleRunVerb runs another tangsible verb on the role (the args, then the
 // role's directory) on the real terminal and comes back to the files. what
 // names it in a notice when it cannot start.
-func (s *liveSession) roleRunVerb(args []string, what string) {
+func (s *liveSession) roleRunVerb(args []string, what string) (exit int) {
 	r := &s.role
 	exe, err := os.Executable()
 	if err != nil {
 		r.notice = "cannot start " + what + ": " + err.Error()
 		s.roleRefresh()
-		return
+		return -1
 	}
 	dir, err := filepath.Abs(r.dir)
 	if err != nil {
@@ -555,7 +558,10 @@ func (s *liveSession) roleRunVerb(args []string, what string) {
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, io.MultiWriter(os.Stderr, &errText)
 		if err := cmd.Run(); err != nil {
 			var ee *exec.ExitError
-			if errors.As(err, &ee) && ee.ExitCode() == usageExitCode {
+			if errors.As(err, &ee) {
+				exit = ee.ExitCode()
+			}
+			if exit == usageExitCode {
 				refusal = firstNonEmptyLine(errText.String())
 			}
 		}
@@ -565,10 +571,19 @@ func (s *liveSession) roleRunVerb(args []string, what string) {
 		r.notice = refusal // after the reload, which clears the notice
 		s.roleRefresh()
 	}
+	return exit
 }
 
 // noScenarioNotice is what a test says when molecule/ holds no scenario.
 const noScenarioNotice = "no scenario (molecule.yml)"
+
+// stepDialogExitCode is how a test that the role view started ends when its
+// user pressed t: the role view then opens the steps dialog.
+const stepDialogExitCode = 70
+
+// stepDialogRequested is set by the test's t key, for Main to exit with
+// stepDialogExitCode.
+var stepDialogRequested atomic.Bool
 
 // usageExitCode is what a tangsible verb exits with when it refuses its
 // arguments.

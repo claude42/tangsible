@@ -756,6 +756,10 @@ func Main(build BuildInfo) {
 		}
 	}
 
+	if stepDialogRequested.Load() {
+		exitCleanly(stepDialogExitCode)
+	}
+
 	if plan.pending.NoEvents() && termination.Signal() == 0 && !keepEventlessScreen {
 		plan.pending.PrintCaptured()
 		if plan.sourceRoot != "" && len(all) > 0 {

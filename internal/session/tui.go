@@ -22,6 +22,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/tuiconfig"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
@@ -64,6 +65,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.stats.csvName = statsCSVName
 	s.isRole = isRole
 	s.molecule = c.Molecule
+	s.fromRoleView = c.Molecule && os.Getenv(runner.NoGateEnv) != ""
 	s.testNoAsserts = c.TestNoAsserts
 	s.procH = procH
 	s.processDone = processDone

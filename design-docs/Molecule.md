@@ -347,6 +347,13 @@ one, the other steps, the scenario field), round the ends; an open completion
 list has the arrows and Tab while it is open. In a field every key is text. Esc
 or `q` closes.
 
+The test runs as a child `tangsible test` (`roleRunVerb`) on the terminal. Once
+it has finished, `t` in it (only when the role view started it,
+`liveSession.fromRoleView`, from `TANGSIBLE_TEST_NO_GATE`) stops it with exit
+status 70 (`stepDialogExitCode`); the role view takes that to mean "open the
+dialog again", so one step can follow another without a `q`, and the last `q`
+still returns to the files. The bottom bar then offers `t: steps`.
+
 A role in which some scenario has several platforms (`molecule.HasSeveralPlatforms`;
 names that are templates don't count) gets a second field, Platform, between the
 test step (the only one that takes it) and the other steps; Scenario stays
