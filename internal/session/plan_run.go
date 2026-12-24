@@ -42,7 +42,9 @@ import (
 // history entry (an invocation invalid before ansible-playbook is involved
 // is not worth recording), the invocation is recorded, and the first
 // generation is spawned through the pre-flight gate; if that shows nothing,
-// the plan is done.
+// the plan is done. With --plain (or a stdout that is no terminal,
+// design-docs/PlainRun.md) there is no dialog and no TUI: the run goes
+// straight to runPlainGeneration.
 func planRun(args []string, env *planEnv) (sessionPlan, *startError) {
 	playbook, rest, explicit := config.SplitPlaybookArgsAmongOptions(args)
 	if !explicit {
@@ -58,7 +60,13 @@ func planRun(args []string, env *planEnv) (sessionPlan, *startError) {
 	if !dialogOK {
 		return sessionPlan{}, startFailure(2, "%s\n--dialog and --no-dialog cannot be combined", config.UsageLine(config.VerbRun))
 	}
-	showDialog := config.ResolveDialogVisibility(dialogOverride, env.runDialog, config.IsBareInvocation(os.Args[1:]))
+	plain, rest := config.ExtractPlainFlag(rest)
+	if plain && dialogOverride == config.DialogOverrideShow {
+		return sessionPlan{}, startFailure(2, "%s\n--plain and --dialog cannot be combined", config.UsageLine(config.VerbRun))
+	}
+	// No terminal to draw on (CI, a pipe) is plain too.
+	plain = plain || !stdoutIsTerminal()
+	showDialog := !plain && config.ResolveDialogVisibility(dialogOverride, env.runDialog, config.IsBareInvocation(os.Args[1:]))
 
 	// --ee/--no-ee also activates the execution environment and pulls its
 	// image before any TUI.
@@ -66,7 +74,9 @@ func planRun(args []string, env *planEnv) (sessionPlan, *startError) {
 	if serr != nil {
 		return sessionPlan{}, serr
 	}
-	activateCapture()
+	if !plain {
+		activateCapture() // plain shows no variables
+	}
 
 	plan := sessionPlan{playbook: playbook, spawnPlaybook: playbook, initialPlay: startAtPlay, showDialog: showDialog}
 	if showDialog {
@@ -76,20 +86,11 @@ func planRun(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 
 	if startAtPlay != "" {
-		tempPath, cleanupTemp, ok, err := source.TrimPlaybookToPlay(playbook, startAtPlay)
-		switch {
-		case err != nil:
-			return sessionPlan{}, startFailure(1, "tangsible: couldn't prepare a trimmed copy of %s for play %q: %v", playbook, startAtPlay, err)
-		case !ok:
-			return sessionPlan{}, startFailure(1, "tangsible: no play named %q found in %s", startAtPlay, playbook)
+		spawn, serr := trimToPlay(playbook, startAtPlay, env)
+		if serr != nil {
+			return sessionPlan{}, serr
 		}
-		plan.spawnPlaybook = tempPath
-		// Registered with the session's cleanup set, like a role stub: the
-		// temp file lives as long as the process, not just this first
-		// generation - simpler than the per-generation cleanup
-		// runner.NewRequestRerun uses for a later rerun, and harmless at
-		// this project's interactive scale.
-		env.cleanup.add(cleanupTemp)
+		plan.spawnPlaybook = spawn
 	}
 
 	rest = env.askPasswords(rest)
@@ -104,6 +105,12 @@ func planRun(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 	plan.originalArgs = config.ParsePassthroughArgs(rest)
 
+	if plain {
+		plan.done = true
+		plan.exitCode = runPlainGeneration(plan.spawnPlaybook, rest, playbook, "", env.procH)
+		return plan, nil
+	}
+
 	pending, showTUI := runner.StartFirstGeneration(plan.spawnPlaybook, rest, env.procH, playbook, "", env.cleanup.run)
 	if !showTUI {
 		plan.done = true
@@ -111,4 +118,23 @@ func planRun(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 	plan.pending = pending
 	return plan, nil
+}
+
+// trimToPlay makes the ephemeral copy of playbook that starts with the play
+// startAtPlay (design-docs/StartWithPlay.md) and returns its path.
+func trimToPlay(playbook, startAtPlay string, env *planEnv) (string, *startError) {
+	tempPath, cleanupTemp, ok, err := source.TrimPlaybookToPlay(playbook, startAtPlay)
+	switch {
+	case err != nil:
+		return "", startFailure(1, "tangsible: couldn't prepare a trimmed copy of %s for play %q: %v", playbook, startAtPlay, err)
+	case !ok:
+		return "", startFailure(1, "tangsible: no play named %q found in %s", startAtPlay, playbook)
+	}
+	// Registered with the session's cleanup set, like a role stub: the
+	// temp file lives as long as the process, not just this first
+	// generation - simpler than the per-generation cleanup
+	// runner.NewRequestRerun uses for a later rerun, and harmless at
+	// this project's interactive scale.
+	env.cleanup.add(cleanupTemp)
+	return tempPath, nil
 }

@@ -287,6 +287,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   resolve), removed after the generation. `--start-at-play`, `--dialog`/
   `--no-dialog` and similar synthetic flags are stripped before passthrough and
   never recorded in history.
+- **Plain run** (`PlainRun.md`): `run`/`rerun --plain`, or a stdout that is no terminal: no TUI, no dialog, ansible's own output mirrored live (`OutputLog.Mirror`), its exit status. Tests pin `stdoutIsTerminal` to true.
 - **Progress** (`ProgressIndicator.md`): predicted from a `--list-tasks
   --list-hosts` probe with a bounded forward-matching window; shown as a fill
   and a percentage (marked temporary in code). The recap's count is the

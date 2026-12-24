@@ -236,6 +236,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from run rerun; or __tangsible_
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l dialog -d 'Always show the re-run dialog at startup'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role template vault host hosts inventory revisit debug view lint; or __tangsible_implicit_run' -l here -d 'Stay in this directory instead of moving to the project directory'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l no-dialog -d 'Never show the re-run dialog at startup'
+complete -c tangsible -n '__fish_seen_subcommand_from run rerun; or __tangsible_implicit_run' -l plain -d 'No TUI: print the playbook output'
 # test: tangsible test [--plain] [--junit <file>] [--step <step>] [-s <scenario>] [-p <platform>] [-j <jobs>] [molecule test options ...] [<role>]
 complete -c tangsible -n '__fish_seen_subcommand_from test' -a '(__tangsible_values roles)' -d Role
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l plain -d 'Print a report instead of showing the TUI'

@@ -33,8 +33,8 @@ type VerbInfo struct {
 
 // VerbHelpTable lists every verb in the order help prints them.
 var VerbHelpTable = []VerbInfo{
-	{VerbRun, "tangsible run [--here] [--start-at-play name] [--dialog | --no-dialog] [--ee image | --no-ee] [ansible-playbook options ...] [playbook.yml]", "run a playbook with a live, navigable tree UI"},
-	{VerbRerun, "tangsible rerun [--here] [--start-at-play name] [--dialog | --no-dialog] [--ee image | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [ansible-playbook options ...] [playbook.yml or role name]", "repeat the last playbook run"},
+	{VerbRun, "tangsible run [--here] [--start-at-play name] [--dialog | --no-dialog] [--plain] [--ee image | --no-ee] [ansible-playbook options ...] [playbook.yml]", "run a playbook with a live, navigable tree UI"},
+	{VerbRerun, "tangsible rerun [--here] [--start-at-play name] [--dialog | --no-dialog] [--plain] [--ee image | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [ansible-playbook options ...] [playbook.yml or role name]", "repeat the last playbook run"},
 	{VerbRole, "tangsible role [--here] [--ee image | --no-ee] [ansible-playbook options ...] [role_name]", "browse and edit a role's files, and run it"},
 	{VerbTemplate, "tangsible template [--here] [ansible-playbook options ...] path [hostSpec]", "debug a Jinja2 template against real inventory hosts"},
 	{VerbHost, "tangsible host [--here] [ansible-playbook options ...] hostname [playbook.yml]", "everything Tangsible can determine about one host"},

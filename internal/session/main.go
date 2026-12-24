@@ -177,6 +177,12 @@ func Main(build BuildInfo) {
 		os.Exit(2)
 	}
 
+	// --plain (design-docs/PlainRun.md) is run's and rerun's, and test's own.
+	if v != config.VerbRun && v != config.VerbRerun && v != config.VerbTest && config.HasPlainFlag(args) {
+		fmt.Fprintln(os.Stderr, "tangsible: --plain is only supported for run, rerun, and test")
+		os.Exit(2)
+	}
+
 	// --ee/--no-ee (design-docs/ExecutionEnvironments.md) likewise: run,
 	// rerun and role take them (setupExecutionEnvironment), debug has its
 	// own handling (debugExecutionEnvironment), lint reads them itself.

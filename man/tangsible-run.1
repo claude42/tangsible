@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-run" "1" "2026-12-23" "Tangsible" "Tangsible Manual"
+.TH "tangsible-run" "1" "2026-12-24" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-run - run a playbook with a live, navigable tree UI
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible run\fR [--here] [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible run\fR [--here] [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--plain] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -45,6 +45,11 @@ Show the run dialog before starting, instead of running immediately — see \fBt
 \fB--no-dialog\fR
 .RS 4
 Don'\&t show run dialog, potentially overrides the \fBrun_dialog\fR setting (\fBtangsible\fR(1)) for this invocation.\&
+.PP
+.RE
+\fB--plain\fR
+.RS 4
+Don'\&t show the TUI: print ansible-playbook'\&s own output as it arrives.\& The exit status is ansible-playbook'\&s.\& Used also when stdout is not a terminal.\& Can'\&t be combined with \fB--dialog\fR.\&
 .PP
 .RE
 \fB--ee\fR \fIimage\fR

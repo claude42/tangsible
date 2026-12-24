@@ -17,10 +17,12 @@ package session
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/role"
 	"code.aw.net/claude/tangsible/internal/runner"
+	"code.aw.net/claude/tangsible/internal/source"
 )
 
 // planRerun prepares "tangsible rerun [playbook] [options]"
@@ -42,7 +44,13 @@ func planRerun(args []string, env *planEnv) (sessionPlan, *startError) {
 	if !dialogOK {
 		return sessionPlan{}, startFailure(2, "%s\n--dialog and --no-dialog cannot be combined", config.UsageLine(config.VerbRerun))
 	}
-	showDialog := config.ResolveDialogVisibility(dialogOverride, env.runDialog, true)
+	plain, rerunArgs := config.ExtractPlainFlag(rerunArgs)
+	if plain && dialogOverride == config.DialogOverrideShow {
+		return sessionPlan{}, startFailure(2, "%s\n--plain and --dialog cannot be combined", config.UsageLine(config.VerbRerun))
+	}
+	// No terminal to draw on (CI, a pipe) is plain too.
+	plain = plain || !stdoutIsTerminal()
+	showDialog := !plain && config.ResolveDialogVisibility(dialogOverride, env.runDialog, true)
 
 	// --ee/--no-ee: activated only once ResolveRerun below has found what the
 	// earlier run recorded, which sits between the flags and the
@@ -72,7 +80,9 @@ func planRerun(args []string, env *planEnv) (sessionPlan, *startError) {
 	if serr := activateExecutionEnvironment(eeOverride, res.EE); serr != nil {
 		return sessionPlan{}, serr
 	}
-	activateCapture()
+	if !plain {
+		activateCapture() // plain shows no variables
+	}
 
 	// rerunDefaults is what the dialog's three checkboxes need for their very
 	// first appearance (runner.InitialRerunDefaults), replayed from the
@@ -124,5 +134,46 @@ func planRerun(args []string, env *planEnv) (sessionPlan, *startError) {
 		plan.playbook = res.Playbook
 	}
 	plan.originalArgs = config.ParsedPassthroughArgs{Tags: res.Tags, SkipTags: res.SkipTags, Hosts: res.Hosts, Rest: env.askPasswords(res.Rest)}
+	if plain {
+		return runRerunPlain(plan, rerunFlags, rerunDefaults, env)
+	}
+	return plan, nil
+}
+
+// runRerunPlain runs the rerun without the dialog or a TUI
+// (design-docs/PlainRun.md): the earlier run's arguments, with the hosts and
+// the play the three --only-*/--resume-* flags ask for, which the dialog's
+// checkboxes would have filled in.
+func runRerunPlain(plan sessionPlan, flags config.RerunFlags, defaults runner.InitialRerunDefaults, env *planEnv) (sessionPlan, *startError) {
+	args := plan.originalArgs
+	if flags.OnlyFailed || flags.OnlyUnreachable || flags.ResumeWhereFailed {
+		// Resuming where it failed means only the failed hosts, as in the dialog.
+		hosts := resolvedRerunHosts(flags.OnlyFailed || flags.ResumeWhereFailed, flags.OnlyUnreachable, defaults.FailedHosts, defaults.UnreachableHosts)
+		args.Hosts = strings.Join(hosts, ",")
+	}
+	startAtPlay := plan.initialPlay
+	if flags.ResumeWhereFailed {
+		startAtPlay = resumablePlayName(defaults.ResumePlay, source.ListTopLevelPlayNames(plan.playbook))
+		if startAtPlay == "" {
+			return sessionPlan{}, startFailure(2, "tangsible: --resume-where-failed: the play that failed (%q) has no name of its own to start at", defaults.ResumePlay)
+		}
+	}
+	spawn := plan.playbook
+	if startAtPlay != "" {
+		var serr *startError
+		if spawn, serr = trimToPlay(plan.playbook, startAtPlay, env); serr != nil {
+			return sessionPlan{}, serr
+		}
+	}
+	newArgs := args.Reassemble()
+	histPlaybook := plan.playbook
+	if plan.roleName != "" {
+		histPlaybook = ""
+		_ = config.AppendInvocationEE(config.TangsibleStatePath, "", plan.roleName, config.ArgsToHistoryString(newArgs), runner.EEHistoryValue())
+	} else {
+		_ = config.AppendInvocationEE(config.TangsibleStatePath, plan.playbook, "", config.ArgsToHistoryString(newArgs), runner.EEHistoryValue())
+	}
+	plan.done = true
+	plan.exitCode = runPlainGeneration(spawn, newArgs, histPlaybook, plan.roleName, env.procH)
 	return plan, nil
 }

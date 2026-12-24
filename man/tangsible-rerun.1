@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-rerun" "1" "2026-12-20" "Tangsible" "Tangsible Manual"
+.TH "tangsible-rerun" "1" "2026-12-24" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-rerun - repeat the last playbook run
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible rerun\fR [--here] [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--ee \fIimage\fR | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml or role name\fR]
+\fBtangsible rerun\fR [--here] [--start-at-play \fIname\fR] [--dialog | --no-dialog] [--plain] [--ee \fIimage\fR | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml or role name\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -70,6 +70,11 @@ Show the dialog; overrides \fBrun_dialog\fR (\fBtangsible\fR(1)) for this invoca
 \fB--no-dialog\fR
 .RS 4
 Skip the dialog and start immediately.\&
+.PP
+.RE
+\fB--plain\fR
+.RS 4
+Don'\&t show the TUI: print ansible-playbook'\&s own output as it arrives.\& The exit status is ansible-playbook'\&s.\& Used also when stdout is not a terminal.\& \fB--only-failed\fR, \fB--only-unreachable\fR and \fB--resume-where-failed\fR still apply.\& Can'\&t be combined with \fB--dialog\fR.\&
 .PP
 .RE
 \fB--ee\fR \fIimage\fR

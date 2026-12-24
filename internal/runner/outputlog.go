@@ -52,6 +52,8 @@ type OutputLog struct {
 type outputStream struct {
 	log     *OutputLog
 	partial []byte
+	// mirror, when set, gets each completed line as it arrives (Mirror).
+	mirror func(line string)
 }
 
 // NewOutputLog returns an empty, live log - SpawnGeneration's own.
@@ -86,7 +88,7 @@ func (w *outputStream) Write(p []byte) (int, error) {
 			return len(p), nil
 		}
 		line := append(w.partial, data[:i]...)
-		w.log.appendLocked(string(bytes.TrimSuffix(line, []byte("\r"))))
+		w.emitLocked(string(bytes.TrimSuffix(line, []byte("\r"))))
 		w.partial = w.partial[:0]
 		data = data[i+1:]
 	}
@@ -94,9 +96,25 @@ func (w *outputStream) Write(p []byte) (int, error) {
 
 func (w *outputStream) flushLocked() {
 	if len(w.partial) > 0 {
-		w.log.appendLocked(string(bytes.TrimSuffix(w.partial, []byte("\r"))))
+		w.emitLocked(string(bytes.TrimSuffix(w.partial, []byte("\r"))))
 		w.partial = nil
 	}
+}
+
+func (w *outputStream) emitLocked(line string) {
+	w.log.appendLocked(line)
+	if w.mirror != nil {
+		w.mirror(line)
+	}
+}
+
+// Mirror passes every line, as it completes, to stdout or stderr (by the
+// child's stream), for a run with no TUI (design-docs/PlainRun.md). Call it
+// before the child starts; the functions run under the log's lock.
+func (l *OutputLog) Mirror(stdout, stderr func(line string)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.stdout.mirror, l.stderr.mirror = stdout, stderr
 }
 
 func (l *OutputLog) appendLocked(line string) {

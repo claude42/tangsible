@@ -6,7 +6,7 @@ tangsible-rerun - repeat the last playbook run
 
 # SYNOPSIS
 
-*tangsible rerun* [--here] [--start-at-play _name_] [--dialog | --no-dialog] [--ee _image_ | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [_ansible-playbook options_ ...] [_playbook.yml or role name_]
+*tangsible rerun* [--here] [--start-at-play _name_] [--dialog | --no-dialog] [--plain] [--ee _image_ | --no-ee] [--only-failed] [--only-unreachable] [--resume-where-failed] [_ansible-playbook options_ ...] [_playbook.yml or role name_]
 
 # DESCRIPTION
 
@@ -54,6 +54,9 @@ so does a re-run started from *tangsible-revisit*(1).
 
 *--no-dialog*
 	Skip the dialog and start immediately.
+
+*--plain*
+	Don't show the TUI: print ansible-playbook's own output as it arrives. The exit status is ansible-playbook's. Used also when stdout is not a terminal. *--only-failed*, *--only-unreachable* and *--resume-where-failed* still apply. Can't be combined with *--dialog*.
 
 *--ee* _image_
 	Run ansible-playbook inside this execution environment image (podman), instead of on the host; overrides the *image* in the *[execution_environment]* table of *config.toml* (*tangsible*(1)). The project directory, the SSH agent and *~/.ssh* are made available inside the container.

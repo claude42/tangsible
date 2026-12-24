@@ -88,3 +88,20 @@ func TestStreamStderrStripsANSI(t *testing.T) {
 		t.Errorf("StreamStderr() = %q, want %q", got, want)
 	}
 }
+
+func TestOutputLogMirrorsEachStreamsLines(t *testing.T) {
+	l := NewOutputLog()
+	var out, errs []string
+	l.Mirror(func(s string) { out = append(out, s) }, func(s string) { errs = append(errs, s) })
+	l.Stdout().Write([]byte("a\r\nb"))
+	l.Stderr().Write([]byte("e\n"))
+	l.Stdout().Write([]byte("c\n"))
+	l.Stdout().Write([]byte("tail"))
+	l.Finish()
+	if want := []string{"a", "bc", "tail"}; !slices.Equal(out, want) {
+		t.Errorf("stdout lines = %q, want %q", out, want)
+	}
+	if want := []string{"e"}; !slices.Equal(errs, want) {
+		t.Errorf("stderr lines = %q, want %q", errs, want)
+	}
+}

@@ -732,6 +732,8 @@ thin constructor/wiring shell.
 - **molecule_junit.go** - `--junit`: `moleculeJUnit` (suite per scenario, case per
   check and host) and `writeJUnit`; called by the plain run and, after the
   TUI ends, by `Main`.
+- **plain_run.go** - `run`/`rerun --plain`: `runPlainGeneration` mirrors
+  ansible-playbook's own output (`PlainRun.md`).
 - **molecule_plain.go** - `tangsible test`'s plain output (`plainReporter`: lines
   from the one `PlaybookState` as events arrive, then the summary;
   `runMoleculePlain`).

@@ -62,6 +62,7 @@ _tangsible_ap_file_flags="-i --inventory --inventory-file \
 # error isn't "good enough," it's actively wrong.
 _tangsible_start_play_flag="--start-at-play"
 _tangsible_dialog_flags="--dialog --no-dialog"
+_tangsible_plain_flag="--plain"
 _tangsible_ee_flags="--ee --no-ee"
 _tangsible_rerun_only_flags="--only-failed --only-unreachable --resume-where-failed"
 
@@ -89,10 +90,10 @@ _tangsible_flags_for_verb()
 {
 	case "$1" in
 	run)
-		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags --here"
+		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_plain_flag $_tangsible_ee_flags --here"
 		;;
 	rerun)
-		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_ee_flags $_tangsible_rerun_only_flags --here"
+		echo "$_tangsible_ap_flags $_tangsible_start_play_flag $_tangsible_dialog_flags $_tangsible_plain_flag $_tangsible_ee_flags $_tangsible_rerun_only_flags --here"
 		;;
 	role)
 		echo "$_tangsible_ap_flags $_tangsible_dialog_flags $_tangsible_ee_flags --here"
