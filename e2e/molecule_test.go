@@ -431,10 +431,13 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 
 	s.send("t")
 	dlg := s.waitFor("Test the role", 5*time.Second)
-	for _, want := range []string{"converge", "idempotence", "Scenario:   default"} {
+	for _, want := range []string{"converge", "idempotence", "Scenario:"} {
 		if !strings.Contains(dlg, want) {
 			t.Errorf("dialog lacks %q:\n%s", want, dlg)
 		}
+	}
+	if strings.Contains(dlg, "Scenario:   default") {
+		t.Errorf("the scenario field starts empty:\n%s", dlg)
 	}
 	if strings.Contains(dlg, "Platform:") {
 		t.Errorf("a role with one platform has no platform field:\n%s", dlg)
@@ -442,8 +445,10 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	// The scenario field completes the role's scenarios; Shift-Tab from the
 	// first step goes round to it.
 	s.send("BTab")
+	s.send("a")
+	s.waitFor("assertfail", 5*time.Second)
 	s.send("C-u")
-	if list := s.waitFor("assertfail", 5*time.Second); !strings.Contains(list, "default") {
+	if list := s.waitFor("default", 5*time.Second); !strings.Contains(list, "assertfail") {
 		t.Errorf("no completion list:\n%s", list)
 	}
 	s.send("Escape")                   // the list
@@ -528,8 +533,19 @@ func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {
 	s.waitFor("t: test steps", 30*time.Second)
 
 	s.send("t")
-	if dlg := s.waitFor("Platform:", 5*time.Second); !strings.Contains(dlg, "Scenario:   default") {
+	if dlg := s.waitFor("Platform:", 5*time.Second); strings.Contains(dlg, "Scenario:   default") {
 		t.Errorf("dialog:\n%s", dlg)
+	}
+	// What is typed in the scenario field is kept when the dialog is closed
+	// with Esc, for the next time it opens.
+	s.send("BTab")
+	s.send("multi")
+	s.waitFor("Scenario:   multi", 5*time.Second)
+	s.send("Escape") // the dialog: the typed name is complete, no list is open
+	time.Sleep(500 * time.Millisecond)
+	s.send("t")
+	if dlg := s.waitFor("Test the role", 5*time.Second); !strings.Contains(dlg, "Scenario:   multi") {
+		t.Errorf("the scenario was not remembered:\n%s", dlg)
 	}
 	// The scenario multi (Shift-Tab goes round to the scenario field), then its
 	// platforms are offered while typing.

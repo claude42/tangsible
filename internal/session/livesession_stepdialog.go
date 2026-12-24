@@ -318,11 +318,7 @@ func (s *liveSession) openStepDialog() {
 		platform = ""
 	}
 	d.platField.SetText(platform)
-	scenario := r.testScenario
-	if scenario == "" {
-		scenario = d.defaultScenario()
-	}
-	d.field.SetText(scenario)
+	d.field.SetText(r.testScenario) // empty until the user names one
 	d.sel, d.inField, d.inPlat, d.acDismissed, d.notice = 0, false, false, true, ""
 	for i, e := range stepEntries {
 		if e.name == r.testStep {
@@ -434,8 +430,26 @@ func (s *liveSession) runStep(e stepEntry) {
 		d.drawHint()
 		return
 	}
+	s.rememberStepScenario()
 	s.closeDialogs()
 	s.roleTestStep(e.name, scenario, platform)
+}
+
+// rememberStepScenario keeps what the scenario field names for the next time
+// the dialog opens in this session: empty (all scenarios for the test) until
+// the user types one. Text that is no scenario of the role is not kept.
+func (s *liveSession) rememberStepScenario() {
+	d := &s.stepDlg
+	name := strings.TrimSpace(d.field.GetText())
+	if name == "" || contains(d.scenarios, name) {
+		s.role.testScenario = name
+	}
+}
+
+// closeStepDialog closes the dialog without running anything.
+func (s *liveSession) closeStepDialog() {
+	s.rememberStepScenario()
+	s.closeDialogs()
 }
 
 // handleStepDialogKey: the keys of the open dialog. In the list the hotkeys
@@ -470,7 +484,7 @@ func (s *liveSession) handleStepDialogKey(event *tcell.EventKey) (*tcell.EventKe
 				d.acDismissed = true
 				return event, true
 			}
-			s.closeDialogs()
+			s.closeStepDialog()
 		default:
 			return event, true
 		}
@@ -478,7 +492,7 @@ func (s *liveSession) handleStepDialogKey(event *tcell.EventKey) (*tcell.EventKe
 	}
 	switch event.Key() {
 	case tcell.KeyEscape:
-		s.closeDialogs()
+		s.closeStepDialog()
 	case tcell.KeyTab, tcell.KeyDown:
 		s.stepMove(1)
 	case tcell.KeyBacktab, tcell.KeyUp:
@@ -487,7 +501,7 @@ func (s *liveSession) handleStepDialogKey(event *tcell.EventKey) (*tcell.EventKe
 		s.runStep(stepEntries[d.sel])
 	case tcell.KeyRune:
 		if event.Rune() == 'q' {
-			s.closeDialogs()
+			s.closeStepDialog()
 		} else if e, ok := stepForKey(event.Rune()); ok {
 			s.runStep(e)
 		}

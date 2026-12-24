@@ -491,7 +491,9 @@ func roleHasTests(dir string) bool {
 // comes back to the files, as editing does.
 func (s *liveSession) roleTestStep(step, scenario, platform string) {
 	r := &s.role
-	r.testStep, r.testScenario, r.testPlatform = step, scenario, platform
+	// testScenario is what the dialog remembers (rememberStepScenario): the
+	// scenario a step ran on may be the default one it filled in for it.
+	r.testStep, r.testPlatform = step, platform
 	if !roleHasTests(r.dir) {
 		r.notice = "no molecule/ directory in this role"
 		s.roleRefresh()
