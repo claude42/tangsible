@@ -1109,3 +1109,43 @@ func TestApply_InterleavedJobsStayApart(t *testing.T) {
 		t.Errorf("b's plays: %q", got)
 	}
 }
+
+func TestApply_EachScenarioKeepsItsOwnHosts(t *testing.T) {
+	job := func(n int, ev RawEvent) RawEvent { ev.Job = n; return ev }
+	start := func(n int, role string) RawEvent {
+		return job(n, RawEvent{Event: "tangsible_test_scenario", Role: role, Scenario: "default", Status: "start", ScenarioTotal: 2})
+	}
+	ok := func(n int, id, name, host string) RawEvent {
+		return job(n, RawEvent{Event: "v2_runner_on_ok", Task: &TaskRef{ID: id, Name: name}, Hosts: map[string]json.RawMessage{host: json.RawMessage(`{}`)}})
+	}
+
+	s := &PlaybookState{}
+	s.Apply(start(1, "a"))
+	s.Apply(start(2, "b"))
+	s.Apply(job(1, RawEvent{Event: "tangsible_molecule_stage", Stage: "verify"}))
+	s.Apply(job(2, RawEvent{Event: "tangsible_molecule_stage", Stage: "verify"}))
+	s.Apply(job(1, playStartEvent("Verify a")))
+	s.Apply(job(2, playStartEvent("Verify b")))
+	s.Apply(job(1, taskStartEvent("a1", "check a", "/a/verify.yml:3")))
+	s.Apply(job(2, taskStartEvent("b1", "check b", "/b/verify.yml:3")))
+	s.Apply(ok(2, "b1", "check b", "fedora"))
+	s.Apply(ok(1, "a1", "check a", "debian"))
+	s.Apply(ok(1, "a1", "check a", "alpine"))
+
+	a, b := s.Scenarios[0], s.Scenarios[1]
+	if got := strings.Join(a.Hosts, ","); got != "alpine,debian" {
+		t.Errorf("a's hosts = %q, want alpine,debian (sorted, only its own)", got)
+	}
+	if got := strings.Join(b.Hosts, ","); got != "fedora" {
+		t.Errorf("b's hosts = %q, want fedora", got)
+	}
+	if got := strings.Join(s.AllHosts, ","); got != "alpine,debian,fedora" {
+		t.Errorf("run-wide hosts = %q", got)
+	}
+	if s.ScenarioOf(a.Plays[0].Tasks[0]) != a || s.ScenarioOf(b.Plays[0].Tasks[0]) != b {
+		t.Error("ScenarioOf finds the wrong scenario")
+	}
+	if s.ScenarioOf(&TaskNode{}) != nil {
+		t.Error("ScenarioOf of a stranger should be nil")
+	}
+}

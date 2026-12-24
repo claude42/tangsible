@@ -647,6 +647,14 @@ func (s *liveSession) rebuild() {
 		Filter: s.currentFilter, SourceIndex: s.sourceIndex, ShowOutput: s.showOutput,
 		Armed: s.debugArmed, IsPaused: s.debugIsPaused,
 	}
+	if s.molecule {
+		rowCtx.HostsOf = func(sc *playbook.ScenarioNode) []string {
+			if s.currentFilter.Mode == uikit.FilterTests {
+				return withoutHost(sc.Hosts, "localhost")
+			}
+			return sc.Hosts
+		}
+	}
 	s.currentRows = uikit.FlattenRows(s.state, s.expanded, rowCtx)
 	if s.view.data != nil {
 		s.viewSelectRows(s.currentRows)
@@ -820,13 +828,13 @@ func (s *liveSession) rebuild() {
 		if s.debugArmed(id) {
 			marker = uikit.BreakpointMarkerText()
 		}
-		s.currentRows[selectedIndex].Text = uikit.TaskLabel(id, rowCtx, activeTasks[id], true, marker)
+		s.currentRows[selectedIndex].Text = uikit.TaskLabel(id, rowCtx.ForScenario(s.state, s.state.ScenarioOf(id)), activeTasks[id], true, marker)
 	case uikit.HostRowID:
 		var hostMarker string
 		if s.debugIsPaused(id.Task, id.Host) {
 			hostMarker = uikit.PausedHostMarkerText()
 		}
-		s.currentRows[selectedIndex].Text = uikit.HostLabel(id.Task, id.Host, durationLayout, true, hostMarker)
+		s.currentRows[selectedIndex].Text = uikit.HostLabel(id.Task, id.Host, rowCtx.ForScenario(s.state, s.state.ScenarioOf(id.Task)).DurationLayout, true, hostMarker)
 	case recapHostRowID:
 		s.currentRows[selectedIndex].Text = recapHostRowText(string(id), recapForHostIn(s.recapScope(), s.state, string(id)), recapComputeColumnWidthsIn(s.recapScope(), s.state), true)
 	case recapCategoryRowID:

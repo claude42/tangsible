@@ -15,6 +15,7 @@
 package uikit
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -75,5 +76,42 @@ func TestFlattenRowsHidesNoTestsUnderTestFilter(t *testing.T) {
 	}
 	if got := count(FilterAll); got != 2 {
 		t.Errorf("all filter: %d rows, want both", got)
+	}
+}
+
+// Under -j the scenarios share one tree, but a task row lists only the hosts
+// of its own scenario.
+func TestFlattenRowsScenarioHostsAreItsOwn(t *testing.T) {
+	st := &playbook.PlaybookState{}
+	sc := func(job int, role, host string) {
+		ev := func(e playbook.RawEvent) playbook.RawEvent { e.Job = job; return e }
+		st.Apply(ev(playbook.RawEvent{Event: "tangsible_test_scenario", Role: role, Scenario: "default", Status: "start", ScenarioTotal: 2}))
+		st.Apply(ev(playbook.RawEvent{Event: "tangsible_molecule_stage", Stage: "verify"}))
+		st.Apply(ev(playbook.RawEvent{Event: "v2_playbook_on_play_start", Play: &playbook.PlayRef{Name: "Verify"}}))
+		st.Apply(ev(playbook.RawEvent{Event: "v2_playbook_on_task_start", Task: &playbook.TaskRef{ID: role, Name: "check " + role, Path: "/" + role + ".yml:1"}}))
+		st.Apply(ev(playbook.RawEvent{Event: "v2_runner_on_ok", Task: &playbook.TaskRef{ID: role, Name: "check " + role}, Hosts: map[string]json.RawMessage{host: json.RawMessage(`{}`)}}))
+	}
+	sc(1, "a", "debian")
+	sc(2, "b", "fedora")
+
+	ctx := RowContext{Width: 100, UseColor: true, Filter: FilterQuery{Mode: FilterAll},
+		HostsOf: func(n *playbook.ScenarioNode) []string { return n.Hosts }}
+	ctx.AllHosts = st.AllHosts
+	rows := FlattenRows(st, map[*playbook.TaskNode]bool{}, ctx)
+	var a, b string
+	for _, r := range rows {
+		if tk, ok := r.ID.(*playbook.TaskNode); ok {
+			if tk.Name == "check a" {
+				a = r.Text
+			} else {
+				b = r.Text
+			}
+		}
+	}
+	if !strings.Contains(a, "debian") || strings.Contains(a, "fedora") {
+		t.Errorf("a's row = %q, want debian only", a)
+	}
+	if !strings.Contains(b, "fedora") || strings.Contains(b, "debian") {
+		t.Errorf("b's row = %q, want fedora only", b)
 	}
 }

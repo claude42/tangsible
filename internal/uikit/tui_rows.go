@@ -155,11 +155,14 @@ type RowContext struct {
 	Layout         HostColumnLayout
 	DurationLayout DurationLayout
 	AllHosts       []string
-	ActiveTasks    map[*playbook.TaskNode]bool
-	Frame          rune
-	UseColor       bool
-	Filter         FilterQuery
-	SourceIndex    map[string]string
+	// HostsOf, when set, gives the hosts of one scenario of a test over all
+	// roles; its rows are laid out for those hosts alone (ForScenario).
+	HostsOf     func(*playbook.ScenarioNode) []string
+	ActiveTasks map[*playbook.TaskNode]bool
+	Frame       rune
+	UseColor    bool
+	Filter      FilterQuery
+	SourceIndex map[string]string
 	// ShowOutput is called when a host row is selected (Enter).
 	ShowOutput func(task *playbook.TaskNode, host string)
 	// Armed and IsPaused are debug mode's own hooks (nil elsewhere); see
@@ -203,10 +206,10 @@ type RowContext struct {
 // shape as armed.
 func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]bool, ctx RowContext) []Row {
 	activeTasks, filter, sourceIndex, armed, isPaused := ctx.ActiveTasks, ctx.Filter, ctx.SourceIndex, ctx.Armed, ctx.IsPaused
-	durationLayout, showOutput := ctx.DurationLayout, ctx.ShowOutput
+	showOutput := ctx.ShowOutput
 	// taskRows are the rows of one play's visible tasks (and the expanded
 	// hosts of each).
-	taskRows := func(play *playbook.PlayNode) []Row {
+	taskRows := func(play *playbook.PlayNode, ctx RowContext) []Row {
 		var playRows []Row
 		for _, task := range play.Tasks {
 			t := task
@@ -230,7 +233,7 @@ func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]
 						hostMarker = PausedHostMarkerText()
 					}
 					playRows = append(playRows, Row{
-						Text:     HostLabel(t, h, durationLayout, false, hostMarker),
+						Text:     HostLabel(t, h, ctx.DurationLayout, false, hostMarker),
 						ID:       HostRowID{t, h},
 						Selected: func() { showOutput(t, h) },
 					})
@@ -249,14 +252,15 @@ func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]
 				continue
 			}
 			rows = append(rows, Row{Text: ScenarioRowText(sc, ctx.Frame, false), ID: sc})
+			sctx := ctx.ForScenario(state, sc)
 			for _, play := range sc.Plays {
-				rows = append(rows, taskRows(play)...)
+				rows = append(rows, taskRows(play, sctx)...)
 			}
 		}
 		return rows
 	}
 	for _, play := range state.Plays {
-		playRows := taskRows(play)
+		playRows := taskRows(play, ctx)
 		if len(playRows) == 0 {
 			// Same rule as a play with no executed tasks at all (see
 			// PlaybookState's own doc comment) - a play with no *visible*
@@ -267,4 +271,18 @@ func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]
 		rows = append(rows, playRows...)
 	}
 	return rows
+}
+
+// ForScenario is ctx for the rows of sc: the host column shows sc's own hosts,
+// not those of every scenario. ctx itself when there is no HostsOf or no
+// scenario.
+func (ctx RowContext) ForScenario(state *playbook.PlaybookState, sc *playbook.ScenarioNode) RowContext {
+	if ctx.HostsOf == nil || sc == nil {
+		return ctx
+	}
+	hosts := ctx.HostsOf(sc)
+	ctx.AllHosts = hosts
+	ctx.Layout = ComputeHostColumnLayout(state, hosts, ctx.Width, !ctx.UseColor)
+	ctx.DurationLayout = ComputeDurationLayout(state, hosts)
+	return ctx
 }

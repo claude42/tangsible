@@ -661,6 +661,9 @@ func (s *PlaybookState) recordHost(task *TaskNode, host string, o Outcome, raw j
 	}
 	task.record(host, o, raw, finishedAt)
 	s.NoteHost(host)
+	if s.currentScenario != nil {
+		s.currentScenario.noteHost(host)
+	}
 	if o == OutcomeUnreachable {
 		s.HadUnreachable = true
 	}
@@ -807,6 +810,36 @@ type ScenarioNode struct {
 	ExitCode       int
 	Started, Ended time.Time
 	Plays          []*PlayNode
+	// Hosts are the hosts that reported something in this scenario,
+	// alphabetically sorted: its own instances, not those of the scenarios
+	// running beside it.
+	Hosts []string
+}
+
+// noteHost adds host to Hosts, keeping them sorted.
+func (n *ScenarioNode) noteHost(host string) {
+	for _, h := range n.Hosts {
+		if h == host {
+			return
+		}
+	}
+	n.Hosts = append(n.Hosts, host)
+	sort.Strings(n.Hosts)
+}
+
+// ScenarioOf is the scenario a task belongs to, nil outside a test over all
+// roles.
+func (s *PlaybookState) ScenarioOf(task *TaskNode) *ScenarioNode {
+	for _, sc := range s.Scenarios {
+		for _, play := range sc.Plays {
+			for _, t := range play.Tasks {
+				if t == task {
+					return sc
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // NothingToRun reports that the scenario was never started: its role has no
@@ -953,6 +986,5 @@ func (s *PlaybookState) applyStageEnd(ev RawEvent) {
 	msg, _ := json.Marshal(map[string]any{
 		"msg": "ansible-playbook stopped before it reported a result: the output (o) shows why",
 	})
-	s.NoteHost(host)
 	s.recordHost(task, host, OutcomeFailed, msg, time.Time{})
 }

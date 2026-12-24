@@ -441,10 +441,11 @@ before the workers start avoids that).
    - `-j 1`, a role of its own, or one runnable scenario run as before, with
      the user's own storage and no prefix.
 3. **Controls.** `S` skip has to address one scenario (it skips all that run
-   today); `o` needs a view per scenario; the host list of a task shows every
-   host of the run, also those of other scenarios (greyed); following and
-   progress by scenarios need a look with several rows running. The tree
-   already shows one running row per scenario.
+   today); `o` needs a view per scenario; following and progress by
+   scenarios need a look with several rows running. The tree already shows
+   one running row per scenario. Done: a task row lists only the hosts of
+   its own scenario (`ScenarioNode.Hosts`, `RowContext.ForScenario`), each
+   scenario with its own column layout.
 4. **Fallback.** If a project's platform names or ports cannot be isolated
    this way, `-j 1` stays correct; documenting unique names is the
    alternative.
