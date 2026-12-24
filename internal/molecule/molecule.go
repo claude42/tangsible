@@ -40,6 +40,9 @@ const (
 	// wrapper and the callback plugin put it on every event as "job", so a
 	// scenario's events are told apart when several run at once.
 	EnvJob = "TANGSIBLE_TEST_JOB"
+	// EnvCreateLock names the lock file that lets one scenario at a time run
+	// its create stage, set when scenarios run side by side.
+	EnvCreateLock = "TANGSIBLE_TEST_CREATE_LOCK"
 )
 
 // WriteWrapper writes the wrapper into dir under the name Molecule looks up

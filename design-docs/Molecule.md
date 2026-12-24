@@ -422,6 +422,20 @@ at the same time: both passed, 32 s for both against 31 s for one.
   needs (its final destroy then fails).
 - **Cleanup.** The private directories belong to the user namespace: remove
   them with `podman unshare rm -rf`, also after an interrupt.
+- **A race in the shared image store (2026-12-24).** With several jobs
+  (`-j5`, three images at once) about half of the project runs failed in
+  `create` with `crun: executable file `/lib/systemd/systemd` not found`
+  (exit 127), in a different role each time; a later stage could fail with an
+  exec into the container. Plain `podman run -d` reproduces it without
+  Molecule: five job storages with three containers each at once failed 13 of
+  45 times, one unisolated store 0 of 45, five stores with one image 0 of 15.
+  Own libpod tmp directories and crun roots per job changed nothing; the
+  cause was not found (podman 5.4.2, crun, rootless overlay). The wrapper
+  therefore takes a lock file (`EnvCreateLock`, `<cache>/tangsible/jobs/
+  create.lock`, `flock`) around the create stage, so one scenario at a time
+  starts its containers; every other stage still runs side by side. Four
+  full runs of a six-scenario project at `-j5` then passed (before: about half
+  failed). Without `flock` there is no lock.
 - **Cost.** Most of a run is not setup but waiting. The default container
   command ignores SIGTERM, so podman waited its stop timeout of 10 s at every
   destroy. Done: a test runs with a containers.conf override

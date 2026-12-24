@@ -90,6 +90,7 @@ func (i *Isolation) Env(job int) (env []string, done func(), err error) {
 	env = []string{
 		"CONTAINERS_STORAGE_CONF=" + conf,
 		"MOLECULE_EPHEMERAL_DIRECTORY=" + filepath.Join(dir, "scenario"),
+		EnvCreateLock + "=" + filepath.Join(i.base, "create.lock"),
 	}
 	return env, func() { removeJobDir(dir) }, nil
 }

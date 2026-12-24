@@ -255,3 +255,43 @@ func TestWrapperStageEventNamesTheJob(t *testing.T) {
 		t.Errorf("a job that is no number must not reach the event: %q", ev)
 	}
 }
+
+// Two scenarios that run side by side take turns at create: the second
+// wrapper waits for the first one's ansible-playbook to end.
+func TestWrapperRunsOneCreateAtATime(t *testing.T) {
+	if _, err := exec.LookPath("flock"); err != nil {
+		t.Skip("no flock")
+	}
+	dir := t.TempDir()
+	if err := WriteWrapper(dir); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(dir, "real")
+	slow := "#!/bin/sh\necho start $TANGSIBLE_TEST_JOB >> \"$FAKE_LOG\"\nsleep 0.5\necho end $TANGSIBLE_TEST_JOB >> \"$FAKE_LOG\"\n"
+	if err := os.WriteFile(real, []byte(slow), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(dir, "log")
+	start := func(job string) *exec.Cmd {
+		cmd := exec.Command(filepath.Join(dir, "ansible-playbook"), "/p/molecule/default/create.yml")
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "FAKE_LOG=" + log,
+			EnvEventFile + "=" + filepath.Join(dir, "events"), EnvRealAnsible + "=" + real,
+			EnvJob + "=" + job, EnvCreateLock + "=" + filepath.Join(dir, "create.lock")}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		return cmd
+	}
+	a, b := start("1"), start("2")
+	for _, c := range []*exec.Cmd{a, b} {
+		if err := c.Wait(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := os.ReadFile(log)
+	lines := strings.Fields(strings.ReplaceAll(string(got), "\n", " "))
+	// start N end N start M end M: never two starts in a row.
+	if len(lines) != 8 || lines[0] != "start" || lines[2] != "end" || lines[4] != "start" || lines[6] != "end" {
+		t.Fatalf("the two creates overlapped: %q", got)
+	}
+}

@@ -11,6 +11,8 @@
 #   TANGSIBLE_MOLECULE_PLUGIN_DIR        tangsible's callback plugin directory
 #   TANGSIBLE_EVENT_FILE                 the event pipe
 #   TANGSIBLE_TEST_JOB                   the scenario's number, when several run at once
+#   TANGSIBLE_TEST_CREATE_LOCK           a lock file, when several run at once: only one
+#                                        scenario at a time runs its create stage
 
 real=$TANGSIBLE_MOLECULE_ANSIBLE_PLAYBOOK
 if [ -z "$real" ]; then
@@ -64,9 +66,20 @@ fi
 if [ -z "$stage" ]; then
 	exec "$real" "$@" --diff
 fi
+# Containers that start at the same moment in several podman storages can
+# fail to start (design-docs/Molecule.md, "Parallel runs"): create waits for
+# its turn. flock lets go when the process ends, however it ends.
+lock=
+if [ "$stage" = create ] && [ -n "$TANGSIBLE_TEST_CREATE_LOCK" ] && command -v flock >/dev/null 2>&1; then
+	lock=$TANGSIBLE_TEST_CREATE_LOCK
+fi
 # A run that stops before it reports anything (a task ansible cannot parse)
 # sends no event at all: tell tangsible how it ended.
-"$real" "$@" --diff
+if [ -n "$lock" ]; then
+	flock "$lock" "$real" "$@" --diff
+else
+	"$real" "$@" --diff
+fi
 rc=$?
 if [ "$rc" -ne 0 ]; then
 	printf '{"_event":"tangsible_molecule_stage_end","stage":"%s","exit":%d%s}\n' "$stage" "$rc" "$jobfield" >>"$TANGSIBLE_EVENT_FILE"
