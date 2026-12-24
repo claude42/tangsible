@@ -5,7 +5,8 @@ inconsistencies. The text is as the code draws it, without the leading and
 trailing space each bar has. The bars are hand-written strings next to each
 screen's help table (`Help.md`); this file is a snapshot, so change the string
 in the code first and this table after it. `grep -rn "Bar = \|Hint = "
-internal` finds them.
+internal` finds most of them (`grep -rn '?: help' internal` finds the rest).
+Last checked against the code on 2026-12-24.
 
 Columns:
 
@@ -23,7 +24,7 @@ two-pane layout (`TwoPanedLayout.md`) starts when the terminal is wide enough.
 | verb | state | bar contents left pane | bar contents right pane |
 | --- | --- | --- | --- |
 | run, rerun, test, role (after `r`) | tree only | `?: help  f: filter  /: search  o: output  r: re-run  s: stats  q: quit` | – |
-| test over all roles | tree only | `?: help  f: filter  /: search  o: output  S: skip  r: re-run  s: stats  q: quit` | – |
+| test with several scenarios, while one runs | tree only | `?: help  f: filter  /: search  o: output  S: skip  r: re-run  s: stats  q: quit` | – |
 | run, rerun, test (nothing to re-run) | tree only | `?: help  f: filter  /: search  o: output  s: stats  q: quit` | – |
 | revisit (a saved run) | tree only | the tree bar, then `Esc: back to the list` | – |
 | run, rerun, test, role (after `r`), revisit | drill-down, two panes | (empty) | `?: help  tab: next tab  ←/→: host  n/N: task  /: search  y: copy  esc: back` |
@@ -50,22 +51,28 @@ two-pane layout (`TwoPanedLayout.md`) starts when the terminal is wide enough.
 | lint | tree only | `?: help  enter: open  n/N: next/prev file  e: edit  w: only findings  q: quit` | – |
 | lint | file page, two panes | `?: help  enter: open  n/N: next/prev file  e: edit  w: only findings  q: quit` | `?: help  tab: tab  n/N: next/prev file  e/enter: edit  F: apply fix  /: search  y: copy  esc: back` |
 | lint | file page, narrow | – | `?: help  tab: tab  n/N: next/prev file  e/enter: edit  F: apply fix  /: search  y: copy  esc: back` |
-| hosts | list only | `?: help  enter: open  q: quit` | – |
-| hosts | host page, two panes | `?: help  enter: open  q: quit` | `?: help  tab: next tab  n/N, ←/→: host  /: search  y: copy  esc: back` |
+| hosts | list only | `?: help  enter: open  :: switch  q: quit` | – |
+| hosts | host page, two panes | `?: help  enter: open  :: switch  q: quit` | `?: help  tab: next tab  n/N, ←/→: host  /: search  y: copy  esc: back` |
 | hosts | host page, narrow | – | `?: help  tab: next tab  n/N, ←/→: host  /: search  y: copy  esc: back` |
-| inventory | tree only | `?: help  enter: open  →/←: expand/collapse  E/C: expand/collapse all  q: quit` | – |
-| inventory | host page, two panes | `?: help  enter: open  →/←: expand/collapse  E/C: expand/collapse all  q: quit` | `?: help  tab: next tab  n/N, ←/→: host  /: search  y: copy  esc: back` |
+| inventory | tree only | `?: help  enter: open  →/←: expand/collapse  E/C: expand/collapse all  :: switch  q: quit` | – |
+| inventory | host page, two panes | `?: help  enter: open  →/←: expand/collapse  E/C: expand/collapse all  :: switch  q: quit` | `?: help  tab: next tab  n/N, ←/→: host  /: search  y: copy  esc: back` |
 | inventory | host page, narrow | – | `?: help  tab: next tab  n/N, ←/→: host  /: search  y: copy  esc: back` |
-| host (one host) | page | – | `?: help  tab: next tab  /: search  y: copy  q: quit` |
-| template | page (no tree) | – | `?: help  tab: next tab  e: edit  h: host  /: search  y: copy  q: quit` |
+| host (one host) | page | – | `?: help  tab: next tab  /: search  y: copy  :: switch  q: quit` |
+| template | page (no tree) | – | `?: help  tab: next tab  e: edit  h: host  /: search  y: copy  :: switch  q: quit` |
 | ee inspect | page (no tree) | – | `?: help  Tab: next tab  /: search  y: copy  q: quit` |
-| revisit (list of saved runs) | list | `?: help  enter: open  r: re-run  R: rename  P: pin  E: export  del: delete  q: quit` | – |
-| revisit (list of saved runs) | list, no re-run | `?: help  enter: open  q: quit` | – |
+| revisit (list of saved runs) | list | `?: help  enter: open  r: re-run  R: rename  P: pin  E: export  del: delete  :: switch  q: quit` | – |
+| revisit (list of saved runs) | list, no re-run | `?: help  enter: open  :: switch  q: quit` | – |
 | diff mode (`d`) | picker for the run to compare with | `?: help  enter: compare  esc: back` | – |
 | diff mode (`d`) | tree only | `?: help  enter: expand/open  esc: back` | – |
 | diff mode (`d`) | drill-down | – | `?: help  tab: next tab  /: search  y: copy  esc: back` |
 
 A notice (for instance a failed reload) is added after the bars of `view`.
+
+The `S: skip` key of a test run is in the bar only while a scenario that can be
+skipped is running; the run screens' bar loses `r: re-run` when there is
+nothing to re-run. `:` opens the verb switch's command line at the bottom of the
+screen; the bars that offer it say `:: switch` (the double colon is the key,
+then its label).
 
 `vault`, `ee init`, `ee build`, `ee verify`, `ee push` and `version` have no
 screen with a bar.
@@ -84,8 +91,15 @@ screen with a bar.
   (template, diff, ee inspect). The same two keys mean different things.
 * The key to edit: `e: edit` (role, view, lint tree, template) next to
   `e/enter: edit` (lint file page).
+* `:: switch` is in the bars of `hosts`, `inventory`, `host`, `template` and the
+  revisit list only. The run screens, `view`, `debug`, the role file view and
+  `lint` have a bar without it, although `:` works in the live screens when
+  nothing runs (`SwitchVerb.md`); `lint` and `ee inspect` are not part of the
+  switch at all.
 * The role file view's two bars are the only ones without `q: quit`, and the
   tree bar next to them has no `?: help`.
 * Wider than 80 columns, so the last key is cut off on an 80-column terminal:
-  the lint file page (100), the role file page with molecule (91), the `view`
-  drill-down (86), the revisit list (85) and the test over all roles (81).
+  the lint file page (100), the revisit list (96), the role file page with
+  molecule (91), the inventory tree (90), the `view` drill-down (86), the
+  template page (82) and the test with several scenarios while one runs (81).
+  `:: switch` is what pushed the inventory tree and the template page over.
