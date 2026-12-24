@@ -1,8 +1,11 @@
 # Molecule
 
-Status: first slice built (`tangsible test [-s scenario] [role]`): one
-role and scenario, `molecule test` under the live tree. Everything else below
-is still to do.
+Status: built and in use: `tangsible test` for one role (all its scenarios), a
+single step (`--step`), or every role under `./roles`, as a TUI or plain
+report, with a JUnit file, a platform filter, `-j` parallel runs, `S` to skip a
+scenario, and the `t`/`T`/`l` keys in the role view. "Open items" at the end
+lists what is left; parts of the text before it still describe the plan, not
+the result.
 
 ## Situation
 
@@ -467,6 +470,30 @@ What is not built, with what is known about each, so it can be picked up later.
 
 ### Next
 
+- **The `o` view per scenario.** Under `-j` the raw output of all scenarios is
+  one stream, each line led by `[role/scenario] `; with one scenario at a time
+  there is no prefix and no boundary. Plan agreed: the loop prefixes every
+  line whenever a run has more than one scenario, serial or parallel (plain
+  mode prints its own report and is not affected); `o` opens on the scenario
+  the cursor is in (the rule of `S`, `scenarioToSkip`), with the prefix cut
+  off and "Output: role/scenario" in the top bar; `A` switches to all
+  scenarios, prefixes kept; with the cursor outside every scenario `o` opens on
+  all. Lines without a prefix (image pulls before the first start, the
+  loop's notices) show in the combined view only. The saved `.stdout` stays
+  one file, so `revisit` and export get the same view. To check while
+  building: the live append of the `o` view must apply the filter, and
+  following and search must keep working on the filtered text. A match is the
+  exact prefix of a known scenario only.
+- **Following and progress with several rows running.** The tree has one
+  running row per scenario, but following (`F`, the cursor on the newest row)
+  and the progress bar (scenarios done of total) were designed for one running
+  row at a time; look at what they do with three. Image pulls before the first
+  scenario show only in the `o` view; a tree row for them is possible.
+- **The real error text of a stopped stage.** When an `ansible-playbook` ends
+  before it reports (`true` where `/usr/bin/true` was meant), the tree shows a
+  synthetic failed task ("stopped with exit code 4") and points to `o`. The
+  message is in Molecule's output; scraping it from the stage's stderr would
+  put it in the row's detail. It would need the wrapper to keep each stage's stderr.
 - **Resolved tab (and the capturing run) in test sessions.** The drill-down of a
   test has no Resolved tab. `run` gets it by starting `ansible-playbook` under
   debug's hook launcher with a private channel (`runner.Capture`,
@@ -499,6 +526,28 @@ What is not built, with what is known about each, so it can be picked up later.
 
 ### Smaller
 
+- **A verify playbook of tasks that cannot fail** (only `debug`) is no longer
+  marked `0 checks`, because every task of `verify.yml` is a check
+  (`uikit.TaskIsCheck`). Leaving out `debug`/`meta`/`set_fact` would bring the
+  silent-scenario warning back; undecided.
+- **`T` in the role view keeps the dialog's scenario.** After a step from the
+  dialog (its field starts as `default`), `T` runs only that scenario; before
+  the dialog it runs all of them. `r.testScenario` is sticky; `T` could always
+  mean the whole role, or the dialog could start with the field empty.
+- **Exit status after Ctrl-C in the TUI.** `--plain` exits 130 after Ctrl-C; the
+  TUI exits 0 after Ctrl-C and after `q`. Which is right is undecided.
+- **Old histories.** Test runs recorded in a role's own `.tangsible` before
+  `test` moved to the project root are not read by `revisit`; they stay where
+  they are.
+- **The stop timeout** (2 s, `containers.conf` `[engine] stop_timeout`) is fixed.
+  A `[test] stop_timeout` key is possible; nobody has asked.
+- **Molecule's own wait of about 5 s** in the podman driver's create and destroy
+  (the wait tasks have no `delay`) is a floor per scenario that cannot be
+  changed from outside the scenario's files.
+- **Parallel runs, left over:** fixed host ports in a scenario still collide
+  (documented, not detected); a driver other than podman runs on its own;
+  more than three jobs and docker have not been tried; the fallback of step 4
+  is documentation only.
 - **Continuing inside `verify.yml`**: the `StrategyBase` hooks, see
   "Continuing after failures".
 - **JUnit of a passing step without assertions** is an empty suite. One case
@@ -520,4 +569,13 @@ What is not built, with what is known about each, so it can be picked up later.
 
 ### Later
 
-Parallel runs (planned in "Parallel runs" above), docker, `tox-ansible` integration.
+Docker and other drivers, `tox-ansible` integration (`tox` was put off: to be
+looked at once the rest is settled).
+
+### Housekeeping
+
+- `design-docs/BottomBars.md` is a table of every bottom bar state of every
+  verb, made to compare them for inconsistencies. It is not committed; the list
+  of differences at its end has not been worked through.
+- The branch `molecule` has not been merged or opened as a pull request; `main`
+  was merged into it once, when the role view moved.
