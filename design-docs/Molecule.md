@@ -117,8 +117,7 @@ after an `r`).
   in the idempotence run a `failure` case. A scenario failed with nothing to
   blame (Molecule's own error) gets an `error` case `scenario` with the exit
   status; a skipped or interrupted one a skipped case `scenario`.
-- A test of a single role has one suite, `role / scenario` (`default` if `-s`
-  is not given).
+- A test of a single role has one suite per scenario, `role / scenario`.
 
 ## Architecture
 

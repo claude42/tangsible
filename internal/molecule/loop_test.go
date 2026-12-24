@@ -343,3 +343,48 @@ func TestParseMatrix(t *testing.T) {
 		t.Errorf("ParseMatrix(noise) = %v", got)
 	}
 }
+
+func TestRoleItemsAndOnlyScenario(t *testing.T) {
+	root := t.TempDir()
+	role := func(name string, scenarios ...string) string {
+		dir := filepath.Join(root, name)
+		for _, sc := range scenarios {
+			if err := os.MkdirAll(filepath.Join(dir, "molecule", sc), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "molecule", sc, "molecule.yml"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	several := role("several", "multi", "default")
+	one := role("one", "default")
+	renamed := role("renamed", "ci")
+
+	var got []string
+	for _, it := range RoleItems(several, "") {
+		got = append(got, it.Role+"/"+it.Scenario)
+	}
+	if want := "several/default several/multi"; strings.Join(got, " ") != want {
+		t.Errorf("RoleItems(several) = %q, want %q", got, want)
+	}
+	if RoleItems(several, "multi") != nil {
+		t.Error("-s names one scenario: no items")
+	}
+	if RoleItems(one, "") != nil || RoleItems(renamed, "") != nil {
+		t.Error("a role with one scenario runs it on its own")
+	}
+	if got := OnlyScenario(renamed, ""); got != "ci" {
+		t.Errorf("OnlyScenario(renamed) = %q, want ci", got)
+	}
+	if got := OnlyScenario(one, ""); got != "default" {
+		t.Errorf("OnlyScenario(one) = %q", got)
+	}
+	if got := OnlyScenario(several, ""); got != "" {
+		t.Errorf("OnlyScenario(several) = %q, want none (all run)", got)
+	}
+	if got := OnlyScenario(several, "multi"); got != "multi" {
+		t.Errorf("OnlyScenario(-s multi) = %q", got)
+	}
+}

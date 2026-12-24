@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-test" "1" "2026-12-23" "Tangsible" "Tangsible Manual"
+.TH "tangsible-test" "1" "2026-12-24" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -23,7 +23,7 @@ tangsible-test - run a role'\&s Molecule test and browse the results
 .PP
 \fIrole\fR is a path or the name of a role in \fB.\&/roles\fR or on Ansible'\&s roles path.\&
 Without it, the current directory must be a role with a \fBmolecule\fR directory.\&
-\fB-s\fR names the scenario; without it Molecule runs its \fBdefault\fR scenario.\& \fB-p\fR
+\fB-s\fR names the scenario; without it every scenario of the role runs.\& \fB-p\fR
 tests only the platform of that name.\& Over all roles, a scenario without it is
 skipped (shown as \fIno platform\fR); a platform that no scenario has is an error.\& Other options are passed to \fBmolecule
 test\fR.\& \fBmolecule\fR and \fBansible-playbook\fR must be

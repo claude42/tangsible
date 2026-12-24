@@ -83,13 +83,19 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 	}
 	name, cmdArgs := "molecule", append([]string{step}, plainArgs...)
 	if a, _ := molecule.ParseArgs(args); molecule.HasScenarios(roleDir) && !slices.Contains(a.Rest, "--all") {
-		// One role: through the loop too, only so that an interrupt is
-		// followed by `molecule destroy` (the stages are shown as they are).
 		exe, err := os.Executable()
 		if err != nil {
 			return fail(err)
 		}
-		name, cmdArgs = exe, molecule.SingleLoopArgs(roleDir, a.Scenario, a.Step, a.Rest)
+		if items := molecule.RoleItems(roleDir, a.Scenario); items != nil {
+			// A role with several scenarios and no -s: all of them, as a test
+			// over all roles runs them.
+			name, cmdArgs = exe, molecule.LoopArgs(items, a.Step, a.Rest, jobs)
+		} else {
+			// One scenario: through the loop too, only so that an interrupt is
+			// followed by `molecule destroy` (the stages are shown as they are).
+			name, cmdArgs = exe, molecule.SingleLoopArgs(roleDir, molecule.OnlyScenario(roleDir, a.Scenario), a.Step, a.Rest)
+		}
 	} else if !molecule.HasScenarios(roleDir) {
 		// Not a role: the directory of roles. tangsible's own loop runs
 		// every role's scenarios, one molecule test each.

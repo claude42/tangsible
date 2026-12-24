@@ -501,7 +501,9 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 	if step != "" && step != "test" {
 		args = append(args, "--step", step)
 	}
-	if scenario != "" && scenario != "default" {
+	if scenario != "" {
+		// Named, also "default": without -s a role with several scenarios
+		// runs all of them.
 		args = append(args, "-s", scenario)
 	}
 	if platform != "" {

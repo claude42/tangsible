@@ -447,11 +447,11 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	}
 	s.send("Escape")                   // the list
 	time.Sleep(500 * time.Millisecond) // else tcell reads Escape + Enter as Alt-Enter
-	s.send("Enter")                    // back to the steps; an empty scenario is the default one
+	s.send("Enter")                    // back to the steps; an empty scenario is the default one for a step
 
 	s.send("c")
 	done := s.waitFor("Completed", 240*time.Second)
-	if !strings.Contains(done, "Test: spikerole · converge") || !strings.Contains(done, "Filter: All") {
+	if !strings.Contains(done, "Test: spikerole (default) · converge") || !strings.Contains(done, "Filter: All") {
 		t.Errorf("converge is not shown as a step:\n%s", done)
 	}
 	s.send("q")
@@ -461,7 +461,7 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	s.send("t")
 	s.waitFor("Test the role", 5*time.Second)
 	s.send("v")
-	if v := s.waitFor("2 assertions", 240*time.Second); !strings.Contains(v, "Test: spikerole · verify") {
+	if v := s.waitFor("2 assertions", 240*time.Second); !strings.Contains(v, "Test: spikerole (default) · verify") {
 		t.Errorf("verify is not shown as a step:\n%s", v)
 	}
 	s.send("q")

@@ -16,7 +16,7 @@ tangsible-test - run a role's Molecule test and browse the results
 
 _role_ is a path or the name of a role in *./roles* or on Ansible's roles path.
 Without it, the current directory must be a role with a *molecule* directory.
-*-s* names the scenario; without it Molecule runs its *default* scenario. *-p*
+*-s* names the scenario; without it every scenario of the role runs. *-p*
 tests only the platform of that name. Over all roles, a scenario without it is
 skipped (shown as _no platform_); a platform that no scenario has is an error. Other options are passed to *molecule
 test*. *molecule* and *ansible-playbook* must be

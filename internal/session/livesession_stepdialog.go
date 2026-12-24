@@ -320,10 +320,7 @@ func (s *liveSession) openStepDialog() {
 	d.platField.SetText(platform)
 	scenario := r.testScenario
 	if scenario == "" {
-		scenario = "default"
-		if len(d.scenarios) > 0 && !contains(d.scenarios, "default") {
-			scenario = d.scenarios[0]
-		}
+		scenario = d.defaultScenario()
 	}
 	d.field.SetText(scenario)
 	d.sel, d.inField, d.inPlat, d.acDismissed, d.notice = 0, false, false, true, ""
@@ -379,6 +376,15 @@ func (d *stepDialogState) stepFocusNext(dir int) int {
 	return 0
 }
 
+// defaultScenario is the scenario a step runs on when the field is empty:
+// default, else the role's first.
+func (d *stepDialogState) defaultScenario() string {
+	if len(d.scenarios) > 0 && !contains(d.scenarios, "default") {
+		return d.scenarios[0]
+	}
+	return "default"
+}
+
 // runStep closes the dialog and runs the step on the chosen scenario, unless
 // the scenario is none of the role's.
 func (s *liveSession) runStep(e stepEntry) {
@@ -388,6 +394,11 @@ func (s *liveSession) runStep(e stepEntry) {
 		d.notice = fmt.Sprintf("no scenario %q (have: %s)", scenario, strings.Join(d.scenarios, ", "))
 		d.drawHint()
 		return
+	}
+	if scenario == "" && e.name != "test" {
+		// A single step has one scenario; only the whole test, with the field
+		// empty, goes over all of them.
+		scenario = d.defaultScenario()
 	}
 	platform := ""
 	if d.showPlat {

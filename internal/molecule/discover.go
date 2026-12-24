@@ -78,3 +78,30 @@ func Discover(root, scenario string) ([]Item, error) {
 	}
 	return items, nil
 }
+
+// RoleItems are the scenarios of one role that a test without -s runs: all of
+// them when the role has several. nil when scenario names one, or the role has
+// at most one (that one, or default, then runs on its own).
+func RoleItems(roleDir, scenario string) []Item {
+	scenarios := Scenarios(roleDir)
+	if scenario != "" || len(scenarios) < 2 {
+		return nil
+	}
+	items := make([]Item, 0, len(scenarios))
+	for _, sc := range scenarios {
+		items = append(items, Item{Role: filepath.Base(roleDir), Dir: roleDir, Scenario: sc})
+	}
+	return items
+}
+
+// OnlyScenario is the scenario of a test of one role without -s that has a
+// single one under another name than default; "" otherwise.
+func OnlyScenario(roleDir, scenario string) string {
+	if scenario != "" {
+		return scenario
+	}
+	if scenarios := Scenarios(roleDir); len(scenarios) == 1 {
+		return scenarios[0]
+	}
+	return ""
+}

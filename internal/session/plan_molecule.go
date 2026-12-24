@@ -46,6 +46,7 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	// No role and no molecule/ here: every role under ./roles.
 	allRoles := a.Role == "" && !molecule.HasScenarios(cwd)
 	roleDir := cwd
+	severalScenarios := false // one role, all its scenarios
 	name := filepath.Base(cwd) + " (all roles)"
 	platform := molecule.PlatformArg(a.Rest)
 	if allRoles {
@@ -70,8 +71,13 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 			return sessionPlan{}, startFailure(2, "no scenario %q in %s (have: %s)", a.Scenario, filepath.Join(roleDir, "molecule"), strings.Join(scenarios, ", "))
 		}
 		name = filepath.Base(roleDir)
-		if platform != "" {
-			scenario := a.Scenario
+		if items := molecule.RoleItems(roleDir, a.Scenario); items != nil {
+			severalScenarios = true
+			if platform != "" && !anyHasPlatform(items, platform) {
+				return sessionPlan{}, startFailure(2, "no scenario of %s has a platform named %q", filepath.Base(roleDir), platform)
+			}
+		} else if platform != "" {
+			scenario := molecule.OnlyScenario(roleDir, a.Scenario)
 			if scenario == "" {
 				scenario = "default"
 			}
@@ -104,7 +110,7 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 		plan.sourceRoot = abs
 	}
 	plan.testNoAsserts = !molecule.HasAsserts(a.Step)
-	plan.parallel = allRoles && runner.TestJobs(molArgs) > 1
+	plan.parallel = (allRoles || severalScenarios) && runner.TestJobs(molArgs) > 1
 	plan.junit, plan.junitRole, plan.junitScenario = a.JUnit, filepath.Base(plan.sourceRoot), a.Scenario
 	_ = config.AppendInvocationEE(config.TangsibleStatePath, "", config.TestHistoryTarget(plan.sourceRoot), config.ArgsToHistoryString(molArgs), "")
 	if a.Plain || !stdoutIsTerminal() {
