@@ -584,8 +584,9 @@ run/rerun/role session and by revisit's own rerun.
 
 ## internal/complete
 
-- **complete.go** - the hidden `tangsible __complete <tags|hosts> <word> --
-  <words before it>` the completion scripts call: the playbook's tags (the
+- **complete.go** - the hidden `tangsible __complete <tags|hosts|roles> <word> --
+  <words before it>` the completion scripts call: the role names of the
+  project's `roles` and the role path, the playbook's tags (the
   static `source.BuildTaskSourceIndex` scan, no ansible run) and the
   inventory's hosts and groups (`ansible-inventory --list` with the
   inventory/vault options typed so far, 3 s timeout); comma/colon lists

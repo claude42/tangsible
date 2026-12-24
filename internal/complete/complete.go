@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -42,6 +43,7 @@ import (
 const (
 	KindTags  = "tags"
 	KindHosts = "hosts"
+	KindRoles = "roles"
 )
 
 // Timeout bounds the one external command a completion may run
@@ -56,6 +58,11 @@ type Deps struct {
 	// Hosts returns every group and host name of the inventory the
 	// ansible-inventory arguments select.
 	Hosts func(args []string) []string
+	// Roles returns the names of the roles tangsible could mean: those of
+	// ./roles (read after EnterProject, so of the project's, wherever the
+	// user stands) and of the directories ANSIBLE_ROLES_PATH names, else
+	// ansible's built-in ones.
+	Roles func() []string
 	// DefaultPlaybook is the playbook used when none was typed.
 	DefaultPlaybook func() string
 	// EnterProject moves to the project root, as the verb itself will
@@ -82,12 +89,40 @@ func Real() Deps {
 			}
 			return append(inventory.GroupNames(raw), inventory.FlattenInventoryHosts(raw)...)
 		},
+		Roles: roleNames,
 		DefaultPlaybook: func() string {
 			p, _ := config.ResolvePlaybook()
 			return p
 		},
 		EnterProject: enterProject,
 	}
+}
+
+// roleNames is Real's Roles. ansible.cfg's roles_path is not consulted:
+// asking ansible-config on every <TAB> is too slow.
+func roleNames() []string {
+	dirs := []string{"roles"}
+	if p := os.Getenv("ANSIBLE_ROLES_PATH"); p != "" {
+		dirs = append(dirs, filepath.SplitList(p)...)
+	} else if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".ansible", "roles"), "/usr/share/ansible/roles", "/etc/ansible/roles")
+	} else {
+		dirs = append(dirs, "/usr/share/ansible/roles", "/etc/ansible/roles")
+	}
+	var names []string
+	for _, d := range dirs {
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			// A symlink to a role directory counts, as a directory does.
+			if fi, err := os.Stat(filepath.Join(d, e.Name())); err == nil && fi.IsDir() {
+				names = append(names, e.Name())
+			}
+		}
+	}
+	return names
 }
 
 // enterProject is Real's EnterProject: --here and TANGSIBLE_HERE keep the
@@ -133,6 +168,13 @@ func Complete(d Deps, kind, cur string, words []string) []string {
 		args = d.EnterProject(verb, args)
 	}
 	switch kind {
+	case KindRoles:
+		switch verb {
+		case config.VerbRole, config.VerbTest:
+		default:
+			return nil
+		}
+		return withPrefix(cur, "", d.Roles())
 	case KindTags:
 		switch verb {
 		case config.VerbRun, config.VerbRerun, config.VerbDebug, config.VerbView:

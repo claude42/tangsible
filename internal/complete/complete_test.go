@@ -199,3 +199,56 @@ func TestEnterProject(t *testing.T) {
 		}
 	})
 }
+
+func TestComplete_Roles(t *testing.T) {
+	d, _, _ := fakeDeps(t)
+	d.Roles = func() []string { return []string{"motd", "nginx", "nfs", "motd"} }
+	cases := []struct {
+		name  string
+		words []string
+		cur   string
+		want  []string
+	}{
+		{"role", []string{"role"}, "n", []string{"nfs", "nginx"}},
+		{"all", []string{"role"}, "", []string{"motd", "nfs", "nginx"}},
+		{"test", []string{"test"}, "m", []string{"motd"}},
+		{"not for run", []string{"run"}, "", nil},
+	}
+	for _, c := range cases {
+		if got := Complete(d, KindRoles, c.cur, c.words); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Standing in roles/ (or deeper), the roles are those of the project: the
+// completion enters the root before it looks.
+func TestComplete_RolesFromWithinTheRolesDirectory(t *testing.T) {
+	top := t.TempDir()
+	home := filepath.Join(top, "home")
+	proj := filepath.Join(top, "proj")
+	for _, d := range []string{home, filepath.Join(proj, "roles", "motd", "tasks"), filepath.Join(proj, "roles", "vhs")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(proj, "ansible.cfg"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proj, "roles", "README.md"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("ANSIBLE_ROLES_PATH", "")
+	t.Setenv("TANGSIBLE_HERE", "")
+	old, _ := os.Getwd()
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	if err := os.Chdir(filepath.Join(proj, "roles")); err != nil {
+		t.Fatal(err)
+	}
+	// The verb's own rebasing, as seen from the root, is projectroot's.
+	got := Complete(Real(), KindRoles, "", []string{"role"})
+	if want := []string{"motd", "vhs"}; !slices.Equal(got, want) {
+		t.Errorf("from roles/: got %q, want %q (a file is no role)", got, want)
+	}
+}

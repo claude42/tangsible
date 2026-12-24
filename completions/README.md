@@ -40,6 +40,9 @@ the scripts stay thin:
 - From a subdirectory of a project, both look at the project: the nearest
   directory above with an `ansible.cfg`, as the verb itself does (`--here` or
   `TANGSIBLE_HERE=1` keeps the current one).
+- **Roles** (`role`, `test`) are the subdirectories of the project's `roles`,
+  then those of `ANSIBLE_ROLES_PATH`, else ansible's default role directories.
+  `roles_path` in `ansible.cfg` is not read.
 - **Tags** come from a static scan of the playbook (the typed one, else the
   default playbook), no ansible run: about 0.3 s for a project of 50 roles.
   Tags only a dynamic include defines are not found.

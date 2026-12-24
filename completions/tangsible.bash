@@ -146,27 +146,13 @@ _tangsible_ymlfiles()
 	compopt -o filenames 2>/dev/null
 }
 
-# Role names tangsible could plausibly mean for "tangsible role <name>" -
-# a subdirectory name under ./roles, $ANSIBLE_ROLES_PATH if set, else
-# ansible's built-in defaults (~/.ansible/roles, /usr/share/ansible/roles,
-# /etc/ansible/roles). A roles_path in ansible.cfg isn't consulted: asking
-# ansible-config on every <TAB> is too slow.
+# Role names tangsible could plausibly mean for "tangsible role <name>": asked
+# of tangsible's own `__complete` (internal/complete), which looks at the
+# project's roles directory wherever the user stands, then at
+# $ANSIBLE_ROLES_PATH, else ansible's built-in defaults.
 _tangsible_roles()
 {
-	local d name dirs
-	if [ -n "$ANSIBLE_ROLES_PATH" ]; then
-		IFS=: read -ra dirs <<< "$ANSIBLE_ROLES_PATH"
-	else
-		dirs=(~/.ansible/roles /usr/share/ansible/roles /etc/ansible/roles)
-	fi
-	for d in roles "${dirs[@]}"; do
-		[ -d "$d" ] || continue
-		for name in "$d"/*/; do
-			[ -d "$name" ] || continue
-			name=${name%/}
-			printf '%s\n' "${name##*/}"
-		done
-	done | sort -u
+	"${COMP_WORDS[0]}" __complete roles "" -- "${COMP_WORDS[@]:1:COMP_CWORD-1}" 2>/dev/null
 }
 
 # Candidates for the value of -t/--tags/--skip-tags (kind "tags": the

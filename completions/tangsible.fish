@@ -27,28 +27,14 @@ complete -c tangsible -f
 # token that *looks* like a flag - the same "close enough" heuristic
 # fish's own bundled git/docker completions rely on for positional
 # tracking, not a real parse of which flags consume a following word.
-function __tangsible_roles --description 'Role names tangsible could plausibly mean'
-	# ./roles, $ANSIBLE_ROLES_PATH if set, else ansible's built-in
-	# defaults. A roles_path in ansible.cfg isn't consulted: asking
-	# ansible-config on every <TAB> is too slow.
-	set -l dirs ~/.ansible/roles /usr/share/ansible/roles /etc/ansible/roles
-	if set -q ANSIBLE_ROLES_PATH; and test -n "$ANSIBLE_ROLES_PATH"
-		set dirs (string split : -- $ANSIBLE_ROLES_PATH)
-	end
-	for d in roles $dirs
-		test -d $d; or continue
-		for r in $d/*/
-			basename $r
-		end
-	end | sort -u
-end
 
-# Values of -t/--tags/--skip-tags (the playbook's tags) and -l/--limit (the
-# inventory's hosts and groups), asked of tangsible itself: the hidden
-# `__complete` subcommand does the lookup (internal/complete) and prints
-# replacements for the current token, so a comma list completes its last item.
-# It answers within ~0.3 s and prints nothing when it cannot (no playbook, a
-# failing inventory, a verb the flag means something else for).
+# Values of -t/--tags/--skip-tags (the playbook's tags), -l/--limit (the
+# inventory's hosts and groups) and the role names of role/test, asked of
+# tangsible itself: the hidden `__complete` subcommand does the lookup
+# (internal/complete) and prints replacements for the current token, so a
+# comma list completes its last item. It answers within ~0.3 s and prints
+# nothing when it cannot (no playbook, a failing inventory, a verb the flag
+# means something else for).
 function __tangsible_values --argument-names kind
 	set -l words (commandline -opc)
 	set -l cmd $words[1]
@@ -101,7 +87,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from revisit; and __fish_is_nth
 
 # role: tangsible role [role_name] [ansible-playbook args...]
 complete -c tangsible -n '__fish_seen_subcommand_from role; and __fish_is_nth_token 2' \
-	-a '(__tangsible_roles)' -d Role
+	-a '(__tangsible_values roles)' -d Role
 
 # template: tangsible template <path to template> [<hostname>] [-e...]
 complete -c tangsible -n '__fish_seen_subcommand_from template; and __fish_is_nth_token 2' \
@@ -251,7 +237,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangs
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role template vault host hosts inventory revisit debug view; or __tangsible_implicit_run' -l here -d 'Stay in this directory instead of moving to the project directory'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l no-dialog -d 'Never show the re-run dialog at startup'
 # test: tangsible test [--plain] [--junit <file>] [--step <step>] [-s <scenario>] [-p <platform>] [-j <jobs>] [molecule test options ...] [<role>]
-complete -c tangsible -n '__fish_seen_subcommand_from test' -a '(__tangsible_roles)' -d Role
+complete -c tangsible -n '__fish_seen_subcommand_from test' -a '(__tangsible_values roles)' -d Role
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l plain -d 'Print a report instead of showing the TUI'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l junit -r -F -d 'Write a JUnit report to this file'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l step -x -a 'test dependency syntax create prepare converge idempotence verify destroy' -d 'Run this Molecule step instead of the whole test'
