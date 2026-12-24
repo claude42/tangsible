@@ -146,7 +146,7 @@ func TestRunLoopSkipAndInterrupt(t *testing.T) {
 	children, _ := os.ReadFile(log + ".child")
 	for _, pid := range strings.Fields(string(children)) {
 		n, _ := strconv.Atoi(pid)
-		if syscall.Kill(n, 0) == nil {
+		if processRuns(n) {
 			t.Errorf("process %d of an interrupted scenario still runs", n)
 			syscall.Kill(n, syscall.SIGKILL)
 		}
@@ -155,6 +155,22 @@ func TestRunLoopSkipAndInterrupt(t *testing.T) {
 	if n := strings.Count(string(calls), "destroy -s slow"); n != 2 {
 		t.Errorf("destroy ran %d times, want 2:\n%s", n, calls)
 	}
+}
+
+// processRuns reports whether pid is alive. A process that was killed but not
+// reaped (a zombie) is not: where PID 1 reaps nothing, as in a CI container
+// that runs "tail -f /dev/null", every killed orphan stays one for good.
+func processRuns(pid int) bool {
+	if syscall.Kill(pid, 0) != nil {
+		return false
+	}
+	if b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat"); err == nil {
+		// "pid (comm) S ...": the state follows the last ')'.
+		if i := strings.LastIndexByte(string(b), ')'); i >= 0 && len(b) > i+2 {
+			return b[i+2] != 'Z'
+		}
+	}
+	return true
 }
 
 func TestPlatformArg(t *testing.T) {

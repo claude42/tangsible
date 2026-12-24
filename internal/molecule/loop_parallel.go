@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"strconv"
 	"sync"
 	"syscall"
@@ -75,10 +76,13 @@ func runLoopParallel(items []Item, rest []string, step string, jobs int, emit fu
 		wg          sync.WaitGroup
 		slots       = make(chan struct{}, max(jobs, 1))
 		out         = &syncWriter{w: stdout}
-		errw        = &syncWriter{w: stderr}
+		errw        = out
 		quit        = make(chan struct{})
 	)
 	defer close(quit)
+	if !sameWriter(stdout, stderr) {
+		errw = &syncWriter{w: stderr}
+	}
 	// A signal goes to every scenario that runs (to skip is, for now, to skip
 	// them all); an interrupt also keeps the rest from starting.
 	go func() {
@@ -193,6 +197,14 @@ func runLoopParallel(items []Item, rest []string, step string, jobs int, emit fu
 		return ExitFailed
 	}
 	return 0
+}
+
+// sameWriter reports whether a and b are one writer (stdout and stderr given
+// as the same buffer): they must then share one lock, or two locks guard one
+// destination.
+func sameWriter(a, b io.Writer) bool {
+	t := reflect.TypeOf(a)
+	return t != nil && t == reflect.TypeOf(b) && t.Comparable() && a == b
 }
 
 // syncWriter makes the writes of several scenarios one at a time.
