@@ -1,5 +1,12 @@
 # Show all variables
 
+Status: **superseded**. The Variables tab of `host`/`hosts`/`inventory`
+(`Variables.md`, `internal/varscrawl`) shows where each variable of a host is
+defined, without running a play, and `run`/`rerun`/`role` get Variables and
+Resolved tabs from the capturing run (`RunDebugConvergence.md`), `debug` from
+the debugger's own pause. The `debug: var: hostvars[...]` idea below was not
+built. Kept for its measurements (the size of `hostvars`).
+
 ## Current situation
 
 We already have the functionality to resolve all variables in a playbook

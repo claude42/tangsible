@@ -76,6 +76,7 @@ var treeHelp = uikit.HelpScreen{
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},
 			{Keys: "Esc", Desc: "Back to the list of previous runs", ID: helpIDRevisit},
+			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
 			{Keys: "q / Ctrl-C", Desc: "Interrupt the run while it's going; quit once it has finished"},
 		}},
 		{Title: "Mouse", Entries: []uikit.HelpEntry{
@@ -130,6 +131,7 @@ var viewTreeHelp = uikit.HelpScreen{
 			{Keys: "r", Desc: "Re-run dialog; confirming it runs the playbook in this session (with the tags and hosts entered)"},
 		}},
 		{Title: "Other", Entries: []uikit.HelpEntry{
+			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
 			{Keys: "q, Ctrl-C", Desc: "Quit"},
 		}},
 	},

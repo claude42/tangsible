@@ -87,7 +87,7 @@ func RunOneGeneration(cmd *exec.Cmd, stdoutCh <-chan StreamItem, stderrLines <-c
 		lastStderr.Store(&childStderr)
 	}
 	recordOutcome(GenerationOutcome{ExitCode: code, WaitErr: waitErr, ChildStderr: childStderr})
-	config.WriteRunStderr(config.TangsibleStatePath, runID, childStderr)
+	writeRunStderr(runID, childStderr)
 	if roleDisplayName != "" {
 		_ = config.FinalizeInvocation(config.TangsibleStatePath, "", roleDisplayName, code, runID)
 	} else {

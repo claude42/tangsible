@@ -81,18 +81,6 @@ func TestEnterProjectRoot(t *testing.T) {
 			t.Errorf("got %q, %q; want no move", args, to)
 		}
 	})
-	t.Run("lint: where you stand is the scope", func(t *testing.T) {
-		rel, _ := filepath.Rel(proj, sub)
-		args, to := Enter(config.VerbLint, nil, sub, home)
-		if to != proj || !reflect.DeepEqual(args, []string{filepath.ToSlash(rel)}) {
-			t.Errorf("no files: got %q, %q; want the directory", args, to)
-		}
-		args, to = Enter(config.VerbLint, []string{"--ee", "img", "a.yml", "../b.yml"}, sub, home)
-		want := []string{"--ee", "img", filepath.Join(rel, "a.yml"), "b.yml"}
-		if to != proj || !reflect.DeepEqual(args, want) {
-			t.Errorf("files: got %q, %q; want %q", args, to, want)
-		}
-	})
 	t.Run("test: the role you stand in stays the role", func(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(sub, "molecule", "default"), 0o755); err != nil {
 			t.Fatal(err)

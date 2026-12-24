@@ -52,6 +52,14 @@ func startCaptureRun(t *testing.T, config, extraArgs string) *tmuxSession {
 
 func startCaptureRunOf(t *testing.T, playbook string, extra map[string]string, config, extraArgs string) *tmuxSession {
 	t.Helper()
+	s, _ := startCaptureRunDir(t, playbook, extra, config, extraArgs)
+	return s
+}
+
+// startCaptureRunDir is startCaptureRunOf that also says the project
+// directory.
+func startCaptureRunDir(t *testing.T, playbook string, extra map[string]string, config, extraArgs string) (*tmuxSession, string) {
+	t.Helper()
 	requireE2ETools(t)
 	pw := filepath.Join(t.TempDir(), "password.txt")
 	if err := os.WriteFile(pw, []byte("pw123\n"), 0o600); err != nil {
@@ -84,7 +92,7 @@ func startCaptureRunOf(t *testing.T, playbook string, extra map[string]string, c
 	s := startTmuxSession(t)
 	s.send(fmt.Sprintf("cd %s && %s %s run site.yml -i inventory.ini --vault-password-file %s %s",
 		shellQuote(workDir), e2eCallbackEnv(t), shellQuote(bin), shellQuote(pw), extraArgs), "Enter")
-	return s
+	return s, workDir
 }
 
 // captureVariablesTab opens the first task's drill-down and tabs to the
@@ -261,5 +269,45 @@ func TestE2E_Run_CaptureVariablesRegisteredInItsOwnTask(t *testing.T) {
 	got := s.waitFor("Name:    prelim_registered", 10*time.Second)
 	if !strings.Contains(got, "Defined: registered") {
 		t.Errorf("the pop-up does not say it is a registered value:\n%s", got)
+	}
+}
+
+// A vaulted value a task prints is in ansible's own output and event stream,
+// but not in the run saved under .tangsible/runs (nor in an export of it).
+func TestE2E_Run_CaptureKeepsVaultedValuesOutOfTheSavedRun(t *testing.T) {
+	requireOrigins(t)
+	const play = `- name: leak play
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: show the token
+      debug:
+        msg: "the token is {{ api_token }}"
+`
+	s, dir := startCaptureRunDir(t, play, nil, "[general]\ncapture_variables = true\n", "")
+	s.waitFor("Playbook completed successfully", 90*time.Second)
+	s.send("q")
+	s.waitFor("$", 10*time.Second)
+
+	runs, _ := filepath.Glob(filepath.Join(dir, ".tangsible", "runs", "*"))
+	if len(runs) == 0 {
+		t.Fatal("no saved run")
+	}
+	var sawPlaceholder bool
+	for _, f := range runs {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "sekrit-token-value") {
+			t.Errorf("%s holds the vaulted value", filepath.Base(f))
+		}
+		if strings.HasSuffix(f, ".jsonl") && strings.Contains(string(data), "<vaulted>") {
+			sawPlaceholder = true
+		}
+	}
+	if !sawPlaceholder {
+		t.Error("the saved event stream has no <vaulted> where the token was printed")
 	}
 }

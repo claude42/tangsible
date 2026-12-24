@@ -110,7 +110,7 @@ _tangsible_flags_for_verb()
 		echo "$_tangsible_ap_flags $_tangsible_ee_flags --here"
 		;;
 	lint)
-		echo "$_tangsible_ee_flags"
+		echo "$_tangsible_ee_flags --here"
 		;;
 	test)
 		echo "--plain --junit --step -j --jobs -s --scenario-name -d --driver-name -p --platform-name --destroy --report --no-report"
@@ -338,7 +338,7 @@ _tangsible()
 		fi
 		;;
 	lint)
-		# tangsible lint [--ee image | --no-ee] [file ...]: any number of
+		# tangsible lint [--ee image | --no-ee] [--here] [file ...]: any number of
 		# YAML files or directories.
 		_tangsible_ymlfiles "$cur"
 		;;

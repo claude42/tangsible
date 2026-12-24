@@ -610,6 +610,7 @@ func captureSnapshot(sess debugrun.Driver) (json.RawMessage, snapshotMeta, bool)
 	if err == nil {
 		vars, mask, origins, parsed := parseSnapshotQuery(raw)
 		if parsed {
+			registerLogSecrets(mask.Secrets) // before the task runs: saved runs never hold them
 			raw = vars
 			meta.mask = mask
 			base, _ := os.Getwd()
@@ -1011,6 +1012,7 @@ func (s *liveSession) debugSubmitRestart() {
 	parsed.SkipTags = strings.TrimSpace(s.rerunFields.skipTagsField.GetText())
 	parsed.Hosts = strings.TrimSpace(s.rerunFields.hostsField.GetText())
 	s.closeDialogs()
+	s.noteFilters(parsed.Tags, parsed.SkipTags, parsed.Hosts)
 	s.debugRestart(parsed.Reassemble())
 }
 

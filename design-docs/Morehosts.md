@@ -1,5 +1,11 @@
 # Concept for more hosts
 
+Status: **built** (`uikit.HostSummaryPlainText`/`HostSummaryColoredText`,
+`internal/uikit/tui_layout.go`): the text summary replaces the colored host
+names when the hosts do not fit or the terminal has no color. The "no color"
+trigger is `NO_COLOR`, the terminal's capability or `[general] color = false`,
+not the `color=false` in `.tangsible` named below.
+
 ## Problem
 
 The way results are displayed right now tangsiable is explicitely geared

@@ -46,8 +46,15 @@ func (s *liveSession) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	if result, handled := s.handleCtrlC(event); handled {
 		return result
 	}
+	if s.sw.line.Open { // the verb-switch command line owns the keyboard while open
+		s.sw.line.HandleKey(event)
+		return nil
+	}
 	if s.help.HandleKey(event) { // design-docs/Help.md - owns the keyboard while open
 		return nil
+	}
+	if result, handled := s.handleSwitchLineOpen(event); handled {
+		return result
 	}
 	if result, handled := s.handlePopupKey(event); handled {
 		return result
@@ -119,6 +126,10 @@ func (s *liveSession) handleKey(event *tcell.EventKey) *tcell.EventKey {
 func (s *liveSession) handleCtrlC(event *tcell.EventKey) (*tcell.EventKey, bool) {
 	if event.Key() != tcell.KeyCtrlC {
 		return nil, false
+	}
+	if s.sw.line.Open { // closes the command line, nothing else
+		s.sw.line.Close()
+		return nil, true
 	}
 	s.closeDialogs()          // harmless no-op if neither dialog is open
 	s.search.closeComposing() // ditto if the tab-search prompt isn't open

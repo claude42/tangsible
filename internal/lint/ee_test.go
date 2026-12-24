@@ -119,7 +119,7 @@ func TestMirrorRecordsLinkTargetsOutsideTheProject(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "p.yml"), []byte("- hosts: all\n  tasks: []\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewMirror(root)
+	m, err := NewMirror(root, "")
 	if err != nil {
 		t.Fatal(err)
 	}

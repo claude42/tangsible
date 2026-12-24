@@ -1,0 +1,161 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package session
+
+import (
+	"strings"
+
+	"github.com/gdamore/tcell/v2"
+
+	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/revisit"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
+	"code.aw.net/claude/tangsible/internal/uikit"
+)
+
+// The command line that switches to another verb (design-docs/SwitchVerb.md):
+// ":" opens it, Enter closes this screen's session and starts the verb typed.
+
+func init() { switchcmd.Checkers[config.VerbRevisit] = revisit.CheckArgs }
+
+// switchState is the live session's part of it.
+type switchState struct {
+	line   uikit.CommandLine
+	engine *switchcmd.Engine
+	// The tags, skip-tags and hosts of the generation now shown, once the
+	// re-run dialog has changed them; chosen says they have.
+	chosen              bool
+	tags, skipTags, lim string
+}
+
+// noteFilters records what the re-run dialog started a generation with.
+func (s *liveSession) noteFilters(tags, skipTags, hosts string) {
+	s.sw.chosen = true
+	s.sw.tags, s.sw.skipTags, s.sw.lim = tags, skipTags, hosts
+}
+
+// switchPrev is the command this screen amounts to: what it was started with,
+// as the user changed it since (design-docs/SwitchVerb.md, "What step 2 offers").
+func (s *liveSession) switchPrev() switchcmd.Command {
+	start := switchcmd.Started
+	if s.revisitActive || start.Verb == config.VerbRevisit {
+		return start
+	}
+	tags, skip, lim := s.initialTags, s.initialSkipTags, s.initialHosts
+	if s.sw.chosen {
+		tags, skip, lim = s.sw.tags, s.sw.skipTags, s.sw.lim
+	}
+	// The role or playbook is offered only if it was typed: a default the
+	// user never entered (site.yml, the last run's playbook, the role of the
+	// directory) is not suggested.
+	var args []string
+	if _, _, typed := config.SplitPlaybookArgsAmongOptions(start.Args); typed {
+		switch {
+		case s.targetRole != "":
+			args = append(args, s.targetRole)
+		case s.targetPlaybook != "":
+			args = append(args, s.targetPlaybook)
+		}
+	}
+	// Tangsible's own options come from the command line; the rest of the
+	// ansible-playbook options are the ones the current generation carries.
+	opts, _ := config.SplitOptions(start.Args)
+	for _, o := range opts {
+		switch k := optionKind(o[0]); k {
+		case "play", "rerun", "ee":
+			args = append(args, o...)
+		}
+	}
+	args = append(args, s.passthroughArgs...)
+	for _, f := range []struct{ flag, val string }{{"-t", tags}, {"--skip-tags", skip}, {"-l", lim}} {
+		if f.val != "" {
+			args = append(args, f.flag, f.val)
+		}
+	}
+	return switchcmd.Command{Verb: start.Verb, Args: args, Here: start.Here}
+}
+
+// optionKind names the kind of one of tangsible's own options: "play"
+// (--start-at-play), "rerun" (--only-failed and the like), "ee" (--ee,
+// --no-ee); "" for anything else.
+func optionKind(flag string) string {
+	name, _, _ := strings.Cut(flag, "=")
+	switch name {
+	case "--start-at-play":
+		return "play"
+	case "--only-failed", "--only-unreachable", "--resume-where-failed":
+		return "rerun"
+	case "--ee", "--no-ee":
+		return "ee"
+	}
+	return ""
+}
+
+// initSwitchLine wires the command line's completion and its Enter.
+func (s *liveSession) initSwitchLine() {
+	s.sw.line.Complete = func(line string) ([]string, string) {
+		if s.sw.engine == nil {
+			return nil, ""
+		}
+		r := s.sw.engine.Complete(line)
+		return r.Items, r.Ghost
+	}
+	s.sw.line.Run = s.runSwitch
+}
+
+// canOpenSwitchLine says whether ":" may open the command line now: nothing
+// runs, no dialog or text input is open.
+func (s *liveSession) canOpenSwitchLine() bool {
+	switch {
+	case s.quitting.Load(), !s.processDone.Load():
+		return false
+	case s.popup.Open, s.searchDialogOpen, s.rerunDialogOpen, s.filterDialogOpen:
+		return false
+	case s.search.composing, s.stdout.search.composing:
+		return false
+	case s.watch.open:
+		return false
+	}
+	return true
+}
+
+// handleSwitchLineOpen: ":" opens the command line where no text input has the
+// focus; while it is open handleKey hands it every key before anything else.
+func (s *liveSession) handleSwitchLineOpen(event *tcell.EventKey) (*tcell.EventKey, bool) {
+	if event.Key() == tcell.KeyRune && event.Rune() == ':' && s.canOpenSwitchLine() {
+		s.sw.engine = switchcmd.NewEngine(s.switchPrev(), switchcmd.RealDeps())
+		s.sw.engine.Prefetch()
+		s.sw.line.Show()
+		return nil, true
+	}
+	return nil, false
+}
+
+// runSwitch is Enter in the command line: refuse what cannot work, else ask
+// Main to start the verb typed and close this screen the normal way; Main
+// undoes the session and replaces the process (switchcmd.Perform).
+func (s *liveSession) runSwitch(line string) error {
+	if strings.TrimSpace(line) == "" {
+		return nil
+	}
+	c, err := switchcmd.Check(line)
+	if err != nil {
+		return err
+	}
+	switchcmd.Request(c)
+	s.quitting.Store(true) // before Stop() - see main.go's race note
+	s.app.Stop()
+	return nil
+}

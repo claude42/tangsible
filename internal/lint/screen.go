@@ -40,11 +40,18 @@ import (
 // RunLintVerb implements "tangsible lint [file ...]": the YAML files of the
 // current directory (or only the named ones) in a tree, marked with what
 // ansible-lint found (design-docs/Linting.md). It returns the exit code.
-func RunLintVerb(args []string) int {
-	cwd, err := os.Getwd()
+// start is the directory it was started in when the caller moved to the
+// project root first ("" when it did not): that directory is what is linted,
+// the working directory is the project.
+func RunLintVerb(args []string, start string) int {
+	project, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
 		return 1
+	}
+	cwd := project
+	if start != "" {
+		cwd = start
 	}
 	const usage = "usage: tangsible lint [--ee image | --no-ee] [file or directory ...]"
 	o, args, err := config.ExtractEEFlags(args)
@@ -76,7 +83,7 @@ func RunLintVerb(args []string) int {
 	if !hasGit {
 		config.QueueWarning("tangsible: lint: " + image + " has no git: ansible-lint then lints files that git ignores")
 	}
-	runLintTUI(cwd, named, dirs, cfg.Lint.Fix, image, rep, config.NotifyPlaybookFinishedKind(cfg))
+	runLintTUI(cwd, project, named, dirs, cfg.Lint.Fix, image, rep, config.NotifyPlaybookFinishedKind(cfg))
 	return 0
 }
 
@@ -133,11 +140,17 @@ func underAny(path string, dirs []string) bool {
 // is the [lint] fix setting (nil when unset); image is the execution
 // environment ansible-lint runs in ("" on the host); rep reports to herdr
 // (nil outside it) and notify is the notification sent once when the first
-// result, fix check included, is there.
-func runLintTUI(cwd string, named, dirs []string, fixSetting []string, image string, rep *herdr.Reporter, notify config.NotificationKind) {
+// result, fix check included, is there. cwd is what the tree shows; project is
+// the project directory it lies in (cwd itself when there is none, or --here):
+// ansible-lint runs there, with cwd as its scope.
+func runLintTUI(cwd, project string, named, dirs []string, fixSetting []string, image string, rep *herdr.Reporter, notify config.NotificationKind) {
 	defer rep.Close(true)
 	app := tview.NewApplication()
 	app.EnableMouse(true)
+	scope := "."
+	if r, err := filepath.Rel(project, cwd); err == nil {
+		scope = filepath.ToSlash(r)
+	}
 
 	list := uikit.NewTreeList()
 	header := uikit.NewBar("")
@@ -221,6 +234,9 @@ func runLintTUI(cwd string, named, dirs []string, fixSetting []string, image str
 			}
 			if image != "" {
 				s += "  EE: " + image
+			}
+			if project != cwd {
+				s += "  (project: " + filepath.Base(project) + ")"
 			}
 			setHeader(s)
 		}
@@ -799,7 +815,7 @@ func runLintTUI(cwd string, named, dirs []string, fixSetting []string, image str
 		var m *Mirror
 		if image == "" && !Available() {
 			err = ErrNotFound
-		} else if m, err = NewMirror(cwd); err == nil {
+		} else if m, err = NewMirror(project, scope); err == nil {
 			if image != "" {
 				m.UseImage(image)
 			}
@@ -812,7 +828,7 @@ func runLintTUI(cwd string, named, dirs []string, fixSetting []string, image str
 				if len(dirs) > 0 {
 					// Only what was asked for: the files below the directories and
 					// the files named; ansible-lint applies the project's excludes.
-					scope := append(append([]string{}, dirs...), named...)
+					targets := append(append([]string{}, dirs...), named...)
 					var keep []string
 					for _, f := range found {
 						if underAny(f, dirs) || slices.Contains(named, f) {
@@ -820,7 +836,7 @@ func runLintTUI(cwd string, named, dirs []string, fixSetting []string, image str
 						}
 					}
 					found = keep
-					res, err = Run(ctx, m, scope)
+					res, err = Run(ctx, m, targets)
 				} else {
 					res, err = Run(ctx, m, nil)
 				}

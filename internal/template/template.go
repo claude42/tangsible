@@ -46,6 +46,8 @@ import (
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/runner"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
+	"code.aw.net/claude/tangsible/internal/switchline"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -1038,6 +1040,13 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 							AddItem(tview.NewBox(), 1, 0, false), 1, 0, false).
 		AddItem(tview.NewBox(), 1, 0, false) // bottom margin
 
+	sl := switchline.New(switchline.Config{
+		Prev:    func() switchcmd.Command { return switchcmd.Started },
+		Allowed: func() bool { return !hostDialogOpen && !searchBar.IsComposing() },
+		Stop:    app.Stop,
+	})
+	app.SetAfterDrawFunc(sl.Draw)
+
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if hostDialogOpen {
 			// Modal like the main app's own search dialog: every key but
@@ -1057,6 +1066,9 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		// shallow enough - a direct sibling page of the root Pages - not
 		// to need it; searchBar's own prompt sits one Flex layer deeper).
 		if help.HandleKey(event) {
+			return nil
+		}
+		if sl.HandleKey(event) { // ":" - switch to another verb
 			return nil
 		}
 		if page.HandleComposing(event) {

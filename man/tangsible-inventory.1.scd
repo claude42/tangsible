@@ -57,6 +57,9 @@ be used.
 	Jump to the next / previous host, or the next / previous search match if
 	a search is active.
 
+*:*
+	Switch to another verb (see *tangsible*(1)).
+
 *q / Ctrl-C*
 	Quit.
 

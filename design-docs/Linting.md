@@ -196,6 +196,28 @@ whole tree is copied, not only the YAML files.
   directory, removed as a whole afterwards (also on a signal). The user's
   `.ansible-lint` (or `.config/ansible-lint.yml`, `.config/ansible-lint.yaml`)
   is part of it, so `exclude_paths`, `skip_list` and the other rules apply.
+* **Scope and project root.** The copy is the *project* (the nearest
+  directory with an `ansible.cfg`, `ProjectRoot.md`), not the directory you
+  stand in; the tree and the run are of that directory, the *scope*.
+  ansible-lint runs at the top of the copy with the scope as its argument (or
+  the named files, prefixed with it), exactly as a run from the project root
+  would, so the project's configuration means what it says. Its paths come back
+  relative to the project and are translated to be relative to the scope
+  (`Mirror.scopeArgs`, `scopeResult`; a finding outside the scope keeps a
+  `../` path, the log keeps only what is inside). The header says
+  `(project: name)` when the two differ. `session.Main` changes into the
+  project root before the configuration is read (`RunLintVerb`'s `start` is
+  where it came from), so tangsible's own settings are the project's too: a
+  `[lint] image` in the project's `.tangsible/config.toml` applies from a
+  subdirectory (without it the host's ansible-lint ran, which does not have
+  the image's collections). `--here` / `TANGSIBLE_HERE` make the
+  directory its own project, as before. Why not run ansible-lint inside the
+  scope: with the copy's top *there*, a config found above has paths that no
+  longer fit - the project's `exclude_paths: roles/*/tests/` stopped matching
+  from `roles/web`, so `tests/test.yml` (`roles: - roles/web`, a path from the
+  root) was linted and failed. ansible-lint itself behaves the same when run
+  in the role directory: the project root is not enough, the run must start
+  there.
 * **`write_list` is removed from the copied config**, for both runs. A
   `write_list` in the project is never what a tangsible run does.
 * Run 1, the lint run of today (`--offline -f json -vv`), reports every
@@ -366,15 +388,14 @@ copy can be read afterwards.
 
 * **`write_list` changes files.** With the key in the project's
   `.ansible-lint`, the lint run of today rewrites the user's files. The
-  scratch copy (above) fixes that; `lint` is not released, so there is no
-  stopgap.
+  scratch copy (above) fixes that.
 * **ansible-lint litters.** It creates `.ansible/` (empty `roles`,
   `collections`, `modules`, `.lock`) in the project directory it detects. It
   runs in the scratch copy, so the litter goes with the copy.
   `AnsibleInternals.md`.
 * **Execution environments.** ansible-lint runs on the host (an EE rarely
   has it), so its ansible-core can differ from the one a run uses. Running it
-  in an image of the user's own is designed, not built (above).
+  in an image of the user's own is built (`[lint] image`, `--ee`; above).
 * **Noise.** ansible-lint is chatty (casing, FQCN, formatting). Its own
   config (`.ansible-lint`: profile, `skip_list`, `warn_list`) is the knob;
   tangsible adds none.

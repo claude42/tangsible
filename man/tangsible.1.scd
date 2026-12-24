@@ -77,7 +77,7 @@ The verb *run* is optional: an invocation whose first argument is not a verb is 
 # PROJECT DIRECTORY
 
 Every verb except *ee*, *version* and *help* runs from the project
-directory: the nearest directory, starting at the current one and going up,
+directory (*lint* only reads its settings there and shows the current directory): the nearest directory, starting at the current one and going up,
 that has an *ansible.cfg*. A world-writable directory never counts, and neither
 does your home directory or anything above it. Without an *ansible.cfg* above,
 nothing changes. Paths you type are taken from where you typed them. *--here*,
@@ -202,6 +202,18 @@ image per invocation; see *tangsible-run*(1). Keys:
 
 *.tangsible/config.toml*
 	Project-local, user settings.
+
+# SWITCHING VERBS
+
+*:* in a screen opens a command line at the bottom: type another verb and press
+Enter to leave the screen and start that verb. The line completes as you type:
+a list of the verbs, then, after the verb, a dimmed suggestion made of the
+playbook and options of the current screen, which Tab accepts. In a list, Enter
+takes the highlighted entry. Otherwise Enter starts the verb as if it had been
+typed in the shell. *:q* quits tangsible. Esc closes the line. In a text field, *:* is just a colon.
+
+It works in *run*, *rerun*, *role*, *debug*, *view*, *revisit*, *template*,
+*host*, *hosts* and *inventory*, once nothing is running.
 
 # EXIT STATUS
 

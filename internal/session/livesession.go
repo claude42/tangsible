@@ -381,6 +381,9 @@ type liveSession struct {
 	// screen is the tcell screen NewLiveTUI created (nil if that failed);
 	// varPopup reads clicked words back from its cells.
 	screen tcell.Screen
+
+	// sw is the command line that switches to another verb (livesession_switch.go).
+	sw switchState
 	// popup is the click pop-up of the Task definition tab
 	// (livesession_popup.go); zero value = closed.
 	popup infoPopup

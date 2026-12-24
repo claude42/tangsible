@@ -47,33 +47,7 @@ var projectVerbs = map[config.Verb]func(args []string, cwd, root string) []strin
 	config.VerbHost:      positionalPaths(1), // the host is the first; the playbook the second
 	config.VerbHosts:     positionalPaths(0), // the playbook
 	config.VerbInventory: positionalPaths(0),
-	config.VerbLint:      lintPaths,
 	config.VerbTest:      testPaths,
-}
-
-// lintPaths rebases lint's files and directories. Where the user stands is the
-// scope of the lint, so with none named the directory itself is the one:
-// tangsible lint in roles/foo lints that role, run from the project root.
-func lintPaths(args []string, cwd, root string) []string {
-	out := make([]string, 0, len(args)+1)
-	named := false
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a == "--ee" && i+1 < len(args): // its value is an image
-			out = append(out, a, args[i+1])
-			i++
-		case strings.HasPrefix(a, "-"):
-			out = append(out, a)
-		default:
-			named = true
-			out = append(out, config.RebaseTyped(a, cwd, root))
-		}
-	}
-	if !named {
-		out = append(out, config.RebaseTyped(".", cwd, root))
-	}
-	return out
 }
 
 // testPaths rebases test's role and its --junit file. The role you stand in
@@ -196,12 +170,13 @@ func Moves(v config.Verb) bool {
 	return ok
 }
 
-// Names lists the verbs --here is for, for its usage error: role
-// and the verbs of projectVerbs, in the order of the usage text.
+// Names lists the verbs --here is for, for its usage error: role, lint
+// (which stays in its directory but takes its settings from the project) and
+// the verbs of projectVerbs, in the order of the usage text.
 func Names() string {
 	var names []string
-	for _, v := range []config.Verb{config.VerbRun, config.VerbRerun, config.VerbRole, config.VerbDebug, config.VerbView, config.VerbTemplate, config.VerbVault, config.VerbHost, config.VerbHosts, config.VerbInventory, config.VerbRevisit} {
-		if v == config.VerbRole || Moves(v) {
+	for _, v := range []config.Verb{config.VerbRun, config.VerbRerun, config.VerbRole, config.VerbDebug, config.VerbView, config.VerbTemplate, config.VerbVault, config.VerbHost, config.VerbHosts, config.VerbInventory, config.VerbRevisit, config.VerbLint} {
+		if v == config.VerbRole || v == config.VerbLint || Moves(v) {
 			names = append(names, string(v))
 		}
 	}

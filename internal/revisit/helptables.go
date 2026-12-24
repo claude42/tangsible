@@ -26,9 +26,9 @@ func runListBar(allowRerun, nested bool) string {
 	case nested:
 		return " ?: help  enter: compare  esc: back "
 	case allowRerun:
-		return " ?: help  enter: open  r: re-run  R: rename  P: pin  E: export  del: delete  q: quit "
+		return " ?: help  enter: open  r: re-run  R: rename  P: pin  E: export  del: delete  :: switch  q: quit "
 	}
-	return " ?: help  enter: open  q: quit "
+	return " ?: help  enter: open  :: switch  q: quit "
 }
 
 const (
@@ -76,6 +76,7 @@ var runListHelp = uikit.HelpScreen{
 		}},
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},
+			{Keys: ":", Desc: "Switch to another verb (not while comparing two runs)"},
 			{Keys: "q / Ctrl-C", Desc: "Quit", ID: runListIDQuit},
 			{Keys: "Esc / q", Desc: "Back to the tree", ID: runListIDBack},
 		}},

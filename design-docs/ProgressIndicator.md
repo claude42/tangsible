@@ -38,7 +38,7 @@ while the process still runs (the prediction's blind spots, below, would
 otherwise show a full bar that keeps going); normal with the percentage;
 paused at a debug breakpoint; error (kept) after a genuine failure; cleared
 after a clean finish, an interrupt, and on exit (`RunWithTitleStack`, only if
-a bar was shown). Not cleared on SIGTERM/SIGHUP - the TUI has no handler.
+a bar was shown). Also cleared on SIGTERM/SIGHUP: the signal stops the TUI, and the deferred clear in `RunWithTitleStack` runs.
 
 ## Situation
 

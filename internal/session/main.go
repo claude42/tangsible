@@ -45,8 +45,10 @@ import (
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/projectroot"
 	"code.aw.net/claude/tangsible/internal/revisit"
+	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/template"
 	"code.aw.net/claude/tangsible/internal/termbg"
 	"code.aw.net/claude/tangsible/internal/tuiconfig"
@@ -92,7 +94,7 @@ func Main(build BuildInfo) {
 	// --here / TANGSIBLE_HERE: stay in this directory (design-docs/ProjectRoot.md).
 	here := config.HereFromEnv()
 	if rest, saw := config.ExtractHereFlag(args); saw {
-		if v != config.VerbRole && !projectroot.Moves(v) {
+		if v != config.VerbRole && v != config.VerbLint && !projectroot.Moves(v) {
 			fmt.Fprintf(os.Stderr, "tangsible: --here is only supported for %s\n", projectroot.Names())
 			os.Exit(2)
 		}
@@ -122,6 +124,22 @@ func Main(build BuildInfo) {
 		args, roleStartInfo = newArgs, start
 	}
 
+	// lint lints the directory it is started in but, like the others, reads
+	// the project's configuration (its image, ansible.cfg): it moves to the
+	// project root and remembers where it came from (design-docs/Linting.md).
+	lintStart := ""
+	if v == config.VerbLint && !here {
+		cwd := mustGetwd()
+		if root, ok := rolepath.ProjectRoot(cwd, userHome()); ok && root != cwd {
+			if err := os.Chdir(root); err != nil {
+				fmt.Fprintf(os.Stderr, "tangsible: cannot change to %s: %v\n", root, err)
+				os.Exit(1)
+			}
+			os.Setenv("PWD", root)
+			lintStart = cwd
+		}
+	}
+
 	// The other verbs that run from the project root (design-docs/
 	// ProjectRoot.md) move the same way, with their own path arguments.
 	if newArgs, root := projectroot.Enter(v, args, mustGetwd(), userHome()); root != "" && !here {
@@ -136,6 +154,8 @@ func Main(build BuildInfo) {
 		revisit.ProjectNote = projectNote(root)
 		liveProjectNote = projectNote(root)
 	}
+
+	switchcmd.Started = switchcmd.Command{Verb: v, Args: args, Here: here}
 
 	// Every verb below except revisit/vault/version/lint ends up asking
 	// ansible-config (roles path, callbacks_enabled) before its first frame
@@ -270,25 +290,25 @@ func Main(build BuildInfo) {
 		applyColors()
 		code := template.RunTemplateVerb(args)
 		printStartupWarnings()
-		os.Exit(code)
+		finish(code)
 	}
 	if v == config.VerbHost {
 		applyColors()
 		code := host.RunHostVerb(args)
 		printStartupWarnings()
-		os.Exit(code)
+		finish(code)
 	}
 	if v == config.VerbHosts {
 		applyColors()
 		code := host.RunHostsVerb(args)
 		printStartupWarnings()
-		os.Exit(code)
+		finish(code)
 	}
 	if v == config.VerbInventory {
 		applyColors()
 		code := host.RunInventoryVerb(args)
 		printStartupWarnings()
-		os.Exit(code)
+		finish(code)
 	}
 	if v == config.VerbRevisit {
 		applyColors()
@@ -298,11 +318,11 @@ func Main(build BuildInfo) {
 		runner.SetExecutionEnvironment(config.ResolveEE(config.MergedSettingsConfig(), config.EEOverride{}))
 		code := revisit.RunRevisitVerb(args, NewLiveTUI)
 		printStartupWarnings()
-		os.Exit(code)
+		finish(code)
 	}
 	if v == config.VerbLint {
 		applyColors()
-		code := lint.RunLintVerb(args)
+		code := lint.RunLintVerb(args, lintStart)
 		printStartupWarnings()
 		os.Exit(code)
 	}
@@ -322,6 +342,7 @@ func Main(build BuildInfo) {
 	// through exitCleanly, which runs it explicitly first.
 	cleanups := &cleanupSet{}
 	defer cleanups.run()
+	switchcmd.AtSwitch(cleanups.run) // a switch of verb execs: nothing deferred runs
 	exitCleanly := func(code int) {
 		cleanups.run()
 		os.Exit(code)
@@ -685,6 +706,12 @@ func Main(build BuildInfo) {
 	// print immediately back where ApplyColorConfig ran.
 	printStartupWarnings()
 
+	// The command line switched to another verb: the screen is closed, so
+	// undo this session and start it (design-docs/SwitchVerb.md).
+	if c, ok := switchcmd.Requested(); ok && !c.Quit {
+		finish(0)
+	}
+
 	outcomesMu.Lock()
 	all := outcomes
 	outcomesMu.Unlock()
@@ -774,6 +801,19 @@ func Main(build BuildInfo) {
 	// unreachable" run (exit 4 with independently-observed evidence) falls
 	// through to a normal return (implicit exit code 0) - neither is a
 	// failure of Tangsible or of the playbook itself.
+}
+
+// finish ends the process with code, unless a screen asked to switch to another
+// verb: then it is replaced by that (switchcmd.Perform). A switch that cannot be
+// done says why and ends with 1.
+func finish(code int) {
+	if c, ok := switchcmd.Requested(); ok && !c.Quit {
+		if err := switchcmd.Perform(c); err != nil {
+			fmt.Fprintf(os.Stderr, "tangsible: cannot switch to %s: %v\n", c.Verb, err)
+			code = 1
+		}
+	}
+	os.Exit(code)
 }
 
 func mustGetwd() string {

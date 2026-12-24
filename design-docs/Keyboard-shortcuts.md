@@ -27,6 +27,22 @@ one shared translation (`uikit.TranslateNavAlias`). Until 2026-10-03 only
 the live session had the full set; the standalone views (host/hosts,
 template, diff, the run list) each wired just a few of them by hand.
 
+## Switching verbs (`:`)
+
+`:` opens a one-line command line at the bottom of the screen in `run`/`rerun`/
+`role`/`debug`/`view` (once nothing runs), `revisit`'s list, `template`, `host`,
+`hosts` and `inventory` (`design-docs/SwitchVerb.md`). Not while a text input has the focus
+(there `:` is a colon) or a dialog is open.
+
+- type: the verbs, narrowing; after a verb a dimmed suggestion
+- **Tab** (or **→** / **End** / **Ctrl-F** at the end of the text): take the
+  suggestion or the highlighted verb
+- **Enter** on a drop-down also takes the highlighted entry
+- **↑ / ↓**: in the drop-down, else the commands entered before
+- **Enter**: run what is typed (not the suggestion), after the verb; an error stays in the line
+- **`q`**, **`q!`** (after `:`): quit tangsible
+- **Esc**, **Ctrl-C**, **Backspace** on an empty line: close; **←/→**, **Home/End**, **Ctrl-A/E/U/K/W**: edit
+
 ## In the main tree view
 
 * Cursor up / down - move cursor up / down (stop autoscrolling if necessary)

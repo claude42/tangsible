@@ -567,6 +567,12 @@ What is not built, with what is known about each, so it can be picked up later.
   view the file page is the main content and gets only 79 columns up to a
   terminal width of 160. A per-screen rule is possible.
 
+- **The verb switch (`:`) and `test`.** `switchcmd` offers neither `test` as a
+  target nor a test screen as a source (`lint` is the same, "for now"), so `:`
+  does nothing in a test session and `:test` is not a verb to type. A source
+  needs the screen's arguments to carry over (`-s`, `-p`, `-j`, the role); a
+  target needs `test` in `offered` and a check of its operands.
+
 ### Later
 
 Docker and other drivers, `tox-ansible` integration (`tox` was put off: to be

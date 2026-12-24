@@ -1,5 +1,10 @@
 # Idea: split up the current .tangsible
 
+Status: **built**, in a slightly different shape: the user's settings are
+`.tangsible/config.toml` (never written by tangsible) and the state, including
+the history, is `.tangsible/state.toml`. Kept as the record of the idea; the
+file names below are the first proposal.
+
 ## Current situation
 
 .tangsible contains both configuration directives (like default_tree_state)

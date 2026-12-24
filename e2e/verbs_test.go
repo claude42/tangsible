@@ -121,7 +121,7 @@ func TestE2E_Template_HereStaysInTheDirectory(t *testing.T) {
 
 func TestE2E_Here_IsAnErrorForAVerbThatDoesNotMove(t *testing.T) {
 	bin := buildE2EBinary(t)
-	out, err := exec.Command(bin, "lint", "--here").CombinedOutput()
+	out, err := exec.Command(bin, "version", "--here").CombinedOutput()
 	ee, ok := err.(*exec.ExitError)
 	if !ok || ee.ExitCode() != 2 || !strings.Contains(string(out), "--here is only supported for") {
 		t.Errorf("got %v, %q; want exit 2 and the usage error", err, out)

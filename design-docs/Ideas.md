@@ -78,14 +78,14 @@ immediately implemented.
 
 Wild stuff
 
-* Debugging on EEs
 * Presets
-* Loops
 * In the Variables tab, use V to show the contents of a vaulted variable
   (copying is decided, see Variables.md "Copy")
 * Idempotence check
-* Lint integration (tangsible view --lint) -> sets markers in tree view
-* Watch dicts and lists
+* Implement a command line (":" shortcut)
+* Home screen
+* Show / edit all files or a role
+
 
 https://chatgpt.com/share/6b0b16af-97a8-83eb-b1f2-f3ebc36cd1a5
 
@@ -95,6 +95,10 @@ not so wild
 * o output in debugger / drill down
 * TUI for other ee commands
 * --notui for run
+* ee init - what about requirements.txt and bindep.txt
+
+* tangsible host shows also vars from defaults/main.yml and vars/main.yml -
+  that's confusing
 
 
 ------

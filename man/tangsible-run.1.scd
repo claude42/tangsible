@@ -83,6 +83,9 @@ Options may also come before the playbook, as in *tangsible run --ee* _image_ *s
 *Esc*
 	Close dialog or host's full results.
 
+*:*
+	Switch to another verb (see *tangsible*(1)).
+
 *q / Ctrl-C*
 	While the playbook is still running, interrupt it (forwarded as *SIGINT*, exactly as pressing Ctrl-C on a plain *ansible-playbook* invocation would). Once it has finished, quit.
 

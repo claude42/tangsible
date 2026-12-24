@@ -4,9 +4,11 @@
 
 ### Added
 
+- Pressing `:` in a screen now opens a command line to switch to another verb, taking the options along, and `:q` quits
+- `tangsible lint` now lints with the project's configuration when started below the project directory
 - `tangsible test` runs a role's Molecule test and shows the stages as a tree with the verify tasks, failures and a summary
 - `tangsible role` tests a role with Molecule: `t` runs a single step, `T` the whole test
-- `tangsible role` lints a role with `l`, and `tangsible lint` accepts a directory and runs from the project root
+- `tangsible role` lints a role with `l`, and `tangsible lint` accepts a directory
 - `tangsible test` now counts every task of `verify.yml` as a check, in the summary, the plain report and the JUnit report
 - `tangsible test -j` runs several scenarios at once, and `S` skips the scenario under the cursor
 - `tangsible test` of a single role now runs all its scenarios unless `-s` names one
@@ -27,6 +29,7 @@
 
 ### Changed
 
+- `tangsible revisit` now stops with an error on options it does not use, such as `-i`
 - `tangsible role` now exits with an error when the role is not found
 - The trees of `tangsible lint` and `tangsible inventory` now show open and closed directories with a chevron
 - Tabs that are too wide for the screen now scroll
@@ -34,6 +37,9 @@
 - The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run
 - The re-run dialog of `tangsible role` no longer offers "Start with play"
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
+- `tangsible lint` no longer reports an error when a fix removes every finding of a file
+- Vaulted values are now masked in saved runs and their exports
+- `tangsible lint` started below the project directory now uses the project's tangsible settings, such as its image
 
 ## [0.7.0] - 2026-12-13
 

@@ -42,6 +42,8 @@ import (
 	"code.aw.net/claude/tangsible/internal/role"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/source"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
+	"code.aw.net/claude/tangsible/internal/switchline"
 	"code.aw.net/claude/tangsible/internal/tuiconfig"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
@@ -70,6 +72,10 @@ var ProjectNote string
 // newLiveTUI is main.go's own tui.NewLiveTUI - see NewLiveTUIFunc's own
 // doc comment for why this is injected rather than called directly.
 func RunRevisitVerb(args []string, newLiveTUI NewLiveTUIFunc) int {
+	if err := CheckArgs(args); err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		return 2
+	}
 	// "tangsible revisit <export file>": open a shared run straight into its
 	// tree - no list, nothing recorded in history.
 	if target, _, explicit := config.SplitPlaybookArgsAmongOptions(args); explicit && IsExportFile(target) {
@@ -114,6 +120,9 @@ func RunRevisitVerb(args []string, newLiveTUI NewLiveTUIFunc) int {
 		}
 		lastRunID = selected.RunID
 		OpenRevisitEntry(selected, newLiveTUI, rerun)
+		if _, asked := switchcmd.Requested(); asked {
+			return 0 // the screen asked to switch to another verb (session.Main starts it)
+		}
 	}
 }
 
@@ -575,6 +584,18 @@ func RunRevisitListTUI(entries []RevisitEntry, initialRunID, purpose string, all
 		rebuildRows()
 	}
 
+	// The list of "tangsible revisit" itself switches to other verbs; the one
+	// inside a diff does not.
+	var sl *switchline.Line
+	if allowRerun && !nested {
+		sl = switchline.New(switchline.Config{
+			Prev:    func() switchcmd.Command { return switchcmd.Started },
+			Allowed: func() bool { return !deleteOpen && !exportOpen && !renameOpen },
+			Stop:    app.Stop,
+		})
+		app.SetAfterDrawFunc(sl.Draw)
+	}
+
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if deleteOpen {
 			switch {
@@ -600,6 +621,9 @@ func RunRevisitListTUI(entries []RevisitEntry, initialRunID, purpose string, all
 			return event
 		}
 		if help.HandleKey(event) {
+			return nil
+		}
+		if sl != nil && sl.HandleKey(event) { // ":" - switch to another verb
 			return nil
 		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G

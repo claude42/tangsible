@@ -232,7 +232,11 @@ marks a capturing run on screen.
   snapshot (the later one wins); a role's task is found under ansible's
   `role : task` name (e2e `Run_CaptureVariablesForARoleTask`).
 
-## Alternative idea, not part of the plan above: Variables without hooks
+## Alternative idea, not taken: Variables without hooks
+
+Status: not built. The capturing run (above) gives `run`/`rerun`/`role` the
+Variables and Resolved tabs; this remains the idea for a fallback where the
+hooks are unavailable.
 
 **A different approach to the same wish**, with no launcher: build a
 Variables tab for a plain `run` from `varscrawl` plus the run's own events.
@@ -314,7 +318,9 @@ variables; pausing and resuming would still need the hooks.
 - Optional: where the 7-18 ms per stop goes (snapshot, JSON, pipe, Go-side
   cache) and whether it can be cut; matters for many hosts or large
   `task_vars`.
-- Opt-in or default for hooked `run`.
 - State model (item 4).
 - Pausing under `free`.
-- Spike: launcher in a container over FIFOs against one fixture.
+
+Answered: the capturing run is the default (`capture_variables`, on unless
+set to `false`), and the launcher in a container over FIFOs works (see "Debug
+in an EE").

@@ -836,6 +836,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	}
 	s.app.EnableMouse(true)
 	s.app.SetAfterDrawFunc(s.drawPopup)
+	s.initSwitchLine()
 	// Everything else falls out of tview's own defaults once mouse events
 	// are actually turned on (previously never enabled): List's/TextView's
 	// built-in mouse wheel handling already just pans the viewport without

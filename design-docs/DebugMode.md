@@ -10,7 +10,13 @@ well as after it: **`DebugHooks.md` is the current design**. What this log says
 about the UI, the keys, the chrome, the watch explorer, the Resolved tab,
 restart, redo and `q`'s soft stop still holds in spirit; whatever it says about
 the splice, the shadow copy, the REPL, `readUntilPrompt`, `--all-vars`' cost, a
-breakpoint keyed by task name, or `Session` is history.
+breakpoint keyed by task name, or `Session` is history. Everything from the
+"Status" section (line ~2505, "Design decided 2026-09-23, nothing implemented
+yet") on, up to "Known gap: roles outside the project tree", is the
+pre-pivot history: its status lines and open questions are not current. Still
+open from this log: the `[keys]` config section (keys are hardcoded), mouse in
+the watch panel, "Step Out", and redaction of `no_log`/inline `!vault` values
+for `set_fact`/`register`.
 
 ## UI ideas
 
@@ -327,8 +333,10 @@ new chrome colors render distinctly from navy and from each other.
 **Deferred, not done in this pass:**
 - The `[keys]` config section ("Stage 1 decisions" above) - F5/F9/F10
   are hardcoded for now, not yet read from `config.toml`.
-- "Stopped on a task error" (the "UI ideas" section's own "if there's an
-  error" auto-open trigger) isn't actually implemented as its own
+- (Since built: a failure pauses with the result shown, armed or not, in
+  the hook-based design - `debugrun.BreakpointSet`'s `Failed` policy.)
+  "Stopped on a task error" (the "UI ideas" section's own "if there's an
+  error" auto-open trigger) wasn't implemented as its own
   mechanism: `debugrun.BreakpointSet`'s policy (`applyPolicy`) has no
   concept of a task's own outcome at all - a `Pause` carries only a host
   and a task label, never success/failure, which only the jsonl event

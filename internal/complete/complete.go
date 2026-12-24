@@ -244,7 +244,10 @@ var inventoryFlags = map[string]bool{
 
 // inventoryArgs picks from the typed arguments those ansible-inventory
 // understands, in both the `--flag value` and `--flag=value` spellings.
-func inventoryArgs(args []string) []string {
+func inventoryArgs(args []string) []string { return InventoryArgs(args) }
+
+// InventoryArgs is inventoryArgs for other packages (the switch command line).
+func InventoryArgs(args []string) []string {
 	var out []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]

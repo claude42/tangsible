@@ -187,7 +187,7 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible ee push` | Push configured image tags to their registries |
 | `tangsible ee inspect` | Look inside an execution-environment image |
 
-Every command except `ee` runs from the project directory: the nearest directory, starting at the current one and going up, that has an `ansible.cfg`. So `tangsible run ../site.yml` works from any subdirectory, and the project's inventory, settings and history are found. Paths you type are taken from where you stand, and the top bar names the project. Without an `ansible.cfg` above you nothing changes. `--here`, or `TANGSIBLE_HERE=1`, stays in the current directory instead.
+Every command except `ee` runs from the project directory (`lint` only takes its settings from there and still shows the current directory): the nearest directory, starting at the current one and going up, that has an `ansible.cfg`. So `tangsible run ../site.yml` works from any subdirectory, and the project's inventory, settings and history are found. Paths you type are taken from where you stand, and the top bar names the project. Without an `ansible.cfg` above you nothing changes. `--here`, or `TANGSIBLE_HERE=1`, stays in the current directory instead.
 
 ## Run and debug playbooks
 
@@ -251,6 +251,10 @@ Previous runs can be renamed, deleted or exported. Exported files can be re-impo
 ```sh
 tangsible revisit exported-run.txt
 ```
+
+### Switching verbs
+
+Press `:` in a screen to switch to another verb, for example from `view` to `run` or `debug`, or from `template` to `host`. Type the verb, press Tab to take along the playbook and options of the current screen, and Enter to go.
 
 ## Explore hosts and inventories
 
@@ -335,14 +339,14 @@ A variable that is undefined doesn't stop the render: the rest of the template i
 ### Lint a project
 
 ```sh
-tangsible lint [--ee <image> | --no-ee] [<file or directory> ...]
+tangsible lint [--ee <image> | --no-ee] [--here] [<file or directory> ...]
 ```
 
 Shows the YAML files of the project in a tree; started in a subdirectory it shows only that directory. A `✗` marks a file that has `ansible-lint` findings, and a red or yellow chevron a directory with such files. `Enter` opens a file with its findings and its contents; `e` edits it at the selected finding, and the file is linted again when the editor closes. `w` shows only files with findings.
 
 When `ansible-lint --fix` would fix a finding in a file, the file page has a Fix tab with the diff, and `F` applies it. Nothing changes before that. `[lint] fix` in `config.toml` limits what is fixed.
 
-`ansible-lint` must be installed. It runs on the host with the project's own `.ansible-lint` configuration.
+`ansible-lint` must be installed. It runs on the host with the project's own `.ansible-lint` configuration. Started below the project directory, it shows that directory but lints it with the project's configuration.
 
 To run it in an execution environment instead, for a newer `ansible-lint` or the project's collections, set `image` under `[lint]` in `config.toml` or pass `--ee <image>`; `--no-ee` forces the host. The image must contain `ansible-lint` and `git`, and is not the image of `[execution_environment]`, whose other keys still apply. A vault password file or inventory that `ansible.cfg` names outside the project is made available to it.
 

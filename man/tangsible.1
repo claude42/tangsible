@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible" "1" "2026-12-22" "Tangsible" "Tangsible Manual"
+.TH "tangsible" "1" "2026-12-24" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -116,7 +116,7 @@ List every verb, or show one verb'\&s synopsis.\& \fBtangsible --help\fR does th
 .SH PROJECT DIRECTORY
 .PP
 Every verb except \fBee\fR, \fBversion\fR and \fBhelp\fR runs from the project
-directory: the nearest directory, starting at the current one and going up,
+directory (\fBlint\fR only reads its settings there and shows the current directory): the nearest directory, starting at the current one and going up,
 that has an \fBansible.\&cfg\fR.\& A world-writable directory never counts, and neither
 does your home directory or anything above it.\& Without an \fBansible.\&cfg\fR above,
 nothing changes.\& Paths you type are taken from where you typed them.\& \fB--here\fR,
@@ -287,6 +287,18 @@ Global user settings.\&
 Project-local, user settings.\&
 .PP
 .RE
+.SH SWITCHING VERBS
+.PP
+\fB:\fR in a screen opens a command line at the bottom: type another verb and press
+Enter to leave the screen and start that verb.\& The line completes as you type:
+a list of the verbs, then, after the verb, a dimmed suggestion made of the
+playbook and options of the current screen, which Tab accepts.\& In a list, Enter
+takes the highlighted entry.\& Otherwise Enter starts the verb as if it had been
+typed in the shell.\& \fB:q\fR quits tangsible.\& Esc closes the line.\& In a text field, \fB:\fR is just a colon.\&
+.PP
+It works in \fBrun\fR, \fBrerun\fR, \fBrole\fR, \fBdebug\fR, \fBview\fR, \fBrevisit\fR, \fBtemplate\fR,
+\fBhost\fR, \fBhosts\fR and \fBinventory\fR, once nothing is running.\&
+.PP
 .SH EXIT STATUS
 .PP
 \fB0\fR

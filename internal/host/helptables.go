@@ -20,7 +20,7 @@ import "code.aw.net/claude/tangsible/internal/uikit"
 // place to edit when one of RunHostDetailStandalone's/RunHostsListTUI's
 // bindings changes.
 
-const hostsListBar = " ?: help  enter: open  q: quit "
+const hostsListBar = " ?: help  enter: open  :: switch  q: quit "
 
 var hostsListHelp = uikit.HelpScreen{
 	Title: "hosts",
@@ -36,6 +36,7 @@ var hostsListHelp = uikit.HelpScreen{
 		}},
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},
+			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
 			{Keys: "q / Ctrl-C", Desc: "Quit"},
 		}},
 		{Title: "Mouse", Entries: []uikit.HelpEntry{
@@ -53,7 +54,7 @@ var hostsListHelp = uikit.HelpScreen{
 // reuses hostDetailHelp/hostsDetailBar/hostsSplitDetailBar unchanged, so
 // its own n/N/search/copy keep working exactly as they already do from
 // "tangsible hosts".
-const inventoryTreeBar = " ?: help  enter: open  →/←: expand/collapse  E/C: expand/collapse all  q: quit "
+const inventoryTreeBar = " ?: help  enter: open  →/←: expand/collapse  E/C: expand/collapse all  :: switch  q: quit "
 
 var inventoryTreeHelp = uikit.HelpScreen{
 	Title: "inventory",
@@ -76,6 +77,7 @@ var inventoryTreeHelp = uikit.HelpScreen{
 		}},
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},
+			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
 			{Keys: "q / Ctrl-C", Desc: "Quit"},
 		}},
 		{Title: "Mouse", Entries: []uikit.HelpEntry{
@@ -94,7 +96,7 @@ var inventoryTreeHelp = uikit.HelpScreen{
 // mode is no exception, matching that same drill-down (design-docs/
 // TwoPanedLayout.md).
 const (
-	hostDetailBar       = " ?: help  tab: next tab  /: search  y: copy  q: quit "
+	hostDetailBar       = " ?: help  tab: next tab  /: search  y: copy  :: switch  q: quit "
 	hostsDetailBar      = " ?: help  tab: next tab  n/N, ←/→: host  /: search  y: copy  esc: back "
 	hostsSplitDetailBar = " ?: help  tab: next tab  n/N, ←/→: host  /: search  y: copy  esc: back "
 )
@@ -159,6 +161,7 @@ var hostDetailHelp = uikit.HelpScreen{
 			{Keys: "Esc", Desc: "Clear an active search"},
 			{Keys: "Esc / q", Desc: "Back to the list of hosts (when no search is active)", ID: hostDetailIDBack},
 			{Keys: "Ctrl-C", Desc: "Quit", ID: hostDetailIDQuitFromList},
+			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
 			{Keys: "q / Ctrl-C", Desc: "Quit", ID: hostDetailIDQuitStandalone},
 		}},
 		{Title: "Mouse", Entries: []uikit.HelpEntry{
