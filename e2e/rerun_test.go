@@ -226,6 +226,16 @@ func (s *tmuxSession) waitForFieldWithout(label, value string, timeout time.Dura
 	}
 }
 
+// waitForShell waits until the shell is back after the program under test
+// quit. It does not look for a prompt character: the prompt is "$ " for a user
+// and "# " for root (as in CI); an echo answers either way, and is typed only
+// once the program has restored the terminal (keys sent earlier are lost).
+func (s *tmuxSession) waitForShell(timeout time.Duration) {
+	s.t.Helper()
+	s.send("echo shell-back-$((20+22))", "Enter")
+	s.waitFor("shell-back-42", timeout)
+}
+
 // waitForAbsence polls until needle is no longer present in capture(), or
 // fails after timeout - the inverse of waitFor, used to confirm a
 // transition (e.g. a rerun clearing the previous generation's rows)

@@ -210,7 +210,7 @@ func TestE2E_EE_RerunVerbReusesRecordedEnvironment(t *testing.T) {
 	s.send(cd+fmt.Sprintf("%s run outcomes.yml -i localhost, --ee %s", shellQuote(bin), shellQuote(image)), "Enter")
 	s.waitFor("Playbook completed successfully", 60*time.Second)
 	s.send("q")
-	s.waitFor("$", 5*time.Second) // the shell prompt is back
+	s.waitForShell(5*time.Second) // the shell prompt is back
 
 	s.send("clear", "Enter")
 	s.send(fmt.Sprintf("%s rerun --no-dialog", shellQuote(bin)), "Enter")

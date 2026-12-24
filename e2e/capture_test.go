@@ -288,7 +288,7 @@ func TestE2E_Run_CaptureKeepsVaultedValuesOutOfTheSavedRun(t *testing.T) {
 	s, dir := startCaptureRunDir(t, play, nil, "[general]\ncapture_variables = true\n", "")
 	s.waitFor("Playbook completed successfully", 90*time.Second)
 	s.send("q")
-	s.waitFor("$", 10*time.Second)
+	s.waitForShell(10*time.Second)
 
 	runs, _ := filepath.Glob(filepath.Join(dir, ".tangsible", "runs", "*"))
 	if len(runs) == 0 {
