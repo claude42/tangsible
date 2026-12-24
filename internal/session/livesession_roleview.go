@@ -15,13 +15,17 @@
 package session
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/editor"
+	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/roleview"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -499,6 +503,11 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 		s.roleRefresh()
 		return
 	}
+	if len(molecule.Scenarios(r.dir)) == 0 {
+		r.notice = noScenarioNotice
+		s.roleRefresh()
+		return
+	}
 	args := []string{"test"}
 	if step != "" && step != "test" {
 		args = append(args, "--step", step)
@@ -529,6 +538,7 @@ func (s *liveSession) roleRunVerb(args []string, what string) {
 	if err != nil {
 		dir = r.dir
 	}
+	var refusal string
 	s.app.Suspend(func() {
 		// Suspend leaves the alternate screen, which shows the shell's own screen
 		// until the verb's TUI is up (and again before ours is back): go
@@ -538,10 +548,40 @@ func (s *liveSession) roleRunVerb(args []string, what string) {
 		defer fmt.Fprint(os.Stdout, altScreen)
 		cmd := exec.Command(exe, append(args, dir)...)
 		cmd.Env = append(os.Environ(), runner.NoGateEnv+"=1")
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		_ = cmd.Run()
+		// What the verb says on stderr is also kept: one that refuses to
+		// start (a scenario that is not there) prints it and ends before any
+		// screen of its own, and switching back would wipe it.
+		var errText bytes.Buffer
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, io.MultiWriter(os.Stderr, &errText)
+		if err := cmd.Run(); err != nil {
+			var ee *exec.ExitError
+			if errors.As(err, &ee) && ee.ExitCode() == usageExitCode {
+				refusal = firstNonEmptyLine(errText.String())
+			}
+		}
 	})
 	s.roleReload()
+	if refusal != "" {
+		r.notice = refusal // after the reload, which clears the notice
+		s.roleRefresh()
+	}
+}
+
+// noScenarioNotice is what a test says when molecule/ holds no scenario.
+const noScenarioNotice = "no scenario (molecule.yml)"
+
+// usageExitCode is what a tangsible verb exits with when it refuses its
+// arguments.
+const usageExitCode = 2
+
+// firstNonEmptyLine is the first non-empty line of text, trimmed.
+func firstNonEmptyLine(text string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			return l
+		}
+	}
+	return ""
 }
 
 // roleLint lints the role's files (tangsible lint <role directory>).

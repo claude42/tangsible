@@ -405,6 +405,11 @@ func (d *stepDialogState) defaultScenario() string {
 func (s *liveSession) runStep(e stepEntry) {
 	d := &s.stepDlg
 	scenario := strings.TrimSpace(d.field.GetText())
+	if len(d.scenarios) == 0 {
+		d.notice = noScenarioNotice
+		d.drawHint()
+		return
+	}
 	if scenario != "" && !contains(d.scenarios, scenario) {
 		d.notice = fmt.Sprintf("no scenario %q (have: %s)", scenario, strings.Join(d.scenarios, ", "))
 		d.drawHint()
