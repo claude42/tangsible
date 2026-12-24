@@ -4,42 +4,23 @@
 
 ### Added
 
+- `tangsible test` runs a role's Molecule test and shows the stages as a tree with the verify tasks, failures and a summary. When run from the project root it will run all available tests. Tests can be run in parallel. Output can in the TUI, plain text or in JUnit format.
 - Pressing `:` in a screen now opens a command line to switch to another verb, taking the options along, and `:q` quits
-- `tangsible lint` now lints with the project's configuration when started below the project directory
-- `tangsible test` runs a role's Molecule test and shows the stages as a tree with the verify tasks, failures and a summary
-- `tangsible role` tests a role with Molecule: `t` runs a single step, `T` the whole test
-- `tangsible role` lints a role with `l`, and `tangsible lint` accepts a directory
-- `tangsible test` now counts every task of `verify.yml` as a check, in the summary, the plain report and the JUnit report
-- `tangsible test -j` runs several scenarios at once, and `S` skips the scenario under the cursor
-- `tangsible test` of a single role now runs all its scenarios unless `-s` names one
-- `tangsible test` now works from any directory in a project and records its runs in the project, where `revisit` finds them
-- `tangsible test` no longer waits ten seconds for each test container to stop
-- `tangsible test --step` runs a single Molecule step such as `converge` or `verify`
-- Shell completion of tags and hosts now works from any directory in a project
-- Shell completion of role names now works from any directory in a project
-- `tangsible template` now works from any directory in a project and runs from the project directory
-- `tangsible vault` now works from any directory in a project and runs from the project directory
-- `tangsible host`, `hosts` and `inventory` now work from any directory in a project and run from the project directory
-- `tangsible revisit` now works from any directory in a project and finds the project's history
-- `tangsible run`, `rerun`, `debug` and `view` now work from any directory in a project and run from the project directory
-- All commands that run from the project directory can now be told to stay in the current directory
-- `tangsible role` now shows a role's files as a tree with tabs, and starts the run from there
-- `tangsible role` now works from inside a role's directory and runs from the project directory
-- `tangsible lint` now reports its status to herdr and sends the finished notification
+- Most verbs can now started in a project's subdirectory and will correctly determin the project root, playbook, inventory or config files. Depending on the verbt, on the current role (`role`, `test`) or directory (`lint`)
+- `tangsible role` now shows the directory tree and all files of the selected roles. Files can be edited. From the role view, the role can be linted, tested and run.
 
 ### Changed
 
+- `tangsible revisit`: Vaulted values are now masked in saved runs and their exports
 - `tangsible revisit` now stops with an error on options it does not use, such as `-i`
 - `tangsible role` now exits with an error when the role is not found
-- The trees of `tangsible lint` and `tangsible inventory` now show open and closed directories with a chevron
+- `tangsible lint`, `tangsible inventory` and `tangsible role` tree views now look the same
 - Tabs that are too wide for the screen now scroll
-- Shell completion for `tangsible lint` now offers files and directories
 - The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run
-- The re-run dialog of `tangsible role` no longer offers "Start with play"
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
+- `tangsible lint` now reports its status to herdr and sends the finished notification
 - `tangsible lint` no longer reports an error when a fix removes every finding of a file
-- Vaulted values are now masked in saved runs and their exports
-- `tangsible lint` started below the project directory now uses the project's tangsible settings, such as its image
+- Shell completion of role names, tags and hosts now works from any directory in a project
 
 ## [0.7.0] - 2026-12-13
 
