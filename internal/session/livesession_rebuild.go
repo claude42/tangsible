@@ -621,6 +621,13 @@ func (s *liveSession) rebuild() {
 
 	activeTasks := s.activeTasks()
 
+	if hint := s.skippableScenario(); hint != s.skipHint {
+		s.skipHint = hint
+		if s.currentPageName == "main" {
+			s.bottomBar.SetText(s.currentMainBottomBarText())
+		}
+	}
+
 	// The tree renders identically in split and full-screen mode - only
 	// width (already the tree pane's own, above) differs - so the same
 	// host-column-shrink cascade applies at the narrower budget.

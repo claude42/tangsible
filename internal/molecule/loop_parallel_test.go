@@ -17,6 +17,7 @@ package molecule
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -305,5 +306,87 @@ func TestParseArgsJobs(t *testing.T) {
 	}
 	if a, err := ParseArgs([]string{"-j", "2", "myrole"}); err != nil || a.Role != "myrole" || a.Jobs != 2 {
 		t.Errorf("the value of -j is not the role: %+v, %v", a, err)
+	}
+}
+
+// statusesOf is the final status of each scenario by role, from the events.
+func statusesOf(t *testing.T, file string) map[string]string {
+	t.Helper()
+	got := map[string]string{}
+	for _, e := range eventLines(t, file) {
+		if s, _ := e["status"].(string); s != "start" {
+			got[e["role"].(string)] = s
+		}
+	}
+	return got
+}
+
+// waitStarted blocks until n scenarios have announced their start.
+func waitStarted(t *testing.T, file string, n int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		c := 0
+		for _, e := range eventLines(t, file) {
+			if e["status"] == "start" {
+				c++
+			}
+		}
+		if c >= n {
+			return
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	t.Fatalf("fewer than %d scenarios started", n)
+}
+
+// A skip that names one scenario skips that one only, whether the scenarios
+// run side by side or one after the other, and arrives through the control
+// FIFO the live session writes to.
+func TestControlSkipsOneScenario(t *testing.T) {
+	for _, jobs := range []int{2, 1} {
+		t.Run(strconv.Itoa(jobs)+" jobs", func(t *testing.T) {
+			items, _ := parallelFixture(t, []string{"podman", "podman"}, func(string) string {
+				return "case \"$*\" in *destroy*) exit 0;; esac\nsleep 2\n"
+			})
+			fifo := filepath.Join(t.TempDir(), "control")
+			if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			go serveControl(fifo)
+			ev := filepath.Join(t.TempDir(), "events")
+			os.WriteFile(ev, nil, 0o644)
+			var out bytes.Buffer
+			start := time.Now()
+			done := make(chan int, 1)
+			go func() { done <- runLoop(items, nil, "", jobs, ev, false, make(chan os.Signal), &out, &out) }()
+
+			waitStarted(t, ev, 1) // the first scenario runs in both cases
+			w, err := os.OpenFile(fifo, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The first scenario runs in both cases; the second must go on.
+			fmt.Fprintf(w, "skip 1\n")
+			w.Close()
+			select {
+			case <-done:
+			case <-time.After(30 * time.Second):
+				t.Fatal("the loop did not end")
+			}
+			got := statusesOf(t, ev)
+			if got["r1"] != "skipped" || got["r2"] != "passed" {
+				t.Errorf("statuses = %v, want r1 skipped and r2 passed", got)
+			}
+			if jobs == 2 && time.Since(start) > 3500*time.Millisecond {
+				t.Errorf("took %v: the scenarios did not run side by side", time.Since(start))
+			}
+		})
+	}
+}
+
+func TestControlSkipOfAScenarioThatIsOverDoesNothing(t *testing.T) {
+	if skipScenario(99) {
+		t.Error("skipScenario reports a skip of a scenario that does not run")
 	}
 }

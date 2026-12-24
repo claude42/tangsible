@@ -210,6 +210,10 @@ type liveSession struct {
 	// tview's own source, re-focuses the new front page every time it's
 	// called, even redundantly.
 	currentPageName string
+	// skipHint is whether the tree's bottom bar advertises S (skip a
+	// scenario): true for a test over all roles while it runs, which is known
+	// only once its first scenario starts.
+	skipHint bool
 
 	// --- chrome/notification bookkeeping ---
 	startedAt                  time.Time

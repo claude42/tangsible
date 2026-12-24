@@ -17,10 +17,10 @@ package session
 import (
 	"os"
 	"strings"
-	"syscall"
 
 	"code.aw.net/claude/tangsible/internal/diff"
 	"code.aw.net/claude/tangsible/internal/editor"
+	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 )
@@ -541,10 +541,10 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 		s.openStatsView()
 		return nil
 	case s.skippableScenario() && event.Key() == tcell.KeyRune && event.Rune() == 'S':
-		// A test over all roles: stop the running scenario, clean up after
-		// it and go on with the next (internal/molecule's loop).
-		if p := s.procH.Load(); p != nil {
-			_ = p.Signal(syscall.SIGUSR1)
+		// A test over all roles: stop the scenario under the cursor, clean up
+		// after it and go on (internal/molecule's loop).
+		if sc := s.scenarioToSkip(); sc != nil && sc.Index > 0 {
+			_ = runner.SkipScenario(sc.Index)
 		}
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'E':

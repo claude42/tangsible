@@ -72,9 +72,8 @@ As in *tangsible-run*(1), and in the filter dialog (*f*):
 	Show test results (verify tasks, idempotence changes, failed tasks) or all tasks.
 
 *S*
-	Over all roles: skip the running scenario and go on with the next. With
-	*-j*, it skips every scenario that runs. Ctrl-C stops the run; the instances
-	of the running scenarios are destroyed first.
+	Over all roles: skip the scenario the cursor is on and go on. Ctrl-C stops
+	the run; the instances of the running scenarios are destroyed first.
 
 # EXIT STATUS
 

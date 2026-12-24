@@ -800,6 +800,9 @@ const (
 // tests is a node with an empty Name and no plays.
 type ScenarioNode struct {
 	Role, Name string
+	// Index is the scenario's number in the test (1 up), which the loop
+	// knows it by.
+	Index int
 	// Platform is the platform -p asked for, that a scenario with status
 	// no platform lacks.
 	Platform string
@@ -874,7 +877,7 @@ func (s *PlaybookState) ScenariosDone() int {
 func (s *PlaybookState) applyScenarioEvent(ev RawEvent) {
 	switch ev.Status {
 	case "start":
-		sc := &ScenarioNode{Role: ev.Role, Name: ev.Scenario, Status: ScenarioRunning, Started: ev.Timestamp()}
+		sc := &ScenarioNode{Role: ev.Role, Name: ev.Scenario, Index: ev.ScenarioIndex, Status: ScenarioRunning, Started: ev.Timestamp()}
 		s.Scenarios = append(s.Scenarios, sc)
 		s.currentScenario = sc
 		s.currentPlay = nil

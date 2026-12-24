@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -31,6 +32,26 @@ import (
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/source"
 )
+
+// moleculeControl is the path of the running test's control FIFO ("": none).
+var moleculeControl atomic.Value
+
+// SkipScenario tells the running test's loop to skip the scenario with that
+// index (playbook.ScenarioNode.Index): stop it, clean up after it, go on.
+func SkipScenario(index int) error {
+	path, _ := moleculeControl.Load().(string)
+	if path == "" {
+		return errors.New("no test is running")
+	}
+	// Non-blocking: with no loop reading, the open fails instead of hanging.
+	f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = fmt.Fprintf(f, "skip %d\n", index)
+	return err
+}
 
 // SpawnMolecule starts `molecule test args...` in roleDir as one generation
 // (design-docs/Molecule.md). Molecule runs one ansible-playbook per stage;
@@ -63,7 +84,14 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 	}
 	// cleanup is for the moment molecule is gone: the FIFO's own holder
 	// closing lets the events end after what is buffered.
+	control := filepath.Join(dir, "control")
+	if syscall.Mkfifo(control, 0o600) == nil {
+		moleculeControl.Store(control)
+	} else {
+		control = ""
+	}
 	cleanup := func() {
+		moleculeControl.Store("")
 		holder.Close()
 		os.RemoveAll(dir)
 	}
@@ -115,6 +143,9 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 	cmd.Env = append(append(os.Environ(),
 		molecule.Env(dir, os.Getenv("PATH"), filepath.Join(dir, "events"), realAnsible, pluginDir)...),
 		append(molecule.ContainersEnv(dir), forceColorEnv()...)...)
+	if control != "" {
+		cmd.Env = append(cmd.Env, molecule.EnvControl+"="+control)
+	}
 	if extraStdout != nil {
 		cmd.Stdout = io.MultiWriter(outLog.Stdout(), extraStdout)
 	} else {

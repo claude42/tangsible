@@ -227,6 +227,9 @@ Pure part of `tangsible test` (`design-docs/Molecule.md`).
   (`runLoopParallel`): a dispatcher that announces the starts in item order, a
   slot per job, a signal broadcast, prefixed whole-line output; a scenario of
   another driver than podman runs on its own.
+- **control.go** - the control FIFO (`TANGSIBLE_TEST_CONTROL`): the live
+  session writes `skip <scenario_index>`, `serveControl` turns it into SIGUSR1
+  for that one scenario (a registry of the scenarios that run).
 - **isolate.go** - what a parallel job gets (`Isolation.Env`: its own podman
   storage that sees the user's images read-only, its own Molecule scenario
   directory), `Prefetch` (pull the images once), the sweep of dead runs' dirs.

@@ -268,6 +268,40 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 
 // skippableScenario reports whether S skips a scenario now: a test over all
 // roles that is running (not a replay of a saved one).
+// scenarioToSkip is the scenario S means: the one the cursor is in (nil if
+// that one is over), and with the cursor outside every scenario the only one
+// that runs.
+func (s *liveSession) scenarioToSkip() *playbook.ScenarioNode {
+	var sc *playbook.ScenarioNode
+	if idx := s.list.GetCurrentItem(); idx >= 0 && idx < len(s.currentRows) {
+		switch id := s.currentRows[idx].ID.(type) {
+		case *playbook.ScenarioNode:
+			sc = id
+		case *playbook.TaskNode:
+			sc = s.state.ScenarioOf(id)
+		case uikit.HostRowID:
+			sc = s.state.ScenarioOf(id.Task)
+		}
+	}
+	if sc != nil {
+		if sc.Status == playbook.ScenarioRunning {
+			return sc
+		}
+		return nil
+	}
+	var only *playbook.ScenarioNode
+	for _, x := range s.state.Scenarios {
+		if x.Status != playbook.ScenarioRunning {
+			continue
+		}
+		if only != nil {
+			return nil
+		}
+		only = x
+	}
+	return only
+}
+
 func (s *liveSession) skippableScenario() bool {
 	return s.molecule && !s.revisitActive && !s.processDone.Load() && s.state.ScenarioTotal > 0
 }

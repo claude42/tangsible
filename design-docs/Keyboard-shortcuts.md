@@ -406,7 +406,8 @@ spec). A plain menu (A/I/C/F) plus a Cancel button - no text entry.
               tasks with a failed-or-unreachable host. Applies
               immediately and closes the dialog.
 * S (main tree) - `tangsible test` over all roles, while it runs: skip the
-              running scenario (SIGUSR1 to the loop) and go on with the next
+              scenario the cursor is in (the only running one, when the
+              cursor is outside every scenario) and go on
 * T          - `tangsible test` only: toggle the test results (the verify
               tasks, the changes of the idempotence stage, failed tasks; on by
               itself when the test is over; `Molecule.md`)

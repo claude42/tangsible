@@ -251,7 +251,9 @@ func FlattenRows(state *playbook.PlaybookState, expanded map[*playbook.TaskNode]
 			if filter.Mode == FilterTests && sc.NothingToRun() {
 				continue
 			}
-			rows = append(rows, Row{Text: ScenarioRowText(sc, ctx.Frame, false), ID: sc})
+			// Selected makes the header a row the cursor stops on (it is what S
+			// names); Enter on it does nothing.
+			rows = append(rows, Row{Text: ScenarioRowText(sc, ctx.Frame, false), ID: sc, Selected: func() {}})
 			sctx := ctx.ForScenario(state, sc)
 			for _, play := range sc.Plays {
 				rows = append(rows, taskRows(play, sctx)...)

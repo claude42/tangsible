@@ -84,6 +84,8 @@ func LoopMain(args []string) int {
 	eventFile := os.Getenv(EnvEventFile)
 	if spec.Quiet {
 		eventFile = ""
+	} else if path := os.Getenv(EnvControl); path != "" {
+		go serveControl(path)
 	}
 	return runLoop(spec.Items, spec.Rest, spec.Step, spec.Jobs, eventFile, spec.Quiet, sig, os.Stdout, os.Stderr)
 }
@@ -125,7 +127,12 @@ func runLoop(items []Item, rest []string, step string, jobs int, eventFile strin
 		if job > 0 {
 			extra = []string{EnvJob + "=" + strconv.Itoa(job)}
 		}
-		status, code, interrupted := runScenario(it, step, rest, extra, sig, stdout, stderr)
+		// A skip that names this scenario arrives on its own channel; an
+		// interrupt, and a skip of all (SIGUSR1), on sig.
+		skip := make(chan os.Signal, 1)
+		registerScenario(i+1, skip)
+		status, code, interrupted := runScenario(it, step, rest, extra, sig, skip, stdout, stderr)
+		unregisterScenario(i + 1)
 		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1, "job": job})
 		if status == "failed" {
 			failed = true
@@ -181,7 +188,7 @@ func scenarioEmitter(eventFile string, total int) func(map[string]any) {
 // whole loop is to stop. An interrupt or skip is followed by `molecule
 // destroy`, so no instance is left behind; a second interrupt does not wait
 // for it.
-func runScenario(it Item, step string, rest []string, extra []string, sig <-chan os.Signal, stdout, stderr io.Writer) (status string, code int, stop bool) {
+func runScenario(it Item, step string, rest []string, extra []string, sig, skip <-chan os.Signal, stdout, stderr io.Writer) (status string, code int, stop bool) {
 	if step == "" {
 		step = "test"
 	}
@@ -203,6 +210,19 @@ func runScenario(it Item, step string, rest []string, extra []string, sig <-chan
 	var stopped, skipped bool
 	var err error
 	var grace <-chan time.Time // after an interrupt: how long the group has to end
+	onSignal := func(s os.Signal) {
+		if stopped || skipped {
+			syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // a second one: no more patience
+			return
+		}
+		if s == syscall.SIGUSR1 {
+			skipped = true
+		} else {
+			stopped = true
+		}
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGINT)
+		grace = time.After(3 * time.Second)
+	}
 wait:
 	for {
 		select {
@@ -212,17 +232,9 @@ wait:
 			syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 			grace = nil
 		case s := <-sig:
-			if stopped || skipped {
-				syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // a second one: no more patience
-				continue
-			}
-			if s == syscall.SIGUSR1 {
-				skipped = true
-			} else {
-				stopped = true
-			}
-			syscall.Kill(-cmd.Process.Pid, syscall.SIGINT)
-			grace = time.After(3 * time.Second)
+			onSignal(s)
+		case s := <-skip:
+			onSignal(s)
 		}
 	}
 	code = exitCode(err)

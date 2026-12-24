@@ -115,3 +115,25 @@ func TestFlattenRowsScenarioHostsAreItsOwn(t *testing.T) {
 		t.Errorf("b's row = %q, want fedora only", b)
 	}
 }
+
+// The cursor stops on a scenario's header, also while the scenario has no task
+// to show yet: S skips the scenario the cursor is in.
+func TestFlattenRowsScenarioHeadersAreInteractive(t *testing.T) {
+	st := &playbook.PlaybookState{}
+	for i, role := range []string{"a", "b", "c"} {
+		st.Apply(playbook.RawEvent{Event: "tangsible_test_scenario", Role: role, Scenario: "default", Status: "start", ScenarioIndex: i + 1, ScenarioTotal: 3, Job: i + 1})
+	}
+	rows := FlattenRows(st, map[*playbook.TaskNode]bool{}, RowContext{Filter: FilterQuery{Mode: FilterAll}})
+	if len(rows) != 3 {
+		t.Fatalf("rows = %d, want the three headers", len(rows))
+	}
+	if got := NextInteractiveRow(rows, 0, 1); got != 1 {
+		t.Errorf("Down from the first header goes to row %d, want 1", got)
+	}
+	if got := NextInteractiveRow(rows, 2, -1); got != 1 {
+		t.Errorf("Up from the last header goes to row %d, want 1", got)
+	}
+	if st.Scenarios[1].Index != 2 {
+		t.Errorf("scenario index = %d, want 2 (what S tells the loop)", st.Scenarios[1].Index)
+	}
+}

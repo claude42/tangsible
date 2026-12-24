@@ -252,10 +252,15 @@ All roles (first version of "All roles of a project"):
   is too narrow.
 - The summary is a line of totals and the roles-by-scenarios table
   (`moleculeMatrixRows`).
-- `S` sends SIGUSR1 to the loop: the scenario's `molecule test` gets SIGINT,
-  then `molecule destroy` runs, then the next scenario starts. Ctrl-C does the
-  same and ends the loop (exit 99); a second one kills what is running and does
-  not wait for the destroy.
+- `S` skips the scenario the cursor is in (a header row, or one of its tasks;
+  with the cursor outside every scenario, the only one that runs): the live
+  session writes `skip <scenario_index>` to the control FIFO the loop got in
+  `TANGSIBLE_TEST_CONTROL` (`runner.SkipScenario`, `molecule.serveControl`;
+  a signal cannot name a scenario). The scenario's `molecule test` gets
+  SIGINT, then `molecule destroy` runs, then the next scenario starts.
+  SIGUSR1 to the loop still skips every running scenario. Ctrl-C stops the
+  scenario and ends the loop (exit 99); a second one kills what is running
+  and does not wait for the destroy.
 - History: one entry per run, under the directory of the roles; `r` and
   `revisit` start the loop again.
 
@@ -433,18 +438,18 @@ before the workers start avoids that).
    - A scenario of another driver than podman runs on its own: the dispatcher
      waits for the running ones, runs it, then goes on.
    - A signal goes to every running scenario: Ctrl-C and SIGTERM stop them all
-     (each is destroyed first) and keep the rest from starting; SIGUSR1 (`S`)
-     skips them all, until step 3 gives it an address.
+     (each is destroyed first) and keep the rest from starting; SIGUSR1
+     skips them all; `S` names one scenario instead (step 3).
    - The output of the loop is whole lines, each led by `[role/scenario]`;
      the plain report names the scenario on each line instead of a heading.
    - `-j 1`, a role of its own, or one runnable scenario run as before, with
      the user's own storage and no prefix.
-3. **Controls.** `S` skip has to address one scenario (it skips all that run
-   today); `o` needs a view per scenario; following and progress by
+3. **Controls.** `o` needs a view per scenario; following and progress by
    scenarios need a look with several rows running. The tree already shows
    one running row per scenario. Done: a task row lists only the hosts of
    its own scenario (`ScenarioNode.Hosts`, `RowContext.ForScenario`), each
-   scenario with its own column layout.
+   scenario with its own column layout; `S` skips the scenario under the
+   cursor, and a scenario's header row is a row the cursor stops on.
 4. **Fallback.** If a project's platform names or ports cannot be isolated
    this way, `-j 1` stays correct; documenting unique names is the
    alternative.

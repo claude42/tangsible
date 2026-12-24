@@ -312,7 +312,7 @@ tangsible test [--plain] [--junit <file>] [--step <step>] [-s <scenario>] [-p <p
 
 Runs `molecule test` for the role (a path, a name in `roles`, or the current directory), every scenario of it unless `-s` names one, and shows the stages (create, converge, idempotence, verify, destroy, ...) as a tree. All stages stay in the tree. When the test is over it shows only the test results: the tasks of `verify.yml`, the tasks that still changed something in the idempotence stage, and failed tasks; `f` then `T` switches this on and off. A summary at the end lists the stages and, per host, the assertions that were ok, skipped and failed.
 
-Without a role, in a directory with `roles`, `tangsible test` runs every scenario of every role, one after the other. The tree shows a row per scenario and its assertions, the summary a table of roles by scenarios. Roles without tests are listed. `S` skips the running scenario. `-j <jobs>` (or `jobs` in `[test]`) runs several scenarios at once, each with its own container storage.
+Without a role, in a directory with `roles`, `tangsible test` runs every scenario of every role, one after the other. The tree shows a row per scenario and its assertions, the summary a table of roles by scenarios. Roles without tests are listed. `S` skips the scenario under the cursor. `-j <jobs>` (or `jobs` in `[test]`) runs several scenarios at once, each with its own container storage.
 
 With `--plain`, or when stdout is not a terminal, `tangsible test` prints a report instead: a line per assertion and scenario, then the summary. The exit status is 1 when a scenario failed. `--junit <file>` writes a JUnit report, a suite per scenario and a test case per assertion.
 

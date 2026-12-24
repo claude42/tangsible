@@ -59,7 +59,7 @@ var treeHelp = uikit.HelpScreen{
 		{Title: "More views", Entries: []uikit.HelpEntry{
 			{Keys: "o", Desc: "ansible-playbook's own console output, following it while the run is live"},
 			{Keys: "r", Desc: "Re-run, optionally with other tags/hosts or from a given play; a test runs again as it is (once the run has finished)", ID: helpIDRerun},
-			{Keys: "S", Desc: "Test over all roles: skip the running scenario"},
+			{Keys: "S", Desc: "Test over all roles: skip the scenario under the cursor (the only one running, when the cursor is elsewhere)"},
 			{Keys: "d", Desc: "Compare this run with a previous one (once the run has finished)"},
 			{Keys: "s", Desc: "Statistics - time per host (once the run has finished)"},
 		}},

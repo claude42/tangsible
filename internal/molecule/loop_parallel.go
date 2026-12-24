@@ -156,6 +156,7 @@ func runLoopParallel(items []Item, rest []string, step string, jobs int, emit fu
 		}
 		running[job] = jc
 		mu.Unlock()
+		registerScenario(job, jc)
 
 		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": "start", "scenario_index": i + 1, "job": job})
 		wg.Add(1)
@@ -163,11 +164,12 @@ func runLoopParallel(items []Item, rest []string, step string, jobs int, emit fu
 			defer wg.Done()
 			prefix := []byte("[" + it.Role + "/" + it.Scenario + "] ")
 			so, se := &prefixWriter{w: out, prefix: prefix}, &prefixWriter{w: errw, prefix: prefix}
-			status, code, stop := runScenario(it, step, rest, extra, jc, so, se)
+			status, code, stop := runScenario(it, step, rest, extra, jc, nil, so, se)
 			so.flush()
 			se.flush()
 			done()
 			emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1, "job": job})
+			unregisterScenario(job)
 			mu.Lock()
 			delete(running, job)
 			if status == "failed" {
