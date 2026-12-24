@@ -538,7 +538,7 @@ func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {
 	s.send("C-u")
 	s.send("multi")
 	s.waitFor("Scenario:   multi", 5*time.Second)
-	s.send("Tab") // the steps
+	s.send("Tab")  // the steps
 	s.send("Down") // the platform: the arrows go through the fields too
 	s.waitFor("Only the test step takes one", 5*time.Second)
 	s.send("b")

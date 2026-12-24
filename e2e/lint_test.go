@@ -88,7 +88,7 @@ func TestE2E_Lint_TreeMarkersAndFilter(t *testing.T) {
 	s.waitFor("clean.yml", 5*time.Second)
 
 	s.send("q")
-	s.waitForShell(5*time.Second)
+	s.waitForShell(5 * time.Second)
 	if _, err := os.Lstat(filepath.Join(project, ".ansible")); err == nil {
 		t.Error("lint left a .ansible directory behind")
 	}
@@ -385,7 +385,7 @@ func TestE2E_Lint_FixTabPreviewsAndApplies(t *testing.T) {
 		t.Errorf("the fix was not written:\n%s", after)
 	}
 	s.send("q", "q")
-	s.waitForShell(5*time.Second)
+	s.waitForShell(5 * time.Second)
 }
 
 // TestE2E_Lint_WriteListIsNotAFix: a write_list in the project's .ansible-lint
@@ -429,7 +429,7 @@ func TestE2E_Lint_WriteListIsNotAFix(t *testing.T) {
 		t.Errorf("the page offers a fix:\n%s", page)
 	}
 	s.send("q", "q")
-	s.waitForShell(5*time.Second)
+	s.waitForShell(5 * time.Second)
 }
 
 // TestE2E_Lint_InAnImage runs ansible-lint in the image named by
@@ -540,7 +540,7 @@ func TestE2E_Lint_ReportsToHerdrAndNotifies(t *testing.T) {
 		t.Errorf("herdr calls = %q, want working ... idle 5 findings in 1 file", c)
 	}
 	s.send("q")
-	s.waitForShell(10*time.Second)
+	s.waitForShell(10 * time.Second)
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) && (len(got()) == 0 || got()[len(got())-1] != "release") {
 		time.Sleep(100 * time.Millisecond)
@@ -590,7 +590,7 @@ func TestE2E_Lint_FromASubdirectoryLintsItWithTheProjectsConfiguration(t *testin
 		t.Errorf("the tree shows more than the directory:\n%s", got)
 	}
 	s.send("q")
-	s.waitForShell(5*time.Second)
+	s.waitForShell(5 * time.Second)
 
 	s.send(fmt.Sprintf("cd %s && %s lint --here", shellQuote(role), shellQuote(bin)), "Enter")
 	got = s.waitFor("lint: 1 finding", 90*time.Second)
@@ -598,7 +598,7 @@ func TestE2E_Lint_FromASubdirectoryLintsItWithTheProjectsConfiguration(t *testin
 		t.Errorf("--here still moved to the project:\n%s", got)
 	}
 	s.send("q")
-	s.waitForShell(5*time.Second)
+	s.waitForShell(5 * time.Second)
 }
 
 // The project's tangsible settings apply below the project directory: its
