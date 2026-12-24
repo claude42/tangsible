@@ -17,6 +17,7 @@ package switchcmd
 import (
 	"io/fs"
 	"os"
+	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -48,6 +49,35 @@ func TestSplitJoin(t *testing.T) {
 	}
 	if _, err := Split(`run 'x`); err == nil {
 		t.Error("an open quote is an error")
+	}
+}
+
+func TestCheckLetsAnsiblePlaybookReadTheOptions(t *testing.T) {
+	if _, err := exec.LookPath("ansible-playbook"); err != nil {
+		t.Skip("no ansible-playbook")
+	}
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("site.yml", []byte("---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for line, want := range map[string]string{
+		"run site.yml --bogus":     "unrecognized arguments: --bogus",
+		"debug site.yml -i":        "expected one argument",
+		"run -a -b -c -d site.yml": "expected one argument",
+	} {
+		if _, err := Check(line); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Check(%q) = %v, want %q", line, err, want)
+		}
+	}
+	for _, line := range []string{
+		"run site.yml -i localhost, -t ok --check -e x=1",
+		"run site.yml --start-at-play x --ee img --only-failed",
+		"view site.yml --dialog", // refused for another reason: see below
+	} {
+		_, err := Check(line)
+		if err != nil && strings.Contains(err.Error(), "ansible-playbook:") {
+			t.Errorf("Check(%q) = %v: valid options refused", line, err)
+		}
 	}
 }
 

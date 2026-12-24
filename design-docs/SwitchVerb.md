@@ -251,6 +251,14 @@ Version 2:
   and no default. What only the new verb can find out (an inventory that does not
   load, a host that is not in it) still ends the screen with the verb's own
   message; a dry-run of the verb would be needed to catch that.
+- The options typed are checked by ansible-playbook itself before anything
+  closes (`checkAnsibleOptions`): it is run with them and a playbook that does
+  not exist, which it reports only after its argument parser accepted the
+  options (exit status 2 with an `error:` line means the parser refused). The
+  dummy playbook goes first so that an option that wants a value cannot take it.
+  Tangsible's own options are removed first. About 0.25 s per Enter; skipped
+  when ansible-playbook is not found. It reads the host's ansible-playbook, so an
+  option only the EE image's ansible-core knows would be refused.
 - The playbook (or role) is suggested only when it was typed on the command
   line; a default (`site.yml`, the last run's, the directory's role) is not.
 

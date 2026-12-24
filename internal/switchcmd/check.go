@@ -15,9 +15,13 @@
 package switchcmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
+	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
 )
@@ -95,6 +99,11 @@ func Check(line string) (Command, error) {
 	if err := checkOperands(v, args); err != nil {
 		return Command{}, err
 	}
+	if takesPlaybookOptions(v) {
+		if err := checkAnsibleOptions(args); err != nil {
+			return Command{}, err
+		}
+	}
 	if chk := Checkers[v]; chk != nil {
 		if err := chk(args); err != nil {
 			return Command{}, err
@@ -137,6 +146,42 @@ func checkOperands(v config.Verb, args []string) error {
 	case config.VerbHosts, config.VerbInventory:
 		if explicit {
 			return exists("playbook", first)
+		}
+	}
+	return nil
+}
+
+// checkAnsibleOptions lets ansible-playbook itself read the options typed (an
+// unknown option, a missing value, an abbreviation that is ambiguous), the one
+// way that never goes out of date: it is run with them and a playbook that does
+// not exist, which it only reports after the options were accepted. Exit status
+// 2 with an "error:" line is its argument parser refusing; anything else is not
+// this check's business. Skipped when ansible-playbook is not there or slow.
+func checkAnsibleOptions(args []string) error {
+	exe, err := exec.LookPath("ansible-playbook")
+	if err != nil {
+		return nil
+	}
+	_, rest := config.ExtractStartAtPlay(args)
+	_, rest, _ = config.ExtractDialogFlag(rest)
+	_, rest = config.ExtractRerunFlags(rest)
+	if _, r, err := config.ExtractEEFlags(rest); err == nil {
+		rest = r
+	} else {
+		return err
+	}
+	_, rest, _ = config.SplitPlaybookArgsAmongOptions(rest)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, append([]string{"/nonexistent/tangsible-check.yml"}, rest...)...) // first: a last option may want a value
+	out, err := cmd.CombinedOutput()
+	var ee *exec.ExitError
+	if err == nil || !errors.As(err, &ee) || ee.ExitCode() != 2 {
+		return nil
+	}
+	for _, l := range strings.Split(string(out), "\n") {
+		if _, msg, ok := strings.Cut(l, "ansible-playbook: error: "); ok {
+			return fmt.Errorf("ansible-playbook: %s", strings.TrimSpace(msg))
 		}
 	}
 	return nil

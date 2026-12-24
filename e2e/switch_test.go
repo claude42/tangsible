@@ -94,6 +94,8 @@ func TestE2E_Switch_MissingOperandsAreRefusedInTheScreen(t *testing.T) {
 		{"host", "host needs a host name"},
 		{"template", "template needs a template file"},
 		{"template nope.j2", "template nope.j2 not found"},
+		{"run " + filepath.Join(repoRoot(t), "testdata", "outcomes.yml") + " -a -b -c -d", "ansible-playbook: argument -c/--connection: expected one argument"},
+		{"debug " + filepath.Join(repoRoot(t), "testdata", "outcomes.yml") + " --bogus", "ansible-playbook: unrecognized arguments: --bogus"},
 	} {
 		s.send("C-u")
 		s.send(c.line, "Enter")
@@ -103,8 +105,9 @@ func TestE2E_Switch_MissingOperandsAreRefusedInTheScreen(t *testing.T) {
 		}
 	}
 	s.send("Escape")
-	s.waitForAbsence("template nope.j2 not found", 5*time.Second) // Esc is not Alt-q
+	s.waitForAbsence("--bogus", 5*time.Second) // Esc is not Alt-q
 	s.send("q")
+	s.waitForAbsence("View: outcomes.yml", 10*time.Second)
 	s.send("echo back-$((20+22))", "Enter")
 	s.waitFor("back-42", 10*time.Second)
 }
@@ -146,6 +149,7 @@ func TestE2E_Switch_QuitLikeVim(t *testing.T) {
 		s, _ := startSwitchView(t)
 		s.send(":")
 		s.send(q, "Enter")
+		s.waitForAbsence("View: outcomes.yml", 10*time.Second) // keys typed before the exit are lost
 		s.send("echo gone-$((20+22))", "Enter")
 		out := s.waitFor("gone-42", 10*time.Second)
 		if strings.Contains(out, "View: outcomes.yml") {
