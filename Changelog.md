@@ -4,12 +4,12 @@
 
 ### Added
 
-- `tangsible run` and `tangsible rerun` print the playbook output instead of showing the TUI with `--plain`, or when stdout is not a terminal
 - `host`, `hosts` and `inventory` show the host's installed packages and services in two new tabs
 - `tangsible test` runs a role's Molecule test and shows the stages as a tree with the verify tasks, failures and a summary. When run from the project root it will run all available tests. Tests can be run in parallel. Output can be shown in the TUI, as plain text or in JUnit format.
 - Pressing `:` in a screen now opens a command line to switch to another verb, taking the options along, and `:q` quits
 - Most verbs can now be started in a project's subdirectory and will correctly determine the project root, playbook, inventory or config files, depending on the verb, on the current role (`role`, `test`) or directory (`lint`)
 - `tangsible role` now shows the directory tree and all files of the selected role. Files can be edited. From the role view, the role can be linted, tested and run.
+- `tangsible run` and `tangsible rerun` print the playbook output instead of showing the TUI with `--plain`, or when stdout is not a terminal. The run can still be revisited later on with `tangsible revisit`
 
 ### Changed
 
