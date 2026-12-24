@@ -207,6 +207,7 @@ of them.
 | Chrome bars: revisited session | white on purple | `uikit.ReplayBarStyle` | Yes |
 | Chrome bars: `tangsible diff` | white on fuchsia | `diff.DiffChromeStyle` | Yes |
 | Chrome bars: `--check` session | white on olive | `uikit.CheckBarStyle` | Yes |
+| Chrome bars: `tangsible test` | white on teal | `uikit.TestBarStyle` | Yes |
 | Progress-sweep text (top bar) | white | `uikit.ProgressTextColor` | Yes |
 | Inactive tab | white on session chrome | fg `uikit.TabTextColor`, bg `chromeColorName()` (`TabbedPane.renderHeader`) | Yes |
 | Selected-row text (app-wide) | near-black (`#1a1a1a`) | `uikit.SelectedRowTextColor` | No |
@@ -275,6 +276,7 @@ is the surviving set only. Every one of these is also its own
 | `navy` | `ChromeLiveColor` |
 | `purple` | `ChromeRevisitColor` |
 | `olive` | `ChromeCheckColor` |
+| `teal` | `ChromeTestColor` |
 | `fuchsia` | `diff.DiffChromeColor` (own package) |
 | `#1a1a1a` | `SelectedRowTextColor` |
 | `#146414` | `ProgressFillColor` |

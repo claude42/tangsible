@@ -48,6 +48,11 @@ var ReplayBarStyle = buildChromeStyle("white", ChromeRevisitColor)
 // from ChromeLiveColor - see its own doc comment.
 var CheckBarStyle = buildChromeStyle("white", ChromeCheckColor)
 
+// TestBarStyle is the chrome of a `tangsible test` session, built from
+// ChromeTestColor like BarStyle is from ChromeLiveColor. A revisited test
+// keeps revisit's purple.
+var TestBarStyle = buildChromeStyle("white", ChromeTestColor)
+
 // DebugRunningBarStyle/DebugPausedBarStyle (design-docs/DebugMode.md's
 // "Stage 1 decisions") are a debug session's own two extra chrome states,
 // built the same way BarStyle/CheckBarStyle are - applied dynamically,

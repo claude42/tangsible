@@ -247,6 +247,10 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 		s.liveChromeStyle = uikit.CheckBarStyle
 		s.liveChromeBg = tcell.ColorOlive
 		s.liveChromeColorName = uikit.ChromeCheckColor
+	} else if s.molecule {
+		s.liveChromeStyle = uikit.TestBarStyle
+		s.liveChromeBg = tcell.GetColor(uikit.ChromeTestColor)
+		s.liveChromeColorName = uikit.ChromeTestColor
 	}
 
 	// s.chromeStyle/s.chromeBg pick the initial look for every chrome bar/the

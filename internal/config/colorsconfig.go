@@ -65,6 +65,7 @@ type ColorsConfig struct {
 	ChromeLive         *string `toml:"chrome_live"`
 	ChromeRevisit      *string `toml:"chrome_revisit"`
 	ChromeCheck        *string `toml:"chrome_check"`
+	ChromeTest         *string `toml:"chrome_test"`
 	ChromeDebugRunning *string `toml:"chrome_debug_running"`
 	ChromeDebugPaused  *string `toml:"chrome_debug_paused"`
 	DiffChrome         *string `toml:"diff_chrome"`
@@ -143,6 +144,7 @@ func mergeColors(project, global, system ColorsConfig) ColorsConfig {
 		ChromeLive:         firstNonNil(project.ChromeLive, global.ChromeLive, system.ChromeLive),
 		ChromeRevisit:      firstNonNil(project.ChromeRevisit, global.ChromeRevisit, system.ChromeRevisit),
 		ChromeCheck:        firstNonNil(project.ChromeCheck, global.ChromeCheck, system.ChromeCheck),
+		ChromeTest:         firstNonNil(project.ChromeTest, global.ChromeTest, system.ChromeTest),
 		ChromeDebugRunning: firstNonNil(project.ChromeDebugRunning, global.ChromeDebugRunning, system.ChromeDebugRunning),
 		ChromeDebugPaused:  firstNonNil(project.ChromeDebugPaused, global.ChromeDebugPaused, system.ChromeDebugPaused),
 		DiffChrome:         firstNonNil(project.DiffChrome, global.DiffChrome, system.DiffChrome),
@@ -267,6 +269,7 @@ func resolveEffectiveColorsWithTheme(cfg SettingsConfig, theme ThemeFile) Colors
 		ChromeLive:         pick("chrome_live", cfg.Colors.ChromeLive),
 		ChromeRevisit:      pick("chrome_revisit", cfg.Colors.ChromeRevisit),
 		ChromeCheck:        pick("chrome_check", cfg.Colors.ChromeCheck),
+		ChromeTest:         pick("chrome_test", cfg.Colors.ChromeTest),
 		ChromeDebugRunning: pick("chrome_debug_running", cfg.Colors.ChromeDebugRunning),
 		ChromeDebugPaused:  pick("chrome_debug_paused", cfg.Colors.ChromeDebugPaused),
 		DiffChrome:         pick("diff_chrome", cfg.Colors.DiffChrome),

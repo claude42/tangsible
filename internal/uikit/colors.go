@@ -178,6 +178,7 @@ var (
 	ChromeLiveColor    = config.DefaultColor("chrome_live")
 	ChromeRevisitColor = config.DefaultColor("chrome_revisit")
 	ChromeCheckColor   = config.DefaultColor("chrome_check")
+	ChromeTestColor    = config.DefaultColor("chrome_test")
 	// ChromeDebugRunningColor/ChromeDebugPausedColor (design-docs/
 	// DebugMode.md's "Stage 1 decisions") are a debug session's own two
 	// extra chrome states, on top of the four above: idle (before the
@@ -438,6 +439,7 @@ func ApplyColorConfig(cfg config.ColorsConfig) {
 	ChromeLiveColor = ResolveColorOverride("chrome_live", cfg.ChromeLive, ChromeLiveColor)
 	ChromeRevisitColor = ResolveColorOverride("chrome_revisit", cfg.ChromeRevisit, ChromeRevisitColor)
 	ChromeCheckColor = ResolveColorOverride("chrome_check", cfg.ChromeCheck, ChromeCheckColor)
+	ChromeTestColor = ResolveColorOverride("chrome_test", cfg.ChromeTest, ChromeTestColor)
 	ChromeDebugRunningColor = ResolveColorOverride("chrome_debug_running", cfg.ChromeDebugRunning, ChromeDebugRunningColor)
 	ChromeDebugPausedColor = ResolveColorOverride("chrome_debug_paused", cfg.ChromeDebugPaused, ChromeDebugPausedColor)
 
@@ -478,6 +480,7 @@ func ApplyColorConfig(cfg config.ColorsConfig) {
 	BarStyle = buildChromeStyle("white", ChromeLiveColor)
 	ReplayBarStyle = buildChromeStyle("white", ChromeRevisitColor)
 	CheckBarStyle = buildChromeStyle("white", ChromeCheckColor)
+	TestBarStyle = buildChromeStyle("white", ChromeTestColor)
 	DebugRunningBarStyle = buildChromeStyle("white", ChromeDebugRunningColor)
 	DebugPausedBarStyle = buildChromeStyle("white", ChromeDebugPausedColor)
 	SearchBarStyle = buildChromeStyle(searchMatchForegroundColor, searchMatchBackgroundColor)

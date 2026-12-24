@@ -57,6 +57,7 @@ var ColorDefaults = []ColorDefault{
 	{"chrome_live", "navy", ""},
 	{"chrome_revisit", "purple", ""},
 	{"chrome_check", "olive", ""},
+	{"chrome_test", "teal", ""},
 	{"chrome_debug_running", "orange", ""},
 	{"chrome_debug_paused", "maroon", ""},
 	{"diff_chrome", "fuchsia", ""},
