@@ -39,7 +39,7 @@ const inotifyWarnFraction = 0.8
 // Platforms it falls back to the base config, and it counts 0 when nothing can
 // be told.
 func SystemdPlatforms(roleDir, scenario, platform string) int {
-	file := filepath.Join(roleDir, "molecule", scenario, "molecule.yml")
+	file := filepath.Join(ScenarioDir(roleDir, scenario), "molecule.yml")
 	n, present := countSystemd(file, platform)
 	if !present {
 		if base := baseConfig(roleDir); base != "" {

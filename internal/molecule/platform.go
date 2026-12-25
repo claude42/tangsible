@@ -100,7 +100,7 @@ func baseConfig(roleDir string) string {
 // merges it into. known is false when they can't be told - no platforms
 // anywhere, a name that is a template - and Molecule then has to decide.
 func Platforms(roleDir, scenario string) (names []string, known bool) {
-	names, present, ok := platformsIn(filepath.Join(roleDir, "molecule", scenario, "molecule.yml"))
+	names, present, ok := platformsIn(filepath.Join(ScenarioDir(roleDir, scenario), "molecule.yml"))
 	if !ok {
 		return nil, false
 	}
@@ -187,7 +187,7 @@ func readScenarioConfig(file string) (c scenarioConfig, ok bool) {
 // base config's. "" when none says, or it can't be read; the caller then does
 // not assume podman.
 func Driver(roleDir, scenario string) string {
-	if c, ok := readScenarioConfig(filepath.Join(roleDir, "molecule", scenario, "molecule.yml")); ok && c.Driver.Name != "" {
+	if c, ok := readScenarioConfig(filepath.Join(ScenarioDir(roleDir, scenario), "molecule.yml")); ok && c.Driver.Name != "" {
 		return c.Driver.Name
 	}
 	if base := baseConfig(roleDir); base != "" {
@@ -203,7 +203,7 @@ func Driver(roleDir, scenario string) string {
 // the scenario starts. The scenario's own platforms list wins over the base
 // config's, as when Molecule merges them.
 func PrebuiltImages(roleDir, scenario string) []string {
-	c, ok := readScenarioConfig(filepath.Join(roleDir, "molecule", scenario, "molecule.yml"))
+	c, ok := readScenarioConfig(filepath.Join(ScenarioDir(roleDir, scenario), "molecule.yml"))
 	if !ok || len(c.Platforms) == 0 {
 		base := baseConfig(roleDir)
 		if base == "" {

@@ -115,7 +115,10 @@ func moleculeLog(lines []string) string {
 		if m := logLineRe.FindStringSubmatch(l); m != nil {
 			in = m[1] == "CRITICAL" || m[1] == "ERROR"
 			msg := strings.TrimSpace(m[2])
-			if !in || strings.HasPrefix(msg, "Ansible return code was") || strings.HasPrefix(msg, "Molecule executed ") {
+			if !in || strings.HasPrefix(msg, "Ansible return code was") || strings.HasPrefix(msg, "Molecule executed ") ||
+				(strings.HasPrefix(msg, "'extensions/molecule/") && strings.HasSuffix(msg, "glob failed.  Exiting.")) {
+				// the last: Molecule looks for a "default" scenario to share state
+				// with and says so when a collection has none; it is no failure
 				in = false
 				continue
 			}

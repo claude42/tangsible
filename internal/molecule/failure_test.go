@@ -107,3 +107,16 @@ func TestParseFailureOfMoleculeItself(t *testing.T) {
 		t.Errorf("idempotence: %q %q", a, txt)
 	}
 }
+
+// Molecule's note that a collection has no "default" scenario to share state
+// with is no failure and must not become a scenario's message.
+func TestMoleculeLogIgnoresTheCollectionGlobNote(t *testing.T) {
+	lines := []string{
+		"CRITICAL 'extensions/molecule/default/molecule.yml' glob failed.  Exiting.",
+		"INFO     vhs ➜ create: Executing",
+		"CRITICAL Unable to load 'extensions/molecule/vhs/molecule.yml' (line 3)",
+	}
+	if got := moleculeLog(lines); strings.Contains(got, "glob failed") || !strings.Contains(got, "Unable to load") {
+		t.Errorf("moleculeLog = %q", got)
+	}
+}

@@ -39,6 +39,9 @@ Several roles can be named: only those run, in the order given, as over all
 roles.\& A role that is not found, has no \fBmolecule\fR directory or lacks the
 scenario \fB-s\fR names is an error.\&
 .PP
+In the root of a collection, the scenarios in \fBextensions/molecule\fR run as well,
+and \fB-s\fR can name one of them.\&
+.PP
 Without \fIrole\fR, in a directory that is not a role, \fBtest\fR runs every scenario
 of every role in \fB.\&/roles\fR, one after the other.\& A failure does not stop the
 rest.\& The tree has a row per scenario with its stage and result, and under it

@@ -71,6 +71,21 @@ itself: only that role).
 - **Discovery:** a role is tested when it has `molecule/<scenario>/molecule.yml`.
   Roles come from the existing role lookup (`internal/rolepath`, `roles/*` by
   default). Roles without one are listed as `no tests`: the list shows the gaps. The `T` filter hides them, in the tree and the matrix; the summary's totals line still counts them, and a note above the summary says the view is filtered.
+- **Collections:** in a collection's root (a `galaxy.yml`) the scenarios of
+  `extensions/molecule/<name>/` are tested too, after the roles' (`Discover`,
+  `CollectionScenarios`). Molecule itself detects the collection and, run from
+  its root, then looks only there, never in a role's `molecule/`; a role's
+  scenario is still run from the role's directory, which Molecule treats as a
+  role of the collection. A collection scenario is run as `molecule test -s
+  <name>` from the root and is listed under the collection's `namespace.name`
+  (no role), as the column of that row in the summary. `-s name` keeps both
+  kinds. A role argument that is only a collection scenario is refused with
+  "use -s name". The platforms (`-p`), the driver and the images come from the
+  scenario's `molecule.yml`, else the base config (`ScenarioDir`). The `CRITICAL
+  ... default/molecule.yml glob failed` line Molecule prints when a collection
+  has no scenario called default is no failure and is left out of the failure
+  text. Not covered: the role view's `t`, `T` and `c` still work on a role's own
+  `molecule/` only.
 - **Scenarios:** run one after the other. A failure never stops the rest; a
   `--fail-fast` option may come later.
 - **Tree:** role, scenario, then only the tasks of `verify.yml`. Stages are not nodes. A

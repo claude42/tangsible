@@ -39,11 +39,14 @@ func HasScenarios(dir string) bool {
 
 // Discover lists what a test over all roles under root runs: for every role
 // in root/roles each of its scenarios, sorted by role and scenario; a role
-// without molecule/ gives one Item with no scenario. A non-empty scenario
-// keeps only that scenario, and drops the roles that lack it.
+// without molecule/ gives one Item with no scenario. In a collection (a
+// galaxy.yml in root) its extensions/molecule scenarios follow, under the
+// collection's name. A non-empty scenario keeps only that scenario, and drops
+// the roles that lack it.
 func Discover(root, scenario string) ([]Item, error) {
 	entries, err := os.ReadDir(filepath.Join(root, "roles"))
-	if err != nil {
+	collection := CollectionScenarios(root)
+	if err != nil && len(collection) == 0 {
 		return nil, fmt.Errorf("no molecule/ directory in %s and no roles/ directory: name a role", root)
 	}
 	var names []string
@@ -72,9 +75,18 @@ func Discover(root, scenario string) ([]Item, error) {
 			}
 		}
 	}
+	// A collection's own scenarios (extensions/molecule), run from its root,
+	// after the roles': the collection is the row they are listed under.
+	if name := CollectionName(root); name != "" {
+		for _, sc := range collection {
+			if scenario == "" || sc == scenario {
+				items = append(items, Item{Role: name, Dir: root, Scenario: sc})
+			}
+		}
+	}
 	if len(items) == 0 {
 		if scenario != "" {
-			return nil, fmt.Errorf("no role in %s has a scenario %q", filepath.Join(root, "roles"), scenario)
+			return nil, fmt.Errorf("no role in %s and no scenario of the collection has a scenario %q", filepath.Join(root, "roles"), scenario)
 		}
 		return nil, fmt.Errorf("no roles in %s", filepath.Join(root, "roles"))
 	}

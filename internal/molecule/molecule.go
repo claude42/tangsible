@@ -251,6 +251,9 @@ func RoleDir(role, cwd string, lookup func(name string) string) (string, error) 
 			return d, nil
 		}
 	}
+	if slices.Contains(CollectionScenarios(cwd), role) {
+		return "", fmt.Errorf("role %q has no molecule/ directory, but %s is a scenario of this collection: use -s %s", role, role, role)
+	}
 	return "", fmt.Errorf("role %q not found with a molecule/ directory (looked in ./%s, ./roles/%s)", role, role, role)
 }
 

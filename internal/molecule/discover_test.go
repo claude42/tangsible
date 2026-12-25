@@ -65,3 +65,98 @@ func TestDiscoverRoles(t *testing.T) {
 		t.Errorf("lookup: %+v %v", items, err)
 	}
 }
+
+// A collection's own scenarios (extensions/molecule) follow the roles', under
+// the collection's name; -s keeps either kind; a role argument that is only a
+// collection scenario says so.
+func TestDiscoverCollection(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, text string) {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("galaxy.yml", "namespace: acme\nname: tools\nversion: 1.0.0\n")
+	write("roles/motd/molecule/default/molecule.yml", "---\n")
+	write("roles/vhs/tasks/main.yml", "---\n")
+	write("extensions/molecule/vhs/molecule.yml", "---\n")
+	write("extensions/molecule/other/molecule.yml", "---\n")
+	write("extensions/molecule/notes/readme.txt", "no molecule.yml here\n")
+	show := func(scenario string) string {
+		items, err := Discover(root, scenario)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b []string
+		for _, it := range items {
+			b = append(b, it.Role+"/"+it.Scenario)
+		}
+		return strings.Join(b, " ")
+	}
+	if got, want := show(""), "motd/default vhs/ acme.tools/other acme.tools/vhs"; got != want {
+		t.Errorf("Discover = %q, want %q", got, want)
+	}
+	if got, want := show("vhs"), "acme.tools/vhs"; got != want {
+		t.Errorf("-s vhs = %q, want %q", got, want)
+	}
+	if got, want := show("default"), "motd/default"; got != want {
+		t.Errorf("-s default = %q, want %q", got, want)
+	}
+	items, _ := Discover(root, "vhs")
+	if items[0].Dir != root {
+		t.Errorf("a collection scenario runs from the collection's root, not %s", items[0].Dir)
+	}
+	if _, err := DiscoverRoles(root, []string{"vhs"}, "", nil); err == nil || !strings.Contains(err.Error(), "use -s vhs") {
+		t.Errorf("a role that is a collection scenario: %v", err)
+	}
+	if _, err := Discover(root, "nope"); err == nil || !strings.Contains(err.Error(), `"nope"`) {
+		t.Errorf("an unknown scenario: %v", err)
+	}
+	// Without a roles/ directory the collection's scenarios are all there is.
+	if err := os.RemoveAll(filepath.Join(root, "roles")); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := show(""), "acme.tools/other acme.tools/vhs"; got != want {
+		t.Errorf("no roles = %q, want %q", got, want)
+	}
+	// A directory that is no collection has none.
+	if CollectionName(t.TempDir()) != "" || CollectionScenarios(t.TempDir()) != nil {
+		t.Errorf("an empty directory is a collection")
+	}
+}
+
+// The platforms of a collection scenario come from its molecule.yml, else the
+// base config of the project around it, as for a role's.
+func TestPlatformsOfACollectionScenario(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, text string) {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("galaxy.yml", "namespace: acme\nname: tools\n")
+	write(".git/HEAD", "ref: refs/heads/main\n")
+	write(".config/molecule/config.yml", "driver:\n  name: podman\nplatforms:\n  - name: debian13\n  - name: fedora44\n")
+	write("extensions/molecule/vhs/molecule.yml", "---\n")
+	write("extensions/molecule/own/molecule.yml", "platforms:\n  - name: lmde7\n")
+	if names, known := Platforms(root, "vhs"); !known || strings.Join(names, ",") != "debian13,fedora44" {
+		t.Errorf("base config: %v %v", names, known)
+	}
+	if names, known := Platforms(root, "own"); !known || strings.Join(names, ",") != "lmde7" {
+		t.Errorf("own platforms: %v %v", names, known)
+	}
+	if !HasPlatform(root, "vhs", "fedora44") || HasPlatform(root, "own", "fedora44") {
+		t.Errorf("HasPlatform ignores the collection scenario's files")
+	}
+	if d := Driver(root, "vhs"); d != "podman" {
+		t.Errorf("Driver = %q", d)
+	}
+}

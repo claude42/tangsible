@@ -323,6 +323,8 @@ Runs `molecule test` for the role (a path, a name in `roles`, or the current dir
 
 Several roles can be named: `tangsible test web db` runs those and no others, in that order, like a test over all roles. A name that is not found, or a role without tests, is an error.
 
+In a collection's root, the scenarios in `extensions/molecule` run too, and `-s` can name one of them.
+
 Without a role, in a directory with `roles`, `tangsible test` runs every scenario of every role, one after the other. The tree shows a row per scenario and its checks, the summary a table of roles by scenarios. Roles without tests are listed. `S` skips the scenario under the cursor. `-j <jobs>` (or `jobs` in `[test]`) runs several scenarios at once, each with its own container storage.
 
 With `--plain`, or when stdout is not a terminal, `tangsible test` prints a report instead: a line per check and scenario, then the summary. The exit status is 1 when a scenario failed. `--junit <file>` writes a JUnit report, a suite per scenario and a test case per check.

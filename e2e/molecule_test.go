@@ -1006,3 +1006,83 @@ func TestE2E_Molecule_SwitchVerb(t *testing.T) {
 	}
 	s.send("q")
 }
+
+// A collection's own scenarios (extensions/molecule, run from its root) are
+// found next to its roles': listed under the collection's name, run by -s, and
+// named in the error when given as a role.
+func TestE2E_Molecule_CollectionScenarios(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	role := filepath.Join(project, "roles", "spikerole")
+	write := func(rel, text string) {
+		p := filepath.Join(project, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	write("galaxy.yml", "namespace: acme\nname: tools\nversion: 1.0.0\nreadme: README.md\nauthors:\n  - tangsible test\n")
+	write("README.md", "test collection\n")
+	def := filepath.Join(role, "molecule", "default")
+	write("extensions/molecule/ext/molecule.yml", read(filepath.Join(def, "molecule.yml")))
+	write("extensions/molecule/ext/converge.yml", strings.ReplaceAll(read(filepath.Join(def, "converge.yml")), "spike.spikerole", "acme.tools.spikerole"))
+	write("extensions/molecule/ext/verify.yml", read(filepath.Join(def, "verify.yml")))
+	for _, sc := range []string{"assertfail", "convergefail", "idem", "default"} {
+		if err := os.RemoveAll(filepath.Join(role, "molecule", sc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(role, "molecule")); err != nil {
+		t.Fatal(err)
+	}
+	cleanup := func() {
+		cmd := exec.Command("molecule", "destroy", "-s", "ext")
+		cmd.Dir = project
+		_ = cmd.Run()
+		_ = exec.Command("podman", "rm", "-f", "instance").Run()
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
+	cmd := exec.Command(bin, "test", "--plain", "-s", "ext")
+	cmd.Dir = project
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("tangsible test -s ext: %v\n%s", err, out)
+	}
+	got := string(out)
+	for _, want := range []string{"acme.tools / ext\n", "✓ acme.tools / ext  3 checks", "1 scenario: 1 passed, 0 failed."} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q:\n%s", want, got)
+		}
+	}
+
+	bad := exec.Command(bin, "test", "--plain", "ext")
+	bad.Dir = project
+	msg, _ := bad.CombinedOutput()
+	if !strings.Contains(string(msg), "ext is a scenario of this collection: use -s ext") {
+		t.Errorf("a collection scenario named as a role:\n%s", msg)
+	}
+}

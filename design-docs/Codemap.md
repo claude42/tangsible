@@ -246,7 +246,10 @@ Pure part of `tangsible test` (`design-docs/Molecule.md`).
   directory and its scenarios), `WriteWrapper`/`Env` (the wrapper dir first on
   `PATH` and the variables it reads).
 - **discover.go** - `Discover` (every scenario of every role in `./roles`,
-  `Item`; a role without `molecule/` has no scenario).
+  `Item`; a role without `molecule/` has no scenario; a collection's own
+  scenarios last).
+- **collection.go** - `CollectionName`, `CollectionScenarios`, `ScenarioDir`:
+  the `extensions/molecule` layout of a collection.
 - **failure.go** - `ParseFailure` (the failed action and ansible's error from
   Molecule's output), `tailBuffer`: what the end event of a failed scenario
   carries.

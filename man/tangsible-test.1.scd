@@ -32,6 +32,9 @@ Several roles can be named: only those run, in the order given, as over all
 roles. A role that is not found, has no *molecule* directory or lacks the
 scenario *-s* names is an error.
 
+In the root of a collection, the scenarios in *extensions/molecule* run as well,
+and *-s* can name one of them.
+
 Without _role_, in a directory that is not a role, *test* runs every scenario
 of every role in *./roles*, one after the other. A failure does not stop the
 rest. The tree has a row per scenario with its stage and result, and under it
