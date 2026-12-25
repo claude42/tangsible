@@ -336,10 +336,8 @@ _tangsible()
 		fi
 		;;
 	test)
-		# tangsible test [--plain] [--junit file] [--step step] [-s scenario] [-p platform] [-j jobs] [molecule test options ...] [role]
-		if [ "$pos" -eq 0 ]; then
-			COMPREPLY=($(compgen -W "$(_tangsible_roles)" -- "$cur"))
-		fi
+		# tangsible test [--plain] [--junit file] [--step step] [-s scenario] [-p platform] [-j jobs] [molecule test options ...] [role ...]
+		COMPREPLY=($(compgen -W "$(_tangsible_roles)" -- "$cur"))
 		;;
 	requirements)
 		# tangsible requirements [--here] [-o file] [--stdout] [--versions] [directory]

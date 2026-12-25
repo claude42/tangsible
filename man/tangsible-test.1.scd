@@ -6,7 +6,7 @@ tangsible-test - run a role's Molecule test and browse the results
 
 # SYNOPSIS
 
-*tangsible test* [--plain] [--junit _file_] [--step _step_] [-s _scenario_] [-p _platform_] [-j _jobs_] [_molecule test options_ ...] [_role_]
+*tangsible test* [--plain] [--junit _file_] [--step _step_] [-s _scenario_] [-p _platform_] [-j _jobs_] [_molecule test options_ ...] [_role_ ...]
 
 # DESCRIPTION
 
@@ -27,6 +27,10 @@ to the test results: the tasks of *verify.yml*, the tasks that changed
 something in the *idempotence* stage, and failed tasks. *f* then *T* switches this on and off. A
 summary lists the stages that ran, which passed, and for each host how many
 checks were ok, skipped and failed. A check is an assert or any other task of *verify.yml*.
+
+Several roles can be named: only those run, in the order given, as over all
+roles. A role that is not found, has no *molecule* directory or lacks the
+scenario *-s* names is an error.
 
 Without _role_, in a directory that is not a role, *test* runs every scenario
 of every role in *./roles*, one after the other. A failure does not stop the

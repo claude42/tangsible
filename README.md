@@ -316,10 +316,12 @@ Roles can be found in the project's `roles` directory or on Ansible's configured
 ### Run a role's Molecule test
 
 ```sh
-tangsible test [--plain] [--junit <file>] [--step <step>] [-s <scenario>] [-p <platform>] [-j <jobs>] [<role>]
+tangsible test [--plain] [--junit <file>] [--step <step>] [-s <scenario>] [-p <platform>] [-j <jobs>] [<role> ...]
 ```
 
 Runs `molecule test` for the role (a path, a name in `roles`, or the current directory), every scenario of it unless `-s` names one, and shows the stages (create, converge, idempotence, verify, destroy, ...) as a tree. All stages stay in the tree. When the test is over it shows only the test results: the tasks of `verify.yml`, the tasks that still changed something in the idempotence stage, and failed tasks; `f` then `T` switches this on and off. A summary at the end lists the stages and, per host, the checks (the asserts and the other tasks of `verify.yml`) that were ok, skipped and failed.
+
+Several roles can be named: `tangsible test web db` runs those and no others, in that order, like a test over all roles. A name that is not found, or a role without tests, is an error.
 
 Without a role, in a directory with `roles`, `tangsible test` runs every scenario of every role, one after the other. The tree shows a row per scenario and its checks, the summary a table of roles by scenarios. Roles without tests are listed. `S` skips the scenario under the cursor. `-j <jobs>` (or `jobs` in `[test]`) runs several scenarios at once, each with its own container storage.
 

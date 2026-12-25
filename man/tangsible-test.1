@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-test" "1" "2026-12-24" "Tangsible" "Tangsible Manual"
+.TH "tangsible-test" "1" "2026-12-25" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-test - run a role'\&s Molecule test and browse the results
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible test\fR [--plain] [--junit \fIfile\fR] [--step \fIstep\fR] [-s \fIscenario\fR] [-p \fIplatform\fR] [-j \fIjobs\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR]
+\fBtangsible test\fR [--plain] [--junit \fIfile\fR] [--step \fIstep\fR] [-s \fIscenario\fR] [-p \fIplatform\fR] [-j \fIjobs\fR] [\fImolecule test options\fR .\&.\&.\&] [\fIrole\fR .\&.\&.\&]
 .PP
 .SH DESCRIPTION
 .PP
@@ -34,6 +34,10 @@ to the test results: the tasks of \fBverify.\&yml\fR, the tasks that changed
 something in the \fBidempotence\fR stage, and failed tasks.\& \fBf\fR then \fBT\fR switches this on and off.\& A
 summary lists the stages that ran, which passed, and for each host how many
 checks were ok, skipped and failed.\& A check is an assert or any other task of \fBverify.\&yml\fR.\&
+.PP
+Several roles can be named: only those run, in the order given, as over all
+roles.\& A role that is not found, has no \fBmolecule\fR directory or lacks the
+scenario \fB-s\fR names is an error.\&
 .PP
 Without \fIrole\fR, in a directory that is not a role, \fBtest\fR runs every scenario
 of every role in \fB.\&/roles\fR, one after the other.\& A failure does not stop the

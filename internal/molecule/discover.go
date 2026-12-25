@@ -18,7 +18,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 )
 
 // Item is one step of a `tangsible test` over all roles: a role's scenario,
@@ -75,6 +77,35 @@ func Discover(root, scenario string) ([]Item, error) {
 			return nil, fmt.Errorf("no role in %s has a scenario %q", filepath.Join(root, "roles"), scenario)
 		}
 		return nil, fmt.Errorf("no roles in %s", filepath.Join(root, "roles"))
+	}
+	return items, nil
+}
+
+// DiscoverRoles lists what a test of the named roles runs, in the order given:
+// each role's scenarios (all of them, or only the one scenario names). Unlike
+// Discover, naming a role that cannot be found, has no molecule/ directory or
+// lacks the scenario is an error: it was asked for. lookup is RoleDir's.
+func DiscoverRoles(cwd string, roles []string, scenario string, lookup func(name string) string) ([]Item, error) {
+	var items []Item
+	for _, role := range roles {
+		dir, err := RoleDir(role, cwd, lookup)
+		if err != nil {
+			return nil, err
+		}
+		scenarios := Scenarios(dir)
+		name := filepath.Base(dir)
+		if scenario != "" {
+			if !slices.Contains(scenarios, scenario) {
+				return nil, fmt.Errorf("no scenario %q in %s (have: %s)", scenario, filepath.Join(dir, "molecule"), strings.Join(scenarios, ", "))
+			}
+			scenarios = []string{scenario}
+		}
+		if len(scenarios) == 0 {
+			return nil, fmt.Errorf("no scenario in %s", filepath.Join(dir, "molecule"))
+		}
+		for _, sc := range scenarios {
+			items = append(items, Item{Role: name, Dir: dir, Scenario: sc})
+		}
 	}
 	return items, nil
 }

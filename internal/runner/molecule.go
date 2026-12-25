@@ -30,6 +30,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/molecule"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/source"
 )
 
@@ -110,7 +111,20 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 		step = "test"
 	}
 	name, cmdArgs := "molecule", append([]string{step}, plainArgs...)
-	if a, _ := molecule.ParseArgs(args); molecule.HasScenarios(roleDir) && !slices.Contains(a.Rest, "--all") {
+	if a, _ := molecule.ParseArgs(args); len(a.Roles) > 1 {
+		// Several roles named: the loop over their scenarios.
+		items, err := molecule.DiscoverRoles(roleDir, a.Roles, a.Scenario, func(name string) string {
+			return rolepath.Find(name, roleDir, rolepath.Dirs())
+		})
+		if err != nil {
+			return fail(err)
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return fail(err)
+		}
+		name, cmdArgs = exe, molecule.LoopArgs(items, a.Step, a.Rest, jobs)
+	} else if a, _ := molecule.ParseArgs(args); molecule.HasScenarios(roleDir) && !slices.Contains(a.Rest, "--all") {
 		exe, err := os.Executable()
 		if err != nil {
 			return fail(err)

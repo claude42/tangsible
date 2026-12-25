@@ -53,7 +53,22 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	name := filepath.Base(cwd) + " (all roles)"
 	platform := molecule.PlatformArg(a.Rest)
 	var manyItems []molecule.Item // what may run side by side
-	if allRoles {
+	if len(a.Roles) > 1 {
+		// Several roles named: the loop over their scenarios, as over all
+		// roles. They are found from here, like a single role.
+		items, err := molecule.DiscoverRoles(cwd, a.Roles, a.Scenario, func(name string) string {
+			return rolepath.Find(name, cwd, rolepath.Dirs())
+		})
+		if err != nil {
+			return sessionPlan{}, startFailure(2, "%s\n%v", config.UsageLine(config.VerbTest), err)
+		}
+		if platform != "" && !anyHasPlatform(items, platform) {
+			return sessionPlan{}, startFailure(2, "no scenario of %s has a platform named %q", strings.Join(a.Roles, ", "), platform)
+		}
+		manyItems = items
+		severalScenarios = true
+		name = filepath.Base(cwd) + " (" + strings.Join(a.Roles, ", ") + ")"
+	} else if allRoles {
 		items, err := molecule.Discover(cwd, a.Scenario)
 		if err != nil {
 			return sessionPlan{}, startFailure(2, "%s\n%v", config.UsageLine(config.VerbTest), err)
@@ -94,6 +109,11 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 		}
 	}
 	molArgs := a.Rest
+	if len(a.Roles) > 1 {
+		// The roles stay among the arguments: the run, a re-run and a revisit
+		// find them again from there (runner.SpawnMolecule).
+		molArgs = append(append([]string(nil), a.Roles...), molArgs...)
+	}
 	if a.Scenario != "" {
 		molArgs = append([]string{"-s", a.Scenario}, molArgs...)
 		name += " (" + a.Scenario + ")"

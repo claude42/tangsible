@@ -101,8 +101,16 @@ itself: only that role).
 - **History:** one entry per full run: one event stream, one saved log, so
   `revisit` opens the whole run. `r` on a scenario's row runs just that
   scenario again and records it as its own entry.
-- **Later:** several roles as arguments, re-run only the failed scenarios,
-  parallel runs ("Parallel runs" below).
+- **Several roles:** `tangsible test web db` runs those roles' scenarios
+  through the loop, in the order given (`molecule.DiscoverRoles`; `-s` keeps
+  that scenario of each). Naming a role that is not found, has no `molecule/`
+  directory or lacks the `-s` scenario is an error before anything starts: it
+  was asked for, unlike over all roles, where such roles are listed or dropped.
+  The names stay among the run's arguments (`molArgs`), so `r` and `revisit`
+  find them again; the history entry is the project's, shared with a test of all
+  roles (the last run of either is the one `revisit` keeps).
+- **Later:** re-run only the failed scenarios, parallel runs ("Parallel runs"
+  below).
 
 ### JUnit
 
@@ -205,7 +213,19 @@ Later. Molecule stops at the first error on two levels.
   Untested.
 - **Between scenarios and roles.** Tangsible runs scenarios and roles itself
   one at a time, so it continues after a failure without
-  `--continue-on-failure`.
+  `--continue-on-failure` (an experimental option of `--workers`, about the
+  scenarios; it does nothing for the hosts of one).
+- **Between the hosts of one scenario.** Molecule's sequence is the
+  scenario's, not a host's: when one platform fails in `converge` the others
+  finish that stage (ansible lets them), then the sequence ends and the cleanup
+  and `destroy` run for all, so `idempotence` and `verify` never see the healthy
+  hosts; a failure in `create` (one task looping over the platforms) ends the
+  stage for all of them. Decided to leave it (2026-12-25). Ideas, none built:
+  `--destroy never`, then `molecule verify` and `destroy` after a failure, to
+  see what the healthy hosts say (noisy after a failed converge, and wrong for
+  roles whose hosts test each other); a test per platform (`-p`), which breaks
+  the same roles; a retry of a scenario that failed in `create`/`prepare`
+  (only for flaky starts, which this was not).
 
 ## First slice
 
@@ -614,9 +634,6 @@ What is not built, with what is known about each, so it can be picked up later.
 - **`--fail-fast` for all roles.** The default is to go on; `--fail-fast` would
   stop the loop after the first failed scenario. Small: the loop already
   decides this.
-- **Several roles as arguments** (`tangsible test web db`). `ParseArgs` takes one
-  role; the loop already takes a list of items, `Discover` would take the
-  names.
 - **Re-run only the failed scenarios** of an all-roles run, from the summary.
   Needs the failed items kept in the session and a loop over just them; the
   history entry would record the narrower run.

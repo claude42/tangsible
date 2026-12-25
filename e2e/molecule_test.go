@@ -749,3 +749,65 @@ func TestE2E_Molecule_FailureText(t *testing.T) {
 		t.Errorf("the report blames the cleanup or points to the output:\n%s", out)
 	}
 }
+
+// Several roles named on the command line: exactly those run, in the order
+// given (a role that is not named does not), and an unknown one is an error
+// before anything starts.
+func TestE2E_Molecule_SeveralRoles(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	first := filepath.Join(project, "roles", "spikerole")
+	for _, sc := range []string{"assertfail", "convergefail", "idem"} {
+		if err := os.RemoveAll(filepath.Join(first, "molecule", sc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"second", "third"} {
+		if out, err := exec.Command("cp", "-r", first, filepath.Join(project, "roles", name)).CombinedOutput(); err != nil {
+			t.Fatalf("cp: %v: %s", err, out)
+		}
+	}
+	run := func(args ...string) (string, int) {
+		cmd := exec.Command(bin, append([]string{"test", "--plain"}, args...)...)
+		cmd.Dir = project
+		cmd.Env = os.Environ()
+		out, err := cmd.CombinedOutput()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		}
+		return string(out), code
+	}
+	out, code := run("third", "spikerole")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	for _, want := range []string{"✓ third / default", "✓ spikerole / default", "2 scenarios: 2 passed"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the report lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "second") {
+		t.Errorf("a role that was not named ran:\n%s", out)
+	}
+	if strings.Index(out, "✓ third / default") > strings.Index(out, "✓ spikerole / default") {
+		t.Errorf("the roles ran in another order than given:\n%s", out)
+	}
+	out, code = run("spikerole", "nonesuch")
+	if code == 0 || !strings.Contains(out, `"nonesuch"`) || strings.Contains(out, "✓") {
+		t.Errorf("an unknown role: exit %d, output:\n%s", code, out)
+	}
+}

@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -91,8 +92,10 @@ func Env(wrapperDir, path, eventFile, realAnsible, pluginDir string) []string {
 
 // Args is a parsed `tangsible test` command line.
 type Args struct {
-	// Role is the role argument, "" for none.
+	// Role is the role argument when there is exactly one, "" otherwise.
 	Role string
+	// Roles are all the role arguments, in the order given, without repeats.
+	Roles []string
 	// Scenario is the -s value, "" for Molecule's own default.
 	Scenario string
 	// Rest is what `molecule test` gets besides the scenario.
@@ -209,11 +212,12 @@ func ParseArgs(args []string) (Args, error) {
 				i++
 				a.Rest = append(a.Rest, args[i])
 			}
-		case a.Role == "":
-			a.Role = arg
-		default:
-			return a, fmt.Errorf("unexpected argument %q (one role at most)", arg)
+		case !slices.Contains(a.Roles, arg):
+			a.Roles = append(a.Roles, arg)
 		}
+	}
+	if len(a.Roles) == 1 {
+		a.Role = a.Roles[0]
 	}
 	return a, nil
 }
