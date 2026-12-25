@@ -770,6 +770,9 @@ func Main(build BuildInfo) {
 	if stepDialogRequested.Load() {
 		exitCleanly(stepDialogExitCode)
 	}
+	if loginDialogRequested.Load() {
+		exitCleanly(loginDialogExitCode)
+	}
 
 	if plan.pending.NoEvents() && termination.Signal() == 0 && !keepEventlessScreen {
 		plan.pending.PrintCaptured()

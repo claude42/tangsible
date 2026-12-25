@@ -541,7 +541,7 @@ func TestE2E_Molecule_RoleLogin(t *testing.T) {
 	s.waitFor("Test the role", 5*time.Second)
 	s.send("r")
 	s.waitFor("Completed", 240*time.Second)
-	s.send("q")
+	// c in the finished test goes straight to the login, without a q first.
 	s.waitFor("c: connect", 30*time.Second)
 	s.send("c")
 	s.waitFor("root@instance", 60*time.Second) // the shell of the instance

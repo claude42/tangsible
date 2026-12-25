@@ -197,7 +197,7 @@ func (s *liveSession) currentMainBottomBarText() string {
 		text = strings.Replace(text, "r: re-run  ", "S: skip  r: re-run  ", 1)
 	}
 	if s.fromRoleView && s.processDone.Load() {
-		text = strings.Replace(text, "s: stats  q: quit", "s: stats  t: steps  q: back", 1)
+		text = strings.Replace(text, "s: stats  q: quit", "s: stats  t: steps  c: connect  q: back", 1)
 	}
 	if s.requestRerun == nil {
 		// Matches handleTreeKey's own 'r' guard: nothing to advertise a

@@ -310,15 +310,23 @@ func (s *liveSession) handleOutputViewQuit(event *tcell.EventKey) (*tcell.EventK
 	return nil, true
 }
 
-// handleStepsKey: t in a test that the role file view started, once it has
-// finished, ends it the way q does and asks the role view to open its steps
-// dialog (stepDialogExitCode), so one step after another can be run
-// without a q in between.
+// handleStepsKey: t (c) in a test that the role file view started, once it
+// has finished, ends it the way q does and asks the role view to open its
+// steps (login) dialog (stepDialogExitCode, loginDialogExitCode), so one step
+// after another can be run, or an instance logged in to, without a q in
+// between. c is the CSV export in the drill-down, which keeps it.
 func (s *liveSession) handleStepsKey(event *tcell.EventKey) (*tcell.EventKey, bool) {
-	if !s.fromRoleView || !s.processDone.Load() || event.Key() != tcell.KeyRune || event.Rune() != 't' {
+	if !s.fromRoleView || !s.processDone.Load() || event.Key() != tcell.KeyRune {
 		return nil, false
 	}
-	stepDialogRequested.Store(true)
+	switch {
+	case event.Rune() == 't':
+		stepDialogRequested.Store(true)
+	case event.Rune() == 'c' && !s.viewingOutput:
+		loginDialogRequested.Store(true)
+	default:
+		return nil, false
+	}
 	s.quitting.Store(true) // before Stop() - see main.go's race note
 	s.app.Stop()
 	return nil, true

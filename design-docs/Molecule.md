@@ -352,7 +352,7 @@ it has finished, `t` in it (only when the role view started it,
 `liveSession.fromRoleView`, from `TANGSIBLE_TEST_NO_GATE`) stops it with exit
 status 70 (`stepDialogExitCode`); the role view takes that to mean "open the
 dialog again", so one step can follow another without a `q`, and the last `q`
-still returns to the files. The bottom bar then offers `t: steps`.
+still returns to the files. The bottom bar then offers `t: steps` and `c: connect`; `c` ends the test the same way with status 71 (`loginDialogExitCode`) and the role view opens the login dialog (not in the output view, where `c` is the CSV export).
 
 A role in which some scenario has several platforms (`molecule.HasSeveralPlatforms`;
 names that are templates don't count) gets a second field, Platform, between the

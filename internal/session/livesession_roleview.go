@@ -523,8 +523,11 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 	if platform != "" {
 		args = append(args, "-p", platform)
 	}
-	if s.roleRunVerb(args, "the test") == stepDialogExitCode {
+	switch s.roleRunVerb(args, "the test") {
+	case stepDialogExitCode:
 		s.openStepDialog() // t in the test: the next step
+	case loginDialogExitCode:
+		s.openLoginDialog() // c in the test: log in to an instance
 	}
 }
 
@@ -586,6 +589,13 @@ const stepDialogExitCode = 70
 // stepDialogRequested is set by the test's t key, for Main to exit with
 // stepDialogExitCode.
 var stepDialogRequested atomic.Bool
+
+// loginDialogExitCode is the same for c: the role view opens the login dialog.
+const loginDialogExitCode = 71
+
+// loginDialogRequested is set by the test's c key, for Main to exit with
+// loginDialogExitCode.
+var loginDialogRequested atomic.Bool
 
 // usageExitCode is what a tangsible verb exits with when it refuses its
 // arguments.
