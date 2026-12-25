@@ -148,7 +148,13 @@ func SpawnMolecule(roleDir string, args []string, procH *ProcHandle, outLog *Out
 		if err != nil {
 			return fail(err)
 		}
-		name, cmdArgs = exe, molecule.LoopArgs(items, a.Step, a.Rest, jobs)
+		if one, ok := molecule.SingleItem(items, a.Scenario); ok {
+			// -s names one scenario and only one matches: shown like a test of
+			// that one role, every stage, not the results of many.
+			name, cmdArgs = exe, molecule.SingleLoopArgs(one.Dir, one.Scenario, a.Step, a.Rest)
+		} else {
+			name, cmdArgs = exe, molecule.LoopArgs(items, a.Step, a.Rest, jobs)
+		}
 	}
 	cmd = exec.Command(name, cmdArgs...)
 	cmd.Dir = roleDir

@@ -79,7 +79,8 @@ itself: only that role).
   role of the collection. A collection scenario is run as `molecule test -s
   <name>` from the root and is listed under the collection's `namespace.name`
   (no role), as the column of that row in the summary. `-s name` keeps both
-  kinds. A role argument that is only a collection scenario is refused with
+  kinds; when `-s` leaves exactly one scenario (`molecule.SingleItem`) it is shown
+  as a test of one role (every stage, no scenario rows), over all roles as well. A role argument that is only a collection scenario is refused with
   "use -s name". The platforms (`-p`), the driver and the images come from the
   scenario's `molecule.yml`, else the base config (`ScenarioDir`). The `CRITICAL
   ... default/molecule.yml glob failed` line Molecule prints when a collection

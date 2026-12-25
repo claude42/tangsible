@@ -122,6 +122,16 @@ func DiscoverRoles(cwd string, roles []string, scenario string, lookup func(name
 	return items, nil
 }
 
+// SingleItem is the one scenario a test over all roles runs when -s names one
+// and only one role (or the collection) has it: that is shown like a test of one
+// role. ok is false for several, or for none.
+func SingleItem(items []Item, scenario string) (Item, bool) {
+	if scenario == "" || len(items) != 1 || items[0].Scenario == "" {
+		return Item{}, false
+	}
+	return items[0], true
+}
+
 // RoleItems are the scenarios of one role that a test without -s runs: all of
 // them when the role has several. nil when scenario names one, or the role has
 // at most one (that one, or default, then runs on its own).

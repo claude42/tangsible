@@ -79,6 +79,12 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 		if platform != "" && !anyHasPlatform(items, platform) {
 			return sessionPlan{}, startFailure(2, "no scenario has a platform named %q", platform)
 		}
+		if one, ok := molecule.SingleItem(items, a.Scenario); ok {
+			// -s names one scenario and only one matches: a test of that one,
+			// as of one role (runner.SpawnMolecule does the same).
+			allRoles, manyItems = false, nil
+			name = one.Role
+		}
 	} else {
 		roleDir, err = molecule.RoleDir(a.Role, cwd, func(name string) string {
 			return rolepath.Find(name, cwd, rolepath.Dirs())

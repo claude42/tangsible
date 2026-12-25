@@ -160,3 +160,19 @@ func TestPlatformsOfACollectionScenario(t *testing.T) {
 		t.Errorf("Driver = %q", d)
 	}
 }
+
+func TestSingleItem(t *testing.T) {
+	one := []Item{{Role: "acme.tools", Dir: "/c", Scenario: "vhs"}}
+	if it, ok := SingleItem(one, "vhs"); !ok || it.Scenario != "vhs" {
+		t.Errorf("one match with -s: %v %v", it, ok)
+	}
+	if _, ok := SingleItem(one, ""); ok {
+		t.Errorf("without -s it is a test over all roles")
+	}
+	if _, ok := SingleItem(append(one, one...), "vhs"); ok {
+		t.Errorf("two matches are not one")
+	}
+	if _, ok := SingleItem([]Item{{Role: "plain"}}, "vhs"); ok {
+		t.Errorf("a role with no scenario is not one")
+	}
+}

@@ -1066,17 +1066,28 @@ func TestE2E_Molecule_CollectionScenarios(t *testing.T) {
 	cleanup()
 	t.Cleanup(cleanup)
 
-	cmd := exec.Command(bin, "test", "--plain", "-s", "ext")
+	// Without -s: a test over all (here the collection's one scenario), a row
+	// per scenario under the collection's name.
+	cmd := exec.Command(bin, "test", "--plain")
 	cmd.Dir = project
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("tangsible test -s ext: %v\n%s", err, out)
+		t.Fatalf("tangsible test: %v\n%s", err, out)
 	}
 	got := string(out)
 	for _, want := range []string{"acme.tools / ext\n", "✓ acme.tools / ext  3 checks", "1 scenario: 1 passed, 0 failed."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
+	}
+	// With -s naming it: shown as a test of one role, without scenario rows.
+	one := exec.Command(bin, "test", "--plain", "-s", "ext")
+	one.Dir = project
+	if out, err = one.Output(); err != nil {
+		t.Fatalf("tangsible test -s ext: %v\n%s", err, out)
+	}
+	if got = string(out); !strings.Contains(got, "Ran 3 checks on 1 host") || strings.Contains(got, "1 scenario:") {
+		t.Errorf("-s ext is not shown as a test of one:\n%s", got)
 	}
 
 	bad := exec.Command(bin, "test", "--plain", "ext")
