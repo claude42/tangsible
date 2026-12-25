@@ -1189,3 +1189,70 @@ func TestTestProgressCountsStagesInHalfSteps(t *testing.T) {
 		t.Errorf("finished: %d of %d, want 12 of 12", pos, total)
 	}
 }
+
+// The end of a failed scenario carries what its own output says: the stage
+// that failed, and ansible's error for a run that stopped before it reported.
+func TestScenarioFailureShowsTheErrorText(t *testing.T) {
+	msgOf := func(s *PlaybookState) (name, msg string) {
+		for _, p := range s.Plays {
+			for _, tk := range p.Tasks {
+				for _, raw := range tk.Raw {
+					var r struct {
+						Msg string `json:"msg"`
+					}
+					_ = json.Unmarshal(raw, &r)
+					return tk.Name, r.Msg
+				}
+			}
+		}
+		return "", ""
+	}
+	end := func(action, text string) RawEvent {
+		return RawEvent{Event: "tangsible_test_scenario", Role: "r", Scenario: "default", Status: "failed", Exit: 1, ScenarioIndex: 1, FailedAction: action, Error: text}
+	}
+
+	// A stage that stopped silently: the made-up task gets the text.
+	s := &PlaybookState{}
+	s.Apply(scenarioEvent("r", "default", "start", 1))
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "converge"})
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage_end", Stage: "converge", Exit: 4})
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "destroy"})
+	s.Apply(end("converge", "[ERROR]: nope"))
+	if name, msg := msgOf(s); !strings.HasPrefix(name, stageEndNamePrefix) || msg != "[ERROR]: nope" {
+		t.Fatalf("made-up task: %q, %q", name, msg)
+	}
+	if got := s.Scenarios[0].Stage; got != "converge" {
+		t.Fatalf("the failed stage is converge, not the cleanup after it: %q", got)
+	}
+
+	// An action with no stage of its own (syntax): a failed task is made.
+	s = &PlaybookState{}
+	s.Apply(scenarioEvent("r", "default", "start", 1))
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "destroy"})
+	s.Apply(end("syntax", "[ERROR]: bad module"))
+	name, msg := msgOf(s)
+	if name != "syntax failed" || msg != "[ERROR]: bad module" || s.Scenarios[0].Stage != "syntax" {
+		t.Fatalf("syntax: %q, %q, stage %q", name, msg, s.Scenarios[0].Stage)
+	}
+
+	// A stage whose task reported its failure is left alone.
+	s = &PlaybookState{}
+	s.Apply(scenarioEvent("r", "default", "start", 1))
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "verify"})
+	s.Apply(playStartEvent("Verify"))
+	s.Apply(taskStartEvent("id-1", "assert", "/p/verify.yml:3"))
+	s.Apply(RawEvent{Event: "v2_runner_on_failed", Task: &TaskRef{ID: "id-1", Name: "assert"}, Hosts: map[string]json.RawMessage{"h": json.RawMessage(`{}`)}})
+	s.Apply(end("verify", "[ERROR]: something"))
+	if len(s.Scenarios[0].Plays) != 1 || len(s.Plays[0].Tasks) != 1 {
+		t.Fatalf("a reported failure got a second task: plays %d", len(s.Scenarios[0].Plays))
+	}
+
+	// No error text: nothing is made up, the stage is still corrected.
+	s = &PlaybookState{}
+	s.Apply(scenarioEvent("r", "default", "start", 1))
+	s.Apply(RawEvent{Event: "tangsible_molecule_stage", Stage: "destroy"})
+	s.Apply(end("idempotence", ""))
+	if len(s.Plays) != 0 || s.Scenarios[0].Stage != "idempotence" {
+		t.Fatalf("plays %d, stage %q", len(s.Plays), s.Scenarios[0].Stage)
+	}
+}

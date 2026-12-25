@@ -80,6 +80,11 @@ type RawEvent struct {
 	// Stages is only populated on a status "plan" event: how many
 	// ansible-playbook runs the scenario with ScenarioIndex will make.
 	Stages int `json:"stages"`
+	// FailedAction and Error are only populated on a status "failed" event:
+	// the Molecule action the scenario's own output says failed, and ansible's
+	// error text from it (internal/molecule.ParseFailure); either may be empty.
+	FailedAction string `json:"failed_action"`
+	Error        string `json:"error"`
 
 	// TimestampText is the event's own "_timestamp" (empirically RFC3339
 	// with fractional seconds, e.g. "2026-08-06T12:41:02.439015Z").

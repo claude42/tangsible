@@ -549,6 +549,25 @@ before the workers start avoids that).
 Molecule's own `--workers` only runs the scenarios of one role side by side
 and gives no attribution of their events, so it does not replace this.
 
+### The failure text
+
+When ansible stops before it reports a task (a module it cannot find, a
+playbook it cannot parse) no event says why, and the action may run no stage at
+all (`syntax`). The loop keeps the tail of each scenario's output (256 KiB, the
+two streams together, before the prefix is added) and, when the scenario
+fails, reads it with `molecule.ParseFailure` (`failure.go`; the format is in
+`AnsibleInternals.md`, #25): the action Molecule says failed, and ansible's
+error from the last failed `ansible-playbook` box before it. Both go on the
+end event of the scenario (`failed_action`, `error`).
+`PlaybookState.applyScenarioFailure` then sets the scenario's stage to that
+action (the last one announced can be the cleanup after it: a syntax failure
+used to read "failed in destroy"), puts the text into the task made up for a
+stage that stopped silently, or, for an action with no stage, makes a failed
+task of its own ("syntax failed"). A stage whose tasks reported their failure is
+left alone, and an output without a box or a failed line changes nothing: the
+tree then still says to look at the output. The plain report shows the first
+paragraph of the text on its line.
+
 ### The output view of several scenarios
 
 The loop leads every output line with `[role/scenario] ` whenever a test runs
@@ -580,11 +599,6 @@ What is not built, with what is known about each, so it can be picked up later.
   was designed for one running row at a time; look at what it does with three
   (the progress bar sums over the scenarios, see above). Image pulls before the first
   scenario show only in the `o` view; a tree row for them is possible.
-- **The real error text of a stopped stage.** When an `ansible-playbook` ends
-  before it reports (`true` where `/usr/bin/true` was meant), the tree shows a
-  synthetic failed task ("stopped with exit code 4") and points to `o`. The
-  message is in Molecule's output; scraping it from the stage's stderr would
-  put it in the row's detail. It would need the wrapper to keep each stage's stderr.
 - **Resolved tab (and the capturing run) in test sessions.** The drill-down of a
   test has no Resolved tab. `run` gets it by starting `ansible-playbook` under
   debug's hook launcher with a private channel (`runner.Capture`,

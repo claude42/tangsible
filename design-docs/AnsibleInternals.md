@@ -627,6 +627,15 @@ directory (`Linting.md`). Developed against ansible-lint 25.6.1.
   of the second run (`CRITICAL Idempotence test failed because of the following
   tasks`); the playbook itself exits 0. Tangsible does not read that text: it
   lists the `changed` tasks of the idempotence stage.
+* **Molecule's log of a failure (class C).** `molecule.ParseFailure` reads
+  the output of a failed scenario: Molecule prints each `ansible-playbook` run
+  in a box (`┌─`, lines led by `│ `, `└─ Return code: N`), ansible's stderr in
+  it, and logs `<scenario> ➜ <action>: Executed: Failed` for the action that
+  failed (`syntax`, `converge`, ...). The error text is the last failed box
+  before that line, from the first `[ERROR]:`/`ERROR!`/`fatal:` line, else what
+  follows the command. Molecule wraps long lines itself, so the text is wrapped
+  too. Seen with Molecule 26.12.0; a box or a line it does not find gives no
+  text, and the tree says to look at the output as before.
 * **Our own variable reaches every stage (class D).** The loop sets
   `TANGSIBLE_TEST_JOB` (a scenario's number) on the `molecule` it starts; the
   wrapper and the callback plugin read it and put `job` on every event, so

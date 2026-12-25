@@ -178,6 +178,11 @@ func plainMessage(t *playbook.TaskNode, host string) string {
 		return ""
 	}
 	msg, _ := res["msg"].(string)
+	// One line: the first paragraph (ansible's error and its origin, not the
+	// source excerpt after them).
+	if i := strings.Index(msg, "\n\n"); i >= 0 {
+		msg = msg[:i]
+	}
 	return strings.Join(strings.Fields(msg), " ")
 }
 

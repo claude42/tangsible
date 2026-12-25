@@ -701,3 +701,51 @@ func TestE2E_Molecule_OutputPerScenario(t *testing.T) {
 	s.send("q")
 	s.waitForAbsence("2 scenarios", 10*time.Second)
 }
+
+// A playbook ansible cannot parse (a module that does not exist) fails the
+// syntax check, before any stage that reports a task: the report names that
+// action, not the cleanup that ran after it, and carries ansible's own error
+// instead of a pointer to the output.
+func TestE2E_Molecule_FailureText(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	mol := filepath.Join(project, "roles", "spikerole", "molecule")
+	for _, sc := range []string{"assertfail", "convergefail", "idem"} {
+		if err := os.RemoveAll(filepath.Join(mol, sc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	broken := "---\n- name: Converge\n  hosts: all\n  gather_facts: false\n  tasks:\n    - name: A task with a module that does not exist\n      ansible.builtin.nosuchmodule:\n        x: 1\n"
+	if err := os.WriteFile(filepath.Join(mol, "default", "converge.yml"), []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bin, "test", "--plain")
+	cmd.Dir = project
+	cmd.Env = os.Environ()
+	out, _ := cmd.CombinedOutput()
+	for _, want := range []string{
+		"failed in syntax",
+		"couldn't resolve module/action 'ansible.builtin.nosuchmodule'",
+		"converge.yml:6:7",
+	} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the report lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(string(out), "failed in destroy") || strings.Contains(string(out), "shows why") {
+		t.Errorf("the report blames the cleanup or points to the output:\n%s", out)
+	}
+}

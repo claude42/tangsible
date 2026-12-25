@@ -144,13 +144,14 @@ func runLoop(items []Item, rest []string, step string, jobs int, eventFile strin
 			pso, pse = &prefixWriter{w: stdout, prefix: prefix}, &prefixWriter{w: stderr, prefix: prefix}
 			so, se = pso, pse
 		}
-		status, code, interrupted := runScenario(it, step, rest, extra, sig, skip, so, se)
+		capt := &tailBuffer{max: scenarioTail}
+		status, code, interrupted := runScenario(it, step, rest, extra, sig, skip, io.MultiWriter(so, capt), io.MultiWriter(se, capt))
 		if prefixed {
 			pso.flush()
 			pse.flush()
 		}
 		unregisterScenario(i + 1)
-		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1, "job": job})
+		emit(endEvent(it, i, job, status, code, capt))
 		if status == "failed" {
 			failed = true
 		}
@@ -356,4 +357,20 @@ func reapGroup(pgid int) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	syscall.Kill(-pgid, syscall.SIGKILL)
+}
+
+// endEvent is the event that ends a scenario. A failed one also carries what its
+// output says about the failure (ParseFailure): the action and ansible's error.
+func endEvent(it Item, i, job int, status string, code int, capt *tailBuffer) map[string]any {
+	ev := map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1, "job": job}
+	if status == "failed" {
+		action, text := ParseFailure(capt.String())
+		if action != "" {
+			ev["failed_action"] = action
+		}
+		if text != "" {
+			ev["error"] = text
+		}
+	}
+	return ev
 }

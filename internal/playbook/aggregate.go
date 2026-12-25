@@ -962,9 +962,83 @@ func (s *PlaybookState) applyScenarioEvent(ev RawEvent) {
 		sc.Status = ScenarioStatus(ev.Status)
 		sc.ExitCode = ev.Exit
 		sc.Ended = ev.Timestamp()
+		if ev.Status == "failed" {
+			s.applyScenarioFailure(sc, ev)
+		}
 		s.currentScenario = nil
 		s.currentPlay = nil
 	}
+}
+
+// stageEndNamePrefix starts the name of the task applyStageEnd makes up.
+const stageEndNamePrefix = "ansible-playbook stopped with exit code"
+
+// applyScenarioFailure shows what the scenario's own output said about its
+// failure (ev.FailedAction, ev.Error): the stage it failed in (the last one
+// announced can be the cleanup after it), and ansible's error in the place of
+// "see o" on a stage that stopped before it reported a task, or, for an action
+// that runs no stage (syntax), as a failed task of its own. A stage whose tasks
+// reported their failure is left as it is.
+func (s *PlaybookState) applyScenarioFailure(sc *ScenarioNode, ev RawEvent) {
+	if ev.FailedAction != "" {
+		sc.Stage = ev.FailedAction
+	}
+	if ev.Error == "" {
+		return
+	}
+	msg, _ := json.Marshal(map[string]any{"msg": ev.Error})
+	// The stage that stopped without a result already has a made-up task.
+	for i := len(sc.Plays) - 1; i >= 0; i-- {
+		p := sc.Plays[i]
+		if ev.FailedAction != "" && p.Stage != ev.FailedAction {
+			continue
+		}
+		for _, t := range p.Tasks {
+			if strings.HasPrefix(t.Name, stageEndNamePrefix) {
+				s.recordHostIn(sc, t, "localhost", OutcomeFailed, msg)
+				return
+			}
+		}
+		break
+	}
+	if ev.FailedAction == "" {
+		return
+	}
+	// A task of that stage failed and says so itself: nothing to add.
+	for _, p := range sc.Plays {
+		if p.Stage != ev.FailedAction {
+			continue
+		}
+		for _, t := range p.Tasks {
+			for host, o := range t.Hosts {
+				if (o == OutcomeFailed || o == OutcomeUnreachable) && !t.Ignored[host] {
+					return
+				}
+			}
+		}
+	}
+	play := &PlayNode{Name: ev.FailedAction, Stage: ev.FailedAction, Scenario: sc}
+	s.Plays = append(s.Plays, play)
+	sc.Plays = append(sc.Plays, play)
+	if s.OnPlayAdded != nil {
+		s.OnPlayAdded(play)
+	}
+	id := fmt.Sprintf("tangsible-stage-end-%d", len(s.Plays))
+	prevScenario, prevPlay := s.currentScenario, s.currentPlay
+	s.currentScenario, s.currentPlay = sc, play
+	task := s.findOrCreateTask(RawEvent{Task: &TaskRef{ID: id, Name: ev.FailedAction + " failed"}}, "")
+	s.currentScenario, s.currentPlay = prevScenario, prevPlay
+	if task != nil {
+		s.recordHostIn(sc, task, "localhost", OutcomeFailed, msg)
+	}
+}
+
+// recordHostIn is recordHost for a scenario that is not the current one.
+func (s *PlaybookState) recordHostIn(sc *ScenarioNode, task *TaskNode, host string, o Outcome, raw json.RawMessage) {
+	prev := s.currentScenario
+	s.currentScenario = sc
+	s.recordHost(task, host, o, raw, time.Time{})
+	s.currentScenario = prev
 }
 
 // jobCursor is what PlaybookState keeps for one job while another one's
@@ -1039,7 +1113,7 @@ func (s *PlaybookState) applyStageEnd(ev RawEvent) {
 		}
 	}
 	const host = "localhost"
-	name := fmt.Sprintf("ansible-playbook stopped with exit code %d", ev.Exit)
+	name := fmt.Sprintf("%s %d", stageEndNamePrefix, ev.Exit)
 	id := fmt.Sprintf("tangsible-stage-end-%d", len(s.Plays))
 	task := s.findOrCreateTask(RawEvent{Task: &TaskRef{ID: id, Name: name}}, "")
 	if task == nil {

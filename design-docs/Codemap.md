@@ -246,6 +246,9 @@ Pure part of `tangsible test` (`design-docs/Molecule.md`).
   `PATH` and the variables it reads).
 - **discover.go** - `Discover` (every scenario of every role in `./roles`,
   `Item`; a role without `molecule/` has no scenario).
+- **failure.go** - `ParseFailure` (the failed action and ansible's error from
+  Molecule's output), `tailBuffer`: what the end event of a failed scenario
+  carries.
 - **loop.go** - the loop of a test over all roles (`LoopArgs`, `LoopMain`
   behind the hidden `__test-loop` argument, `RunLoop`): one `molecule test`
   per scenario, `tangsible_test_scenario` events on the event FIFO, SIGUSR1

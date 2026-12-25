@@ -168,11 +168,12 @@ func runLoopParallel(items []Item, rest []string, step string, jobs int, emit fu
 			defer wg.Done()
 			prefix := ScenarioPrefix(it.Role, it.Scenario)
 			so, se := &prefixWriter{w: out, prefix: prefix}, &prefixWriter{w: errw, prefix: prefix}
-			status, code, stop := runScenario(it, step, rest, extra, jc, nil, so, se)
+			capt := &tailBuffer{max: scenarioTail}
+			status, code, stop := runScenario(it, step, rest, extra, jc, nil, io.MultiWriter(so, capt), io.MultiWriter(se, capt))
 			so.flush()
 			se.flush()
 			done()
-			emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1, "job": job})
+			emit(endEvent(it, i, job, status, code, capt))
 			unregisterScenario(job)
 			mu.Lock()
 			delete(running, job)
