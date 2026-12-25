@@ -34,7 +34,8 @@ func TestScenarioNote(t *testing.T) {
 		want string
 	}{
 		{"running", &playbook.ScenarioNode{Status: playbook.ScenarioRunning, Stage: "converge"}, "converge…"},
-		{"silent", &playbook.ScenarioNode{Status: playbook.ScenarioPassed}, "0 checks"},
+		{"silent, no instance", &playbook.ScenarioNode{Status: playbook.ScenarioPassed}, "0 checks, no instance"},
+		{"silent, with an instance", &playbook.ScenarioNode{Status: playbook.ScenarioPassed, Hosts: []string{"instance"}}, "0 checks"},
 		{"converge failed, destroy after", &playbook.ScenarioNode{Status: playbook.ScenarioFailed, Stage: "destroy",
 			Plays: []*playbook.PlayNode{play("converge", failedTask), play("destroy")}}, "failed in converge"},
 		{"idempotence", &playbook.ScenarioNode{Status: playbook.ScenarioFailed, Stage: "destroy",

@@ -71,6 +71,13 @@ func ScenarioMark(sc *playbook.ScenarioNode) (mark, color string) {
 	}
 }
 
+// ScenarioNoInstance says a scenario passed without a single host having
+// reported anything: no instance was created, which with Molecule is almost
+// always a platform that is not configured (a missing base config, say).
+func ScenarioNoInstance(sc *playbook.ScenarioNode) bool {
+	return sc.Status == playbook.ScenarioPassed && len(sc.Hosts) == 0
+}
+
 // ScenarioNote is the words after a scenario's name: what it is doing, or how
 // it ended.
 func ScenarioNote(sc *playbook.ScenarioNode) string {
@@ -87,6 +94,9 @@ func ScenarioNote(sc *playbook.ScenarioNode) string {
 		return sc.Stage + "…"
 	case playbook.ScenarioPassed:
 		if passed+failed == 0 {
+			if ScenarioNoInstance(sc) {
+				return "0 checks, no instance" + took
+			}
 			return "0 checks" + took
 		}
 		return countText(passed, "check") + took

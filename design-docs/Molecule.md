@@ -78,6 +78,15 @@ itself: only that role).
   idempotence changes, as the `Tests` filter does today.
 - **Silent scenarios:** a scenario that passes with no check (no or empty
   `verify.yml`) is marked `0 checks`, not green.
+- **No instance:** a scenario that passed and had no host report anything
+  (`ScenarioNode.Hosts` empty, `uikit.ScenarioNoInstance`) is marked
+  `0 checks, no instance`, and the summary names such scenarios and says that no
+  platform seems to be configured: check `molecule.yml` and the base config
+  (`.config/molecule/config.yml` at the project root, which Molecule merges into
+  every scenario; a collection needs its own). Seen when roles moved into a
+  collection kept their empty `molecule.yml` but not the base config: every
+  stage said "Missing playbook" and the run passed in seconds. A signal, not
+  proof: the wording asks.
 - **Busy display:** the tree is empty during create, prepare and converge, so
   the running scenario's row shows its stage and a spinner, and the top bar a
   counter (`scenario 3 of 12`) with a progress bar like `run`'s. The scenario

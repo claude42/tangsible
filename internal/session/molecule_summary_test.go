@@ -312,3 +312,38 @@ func TestMoleculeMatrixNoPlatform(t *testing.T) {
 		t.Errorf("unfiltered matrix lacks the role:\n%s", text(false))
 	}
 }
+
+// A scenario that passed with no host reporting anything ran without an
+// instance: the summary says so and names what to look at; a scenario with an
+// instance does not trigger it.
+func TestMoleculeMatrixNoInstanceHint(t *testing.T) {
+	st := &playbook.PlaybookState{}
+	st.Apply(scenarioEv("motd", "default", "start", 3))
+	st.Apply(scenarioEv("motd", "default", "passed", 3))
+	st.Apply(scenarioEv("vhs", "default", "start", 3))
+	st.Apply(scenarioEv("vhs", "default", "passed", 3))
+	st.Apply(scenarioEv("web", "default", "start", 3))
+	for _, l := range []string{playEv("Converge"), taskEv("t", "work"), resultEv("v2_runner_on_ok", "t", "instance", `{}`)} {
+		st.Apply(mustEvent(t, l))
+	}
+	st.Apply(scenarioEv("web", "default", "passed", 3))
+	var lines []string
+	for _, r := range moleculeSummaryRows(st, true) {
+		lines = append(lines, r.Text)
+	}
+	got := strings.Join(lines, "\n")
+	for _, want := range []string{"motd / default and vhs / default ran without any instance.", ".config/molecule/config.yml"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("summary lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "web / default ran") || strings.Contains(got, "web / default and") {
+		t.Errorf("web has an instance but is named:\n%s", got)
+	}
+	if one := noInstanceText([]string{"motd / default"}); one != "motd / default ran without an instance." {
+		t.Errorf("one scenario: %q", one)
+	}
+	if many := noInstanceText([]string{"a / d", "b / d", "c / d", "d / d", "e / d"}); many != "a / d, b / d, c / d and 2 more ran without any instance." {
+		t.Errorf("many scenarios: %q", many)
+	}
+}

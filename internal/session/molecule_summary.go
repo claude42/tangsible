@@ -16,6 +16,7 @@ package session
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/rivo/tview"
@@ -263,7 +264,39 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 		}
 		add(line)
 	}
+	if names := noInstanceNames(state); len(names) > 0 {
+		add("")
+		add(tview.Escape(noInstanceText(names)))
+		add(tview.Escape("No platform seems to be configured: check molecule.yml and the base config (.config/molecule/config.yml)."))
+	}
 	return append(rows, uikit.Row{Text: "", ID: moleculeSummaryRowID(len(rows))})
+}
+
+// noInstanceNames are the scenarios that passed without any instance
+// (uikit.ScenarioNoInstance), as "role / scenario".
+func noInstanceNames(state *playbook.PlaybookState) []string {
+	var names []string
+	for _, sc := range state.Scenarios {
+		if uikit.ScenarioNoInstance(sc) {
+			names = append(names, uikit.ScenarioName(sc))
+		}
+	}
+	return names
+}
+
+// noInstanceText says which scenarios ran without an instance: all of them
+// when there are few, else the first three and a count.
+func noInstanceText(names []string) string {
+	list := ""
+	switch {
+	case len(names) == 1:
+		return names[0] + " ran without an instance."
+	case len(names) <= 3:
+		list = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	default:
+		list = strings.Join(names[:3], ", ") + fmt.Sprintf(" and %d more", len(names)-3)
+	}
+	return list + " ran without any instance."
 }
 
 // skippableScenario reports whether S skips a scenario now: a test over all
