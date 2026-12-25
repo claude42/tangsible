@@ -80,9 +80,10 @@ func junitSeconds(d time.Duration) string { return fmt.Sprintf("%.3f", d.Seconds
 
 // moleculeJUnit is the JUnit XML of a finished test. role and scenario name
 // the one suite of a test of a single role ("" scenario: Molecule's default);
-// exit is Molecule's exit status, which tells that suite whether it failed. For
+// step is the one step that ran ("" for the whole test), exit is Molecule's
+// exit status, which tells that suite whether it failed. For
 // a test over all roles the suites come from the scenarios of the state.
-func moleculeJUnit(state *playbook.PlaybookState, role, scenario string, exit int) ([]byte, error) {
+func moleculeJUnit(state *playbook.PlaybookState, role, scenario, step string, exit int) ([]byte, error) {
 	var suites []junitSuite
 	if len(state.Scenarios) == 0 {
 		if scenario == "" {
@@ -92,11 +93,11 @@ func moleculeJUnit(state *playbook.PlaybookState, role, scenario string, exit in
 		if exit != 0 {
 			status = playbook.ScenarioFailed
 		}
-		suites = append(suites, junitSuiteOf(&playbook.ScenarioNode{Role: role, Name: scenario, Status: status, ExitCode: exit, Plays: state.Plays}))
+		suites = append(suites, junitSuiteOf(&playbook.ScenarioNode{Role: role, Name: scenario, Status: status, ExitCode: exit, Plays: state.Plays}, step))
 	}
 	for _, sc := range state.Scenarios {
 		if !sc.NothingToRun() {
-			suites = append(suites, junitSuiteOf(sc))
+			suites = append(suites, junitSuiteOf(sc, step))
 		}
 	}
 	root := junitSuites{Name: "tangsible test", Suites: suites}
@@ -118,7 +119,7 @@ func moleculeJUnit(state *playbook.PlaybookState, role, scenario string, exit in
 	return append([]byte(xml.Header), append(out, '\n')...), nil
 }
 
-func junitSuiteOf(sc *playbook.ScenarioNode) junitSuite {
+func junitSuiteOf(sc *playbook.ScenarioNode, step string) junitSuite {
 	scenario := sc.Name
 	suite := junitSuite{
 		Name: sc.Role + " / " + scenario,
@@ -151,6 +152,16 @@ func junitSuiteOf(sc *playbook.ScenarioNode) junitSuite {
 		suite.Cases = append(suite.Cases, junitCase{
 			Name: "scenario", Classname: class, Time: "0.000",
 			Skipped: &junitProblem{Message: string(sc.Status)},
+		})
+	case sc.Status == playbook.ScenarioPassed && len(suite.Cases) == 0:
+		// Nothing to check (a step like converge, or a verify of no checks):
+		// one case named after what ran, else CI sees a suite of no tests.
+		name := step
+		if name == "" {
+			name = "test"
+		}
+		suite.Cases = append(suite.Cases, junitCase{
+			Name: name, Classname: class, Time: junitSeconds(sc.Duration()),
 		})
 	case sc.Status == playbook.ScenarioFailed && problems == 0:
 		// Molecule failed it without a task to blame.
@@ -228,8 +239,8 @@ func junitDetail(t *playbook.TaskNode, host string) string {
 }
 
 // writeJUnit writes the report of a finished test to path.
-func writeJUnit(path string, state *playbook.PlaybookState, role, scenario string, exit int) error {
-	data, err := moleculeJUnit(state, role, scenario, exit)
+func writeJUnit(path string, state *playbook.PlaybookState, role, scenario, step string, exit int) error {
+	data, err := moleculeJUnit(state, role, scenario, step, exit)
 	if err != nil {
 		return err
 	}

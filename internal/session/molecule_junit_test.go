@@ -23,8 +23,12 @@ import (
 )
 
 func junitOf(t *testing.T, state *playbook.PlaybookState, role, scenario string, exit int) (junitSuites, string) {
+	return junitStepOf(t, state, role, scenario, "", exit)
+}
+
+func junitStepOf(t *testing.T, state *playbook.PlaybookState, role, scenario, step string, exit int) (junitSuites, string) {
 	t.Helper()
-	data, err := moleculeJUnit(state, role, scenario, exit)
+	data, err := moleculeJUnit(state, role, scenario, step, exit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,8 +118,8 @@ func TestMoleculeJUnitOneRole(t *testing.T) {
 		t.Errorf("suite = %+v", s)
 	}
 	got, _ = junitOf(t, empty, "web", "idem", 0)
-	if s := got.Suites[0]; s.Tests != 0 {
-		t.Errorf("a passing test with no assertions has no cases: %+v", s)
+	if s := got.Suites[0]; s.Tests != 1 || s.Cases[0].Name != "test" || s.Failures+s.Errors+s.Skipped != 0 {
+		t.Errorf("a passing test with no assertions is one passing case: %+v", s)
 	}
 }
 
@@ -143,5 +147,29 @@ func TestMoleculeJUnitVerifyTasksAreChecks(t *testing.T) {
 	}
 	if f := s.Cases[1].Failure; f == nil || f.Type != "TaskFailed" || f.Message != "port closed" {
 		t.Errorf("failed verify task = %+v", s.Cases[1])
+	}
+}
+
+// A passing step with nothing to check is one case named after the step, not a
+// suite of no tests; a failing one still fails, and a step with checks is
+// unchanged.
+func TestMoleculeJUnitStepWithoutChecks(t *testing.T) {
+	state := &playbook.PlaybookState{}
+	got, _ := junitStepOf(t, state, "web", "", "converge", 0)
+	if got.Tests != 1 || got.Failures != 0 || len(got.Suites) != 1 || len(got.Suites[0].Cases) != 1 {
+		t.Fatalf("a passing step: %+v", got)
+	}
+	if c := got.Suites[0].Cases[0]; c.Name != "converge" || c.Classname != "web.default" {
+		t.Errorf("case = %+v", c)
+	}
+	// No step named (the whole test, nothing to check): "test".
+	got, _ = junitStepOf(t, state, "web", "", "", 0)
+	if got.Suites[0].Cases[0].Name != "test" {
+		t.Errorf("case = %+v", got.Suites[0].Cases[0])
+	}
+	// A failure keeps its own case and gets no passing one.
+	got, _ = junitStepOf(t, state, "web", "", "converge", 2)
+	if got.Tests != 1 || got.Errors != 1 {
+		t.Errorf("a failing step: %+v", got)
 	}
 }

@@ -127,7 +127,7 @@ type sessionPlan struct {
 	done bool
 	// junit is --junit's file for a test, and the role and scenario its one
 	// suite is named after (a test of a single role).
-	junit, junitRole, junitScenario string
+	junit, junitRole, junitScenario, junitStep string
 	// testNoAsserts: the test is one step that has no assertions.
 	testNoAsserts bool
 	// parallel: several scenarios of the test run at once, so a line of the

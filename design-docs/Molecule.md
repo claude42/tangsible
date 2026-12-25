@@ -132,6 +132,9 @@ after an `r`).
   blame (Molecule's own error) gets an `error` case `scenario` with the exit
   status; a skipped or interrupted one a skipped case `scenario`.
 - A test of a single role has one suite per scenario, `role / scenario`.
+- A scenario that passed with no case at all (a step such as `converge`, or a
+  test with nothing to check) gets one passing case named after the step, or
+  `test`, so CI does not read the suite as "no tests".
 
 ## Architecture
 
@@ -695,8 +698,6 @@ What is not built, with what is known about each, so it can be picked up later.
   is documentation only.
 - **Continuing inside `verify.yml`**: the `StrategyBase` hooks, see
   "Continuing after failures".
-- **JUnit of a passing step without assertions** is an empty suite. One case
-  named after the step would tell CI that something ran.
 - **Interrupting `create`** leaves what it had made: only the test destroys
   (see Steps). A partly created instance may need `destroy` by hand.
 - **A base config given with `--base-config`** (Molecule's top-level option)

@@ -290,7 +290,7 @@ func runMoleculePlain(plan sessionPlan, args []string, procH *runner.ProcHandle,
 		rep.summary(time.Since(start))
 	}
 	if plan.junit != "" {
-		if err := writeJUnit(plan.junit, state, plan.junitRole, plan.junitScenario, int(exitCode.Load())); err != nil {
+		if err := writeJUnit(plan.junit, state, plan.junitRole, plan.junitScenario, plan.junitStep, int(exitCode.Load())); err != nil {
 			fmt.Fprintln(os.Stderr, "tangsible: writing the JUnit report:", err)
 		}
 	}

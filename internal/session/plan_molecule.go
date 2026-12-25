@@ -149,7 +149,7 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 			}
 		}
 	}
-	plan.junit, plan.junitRole, plan.junitScenario = a.JUnit, filepath.Base(plan.sourceRoot), a.Scenario
+	plan.junit, plan.junitRole, plan.junitScenario, plan.junitStep = a.JUnit, filepath.Base(plan.sourceRoot), a.Scenario, a.Step
 	_ = config.AppendInvocationEE(config.TangsibleStatePath, "", config.TestHistoryTarget(plan.sourceRoot), config.ArgsToHistoryString(molArgs), "")
 	if !interactive {
 		// No terminal to draw on (CI, a pipe), or asked for: a report.
