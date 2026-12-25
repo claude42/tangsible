@@ -141,7 +141,8 @@ func (s *liveSession) handleCtrlC(event *tcell.EventKey) (*tcell.EventKey, bool)
 		return nil, true
 	}
 	if s.quitDlg.open || s.quitDlg.checking {
-		s.quitNow() // asked already: Ctrl-C ends it
+		s.quitDlg.pending = nil // Ctrl-C ends it, whatever was asked
+		s.quitNow()
 		return nil, true
 	}
 	if s.role.present && s.role.active && s.processDone.Load() {

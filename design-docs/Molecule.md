@@ -421,7 +421,11 @@ what `q` did before, so `q q` still quits), Destroy them and quit, and Cancel
 scenario that has an instance on the real terminal, as login runs a shell, and
 quits when all ended well; a failure waits for Enter and returns to the files
 with the failure in the footer. Ctrl-C with the dialog open quits, as Ctrl-C
-always does; `:q!` quits without asking. Not asked: a run that ended with `q`
+always does; `:q!` quits without asking. A switch to another verb (`:run`,
+`:role other`, ...) is a way out too and asks the same, worded "Switch anyway" /
+"Destroy them and switch" (`quitDialogState.pending` holds the verb; quitting
+then starts it); `:test` does not ask, since `molecule test` destroys and
+creates anew. A test the role view started has no `:` (`SwitchVerb.md`). Not asked: a run that ended with `q`
 back to the files (the role view is asked then), and `tangsible test`, which
 destroys itself.
 

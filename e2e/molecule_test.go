@@ -913,3 +913,96 @@ func TestE2E_Molecule_RoleQuitWithInstances(t *testing.T) {
 		t.Errorf("the instance is still there after destroy and quit: %s", out)
 	}
 }
+
+// The verb switch (":") between the role view and a test: the role goes along
+// in both directions; a test the role view started has no ":"; leaving the role
+// view for another verb with an instance running asks, "test" does not.
+func TestE2E_Molecule_SwitchVerb(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	destroy := func() {
+		cmd := exec.Command("molecule", "destroy", "-s", "default")
+		cmd.Dir = filepath.Join(project, "roles", "spikerole")
+		_ = cmd.Run()
+		_ = exec.Command("podman", "rm", "-f", "instance").Run()
+	}
+	destroy()
+	t.Cleanup(destroy)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s %s role spikerole -i localhost, -c local; echo EXIT-$?", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	s.waitFor("c: connect", 30*time.Second)
+
+	// Role view to test: the role is the suggestion; no instance, so no dialog.
+	s.send(":")
+	s.send("test")
+	if p := s.waitFor(":test ", 5*time.Second); !strings.Contains(p, "spikerole") {
+		t.Errorf("the suggestion lacks the role:\n%s", p)
+	}
+	s.send("C-u")
+	s.send("test spikerole --step syntax", "Enter")
+	s.waitFor("Test ", 120*time.Second)
+	done := s.waitFor("Test completed successfully", 120*time.Second)
+	if strings.Contains(done, "Leave with instances") {
+		t.Errorf("a switch to test asked about instances:\n%s", done)
+	}
+
+	// Test to role: the single role is the suggestion.
+	s.send(":")
+	s.send("role")
+	if p := s.waitFor(":role ", 5*time.Second); !strings.Contains(p, "spikerole") {
+		t.Errorf("the suggestion lacks the role:\n%s", p)
+	}
+	s.send("Tab", "Enter")
+	s.waitFor("c: connect", 60*time.Second)
+
+	// A test started from the role view has no ":".
+	s.send("t")
+	s.waitFor("Test the role", 5*time.Second)
+	s.send("r")
+	s.waitFor("Completed", 240*time.Second)
+	s.send(":")
+	time.Sleep(time.Second)
+	if now := s.capture(); strings.Contains(now, ":run") || strings.Contains(now, "Switch to") {
+		t.Errorf(": opened the command line in a test of the role view:\n%s", now)
+	}
+	s.send("q") // back to the files; the instance is still there
+
+	// Role view to another verb with the instance running: it asks.
+	s.send(":")
+	s.send("role spikerole -i localhost, -c local", "Enter")
+	dlg := s.waitFor("Leave with instances running", 30*time.Second)
+	for _, want := range []string{"default / instance", "Switch anyway", "Destroy them and switch", "Cancel"} {
+		if !strings.Contains(dlg, want) {
+			t.Errorf("dialog lacks %q:\n%s", want, dlg)
+		}
+	}
+	s.send("Escape")
+	s.waitForAbsence("Leave with instances running", 10*time.Second)
+	if back := s.capture(); strings.Contains(back, "EXIT-") {
+		t.Errorf("cancel left the view:\n%s", back)
+	}
+	time.Sleep(500 * time.Millisecond)
+	s.send(":")
+	s.send("role spikerole -i localhost, -c local", "Enter")
+	s.waitFor("Leave with instances running", 30*time.Second)
+	s.send("d")
+	s.waitFor("c: connect", 120*time.Second) // the new role view
+	out, _ := exec.Command("podman", "ps", "-a", "--format", "{{.Names}}").Output()
+	if strings.Contains(string(out), "instance") {
+		t.Errorf("the instance is still there after destroy and switch: %s", out)
+	}
+	s.send("q")
+}

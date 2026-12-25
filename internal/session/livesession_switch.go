@@ -162,10 +162,17 @@ func (s *liveSession) runSwitch(line string) error {
 	if err != nil {
 		return err
 	}
-	if c.Quit && s.role.present && s.role.active && strings.TrimSpace(line) == "q" {
-		// :q in the role view asks about running instances; :q! does not.
-		s.roleQuit()
-		return nil
+	if s.role.present && s.role.active {
+		// Leaving the role view with instances running asks, whether for
+		// :q or another verb; :q! and :test (which creates them anew) do not.
+		switch {
+		case c.Quit && strings.TrimSpace(line) == "q":
+			s.roleExit(nil)
+			return nil
+		case !c.Quit && c.Verb != config.VerbTest:
+			s.roleExit(&c)
+			return nil
+		}
 	}
 	switchcmd.Request(c)
 	s.quitting.Store(true) // before Stop() - see main.go's race note

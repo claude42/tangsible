@@ -281,6 +281,10 @@ Version 2:
 
 ## Decided
 
+- Leaving the role file view for another verb with an instance running asks,
+  as `q` does (`Molecule.md`, "Leaving with instances running"): "Switch
+  anyway", "Destroy them and switch", "Cancel". `:test` and `:q!` do not ask
+  (`molecule test` destroys and creates anew).
 - `lint` and `ee inspect` are neither a source nor a target, for now.
 - The look of the completion: a drop-down of the verbs (step 1); for the rest
   one dimmed suggestion after the cursor, as fish shows it, which Tab

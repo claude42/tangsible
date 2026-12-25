@@ -25,15 +25,16 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/molecule"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 )
 
 // Leaving the role file view with instances still running (design-docs/
-// Molecule.md, "Leaving with instances running"): q, Ctrl-C and :q ask
-// Molecule for the role's instances first, and when some exist offer to quit
-// anyway, to destroy them and quit, or to stay.
+// Molecule.md, "Leaving with instances running"): q, Ctrl-C, :q and a switch
+// to another verb ask Molecule for the role's instances first, and when some
+// exist offer to leave anyway, to destroy them and leave, or to stay.
 
 // quitChoice is a row of the dialog.
 type quitChoice int
@@ -44,14 +45,17 @@ const (
 	quitCancel
 )
 
-var quitChoices = [...]struct {
+type quitChoiceRow struct {
 	label string
 	key   string
-}{
-	{"Quit anyway", "q"},
-	{"Destroy them and quit", "d"},
-	{"Cancel", "esc"},
 }
+
+// quitChoices are the rows for quitting, switchChoices the ones for a switch
+// to another verb, which is a way out of the role view too.
+var (
+	quitChoices   = [...]quitChoiceRow{{"Quit anyway", "q"}, {"Destroy them and quit", "d"}, {"Cancel", "esc"}}
+	switchChoices = [...]quitChoiceRow{{"Switch anyway", "q"}, {"Destroy them and switch", "d"}, {"Cancel", "esc"}}
+)
 
 const (
 	quitDialogWidth = 62
@@ -72,10 +76,20 @@ type quitDialogState struct {
 	// that the answer to an earlier one is dropped.
 	checking bool
 	gen      int
+	// pending is the verb a switch asked for, which quitting then starts
+	// (nil: a plain quit).
+	pending *switchcmd.Command
+}
+
+func (d *quitDialogState) choices() *[3]quitChoiceRow {
+	if d.pending != nil {
+		return (*[3]quitChoiceRow)(&switchChoices)
+	}
+	return (*[3]quitChoiceRow)(&quitChoices)
 }
 
 // quitRows is the dialog's text: the instances, then the choices.
-func quitRows(insts []molecule.Instance, sel quitChoice) string {
+func quitRows(insts []molecule.Instance, sel quitChoice, choices *[3]quitChoiceRow) string {
 	var b strings.Builder
 	b.WriteString(" The instances of this role are still running:\n\n")
 	for i, in := range insts {
@@ -86,7 +100,7 @@ func quitRows(insts []molecule.Instance, sel quitChoice) string {
 		fmt.Fprintf(&b, "   %s / %s  (%s)\n", tview.Escape(in.Scenario), tview.Escape(in.Name), loginState(in))
 	}
 	b.WriteString("\n")
-	for i, c := range quitChoices {
+	for i, c := range choices {
 		line := fmt.Sprintf(" %-*s %s ", quitDialogWidth-4-len(c.key)-1, c.label, c.key)
 		if quitChoice(i) == sel {
 			line = fmt.Sprintf("[%s:%s]%s[-:-]", uikit.SelectedRowTextColor, uikit.SelectedRowBackgroundColor, tview.Escape(line))
@@ -94,7 +108,7 @@ func quitRows(insts []molecule.Instance, sel quitChoice) string {
 			line = tview.Escape(line)
 		}
 		b.WriteString(line)
-		if i < len(quitChoices)-1 {
+		if i < len(choices)-1 {
 			b.WriteString("\n")
 		}
 	}
@@ -116,7 +130,12 @@ func (d *quitDialogState) build() {
 
 func (d *quitDialogState) draw(s *liveSession) {
 	rows := 2 + min(len(d.insts), quitMaxListed+1) + 1 + len(quitChoices)
-	d.text.SetText(quitRows(d.insts, d.sel))
+	d.text.SetText(quitRows(d.insts, d.sel, d.choices()))
+	if d.pending != nil {
+		d.flex.SetTitle(" Leave with instances running ")
+	} else {
+		d.flex.SetTitle(" Quit with instances running ")
+	}
 	d.hint.SetText(quitHint)
 	d.flex.Clear().
 		AddItem(d.text, rows, 0, true).
@@ -125,19 +144,27 @@ func (d *quitDialogState) draw(s *liveSession) {
 	s.pages.AddPage("rolequit", uikit.CenteredModal(d.flex, quitDialogWidth, rows+4), true, d.open)
 }
 
-// quitNow ends the session, as q does anywhere else.
+// quitNow ends the session, as q does anywhere else; when a switch asked for
+// it, Main then starts that verb.
 func (s *liveSession) quitNow() {
+	if c := s.quitDlg.pending; c != nil {
+		switchcmd.Request(*c)
+	}
 	s.quitting.Store(true) // before Stop() - see main.go's race note
 	s.app.Stop()
 }
 
-// roleQuit is what q, Ctrl-C and :q mean in the role file view: quit, unless
-// the role has instances running, which the dialog then asks about. Molecule
-// is asked in the background (about a second); a second quit key meanwhile,
-// or a Molecule that cannot say, quits.
-func (s *liveSession) roleQuit() {
+// roleQuit is what q, Ctrl-C and :q mean in the role file view.
+func (s *liveSession) roleQuit() { s.roleExit(nil) }
+
+// roleExit leaves the role file view, for good (to nil) or for the verb of a
+// switch: unless the role has instances running, which the dialog then asks
+// about. Molecule is asked in the background (about a second); a second quit
+// key meanwhile, or a Molecule that cannot say, leaves.
+func (s *liveSession) roleExit(to *switchcmd.Command) {
 	r := &s.role
 	d := &s.quitDlg
+	d.pending = to
 	if d.checking || d.open {
 		s.quitNow()
 		return
@@ -186,7 +213,7 @@ func (s *liveSession) roleQuit() {
 // closeQuitDialog hides the dialog and gives the files the keys back.
 func (s *liveSession) closeQuitDialog() {
 	d := &s.quitDlg
-	d.open, d.checking = false, false
+	d.open, d.checking, d.pending = false, false, nil
 	if d.flex != nil {
 		s.pages.HidePage("rolequit")
 	}
@@ -198,8 +225,9 @@ func (s *liveSession) quitPick(c quitChoice) {
 	case quitAnyway:
 		s.quitNow()
 	case quitDestroy:
-		insts := s.quitDlg.insts
+		insts, pending := s.quitDlg.insts, s.quitDlg.pending
 		s.closeQuitDialog()
+		s.quitDlg.pending = pending // still what to start once they are gone
 		s.roleDestroyAndQuit(insts)
 	default:
 		s.closeQuitDialog()
@@ -314,6 +342,7 @@ func (s *liveSession) roleDestroyAndQuit(insts []molecule.Instance) {
 		s.quitNow()
 		return
 	}
+	s.quitDlg.pending = nil // back in the files: nothing is left to start
 	s.roleReload()
 	switch {
 	case startErr != nil:
