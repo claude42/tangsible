@@ -60,18 +60,48 @@ func ScanProject(playbook, cwd string, skip ...string) (*Project, error) {
 				p.Roles = append(p.Roles, r)
 			}
 		}
-		scan := ScanYAML(displayPath(f.Path, cwd), data, own)
-		p.Uses = append(p.Uses, scan.Uses...)
-		p.Todos = append(p.Todos, scan.Todos...)
-		p.Commands = append(p.Commands, scan.Commands...)
-		lu, lt := ScanLookups(displayPath(f.Path, cwd), data, own)
-		p.Lookups = append(p.Lookups, lu...)
-		p.TemplatedLookups += lt
-		p.Filters = append(p.Filters, ScanFilters(displayPath(f.Path, cwd), data)...)
-		p.Vars = append(p.Vars, ScanVariableKeys(displayPath(f.Path, cwd), data)...)
-		p.Vars = append(p.Vars, ScanRemotePlays(displayPath(f.Path, cwd), data)...)
+		p.scanFile(displayPath(f.Path, cwd), data, own)
 	}
-	for _, path := range varsFiles(filepath.Dir(abs)) {
+	p.scanSurroundings(filepath.Dir(abs), cwd)
+	for _, path := range TemplateFiles(filepath.Dir(abs)) {
+		p.scanTemplateFile(path, cwd)
+	}
+	p.finish()
+	return p, nil
+}
+
+// scanFile adds what one YAML file uses to p; shown is its display path, own
+// the collection it belongs to (a collection's own files).
+func (p *Project) scanFile(shown string, data []byte, own []string) {
+	scan := ScanYAML(shown, data, own)
+	p.Uses = append(p.Uses, scan.Uses...)
+	p.Todos = append(p.Todos, scan.Todos...)
+	p.Commands = append(p.Commands, scan.Commands...)
+	lu, lt := ScanLookups(shown, data, own)
+	p.Lookups = append(p.Lookups, lu...)
+	p.TemplatedLookups += lt
+	p.Filters = append(p.Filters, ScanFilters(shown, data)...)
+	p.Vars = append(p.Vars, ScanVariableKeys(shown, data)...)
+	p.Vars = append(p.Vars, ScanRemotePlays(shown, data)...)
+}
+
+// scanTemplateFile adds the lookups and filters of one Jinja template.
+func (p *Project) scanTemplateFile(path, cwd string) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	lu, lt := ScanTemplate(displayPath(path, cwd), string(data))
+	p.Lookups = append(p.Lookups, lu...)
+	p.TemplatedLookups += lt
+	p.Filters = append(p.Filters, ScanTemplateFilters(displayPath(path, cwd), string(data))...)
+}
+
+// scanSurroundings adds what the files around a project use: group_vars and
+// host_vars next to dir, ansible.cfg (in dir, else in the working directory)
+// and the dynamic inventory files: the plugins they name.
+func (p *Project) scanSurroundings(dir, cwd string) {
+	for _, path := range varsFiles(dir) {
 		if data, err := os.ReadFile(path); err == nil {
 			p.Vars = appendNew(p.Vars, ScanVariableKeys(displayPath(path, cwd), data))
 		}
@@ -79,7 +109,7 @@ func ScanProject(playbook, cwd string, skip ...string) (*Project, error) {
 	// ansible.cfg (next to the playbook, else the working directory's) and
 	// the dynamic inventory files: the plugins they name.
 	var cfgInventory []string
-	for _, dir := range []string{filepath.Dir(abs), cwd} {
+	for _, dir := range []string{dir, cwd} {
 		cfg := filepath.Join(dir, "ansible.cfg")
 		data, err := os.ReadFile(cfg)
 		if err != nil {
@@ -95,19 +125,16 @@ func ScanProject(playbook, cwd string, skip ...string) (*Project, error) {
 		}
 		break
 	}
-	for _, path := range inventoryFiles(filepath.Dir(abs), cwd, cfgInventory) {
+	for _, path := range inventoryFiles(dir, cwd, cfgInventory) {
 		if data, err := os.ReadFile(path); err == nil {
 			p.Vars = appendNew(p.Vars, ScanInventoryPlugin(displayPath(path, cwd), data))
 		}
 	}
-	for _, path := range TemplateFiles(filepath.Dir(abs)) {
-		if data, err := os.ReadFile(path); err == nil {
-			lu, lt := ScanTemplate(displayPath(path, cwd), string(data))
-			p.Lookups = append(p.Lookups, lu...)
-			p.TemplatedLookups += lt
-			p.Filters = append(p.Filters, ScanTemplateFilters(displayPath(path, cwd), string(data))...)
-		}
-	}
+}
+
+// finish derives what depends on everything scanned: a pipe lookup runs its
+// command in a shell on the controller, like a shell task there.
+func (p *Project) finish() {
 	// A pipe lookup runs its command in a shell on the controller, like a
 	// shell task there.
 	for _, u := range p.Lookups {
@@ -115,7 +142,6 @@ func ScanProject(playbook, cwd string, skip ...string) (*Project, error) {
 			p.Commands = append(p.Commands, Command{Loc: u.Loc, Shell: true, Text: c})
 		}
 	}
-	return p, nil
 }
 
 // appendNew appends the plugins of add that dst doesn't already hold (the
