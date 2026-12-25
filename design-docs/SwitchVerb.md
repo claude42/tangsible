@@ -33,7 +33,7 @@ what would be typed after `tangsible` in a shell, with completion.
 
 ### Which verbs
 
-Source and target: `view`, `run`, `rerun`, `debug`, `role`, `revisit`,
+Source and target: `view`, `run`, `rerun`, `debug`, `role`, `test`, `revisit`,
 `template`, `host`, `hosts`, `inventory`. `:run` from `run` is allowed (a
 restart with other options), and so is `:rerun`: both are things one can type
 on the command line, which is the rule.

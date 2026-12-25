@@ -679,22 +679,20 @@ What is not built, with what is known about each, so it can be picked up later.
 
 ### Smaller
 
-- **A verify playbook of tasks that cannot fail** (only `debug`) is no longer
-  marked `0 checks`, because every task of `verify.yml` is a check
-  (`uikit.TaskIsCheck`). Leaving out `debug`/`meta`/`set_fact` would bring the
-  silent-scenario warning back; undecided.
 - **`q` in the role view waits about a second** for `molecule list` (leaving
   with instances running, `roleQuit`), also for a role that never created
   anything. A shortcut: skip the call when no state directory exists for the
   role's scenarios (`~/.ansible/tmp/molecule.<id>.<scenario>/`; the naming is
   to be checked), or when no step ran in this session.
+- **A verify playbook of tasks that cannot fail** (only `debug`) is no longer
+  marked `0 checks`, because every task of `verify.yml` is a check
+  (`uikit.TaskIsCheck`). Leaving out `debug`/`meta`/`set_fact` would bring the
+  silent-scenario warning back; undecided.
 - **`T` in the role view and the dialog's scenario.** The dialog's scenario
   field starts empty (the whole test runs all scenarios; a single step uses the
   default one) and keeps what the user typed, on running a step or on Esc
   (`rememberStepScenario`, `r.testScenario`), until the session ends. `T` runs
   the remembered scenario, or all of them while none is set.
-- **Exit status after Ctrl-C in the TUI.** `--plain` exits 130 after Ctrl-C; the
-  TUI exits 0 after Ctrl-C and after `q`. Which is right is undecided.
 - **Old histories.** Test runs recorded in a role's own `.tangsible` before
   `test` moved to the project root are not read by `revisit`; they stay where
   they are.
