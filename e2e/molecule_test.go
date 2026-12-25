@@ -492,6 +492,75 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	s.send("q")
 }
 
+// `c` in the role file view logs in to an instance: nothing is running at
+// first, then the only created instance is used without asking, the shell runs
+// on the terminal, and the role view is back when it ends.
+func TestE2E_Molecule_RoleLogin(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	// Molecule keeps what it created between runs: a test that stopped half way
+	// would leave the default scenario "created" for the next one.
+	destroy := func() {
+		cmd := exec.Command("molecule", "destroy", "-s", "default")
+		cmd.Dir = filepath.Join(project, "roles", "spikerole")
+		_ = cmd.Run()
+		_ = exec.Command("podman", "rm", "-f", "instance").Run()
+	}
+	destroy()
+	t.Cleanup(destroy)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s %s role spikerole -i localhost, -c local", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	s.waitFor("c: connect", 30*time.Second)
+
+	// Nothing created yet: the dialog lists the instances and says so.
+	s.send("c")
+	dlg := s.waitFor("no instance running", 30*time.Second)
+	for _, want := range []string{"Log in to an instance", "default / instance", "not created"} {
+		if !strings.Contains(dlg, want) {
+			t.Errorf("dialog lacks %q:\n%s", want, dlg)
+		}
+	}
+	s.send("Escape")
+	time.Sleep(500 * time.Millisecond) // else tcell reads Escape + t as Alt-t
+
+	// Create the instance (the step dialog's r), come back, log in.
+	s.send("t")
+	s.waitFor("Test the role", 5*time.Second)
+	s.send("r")
+	s.waitFor("Completed", 240*time.Second)
+	s.send("q")
+	s.waitFor("c: connect", 30*time.Second)
+	s.send("c")
+	s.waitFor("root@instance", 60*time.Second) // the shell of the instance
+	s.send("echo login-$((6*7))", "Enter")
+	if out := s.waitFor("login-42", 10*time.Second); strings.Contains(out, "Log in to an instance") {
+		t.Errorf("the dialog was shown for a single instance:\n%s", out)
+	}
+	s.send("exit", "Enter")
+	// A login that ends this fast waits for Enter: what Molecule said would
+	// be wiped by the switch back.
+	s.waitFor("Press Enter to go back to tangsible", 10*time.Second)
+	s.send("Enter")
+	if back := s.waitFor("c: connect", 30*time.Second); strings.Contains(back, "login-42") {
+		t.Errorf("the shell is still on screen after exit:\n%s", back)
+	}
+	// The role view is alive again.
+	s.send("q")
+}
+
 // A role with several platforms gets a platform field in the step dialog,
 // which completes them and refuses one the scenario lacks.
 func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {

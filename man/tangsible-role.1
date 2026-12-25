@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-role" "1" "2026-12-24" "Tangsible" "Tangsible Manual"
+.TH "tangsible-role" "1" "2026-12-25" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -47,6 +47,12 @@ gets a platform field, which limits the test step to one.\& \fBT\fR runs the who
 test.\& The test
 shows on the terminal; \fBt\fR there, once it has finished, opens the list again for
 the next step, and \fBq\fR returns to the files.\&
+.PP
+\fBc\fR logs in to an instance of the role'\&s scenarios (\fBmolecule login\fR).\& A list
+shows the instances with their state; a created one is chosen with \fBEnter\fR, and
+the only created instance is used without asking.\& The shell runs on the
+terminal and the files are back when it ends.\& An instance that does not exist
+yet is created with \fBt\fR.\&
 .PP
 \fBl\fR lints the role (see \fBtangsible-lint\fR(1)); \fBq\fR returns to the files.\&
 .PP

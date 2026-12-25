@@ -41,6 +41,12 @@ test. The test
 shows on the terminal; *t* there, once it has finished, opens the list again for
 the next step, and *q* returns to the files.
 
+*c* logs in to an instance of the role's scenarios (*molecule login*). A list
+shows the instances with their state; a created one is chosen with *Enter*, and
+the only created instance is used without asking. The shell runs on the
+terminal and the files are back when it ends. An instance that does not exist
+yet is created with *t*.
+
 *l* lints the role (see *tangsible-lint*(1)); *q* returns to the files.
 
 # ADDITIONAL OPTIONS

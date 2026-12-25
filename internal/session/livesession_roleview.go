@@ -46,7 +46,7 @@ import (
 const roleViewHint = " ?: help  e: edit  R: reload  r: run  l: lint  esc: close tab "
 
 // roleViewHintTest is the same bar of a role with Molecule scenarios.
-const roleViewHintTest = " ?: help  e: edit  R: reload  r: run  l: lint  t: test steps  T: full test  esc: close tab "
+const roleViewHintTest = " ?: help  e: edit  R: reload  r: run  l: lint  t: test steps  T: full test  c: connect  esc: close tab "
 
 // roleTreeHint is the tree pane's own bottom bar, short: the page beside it has the full one.
 const roleTreeHint = " n/N: move  enter: open "
@@ -93,7 +93,9 @@ func (s *liveSession) roleInit(dir, name, note string) {
 	r.placeholder.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
 
 	r.md = uikit.NewMasterDetail(s.app, listPane, r.list, r.header, r.footer)
-	r.md.Hold = func() bool { return !r.active || s.help.IsOpen() || s.rerunDialogOpen || s.stepDlg.open }
+	r.md.Hold = func() bool {
+		return !r.active || s.help.IsOpen() || s.rerunDialogOpen || s.stepDlg.open || s.loginDlg.open
+	}
 	r.md.Open(r.page.Root, tabs.Primitive(), r.page.Header, r.page.Search.Primitive())
 	r.md.WatchResize(s.quitting.Load)
 
@@ -650,6 +652,9 @@ func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
 		return nil
 	case rune_ == 'T':
 		s.roleTestStep("test", r.testScenario, "")
+		return nil
+	case rune_ == 'c':
+		s.openLoginDialog()
 		return nil
 	case rune_ == 'l':
 		s.roleLint()

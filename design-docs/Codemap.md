@@ -264,6 +264,8 @@ Pure part of `tangsible test` (`design-docs/Molecule.md`).
   `HasPlatform`/`HasSeveralPlatforms`/`RolePlatforms` (a scenario's platform
   names, from its `molecule.yml` or the base config), `Driver` and
   `PrebuiltImages` (the driver and the plain images of a scenario).
+- **list.go** - `ParseList`/`Instances`/`LoginArgs`: the instances of a role's
+  scenarios from `molecule list` (the role view's login dialog).
 - **matrix.go** - `ParseMatrix`/`Sequence`: the actions a step runs in a
   scenario, from `molecule matrix` (the step dialog's rows).
 - **ansible-playbook.sh** - the embedded wrapper Molecule runs instead of
@@ -857,6 +859,9 @@ thin constructor/wiring shell.
     page (`uikit.MasterDetail`: tree beside tabs) that stays alive while a
     run replaces it. `roleInit`/`roleShow`/`roleLeave`, the tabs
     (`roleOpen`, `roleCloseActive`, `roleReload`), `roleEdit`, keys and mouse.
+  - **livesession_login.go** - the role view's `c`: the login dialog
+    (`loginDialogState`, its instance list from `molecule.Instances`) and
+    `roleLogin`, `molecule login` on the terminal.
   - **main.go** (project root) - `Main` does the move with
     `projectroot.Enter` before the config is read; `liveProjectNote` is the
     live top bar's note.

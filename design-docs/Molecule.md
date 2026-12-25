@@ -3,7 +3,7 @@
 Status: built and in use: `tangsible test` for one role (all its scenarios), a
 single step (`--step`), or every role under `./roles`, as a TUI or plain
 report, with a JUnit file, a platform filter, `-j` parallel runs, `S` to skip a
-scenario, and the `t`/`T`/`l` keys in the role view. "Open items" at the end
+scenario, and the `t`/`T`/`c`/`l` keys in the role view. "Open items" at the end
 lists what is left; parts of the text before it still describe the plan, not
 the result.
 
@@ -381,6 +381,32 @@ the real terminal, started with `TANGSIBLE_TEST_NO_GATE` so its TUI is up at
 once; the terminal stays on the alternate screen between the two TUIs. The
 files are read again afterwards. A role without `molecule/` ignores the keys
 with a notice, and the bottom bar offers them only to roles that have one.
+
+### Login
+
+`c` in the role view (`livesession_login.go`) logs in to an instance with
+`molecule login -s <scenario> -h <instance>` (`molecule.LoginArgs`), run in
+`app.Suspend` on the real terminal with the same blank alternate screen as the
+test, in the role's directory. The files are read again when the shell ends.
+
+The instances come from `molecule list -f yaml` (`molecule.Instances`,
+`ParseList`; about a second, so the dialog opens at once and fills in): it
+lists every scenario in one call, with `Created` and `Converged` as strings.
+`NO_COLOR=1` is set and escape codes are stripped anyway, as Molecule writes
+colors to a pipe. The dialog lists all instances, those not created dimmed;
+only a created one can be chosen. Exactly one created instance is used without
+the dialog (it closes as soon as the answer shows that); none gives the notice
+"no instance running: create one first". `Created` is Molecule's own state, not
+the container's: after a container was removed behind Molecule's back an
+instance still counts as created and the login fails.
+
+A login that ends within three seconds (`loginQuick`) waits for Enter before
+the screen is switched back: nothing keeps a shell that short, so Molecule must
+have refused and said why (it exits 0 for a missing container), and the switch
+would wipe that. SIGINT is caught while the login runs, as `molecule login` may
+leave the terminal cooked. Only the role view's single-scenario state is meant:
+`-j` runs keep their instances in directories of their own and destroy them
+when the scenario ends.
 
 A single-role test goes through the loop too (`SingleLoopArgs`: one item, no
 scenario events, no platform skip), so that `q`/Ctrl-C is followed by `molecule

@@ -80,7 +80,9 @@ type liveSession struct {
 	// no switch to the Tests filter, the ordinary summary.
 	testNoAsserts bool
 	// stepDlg is the role file view's test step dialog.
-	stepDlg     stepDialogState
+	stepDlg stepDialogState
+	// loginDlg is the role file view's login dialog.
+	loginDlg    loginDialogState
 	procH       *runner.ProcHandle
 	processDone *atomic.Bool
 	quitting    *atomic.Bool
