@@ -94,7 +94,7 @@ func (s *liveSession) roleInit(dir, name, note string) {
 
 	r.md = uikit.NewMasterDetail(s.app, listPane, r.list, r.header, r.footer)
 	r.md.Hold = func() bool {
-		return !r.active || s.help.IsOpen() || s.rerunDialogOpen || s.stepDlg.open || s.loginDlg.open
+		return !r.active || s.help.IsOpen() || s.rerunDialogOpen || s.stepDlg.open || s.loginDlg.open || s.quitDlg.open
 	}
 	r.md.Open(r.page.Root, tabs.Primitive(), r.page.Header, r.page.Search.Primitive())
 	r.md.WatchResize(s.quitting.Load)
@@ -648,8 +648,7 @@ func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
 	case event.Key() != tcell.KeyRune:
 		// everything else non-text (Up/Down/PgUp/...) is the page's
 	case rune_ == 'q':
-		s.quitting.Store(true) // before Stop() - see main.go's race note
-		s.app.Stop()
+		s.roleQuit()
 		return nil
 	case rune_ == 'e':
 		s.roleEdit()

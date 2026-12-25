@@ -1,0 +1,329 @@
+// Copyright 2026 Klaus Wissmann
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package session
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"code.aw.net/claude/tangsible/internal/execerr"
+	"code.aw.net/claude/tangsible/internal/molecule"
+	"code.aw.net/claude/tangsible/internal/uikit"
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
+)
+
+// Leaving the role file view with instances still running (design-docs/
+// Molecule.md, "Leaving with instances running"): q, Ctrl-C and :q ask
+// Molecule for the role's instances first, and when some exist offer to quit
+// anyway, to destroy them and quit, or to stay.
+
+// quitChoice is a row of the dialog.
+type quitChoice int
+
+const (
+	quitAnyway quitChoice = iota
+	quitDestroy
+	quitCancel
+)
+
+var quitChoices = [...]struct {
+	label string
+	key   string
+}{
+	{"Quit anyway", "q"},
+	{"Destroy them and quit", "d"},
+	{"Cancel", "esc"},
+}
+
+const (
+	quitDialogWidth = 62
+	quitHint        = " Enter: choose  ↑↓/Tab: move  q / d / esc: as listed "
+	quitChecking    = "looking for running instances ... (q again: quit now)"
+	quitMaxListed   = 8
+)
+
+type quitDialogState struct {
+	open  bool
+	flex  *tview.Flex
+	text  *tview.TextView
+	hint  *tview.TextView
+	insts []molecule.Instance // the created ones
+	sel   quitChoice
+	// checking is true from the key that asked until Molecule has answered; a
+	// second quit key in that time quits at once. gen numbers the asks, so
+	// that the answer to an earlier one is dropped.
+	checking bool
+	gen      int
+}
+
+// quitRows is the dialog's text: the instances, then the choices.
+func quitRows(insts []molecule.Instance, sel quitChoice) string {
+	var b strings.Builder
+	b.WriteString(" The instances of this role are still running:\n\n")
+	for i, in := range insts {
+		if i == quitMaxListed {
+			fmt.Fprintf(&b, "   ... and %d more\n", len(insts)-quitMaxListed)
+			break
+		}
+		fmt.Fprintf(&b, "   %s / %s  (%s)\n", tview.Escape(in.Scenario), tview.Escape(in.Name), loginState(in))
+	}
+	b.WriteString("\n")
+	for i, c := range quitChoices {
+		line := fmt.Sprintf(" %-*s %s ", quitDialogWidth-4-len(c.key)-1, c.label, c.key)
+		if quitChoice(i) == sel {
+			line = fmt.Sprintf("[%s:%s]%s[-:-]", uikit.SelectedRowTextColor, uikit.SelectedRowBackgroundColor, tview.Escape(line))
+		} else {
+			line = tview.Escape(line)
+		}
+		b.WriteString(line)
+		if i < len(quitChoices)-1 {
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+func (d *quitDialogState) build() {
+	if d.flex != nil {
+		return
+	}
+	d.text = tview.NewTextView().SetDynamicColors(true)
+	d.text.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
+	d.hint = tview.NewTextView().SetDynamicColors(true)
+	d.hint.SetTextColor(tcell.GetColor(uikit.NothingReportedColor))
+	d.flex = tview.NewFlex().SetDirection(tview.FlexRow)
+	d.flex.SetBorder(true).SetBorderColor(tcell.GetColor(uikit.DialogBorderColor)).
+		SetTitleColor(tcell.GetColor(uikit.StandardTextColor)).SetTitle(" Quit with instances running ")
+}
+
+func (d *quitDialogState) draw(s *liveSession) {
+	rows := 2 + min(len(d.insts), quitMaxListed+1) + 1 + len(quitChoices)
+	d.text.SetText(quitRows(d.insts, d.sel))
+	d.hint.SetText(quitHint)
+	d.flex.Clear().
+		AddItem(d.text, rows, 0, true).
+		AddItem(tview.NewBox(), 1, 0, false).
+		AddItem(d.hint, 1, 0, false)
+	s.pages.AddPage("rolequit", uikit.CenteredModal(d.flex, quitDialogWidth, rows+4), true, d.open)
+}
+
+// quitNow ends the session, as q does anywhere else.
+func (s *liveSession) quitNow() {
+	s.quitting.Store(true) // before Stop() - see main.go's race note
+	s.app.Stop()
+}
+
+// roleQuit is what q, Ctrl-C and :q mean in the role file view: quit, unless
+// the role has instances running, which the dialog then asks about. Molecule
+// is asked in the background (about a second); a second quit key meanwhile,
+// or a Molecule that cannot say, quits.
+func (s *liveSession) roleQuit() {
+	r := &s.role
+	d := &s.quitDlg
+	if d.checking || d.open {
+		s.quitNow()
+		return
+	}
+	if !roleHasTests(r.dir) || len(molecule.Scenarios(r.dir)) == 0 {
+		s.quitNow()
+		return
+	}
+	d.gen++
+	gen := d.gen
+	d.checking = true
+	r.notice = quitChecking
+	s.roleRefresh()
+	dir := r.dir
+	go func() {
+		insts, err := molecule.Instances(dir)
+		if s.quitting.Load() {
+			return
+		}
+		s.app.QueueUpdateDraw(func() {
+			if s.quitting.Load() || d.gen != gen || !d.checking {
+				return
+			}
+			d.checking = false
+			if r.notice == quitChecking {
+				r.notice = ""
+				s.roleRefresh()
+			}
+			var created []molecule.Instance
+			for _, i := range createdInstances(insts) {
+				created = append(created, insts[i])
+			}
+			if err != nil || len(created) == 0 {
+				s.quitNow()
+				return
+			}
+			d.build()
+			d.insts, d.sel, d.open = created, quitAnyway, true
+			d.draw(s)
+			s.pages.ShowPage("rolequit")
+			s.app.SetFocus(d.text)
+		})
+	}()
+}
+
+// closeQuitDialog hides the dialog and gives the files the keys back.
+func (s *liveSession) closeQuitDialog() {
+	d := &s.quitDlg
+	d.open, d.checking = false, false
+	if d.flex != nil {
+		s.pages.HidePage("rolequit")
+	}
+	s.roleFocus()
+}
+
+func (s *liveSession) quitPick(c quitChoice) {
+	switch c {
+	case quitAnyway:
+		s.quitNow()
+	case quitDestroy:
+		insts := s.quitDlg.insts
+		s.closeQuitDialog()
+		s.roleDestroyAndQuit(insts)
+	default:
+		s.closeQuitDialog()
+	}
+}
+
+// handleQuitDialogKey: the keys of the open dialog.
+func (s *liveSession) handleQuitDialogKey(event *tcell.EventKey) (*tcell.EventKey, bool) {
+	d := &s.quitDlg
+	if !d.open {
+		return nil, false
+	}
+	move := func(by int) {
+		d.sel = quitChoice((int(d.sel) + by + len(quitChoices)) % len(quitChoices))
+		d.draw(s)
+	}
+	switch event.Key() {
+	case tcell.KeyEscape:
+		s.quitPick(quitCancel)
+	case tcell.KeyTab, tcell.KeyDown:
+		move(1)
+	case tcell.KeyBacktab, tcell.KeyUp:
+		move(-1)
+	case tcell.KeyEnter:
+		s.quitPick(d.sel)
+	case tcell.KeyRune:
+		switch event.Rune() {
+		case 'q':
+			s.quitPick(quitAnyway)
+		case 'd':
+			s.quitPick(quitDestroy)
+		case 'c':
+			s.quitPick(quitCancel)
+		case 'j':
+			move(1)
+		case 'k':
+			move(-1)
+		}
+	}
+	return nil, true
+}
+
+// handleQuitDialogMouse: a click on a choice picks it; any other click
+// outside the box is swallowed.
+func (s *liveSession) handleQuitDialogMouse(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction, bool) {
+	d := &s.quitDlg
+	if !d.open {
+		return nil, action, false
+	}
+	x, y := event.Position()
+	if !uikit.InRect(x, y, d.flex) {
+		return nil, action, true
+	}
+	if action == tview.MouseLeftClick && uikit.InRect(x, y, d.text) {
+		_, ry, _, _ := d.text.GetRect()
+		first := 2 + min(len(d.insts), quitMaxListed+1) + 1
+		if i := y - ry - first; i >= 0 && i < len(quitChoices) {
+			s.quitPick(quitChoice(i))
+		}
+		return nil, action, true
+	}
+	return event, action, false
+}
+
+// roleDestroyAndQuit runs `molecule destroy` for the scenarios of insts on the
+// real terminal, as login runs a shell, and quits when every one ended well.
+// A failure waits for Enter and returns to the files, which then say it.
+func (s *liveSession) roleDestroyAndQuit(insts []molecule.Instance) {
+	r := &s.role
+	dir, err := filepath.Abs(r.dir)
+	if err != nil {
+		dir = r.dir
+	}
+	var scenarios []string
+	for _, in := range insts {
+		seen := false
+		for _, sc := range scenarios {
+			seen = seen || sc == in.Scenario
+		}
+		if !seen {
+			scenarios = append(scenarios, in.Scenario)
+		}
+	}
+	var failed []string
+	var startErr error
+	s.suspend(func() {
+		const altScreen = "\x1b[?1049h\x1b[2J\x1b[H"
+		fmt.Fprint(os.Stdout, altScreen)
+		defer fmt.Fprint(os.Stdout, altScreen)
+		for _, sc := range scenarios {
+			fmt.Fprintf(os.Stdout, "tangsible: molecule destroy -s %s\r\n", sc)
+			cmd := exec.Command("molecule", "destroy", "-s", sc)
+			cmd.Dir = dir
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			err := cmd.Run()
+			var ee *exec.ExitError
+			switch {
+			case err == nil:
+			case errors.As(err, &ee):
+				failed = append(failed, sc)
+			default:
+				startErr = err
+				return
+			}
+		}
+		if len(failed) > 0 {
+			fmt.Fprintf(os.Stdout, "\r\nDestroying failed for: %s. Press Enter to go back to tangsible ", strings.Join(failed, ", "))
+			_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+		}
+	})
+	if startErr == nil && len(failed) == 0 {
+		s.quitNow()
+		return
+	}
+	s.roleReload()
+	switch {
+	case startErr != nil:
+		msg := "cannot destroy: " + startErr.Error()
+		if m := execerr.NotFoundMessage("molecule", startErr); m != "" {
+			msg = m
+		}
+		r.notice = msg
+	default:
+		r.notice = "destroy failed for: " + strings.Join(failed, ", ") + " - the instances are still there"
+	}
+	s.roleRefresh()
+}

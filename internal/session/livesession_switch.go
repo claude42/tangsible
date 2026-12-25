@@ -154,6 +154,11 @@ func (s *liveSession) runSwitch(line string) error {
 	if err != nil {
 		return err
 	}
+	if c.Quit && s.role.present && s.role.active && strings.TrimSpace(line) == "q" {
+		// :q in the role view asks about running instances; :q! does not.
+		s.roleQuit()
+		return nil
+	}
 	switchcmd.Request(c)
 	s.quitting.Store(true) // before Stop() - see main.go's race note
 	s.app.Stop()

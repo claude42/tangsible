@@ -158,7 +158,10 @@ prepare, `c` converge, `i` idempotence, `v` verify, `d` destroy; Enter; Up/Down
 and Tab/Shift-Tab move through the steps and the fields alike: the scenario field, which completes, and, when a scenario has several platforms, the platform field (the test step only), below the test step; Esc or `q` closes) and `T`
 runs the whole test on the scenario used last; `c` opens the login dialog (the instances of every scenario as `molecule list` reports them; Up/Down/Tab and `j`/`k` move over the created ones, Enter or a click logs in; Esc or `q` closes; the only created instance is used without the dialog); `l` lints the role (`tangsible lint <role>`). The run is `tangsible test
 [--step ...] <role>` on the terminal; its `q` returns to the files, and its `t` and `c`, once it has finished, open the step dialog and the login dialog (not in the output view, where `c` exports the timing). `q` after the run returns to the files, `q`
-there quits; Ctrl-C quits.
+there quits; Ctrl-C quits. In a role with a `molecule/` directory, `q`, Ctrl-C
+and `:q` ask first when an instance of the role is still running (the footer
+says it is looking): Enter or `q` quit anyway, `d` destroys the instances and
+quits, Esc or `c` cancels; `:q!` quits without asking.
 
 ## Lint (`tangsible lint`)
 

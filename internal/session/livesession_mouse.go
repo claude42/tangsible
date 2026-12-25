@@ -53,6 +53,9 @@ func (s *liveSession) handleMouse(event *tcell.EventMouse, action tview.MouseAct
 	if result, resultAction, handled := s.handleLoginDialogMouse(event, action); handled {
 		return result, resultAction
 	}
+	if result, resultAction, handled := s.handleQuitDialogMouse(event, action); handled {
+		return result, resultAction
+	}
 	if result, resultAction, handled := s.handleFilterDialogMouse(event, action); handled {
 		return result, resultAction
 	}

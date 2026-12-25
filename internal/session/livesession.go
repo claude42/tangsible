@@ -82,7 +82,9 @@ type liveSession struct {
 	// stepDlg is the role file view's test step dialog.
 	stepDlg stepDialogState
 	// loginDlg is the role file view's login dialog.
-	loginDlg    loginDialogState
+	loginDlg loginDialogState
+	// quitDlg is the role file view's "quit with instances running" dialog.
+	quitDlg     quitDialogState
 	procH       *runner.ProcHandle
 	processDone *atomic.Bool
 	quitting    *atomic.Bool

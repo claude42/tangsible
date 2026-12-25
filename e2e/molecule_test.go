@@ -200,10 +200,17 @@ func TestE2E_Molecule_RerunAndRevisit(t *testing.T) {
 	s, _, project, bin := startMoleculeIn(t, "default", "Ran 3 checks")
 
 	s.send("r")
-	s.waitForAbsence("Test completed successfully", 20*time.Second)
-	s.waitFor("Test completed successfully", 240*time.Second)
+	time.Sleep(time.Second)
+	if now := s.capture(); strings.Contains(now, "create") && !strings.Contains(now, "Test completed successfully") {
+		t.Errorf("r started the test again:\n%s", now)
+	}
+	s.send("q")
+
+	// Started again from the command line, it is a second run of the same test.
+	s.send(fmt.Sprintf("%s cd %s && %s test spikerole -s default", sameEnvAsTest(), shellQuote(project), shellQuote(bin)), "Enter")
+	s.waitFor("Test ", 240*time.Second)
 	s.send("End")
-	again := s.waitFor("Ran 3 checks", 30*time.Second)
+	again := s.waitFor("Ran 3 checks", 240*time.Second)
 	if !strings.Contains(again, "Filter: Tests") {
 		t.Errorf("the second run does not end on the test results:\n%s", again)
 	}
@@ -557,7 +564,9 @@ func TestE2E_Molecule_RoleLogin(t *testing.T) {
 	if back := s.waitFor("c: connect", 30*time.Second); strings.Contains(back, "login-42") {
 		t.Errorf("the shell is still on screen after exit:\n%s", back)
 	}
-	// The role view is alive again.
+	// The role view is alive again; leaving it asks about the instance.
+	s.send("q")
+	s.waitFor("Quit with instances running", 30*time.Second)
 	s.send("q")
 }
 
@@ -838,5 +847,65 @@ func TestE2E_Molecule_FailureTextOfMoleculeItself(t *testing.T) {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("the report lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+// Leaving the role view with an instance running asks what to do with it:
+// cancel stays, destroy removes the instance and quits.
+func TestE2E_Molecule_RoleQuitWithInstances(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	destroy := func() {
+		cmd := exec.Command("molecule", "destroy", "-s", "default")
+		cmd.Dir = filepath.Join(project, "roles", "spikerole")
+		_ = cmd.Run()
+		_ = exec.Command("podman", "rm", "-f", "instance").Run()
+	}
+	destroy()
+	t.Cleanup(destroy)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s %s role spikerole -i localhost, -c local; echo EXIT-$?", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	s.waitFor("c: connect", 30*time.Second)
+
+	s.send("t")
+	s.waitFor("Test the role", 5*time.Second)
+	s.send("r")
+	s.waitFor("Completed", 240*time.Second)
+	s.send("q") // back to the files
+	s.waitFor("t: test steps", 30*time.Second)
+
+	s.send("q")
+	dlg := s.waitFor("Quit with instances running", 30*time.Second)
+	for _, want := range []string{"default / instance", "Quit anyway", "Destroy them and quit", "Cancel"} {
+		if !strings.Contains(dlg, want) {
+			t.Errorf("dialog lacks %q:\n%s", want, dlg)
+		}
+	}
+	s.send("Escape")
+	s.waitForAbsence("Quit with instances running", 10*time.Second)
+	if back := s.capture(); strings.Contains(back, "EXIT-") {
+		t.Errorf("cancel quit:\n%s", back)
+	}
+	time.Sleep(500 * time.Millisecond)
+	s.send("q")
+	s.waitFor("Quit with instances running", 30*time.Second)
+	s.send("d")
+	s.waitFor("EXIT-0", 120*time.Second)
+	out, _ := exec.Command("podman", "ps", "-a", "--format", "{{.Names}}").Output()
+	if strings.Contains(string(out), "instance") {
+		t.Errorf("the instance is still there after destroy and quit: %s", out)
 	}
 }

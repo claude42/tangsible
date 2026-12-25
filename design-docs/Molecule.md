@@ -255,8 +255,8 @@ Built:
   `role` records it unchanged). It is not a playbook or a role, and never what
   a bare `tangsible rerun` repeats. `revisit` lists the runs as `tangsible
   test <role> <args>` (also by `revisit <role>`), opens one with the saved
-  events (the same frozen session, the test results switched on), and `r`
-  there runs the test again. Exports carry a `# test:` header.
+  events (the same frozen session, the test results switched on). Exports carry
+  a `# test:` header.
 - `testdata/molecule` holds the fixtures and one recorded run of each scenario;
   `session/molecule_summary_test.go` replays them.
 
@@ -401,6 +401,24 @@ the real terminal, started with `TANGSIBLE_TEST_NO_GATE` so its TUI is up at
 once; the terminal stays on the alternate screen between the two TUIs. The
 files are read again afterwards. A role without `molecule/` ignores the keys
 with a notice, and the bottom bar offers them only to roles that have one.
+
+### Leaving with instances running
+
+A step leaves its instance (see Steps), and so does quitting the role view, so
+the containers would stay until someone destroys them. `q`, Ctrl-C and `:q` in
+the file view (`roleQuit`, `livesession_rolequit.go`) therefore ask Molecule for
+the role's instances first (`molecule.Instances`, about a second, in the
+background; the footer says so, and a second quit key at that moment quits at
+once, as does a Molecule that cannot answer). With no created instance the view
+quits as before. Else a dialog lists them and offers Quit anyway (the default,
+what `q` did before, so `q q` still quits), Destroy them and quit, and Cancel
+(hotkeys q, d, Esc). Destroying runs `molecule destroy -s <scenario>` for each
+scenario that has an instance on the real terminal, as login runs a shell, and
+quits when all ended well; a failure waits for Enter and returns to the files
+with the failure in the footer. Ctrl-C with the dialog open quits, as Ctrl-C
+always does; `:q!` quits without asking. Not asked: a run that ended with `q`
+back to the files (the role view is asked then), and `tangsible test`, which
+destroys itself.
 
 ### Login
 

@@ -334,7 +334,7 @@ var roleViewHelp = uikit.HelpScreen{
 			{Keys: "c", Desc: "Log in to an instance of the role's scenarios (molecule login): pick a created one, or the only one is used; the shell runs on the terminal, and ending it comes back to the files"},
 			{Keys: "l", Desc: "Lint the role's files; q afterwards comes back to the files"},
 			{Keys: "?", Desc: "This help"},
-			{Keys: "q / Ctrl-C", Desc: "Quit"},
+			{Keys: "q / Ctrl-C / :q", Desc: "Quit. With an instance of the role still running it asks: quit anyway, destroy the instances and quit, or cancel. :q! quits without asking"},
 		}},
 	},
 }

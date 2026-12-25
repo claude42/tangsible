@@ -74,6 +74,9 @@ func (s *liveSession) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	if result, handled := s.handleLoginDialogKey(event); handled {
 		return result
 	}
+	if result, handled := s.handleQuitDialogKey(event); handled {
+		return result
+	}
 	if result, handled := s.handleFilterDialogKey(event); handled {
 		return result
 	}
@@ -135,6 +138,15 @@ func (s *liveSession) handleCtrlC(event *tcell.EventKey) (*tcell.EventKey, bool)
 	}
 	if s.sw.line.Open { // closes the command line, nothing else
 		s.sw.line.Close()
+		return nil, true
+	}
+	if s.quitDlg.open || s.quitDlg.checking {
+		s.quitNow() // asked already: Ctrl-C ends it
+		return nil, true
+	}
+	if s.role.present && s.role.active && s.processDone.Load() {
+		s.closeDialogs()
+		s.roleQuit()
 		return nil, true
 	}
 	s.closeDialogs()          // harmless no-op if neither dialog is open
