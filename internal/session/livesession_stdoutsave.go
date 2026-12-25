@@ -53,9 +53,10 @@ func (s *liveSession) stdoutPlainText() string {
 }
 
 // stdoutFileName is the name the dialog suggests, like the timing CSV's but
-// ending in .log.
+// ending in _output.log, so it cannot be mistaken for a revisit export (the
+// same stem with .txt).
 func (s *liveSession) stdoutFileName() string {
-	return s.exportFileName(".log")
+	return s.exportFileName("_output.log")
 }
 
 // initStdoutSaveDialog builds the 's' dialog: a file name written to the

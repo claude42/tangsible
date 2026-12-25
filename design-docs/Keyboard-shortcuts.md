@@ -313,7 +313,7 @@ arrives.
 * y                - copy the whole output (see "Copy to clipboard" below)
 * s                - save the whole output as a text file (a dialog like
                      the statistics screen's CSV export: a name like a
-                     revisit export, ending in .log, in the current
+                     revisit export, ending in _output.log, in the current
                      directory; an existing file is never overwritten). The
                      file is the log's lines without color codes, whatever
                      a search is holding back; with the run still going,
