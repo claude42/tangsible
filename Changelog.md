@@ -9,6 +9,7 @@
 - Pressing `:` in a screen now opens a command line to switch to another verb, taking the options along, and `:q` quits
 - Most verbs can now be started in a project's subdirectory and will correctly determine the project root, playbook, inventory or config files, depending on the verb, on the current role (`role`, `test`) or directory (`lint`)
 - `tangsible role` now shows the directory tree and all files of the selected role. Files can be edited. From the role view, the role can be linted, tested and run.
+- The console output view can now save its output to a file
 - `tangsible requirements` adds the collections that the roles and playbooks of a project use to a `requirements.yml`
 - `tangsible run` and `tangsible rerun` print the playbook output instead of showing the TUI with `--plain`, or when stdout is not a terminal. The run can still be revisited later on with `tangsible revisit`
 

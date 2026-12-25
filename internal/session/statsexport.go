@@ -83,18 +83,33 @@ func (s *liveSession) timingCSVFileName() string {
 	if s.stats.csvName != "" {
 		return s.stats.csvName
 	}
+	return s.exportFileName(".csv")
+}
+
+// exportFileName is a name for an export of this run with the suffix ext: a
+// revisited run's own (its CSV name with ext), else like a revisit export.
+func (s *liveSession) exportFileName(ext string) string {
+	if s.stats.csvName != "" {
+		return strings.TrimSuffix(s.stats.csvName, ".csv") + ext
+	}
 	e := revisit.RevisitEntry{
 		Playbook: s.targetPlaybook,
 		Role:     s.targetRole,
 		Args:     strings.Join(s.passthroughArgs, " "),
 		Time:     s.startedAt.UTC().Format(time.RFC3339),
 	}
-	return revisit.ExportFileNameExt(e, ".csv")
+	return revisit.ExportFileNameExt(e, ext)
 }
 
 // writeTimingCSVFile writes the CSV to path, refusing to overwrite a file; a
 // failed write leaves no partial file behind.
 func writeTimingCSVFile(path string, state *playbook.PlaybookState) error {
+	return writeNewFile(path, func(w io.Writer) error { return writeTimingCSV(w, state) })
+}
+
+// writeNewFile writes what write produces to a new file at path, refusing to
+// overwrite one; a failed write leaves no partial file behind.
+func writeNewFile(path string, write func(io.Writer) error) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		if os.IsExist(err) {
@@ -102,7 +117,7 @@ func writeTimingCSVFile(path string, state *playbook.PlaybookState) error {
 		}
 		return err
 	}
-	err = writeTimingCSV(f, state)
+	err = write(f)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

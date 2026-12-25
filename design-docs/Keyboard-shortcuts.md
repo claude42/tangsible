@@ -311,6 +311,13 @@ arrives.
                      search is cleared
 * n / N            - next / previous match while a search is active
 * y                - copy the whole output (see "Copy to clipboard" below)
+* s                - save the whole output as a text file (a dialog like
+                     the statistics screen's CSV export: a name like a
+                     revisit export, ending in .log, in the current
+                     directory; an existing file is never overwritten). The
+                     file is the log's lines without color codes, whatever
+                     a search is holding back; with the run still going,
+                     what the log holds at that moment
 * Escape           - clear an active search first; otherwise back to the tree
 * o / q            - back to the tree (q does NOT quit here)
 * ? / F1           - help for this view

@@ -816,6 +816,10 @@ thin constructor/wiring shell.
   - **livesession_stdout.go** - the raw-output view (`o`):
     `openStdoutView`/`syncStdoutView`/`handleStdoutViewKey`, following
     and holding lines back during a search.
+  - **livesession_stdoutsave.go** - the `o` view's `s`: the save dialog
+    (`initStdoutSaveDialog`, the statistics CSV export's twin) and
+    `stdoutPlainText`; `writeNewFile` (statsexport.go) writes without
+    overwriting.
   - **item.go** - a looped task's item selection in the drill-down
     (`s.outputItem`, the `i`/`[`/`]` keys, the drop-down, reading a
     selected item's file beyond the first twenty;

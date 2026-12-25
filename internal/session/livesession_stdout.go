@@ -173,11 +173,20 @@ func (s *liveSession) handleStdoutViewKey(event *tcell.EventKey) *tcell.EventKey
 			s.rebuild()
 		}
 	}()
+	if s.stdout.saveOpen {
+		// The file name field owns every key (typed q/s must stay text).
+		// Called directly: see tabSearchPanel.handleComposingKey.
+		s.stdout.saveInput.InputHandler()(event, func(p tview.Primitive) { s.app.SetFocus(p) })
+		return nil
+	}
 	if s.stdout.search.composing {
 		s.stdout.search.handleComposingKey(event)
 		return nil
 	}
 	switch {
+	case event.Key() == tcell.KeyRune && event.Rune() == 's':
+		s.openStdoutSave()
+		return nil
 	case event.Key() == tcell.KeyEscape && s.stdout.search.active != nil:
 		s.stdout.search.clear()
 		return nil
@@ -232,6 +241,13 @@ func (s *liveSession) handleStdoutViewKey(event *tcell.EventKey) *tcell.EventKey
 // search prompt is swallowed, so a click on a bar can't steal focus.
 func (s *liveSession) handleStdoutViewMouse(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
 	x, y := event.Position()
+	if s.stdout.saveOpen {
+		// A click outside the dialog must not reach the text under it.
+		if action == tview.MouseLeftClick && !uikit.InRect(x, y, s.stdout.saveFlex) {
+			return nil, action
+		}
+		return event, action
+	}
 	if s.stdout.search.composing {
 		if uikit.InRect(x, y, s.stdout.search.input) {
 			return event, action

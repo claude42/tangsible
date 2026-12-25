@@ -768,6 +768,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.pages.AddPage("stdout", stdoutFlex, true, false)
 	s.pages.AddPage("stats", statsFlex, true, false)
 	s.initStatsExportDialog()
+	s.initStdoutSaveDialog()
 	filterHeight := 11
 	if s.molecule {
 		filterHeight++ // the Tests row

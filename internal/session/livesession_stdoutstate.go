@@ -18,4 +18,8 @@ type stdoutState struct {
 	// lines from, and how many - syncStdoutView's "what's new" bookmark.
 	shownLog *runner.OutputLog
 	shown    int
+	// The 's' save dialog (livesession_stdoutsave.go).
+	saveOpen  bool
+	saveInput *tview.InputField
+	saveFlex  *tview.Flex
 }

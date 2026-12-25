@@ -212,7 +212,7 @@ var outputHelp = uikit.HelpScreen{
 }
 
 // stdoutBar is the raw-output view's ('o') bottom bar.
-const stdoutBar = " ?: help  F: follow  /: search  y: copy  esc: back "
+const stdoutBar = " ?: help  F: follow  /: search  y: copy  s: save  esc: back "
 
 var stdoutHelp = uikit.HelpScreen{
 	Title: "console output",
@@ -229,6 +229,7 @@ var stdoutHelp = uikit.HelpScreen{
 			{Keys: "/", Desc: "Search the output. Output arriving meanwhile is held back (the top bar counts it) and appears once the search is cleared"},
 			{Keys: "n / N", Desc: "Next / previous match"},
 			{Keys: "y", Desc: "Copy the whole output to the clipboard"},
+			{Keys: "s", Desc: "Save the whole output as a text file, without color codes, in the current directory: a dialog with a name like a revisit export, ending in .log; an existing file is never overwritten"},
 		}},
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},
