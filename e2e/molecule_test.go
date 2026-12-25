@@ -652,3 +652,52 @@ func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {
 	s.send("q")
 	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
 }
+
+// The o view of a test with several scenarios opens on the scenario the cursor
+// is in, without the prefix the loop puts on every line; A shows all of them,
+// prefixes kept, and back.
+func TestE2E_Molecule_OutputPerScenario(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, image)
+	for _, sc := range []string{"assertfail", "convergefail"} {
+		if err := os.RemoveAll(filepath.Join(project, "roles", "spikerole", "molecule", sc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("%s cd %s && %s test", sameEnvAsTest(), shellQuote(project), shellQuote(bin)), "Enter")
+	s.waitFor("Test ", 240*time.Second)
+	s.waitFor("2 scenarios: 1 passed, 1 failed", 240*time.Second)
+	s.send("Home")
+	s.send("o")
+	screen := s.waitFor("Output: spikerole/", 10*time.Second)
+	if strings.Contains(screen, "[spikerole/") {
+		t.Errorf("the prefix is not cut off:\n%s", screen)
+	}
+	if !strings.Contains(screen, "A: all/one scenario") {
+		t.Errorf("the bottom bar does not offer A:\n%s", screen)
+	}
+	s.send("A")
+	screen = s.waitFor("all scenarios", 10*time.Second)
+	if !strings.Contains(screen, "[spikerole/") {
+		t.Errorf("the combined view has no prefixes:\n%s", screen)
+	}
+	s.send("A")
+	s.waitFor("Output: spikerole/", 10*time.Second)
+	s.send("q")
+	s.send("q")
+	s.waitForAbsence("2 scenarios", 10*time.Second)
+}

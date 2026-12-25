@@ -79,7 +79,15 @@ func (s *liveSession) openStdoutView() {
 	s.viewingStdout = true
 	s.stdout.following = true
 	s.stdout.bottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
-	s.stdout.bottomBar.SetText(stdoutBar)
+	// A test of several scenarios opens on the one the cursor is in.
+	c := stdoutScope{}
+	if s.stdoutScopeable() {
+		c = scopeOf(s.scenarioAtCursor())
+	}
+	if c != s.stdout.scope {
+		s.setStdoutScope(c)
+	}
+	s.stdout.bottomBar.SetText(s.stdoutBarText())
 	s.syncStdoutView()
 	s.stdout.view.ScrollToEnd()
 	s.switchPage("stdout")
@@ -107,7 +115,7 @@ func (s *liveSession) syncStdoutView() {
 		s.stdout.search.clear()
 		s.stdout.view.Clear()
 		s.stdout.shownLog = log
-		s.stdout.shown = 0
+		s.stdout.shown, s.stdout.rendered = 0, 0
 	}
 	if log == nil || s.stdout.search.active != nil {
 		return
@@ -117,15 +125,23 @@ func (s *liveSession) syncStdoutView() {
 		return
 	}
 	var b strings.Builder
-	for i, line := range lines {
+	for _, line := range lines {
+		text, ok := s.stdout.scope.line(line)
+		if !ok {
+			continue
+		}
 		// Newline *before* every line but the very first, not after each:
 		// a trailing newline would leave a permanently blank last row.
-		if s.stdout.shown > 0 || i > 0 {
+		if s.stdout.rendered > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString(stdoutLineText(line, s.useColor))
+		s.stdout.rendered++
+		b.WriteString(stdoutLineText(text, s.useColor))
 	}
 	s.stdout.shown += len(lines)
+	if b.Len() == 0 {
+		return
+	}
 
 	// TextView follows appended text on its own whenever its internal
 	// trackEnd flag is set - which End/G/scrolling to the bottom also set,
@@ -145,6 +161,11 @@ func (s *liveSession) syncStdoutView() {
 // progress fill is applied (rebuild()).
 func (s *liveSession) stdoutTopBarPlainText() string {
 	text := " ansible-playbook output"
+	if s.stdout.scope.label != "" {
+		text = " Output: " + s.stdout.scope.label
+	} else if s.stdoutScopeable() {
+		text += ": all scenarios"
+	}
 	log := s.outLog.Load()
 	switch {
 	case log == nil:
@@ -186,6 +207,9 @@ func (s *liveSession) handleStdoutViewKey(event *tcell.EventKey) *tcell.EventKey
 	switch {
 	case event.Key() == tcell.KeyRune && event.Rune() == 's':
 		s.openStdoutSave()
+		return nil
+	case event.Key() == tcell.KeyRune && event.Rune() == 'A':
+		s.toggleStdoutScope()
 		return nil
 	case event.Key() == tcell.KeyEscape && s.stdout.search.active != nil:
 		s.stdout.search.clear()

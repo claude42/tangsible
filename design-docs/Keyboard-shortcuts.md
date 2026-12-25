@@ -311,7 +311,10 @@ arrives.
                      search is cleared
 * n / N            - next / previous match while a search is active
 * y                - copy the whole output (see "Copy to clipboard" below)
-* s                - save the whole output as a text file (a dialog like
+* A                - a test of several scenarios: switch between the output of
+                     the scenario the tree's cursor was in and the output of
+                     all of them (each line led by [role/scenario]).
+* s                - save the output shown as a text file (a dialog like
                      the statistics screen's CSV export: a name like a
                      revisit export, ending in _output.log, in the current
                      directory; an existing file is never overwritten). The

@@ -214,6 +214,9 @@ var outputHelp = uikit.HelpScreen{
 // stdoutBar is the raw-output view's ('o') bottom bar.
 const stdoutBar = " ?: help  F: follow  /: search  y: copy  s: save  esc: back "
 
+// stdoutBarScoped is it for a test of several scenarios.
+const stdoutBarScoped = " ?: help  F: follow  /: search  A: all/one scenario  y: copy  s: save  esc: back "
+
 var stdoutHelp = uikit.HelpScreen{
 	Title: "console output",
 	Sections: []uikit.HelpSection{
@@ -225,11 +228,14 @@ var stdoutHelp = uikit.HelpScreen{
 			{Keys: "PgUp / PgDn", Desc: "Scroll a page - also b / Space and Ctrl-B / Ctrl-F"},
 			{Keys: "Home / End", Desc: "Top / bottom - also Ctrl-A / Ctrl-E, < / > and G. End doesn't resume following"},
 		}},
+		{Title: "Scenarios (a test of several)", Entries: []uikit.HelpEntry{
+			{Keys: "A", Desc: "Switch between the output of one scenario (the one the tree's cursor was in) and the output of all of them, each line led by its scenario"},
+		}},
 		{Title: "Search and copy", Entries: []uikit.HelpEntry{
 			{Keys: "/", Desc: "Search the output. Output arriving meanwhile is held back (the top bar counts it) and appears once the search is cleared"},
 			{Keys: "n / N", Desc: "Next / previous match"},
-			{Keys: "y", Desc: "Copy the whole output to the clipboard"},
-			{Keys: "s", Desc: "Save the whole output as a text file, without color codes, in the current directory: a dialog with a name like a revisit export, ending in .log; an existing file is never overwritten"},
+			{Keys: "y", Desc: "Copy the output shown to the clipboard"},
+			{Keys: "s", Desc: "Save the output shown as a text file, without color codes, in the current directory: a dialog with a name like a revisit export, ending in _output.log; an existing file is never overwritten"},
 		}},
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},

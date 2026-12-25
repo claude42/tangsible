@@ -166,7 +166,7 @@ func runLoopParallel(items []Item, rest []string, step string, jobs int, emit fu
 		wg.Add(1)
 		go func(it Item, i, job int, extra []string, done func()) {
 			defer wg.Done()
-			prefix := []byte("[" + it.Role + "/" + it.Scenario + "] ")
+			prefix := ScenarioPrefix(it.Role, it.Scenario)
 			so, se := &prefixWriter{w: out, prefix: prefix}, &prefixWriter{w: errw, prefix: prefix}
 			status, code, stop := runScenario(it, step, rest, extra, jc, nil, so, se)
 			so.flush()
@@ -248,4 +248,11 @@ func (p *prefixWriter) flush() {
 		p.w.Write(append(append(append([]byte(nil), p.prefix...), p.buf...), '\n'))
 		p.buf = nil
 	}
+}
+
+// ScenarioPrefix is what leads every output line of a scenario when several
+// run in one test: "[role/scenario] ". The output view (internal/session)
+// recognizes a scenario's lines by exactly this.
+func ScenarioPrefix(role, scenario string) []byte {
+	return []byte("[" + role + "/" + scenario + "] ")
 }

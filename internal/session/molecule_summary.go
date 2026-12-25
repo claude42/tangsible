@@ -272,17 +272,7 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 // that one is over), and with the cursor outside every scenario the only one
 // that runs.
 func (s *liveSession) scenarioToSkip() *playbook.ScenarioNode {
-	var sc *playbook.ScenarioNode
-	if idx := s.list.GetCurrentItem(); idx >= 0 && idx < len(s.currentRows) {
-		switch id := s.currentRows[idx].ID.(type) {
-		case *playbook.ScenarioNode:
-			sc = id
-		case *playbook.TaskNode:
-			sc = s.state.ScenarioOf(id)
-		case uikit.HostRowID:
-			sc = s.state.ScenarioOf(id.Task)
-		}
-	}
+	sc := s.scenarioAtCursor()
 	if sc != nil {
 		if sc.Status == playbook.ScenarioRunning {
 			return sc

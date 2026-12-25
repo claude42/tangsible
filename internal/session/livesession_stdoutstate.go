@@ -18,6 +18,11 @@ type stdoutState struct {
 	// lines from, and how many - syncStdoutView's "what's new" bookmark.
 	shownLog *runner.OutputLog
 	shown    int
+	// rendered counts the lines the view holds (a scope shows fewer than
+	// shown), scope is what it shows, lastScope the narrowed one left by A.
+	rendered  int
+	scope     stdoutScope
+	lastScope stdoutScope
 	// The 's' save dialog (livesession_stdoutsave.go).
 	saveOpen  bool
 	saveInput *tview.InputField

@@ -549,6 +549,25 @@ before the workers start avoids that).
 Molecule's own `--workers` only runs the scenarios of one role side by side
 and gives no attribution of their events, so it does not replace this.
 
+### The output view of several scenarios
+
+The loop leads every output line with `[role/scenario] ` whenever a test runs
+more than one scenario, serial or parallel (`molecule.ScenarioPrefix`; plain
+mode prints its own report and is not affected). The `o` view cuts that one
+stream apart again (`livesession_stdoutscope.go`): it opens on the scenario the
+tree's cursor is in (the row, or one of its tasks or hosts; the same lookup as
+`S`, `scenarioAtCursor`), the prefix cut off, "Output: role/scenario" in the top
+bar; `A` switches to all scenarios, prefixes kept, and back; with the cursor
+outside every scenario it opens on all. A line with no prefix (image pulls
+before the first start, the loop's notices) shows in the combined view only; a
+match is the exact prefix `[role/scenario] ` of a scenario, so `web/default2`
+is not `web/default`. The view renders only the matching lines
+(`stdout.rendered` against `stdout.shown`, the log lines read), so following
+and search work on what is shown; a switch renders again from the start.
+`s` saves and `y` copies what is shown; a narrowed save's suggested name has the
+scenario in it (`..._web-default_output.log`). The saved `.stdout` stays one
+file, so `revisit` has the same view.
+
 ## Open items
 
 What is not built, with what is known about each, so it can be picked up later.
@@ -556,20 +575,6 @@ What is not built, with what is known about each, so it can be picked up later.
 
 ### Next
 
-- **The `o` view per scenario.** Under `-j` the raw output of all scenarios is
-  one stream, each line led by `[role/scenario] `; with one scenario at a time
-  there is no prefix and no boundary. Plan agreed: the loop prefixes every
-  line whenever a run has more than one scenario, serial or parallel (plain
-  mode prints its own report and is not affected); `o` opens on the scenario
-  the cursor is in (the rule of `S`, `scenarioToSkip`), with the prefix cut
-  off and "Output: role/scenario" in the top bar; `A` switches to all
-  scenarios, prefixes kept; with the cursor outside every scenario `o` opens on
-  all. Lines without a prefix (image pulls before the first start, the
-  loop's notices) show in the combined view only. The saved `.stdout` stays
-  one file, so `revisit` and export get the same view. To check while
-  building: the live append of the `o` view must apply the filter, and
-  following and search must keep working on the filtered text. A match is the
-  exact prefix of a known scenario only.
 - **Following and progress with several rows running.** The tree has one
   running row per scenario, but following (`F`, the cursor on the newest row)
   was designed for one running row at a time; look at what it does with three
@@ -604,11 +609,6 @@ What is not built, with what is known about each, so it can be picked up later.
 - **`r` on a scenario's row** re-runs that scenario alone, and **collapsing a
   scenario's rows** in the tree. Both belong with the item above (one session,
   several runs).
-- **The step dialog from the test screen**, so that `t`, `c` converges again
-  without going back to the role. The dialog is built for the role view
-  (`livesession_stepdialog.go`); a test session has the `r` re-run key and
-  its own `t`/`T` meanings (`T` toggles the test filter in the filter dialog).
-  Which key opens it there is open.
 
 ### Smaller
 
@@ -670,5 +670,3 @@ looked at once the rest is settled).
 - `design-docs/BottomBars.md` is a table of every bottom bar state of every
   verb, made to compare them for inconsistencies. It is not committed; the list
   of differences at its end has not been worked through.
-- The branch `molecule` has not been merged or opened as a pull request; `main`
-  was merged into it once, when the role view moved.

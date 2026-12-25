@@ -107,6 +107,9 @@ func runLoop(items []Item, rest []string, step string, jobs int, eventFile strin
 		return runLoopParallel(items, rest, step, jobs, emit, sig, stdout, stderr)
 	}
 	failed := false
+	// Whenever more than one scenario runs, serial or not, every line says
+	// whose it is: the output view cuts the stream apart by that prefix.
+	prefixed := !quiet && eventFile != "" && countRunnable(items, rest) > 1
 	platform := PlatformArg(rest)
 	if quiet {
 		platform = ""
@@ -134,7 +137,18 @@ func runLoop(items []Item, rest []string, step string, jobs int, eventFile strin
 		// interrupt, and a skip of all (SIGUSR1), on sig.
 		skip := make(chan os.Signal, 1)
 		registerScenario(i+1, skip)
-		status, code, interrupted := runScenario(it, step, rest, extra, sig, skip, stdout, stderr)
+		so, se := stdout, stderr
+		var pso, pse *prefixWriter
+		if prefixed {
+			prefix := ScenarioPrefix(it.Role, it.Scenario)
+			pso, pse = &prefixWriter{w: stdout, prefix: prefix}, &prefixWriter{w: stderr, prefix: prefix}
+			so, se = pso, pse
+		}
+		status, code, interrupted := runScenario(it, step, rest, extra, sig, skip, so, se)
+		if prefixed {
+			pso.flush()
+			pse.flush()
+		}
 		unregisterScenario(i + 1)
 		emit(map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1, "job": job})
 		if status == "failed" {

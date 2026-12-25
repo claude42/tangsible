@@ -40,13 +40,13 @@ func (s *liveSession) stdoutPlainText() string {
 	if log == nil {
 		return ""
 	}
-	lines := log.LinesFrom(0)
-	if len(lines) == 0 {
-		return ""
-	}
 	var b strings.Builder
-	for _, l := range lines {
-		b.WriteString(runner.StripANSI(l))
+	for _, l := range log.LinesFrom(0) {
+		text, ok := s.stdout.scope.line(l)
+		if !ok {
+			continue
+		}
+		b.WriteString(runner.StripANSI(text))
 		b.WriteByte('\n')
 	}
 	return b.String()
@@ -56,7 +56,7 @@ func (s *liveSession) stdoutPlainText() string {
 // ending in _output.log, so it cannot be mistaken for a revisit export (the
 // same stem with .txt).
 func (s *liveSession) stdoutFileName() string {
-	return s.exportFileName("_output.log")
+	return s.exportFileName(s.stdout.scope.fileTag() + "_output.log")
 }
 
 // initStdoutSaveDialog builds the 's' dialog: a file name written to the
@@ -67,7 +67,7 @@ func (s *liveSession) initStdoutSaveDialog() {
 	uikit.StyleInputField(s.stdout.saveInput)
 	s.stdout.saveInput.SetLabelColor(tcell.GetColor(uikit.StandardTextColor))
 	note := tview.NewTextView().SetTextColor(tcell.GetColor(uikit.StandardTextColor)).
-		SetText("The whole output as plain text, without color codes.")
+		SetText("The output shown as plain text, without color codes.")
 	s.stdout.saveFlex = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(tview.NewBox(), 1, 0, false). // top margin
 		AddItem(s.stdout.saveInput, 1, 0, true).

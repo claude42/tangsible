@@ -823,6 +823,9 @@ thin constructor/wiring shell.
     (`initStdoutSaveDialog`, the statistics CSV export's twin) and
     `stdoutPlainText`; `writeNewFile` (statsexport.go) writes without
     overwriting.
+  - **livesession_stdoutscope.go** - the `o` view of a test of several
+    scenarios: `stdoutScope` (a scenario's `[role/scenario] ` prefix cut off,
+    or all), `scenarioAtCursor`, `toggleStdoutScope` (`A`).
   - **item.go** - a looped task's item selection in the drill-down
     (`s.outputItem`, the `i`/`[`/`]` keys, the drop-down, reading a
     selected item's file beyond the first twenty;

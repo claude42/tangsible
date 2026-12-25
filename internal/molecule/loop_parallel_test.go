@@ -172,8 +172,23 @@ func TestRunLoopOneAtATimeHasNoIsolation(t *testing.T) {
 			t.Errorf("a serial run must use the user's own storage: %q", l)
 		}
 	}
-	if strings.Contains(out.String(), "[r1/") {
-		t.Errorf("a serial run's output is not prefixed:\n%s", out.String())
+	// Several scenarios in one test: every line says whose it is, serial or not
+	// (the output view cuts the stream apart by it).
+	for _, want := range []string{"[r1/default] ", "[r2/default] "} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("a serial run of several scenarios is prefixed with %q:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestRunLoopOneScenarioHasNoPrefix(t *testing.T) {
+	items, _ := parallelFixture(t, []string{"podman"}, nil)
+	var out bytes.Buffer
+	ev := filepath.Join(t.TempDir(), "events")
+	os.WriteFile(ev, nil, 0o644)
+	runLoop(items, nil, "", 1, ev, false, make(chan os.Signal), &out, &out)
+	if strings.Contains(out.String(), "[r1/") || out.Len() == 0 {
+		t.Errorf("one scenario: no prefix, but output:\n%s", out.String())
 	}
 }
 
