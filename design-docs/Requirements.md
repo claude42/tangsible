@@ -57,6 +57,34 @@ which `ProjectFiles` does not enter) and `.git`, `.ansible`, `.tangsible` and
 virtual-environment directories. Molecule scenarios and test playbooks are
 scanned like any other file: their collections are needed to run the tests.
 
+## Collections
+
+A directory with a `galaxy.yml` that has a `namespace` and a `name` is a
+collection. It is one when named as the directory, or, with none named, when it
+is the nearest such directory from the current one upwards (`collectionRoot`:
+it stops at the home directory, skips world-writable directories and does not
+go above a directory with an `ansible.cfg`, a project). A role below a
+collection named as the directory is scanned as a project.
+
+The collections then go into `dependencies:` of that `galaxy.yml` (`MergeGalaxy`),
+which everyone who installs the collection gets, so:
+
+- directories named `molecule`, `tests` and `.github` are not scanned
+  (`DirScan.SkipDirs`): their collections are development dependencies;
+- a constraint is required: `"*"`, `">=version"` with `--versions` (an exact pin
+  in a library would make installs conflict), or what a role's requirements
+  file gives;
+- a sourced entry of a role's requirements file cannot be expressed: for an
+  `ns.coll` name the dependency is written plain (Galaxy is the source, said in
+  the summary); an entry named by a URL is left out (said in the summary);
+- the merge is textual like the requirements one, and opens an empty
+  `dependencies: {}`, which `ansible-galaxy collection init` writes. A mapping
+  in flow style with entries is refused.
+- the comment locations are shown from the collection root.
+
+`-o file` writes a requirements file instead, in a collection too, and scans
+everything: that is where a collection's development dependencies go.
+
 ## Merging
 
 The file is `./requirements.yml` or `-o`. `Merge` (pure) is additive and
@@ -102,6 +130,7 @@ goes to stderr.
   project verb and moves to the project root like `run`.
 
 ## Not done
+
 
 - `--replace` (rebuild the file from scratch with a backup).
 - Pinning to Galaxy's newest version (`ee init --latest`).

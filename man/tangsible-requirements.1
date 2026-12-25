@@ -19,8 +19,17 @@ tangsible-requirements - write a requirements.\&yml naming the collections a pro
 .PP
 \fBrequirements\fR scans the roles, playbooks and templates below \fIdirectory\fR and
 adds the collections they need to a \fBrequirements.\&yml\fR.\& Without \fIdirectory\fR it
-scans the project directory (see \fBtangsible\fR(1)); a role, a collection or any
-other directory scans just that.\& No screen is shown.\&
+scans the project directory (see \fBtangsible\fR(1)); a role or any other directory
+scans just that.\& No screen is shown.\&
+.PP
+In a collection, the collections go into the \fBdependencies\fR of its \fBgalaxy.\&yml\fR
+instead.\& A collection is a directory with a \fBgalaxy.\&yml\fR, either named as
+\fIdirectory\fR or, without \fIdirectory\fR, the one around the current directory.\&
+\fBmolecule\fR, \fBtests\fR and \fB.\&github\fR directories are not scanned then, because
+dependencies are installed with the collection everywhere.\& A dependency is
+written as \fBname: "*"\fR, or \fB">=version"\fR with \fB--versions\fR.\& Role \fBrequirements.\&yml\fR
+entries that name a source (a git URL, a server) cannot be written there:
+the collection is taken from Galaxy, and an entry named by a URL is left out.\&
 .PP
 A collection counts as needed when a file:
 .PP
@@ -43,19 +52,19 @@ collections found in the scanned tree (a \fBgalaxy.\&yml\fR, or an
 directory with a \fBMANIFEST.\&json\fR), whose files are not scanned.\& \fB.\&git\fR,
 \fB.\&ansible\fR and \fB.\&tangsible\fR are not scanned either.\&
 .PP
-\fBrequirements.\&yml\fR in the current directory is created, or added to: a
+\fBrequirements.\&yml\fR in the current directory (or the \fBgalaxy.\&yml\fR) is created, or added to: a
 collection already listed is left alone, and a new one is appended to the
-\fBcollections:\fR list with a comment naming where it is used.\& The rest of the file
+\fBcollections:\fR list (the \fBdependencies:\fR mapping) with a comment naming where it is used.\& The rest of the file
 is not changed, and a collection it lists that nothing needs is kept and
 reported.\& A file that cannot take an appended line (a list written as
-\fB[a, b]\fR) is refused; nothing is written then, and the collections found are
+\fB[a, b]\fR, a dependencies mapping written as \fB{a: b}\fR; an empty \fB{}\fR is fine) is refused; nothing is written then, and the collections found are
 printed.\& Run again, the command changes nothing.\&
 .PP
 .SH OPTIONS
 .PP
 \fB-o\fR, \fB--output\fR \fIfile\fR
 .RS 4
-Add to \fIfile\fR instead of \fBrequirements.\&yml\fR.\& It is not read as a source of collections.\&
+Add to the requirements file \fIfile\fR instead of \fBrequirements.\&yml\fR, also in a collection, where everything is scanned, tests included.\& It is not read as a source of collections.\&
 .PP
 .RE
 \fB--stdout\fR
@@ -65,7 +74,7 @@ Print the file as it would be after the merge and write nothing.\& The summary g
 .RE
 \fB--versions\fR
 .RS 4
-Give each new entry the version installed on this host.\& A version a role'\&s own \fBrequirements.\&yml\fR gives is used instead.\& Without the option, entries have no version.\&
+Give each new entry the version installed on this host (\fB>=version\fR in a \fBgalaxy.\&yml\fR).\& A version a role'\&s own \fBrequirements.\&yml\fR gives is used instead.\& Without the option, entries have no version, and a \fBgalaxy.\&yml\fR gets \fB"*"\fR.\&
 .PP
 .RE
 \fB--here\fR

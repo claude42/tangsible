@@ -12,8 +12,17 @@ tangsible-requirements - write a requirements.yml naming the collections a proje
 
 *requirements* scans the roles, playbooks and templates below _directory_ and
 adds the collections they need to a *requirements.yml*. Without _directory_ it
-scans the project directory (see *tangsible*(1)); a role, a collection or any
-other directory scans just that. No screen is shown.
+scans the project directory (see *tangsible*(1)); a role or any other directory
+scans just that. No screen is shown.
+
+In a collection, the collections go into the *dependencies* of its *galaxy.yml*
+instead. A collection is a directory with a *galaxy.yml*, either named as
+_directory_ or, without _directory_, the one around the current directory.
+*molecule*, *tests* and *.github* directories are not scanned then, because
+dependencies are installed with the collection everywhere. A dependency is
+written as *name: "\*"*, or *">=version"* with *--versions*. Role *requirements.yml*
+entries that name a source (a git URL, a server) cannot be written there:
+the collection is taken from Galaxy, and an entry named by a URL is left out.
 
 A collection counts as needed when a file:
 
@@ -30,24 +39,24 @@ collections found in the scanned tree (a *galaxy.yml*, or an
 directory with a *MANIFEST.json*), whose files are not scanned. *.git*,
 *.ansible* and *.tangsible* are not scanned either.
 
-*requirements.yml* in the current directory is created, or added to: a
+*requirements.yml* in the current directory (or the *galaxy.yml*) is created, or added to: a
 collection already listed is left alone, and a new one is appended to the
-*collections:* list with a comment naming where it is used. The rest of the file
+*collections:* list (the *dependencies:* mapping) with a comment naming where it is used. The rest of the file
 is not changed, and a collection it lists that nothing needs is kept and
 reported. A file that cannot take an appended line (a list written as
-*[a, b]*) is refused; nothing is written then, and the collections found are
+*[a, b]*, a dependencies mapping written as *{a: b}*; an empty *{}* is fine) is refused; nothing is written then, and the collections found are
 printed. Run again, the command changes nothing.
 
 # OPTIONS
 
 *-o*, *--output* _file_
-	Add to _file_ instead of *requirements.yml*. It is not read as a source of collections.
+	Add to the requirements file _file_ instead of *requirements.yml*, also in a collection, where everything is scanned, tests included. It is not read as a source of collections.
 
 *--stdout*
 	Print the file as it would be after the merge and write nothing. The summary goes to standard error.
 
 *--versions*
-	Give each new entry the version installed on this host. A version a role's own *requirements.yml* gives is used instead. Without the option, entries have no version.
+	Give each new entry the version installed on this host (*>=version* in a *galaxy.yml*). A version a role's own *requirements.yml* gives is used instead. Without the option, entries have no version, and a *galaxy.yml* gets *"\*"*.
 
 *--here*
 	Stay in the current directory instead of the project directory.

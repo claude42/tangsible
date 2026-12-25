@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -17,14 +18,15 @@ var skippedDirs = map[string]bool{
 // ProjectFiles lists the YAML files and the Jinja templates below dir, sorted
 // by path. Not looked into: skippedDirs, and an installed collection (a
 // directory with a MANIFEST.json, which ansible-galaxy writes): it is a
-// dependency of the project, not part of it.
-func ProjectFiles(dir string) (yamls, templates []string) {
+// dependency of the project, not part of it. skip names more directories (by
+// their own name, at any depth) not to enter.
+func ProjectFiles(dir string, skip ...string) (yamls, templates []string) {
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // unreadable: skip it, not fatal to the walk
 		}
 		if d.IsDir() {
-			if path != dir && skippedDirs[d.Name()] {
+			if path != dir && (skippedDirs[d.Name()] || slices.Contains(skip, d.Name())) {
 				return filepath.SkipDir
 			}
 			if _, err := os.Stat(filepath.Join(path, "MANIFEST.json")); err == nil && path != dir {
@@ -51,6 +53,9 @@ type DirScan struct {
 	// Skip leaves a file out of the scan for modules, lookups and filters
 	// (a requirements file, say, is not code); Visit still sees it.
 	Skip func(path string) bool
+	// SkipDirs are directories (by name, at any depth) left out altogether,
+	// besides the ones every scan leaves out.
+	SkipDirs []string
 	// Visit is called with every YAML file that is read, so a caller can look
 	// for more in the same pass.
 	Visit func(path string, data []byte)
@@ -66,7 +71,7 @@ func ScanDir(dir, cwd string, o DirScan) *Project {
 		abs = dir
 	}
 	p := &Project{Abs: abs}
-	yamls, templates := ProjectFiles(abs)
+	yamls, templates := ProjectFiles(abs, o.SkipDirs...)
 	for _, f := range yamls {
 		data, err := os.ReadFile(f)
 		if err != nil {

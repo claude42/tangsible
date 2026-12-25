@@ -227,3 +227,95 @@ func TestRunCopiesAGitEntryOnce(t *testing.T) {
 		t.Errorf("second run: %v %s", err, out)
 	}
 }
+
+// collection is a collection checkout: roles, a molecule scenario and tests
+// that use other collections, and a galaxy.yml as ansible-galaxy init writes.
+func collection(t *testing.T) string {
+	root := t.TempDir()
+	write(t, root, "galaxy.yml", "namespace: me\nname: mine\nversion: 1.0.0\ndependencies: {}\ntags: []\n")
+	write(t, root, "roles/web/tasks/main.yml", "- community.general.ini_file:\n    path: /tmp/x\n")
+	write(t, root, "roles/web/meta/main.yml", "collections:\n  - ansible.posix\n")
+	write(t, root, "roles/web/requirements.yml", "collections:\n  - name: https://example.com/x.git\n    type: git\n  - name: community.hashi_vault\n    source: https://galaxy.example.com\n")
+	write(t, root, "molecule/default/converge.yml", "- hosts: all\n  tasks:\n    - community.docker.docker_container:\n        name: x\n")
+	write(t, root, "roles/web/molecule/default/verify.yml", "- hosts: all\n  tasks:\n    - community.crypto.x509_certificate_info:\n        path: x\n")
+	write(t, root, "tests/integration/t.yml", "- community.aws.s3_bucket:\n    name: x\n")
+	return root
+}
+
+func TestRunCollectionWritesGalaxyYml(t *testing.T) {
+	for name, from := range map[string]string{"top": "", "a role inside": "roles/web"} {
+		t.Run(name, func(t *testing.T) {
+			root := collection(t)
+			out, _, err := runIn(t, filepath.Join(root, from), Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, _ := os.ReadFile(filepath.Join(root, "galaxy.yml"))
+			want := "namespace: me\nname: mine\nversion: 1.0.0\ndependencies:\n" +
+				"  ansible.posix: \"*\"  # collections: keyword in roles/web/meta/main.yml:2\n" +
+				"  community.general: \"*\"  # community.general.ini_file in roles/web/tasks/main.yml:1\n" +
+				"  community.hashi_vault: \"*\"  # requirements file in roles/web/requirements.yml\n" +
+				"tags: []\n"
+			if got := string(data); got != want {
+				t.Errorf("got\n%s\nwant\n%s", got, want)
+			}
+			for _, not := range []string{"community.docker", "community.crypto", "community.aws", "example.com"} {
+				if strings.Contains(string(data), not) {
+					t.Errorf("%s must not be a dependency:\n%s", not, data)
+				}
+			}
+			if !strings.Contains(string(data), "community.hashi_vault: \"*\"") || !strings.Contains(string(data), "ansible.posix: \"*\"") {
+				t.Errorf("got\n%s", data)
+			}
+			if _, err := os.Stat(filepath.Join(root, "requirements.yml")); err == nil {
+				t.Error("a requirements.yml was written")
+			}
+			for _, w := range []string{"galaxy.yml: ansible.posix, community.general, community.hashi_vault", "these are taken from Galaxy: community.hashi_vault", "left out: https://example.com/x.git"} {
+				if !strings.Contains(out, w) {
+					t.Errorf("summary lacks %q:\n%s", w, out)
+				}
+			}
+		})
+	}
+}
+
+func TestRunCollectionWithOutputFileScansEverything(t *testing.T) {
+	root := collection(t)
+	if _, _, err := runIn(t, root, Options{File: "requirements.yml"}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(root, "requirements.yml"))
+	for _, want := range []string{"community.docker", "community.crypto", "community.aws", "community.general", "https://example.com/x.git"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("%s missing:\n%s", want, data)
+		}
+	}
+	if g, _ := os.ReadFile(filepath.Join(root, "galaxy.yml")); !strings.Contains(string(g), "dependencies: {}") {
+		t.Errorf("galaxy.yml changed:\n%s", g)
+	}
+}
+
+func TestRunNamedDirectoryInACollectionIsNotTheCollection(t *testing.T) {
+	root := collection(t)
+	if _, _, err := runIn(t, root, Options{Dir: "roles/web"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "requirements.yml")); err != nil {
+		t.Errorf("a role is scanned as a project: %v", err)
+	}
+	if g, _ := os.ReadFile(filepath.Join(root, "galaxy.yml")); !strings.Contains(string(g), "dependencies: {}") {
+		t.Errorf("galaxy.yml changed:\n%s", g)
+	}
+}
+
+func TestCollectionRootStopsAtAProject(t *testing.T) {
+	root := collection(t)
+	write(t, root, "inner/ansible.cfg", "[defaults]\n")
+	write(t, root, "inner/roles/a/tasks/main.yml", "- ansible.builtin.debug:\n")
+	if got := collectionRoot(filepath.Join(root, "inner", "roles", "a")); got != "" {
+		t.Errorf("walked out of a project into %s", got)
+	}
+	if got := collectionRoot(filepath.Join(root, "roles", "web")); got != root {
+		t.Errorf("got %q, want %q", got, root)
+	}
+}

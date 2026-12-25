@@ -363,6 +363,8 @@ tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [<directory>
 
 Scans the roles, playbooks and templates of the project, or of the directory you name, and adds the collections they need to `requirements.yml`. A collection counts when a module, lookup or filter of it is used, or when a file lists it under `collections:`, names one of its roles or lists it in a role's own `requirements.yml`. No screen is shown.
 
+In a collection (a directory with a `galaxy.yml`) the collections go into its `dependencies` instead; `molecule`, `tests` and `.github` are not scanned then. `-o requirements.yml` writes a requirements file there and scans everything.
+
 Collections already in the file stay as they are; new ones are appended with a comment naming where they are used, and the rest of the file is not touched. Running it again changes nothing. `--versions` gives each new entry the version installed on your host, `--stdout` prints the result instead of writing it, and `-o` names another file.
 
 A module named without its collection is found with `ansible-doc`, so its collection has to be installed on your host; the ones that can't be placed are listed.

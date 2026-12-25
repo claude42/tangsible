@@ -130,6 +130,17 @@ func run(opts Options, stdout, stderr io.Writer) error {
 	} else if !fi.IsDir() {
 		return fmt.Errorf("%s is not a directory", opts.Dir)
 	}
+	// A collection (a directory with a galaxy.yml) gets its dependencies:
+	// written, unless -o names a requirements file. Named, the directory
+	// itself must be one; not named, the collection around the current
+	// directory counts.
+	galaxy := ""
+	if opts.Dir != "" {
+		galaxy = galaxyFile(dir)
+	} else if root := collectionRoot(dir); root != "" {
+		dir, galaxy = root, galaxyFile(root)
+	}
+	asGalaxy := galaxy != "" && opts.File == ""
 	name := opts.File
 	if name == "" {
 		name = DefaultFile
@@ -137,6 +148,14 @@ func run(opts Options, stdout, stderr io.Writer) error {
 	out := name
 	if !filepath.IsAbs(out) {
 		out = filepath.Join(cwd, name)
+	}
+	var skipDirs []string
+	base := cwd // locations in the comments are shown from here
+	if asGalaxy {
+		// What a collection lists as dependencies is installed with it
+		// everywhere: its tests and scenarios are not part of that.
+		out, name, base = galaxy, relPath(galaxy, cwd), dir
+		skipDirs = []string{"molecule", "tests", ".github"}
 	}
 	if !opts.Stdout {
 		if fi, err := os.Stat(filepath.Dir(out)); err != nil || !fi.IsDir() {
@@ -156,11 +175,12 @@ func run(opts Options, stdout, stderr io.Writer) error {
 	declared := map[string]string{} // collection -> version a requirements file gives it
 	sourced := map[string]Ref{}     // collection -> the entry that says where to get it
 	var conflicts []string
-	proj := eeinit.ScanDir(dir, cwd, eeinit.DirScan{
-		OwnOf: own.of,
-		Skip:  isNotCode,
+	proj := eeinit.ScanDir(dir, base, eeinit.DirScan{
+		OwnOf:    own.of,
+		SkipDirs: skipDirs,
+		Skip:     isNotCode,
 		Visit: func(path string, data []byte) {
-			shown := displayPath(path, cwd)
+			shown := displayPath(path, base)
 			if path == out {
 				return // the file being merged into says nothing about the project
 			}
@@ -227,14 +247,35 @@ func run(opts Options, stdout, stderr io.Writer) error {
 	var want []Entry
 	foundAll := map[string]bool{}
 	var unpinned []string
+	var noSource, skippedSources []string // collection mode only
 	for _, n := range needed {
 		if _, mine := own.dirs[n.Collection]; mine {
 			continue
 		}
 		foundAll[n.Collection] = true
 		e := Entry{Name: n.Collection, Note: noteFor(n)}
-		switch s, ok := sourced[n.Collection]; {
-		case ok:
+		s, hasSource := sourced[n.Collection]
+		switch {
+		case asGalaxy:
+			// galaxy.yml has a version constraint and nothing else: a
+			// dependency is installed from Galaxy, whatever a role's file says.
+			switch {
+			case hasSource && !collectionName.MatchString(n.Collection):
+				skippedSources = append(skippedSources, n.Collection)
+				continue
+			case hasSource:
+				noSource = append(noSource, n.Collection)
+			case declared[n.Collection] != "":
+				e.Version = declared[n.Collection]
+			case opts.Versions && installed[n.Collection] != "":
+				e.Version = ">=" + installed[n.Collection]
+			case opts.Versions:
+				unpinned = append(unpinned, n.Collection)
+			}
+			if e.Version == "" {
+				e.Version = "*"
+			}
+		case hasSource:
 			e.Extra = s.Extra
 			e.Note = "requirements file in " + s.Loc
 		case declared[n.Collection] != "":
@@ -247,7 +288,11 @@ func run(opts Options, stdout, stderr io.Writer) error {
 		want = append(want, e)
 	}
 
-	res, err := Merge(existing, want, foundAll)
+	merge := Merge
+	if asGalaxy {
+		merge = MergeGalaxy
+	}
+	res, err := merge(existing, want, foundAll)
 	if err != nil {
 		if errors.Is(err, ErrNotMergeable) {
 			fmt.Fprintf(stderr, "tangsible: %s: %v\n", name, err)
@@ -268,6 +313,12 @@ func run(opts Options, stdout, stderr io.Writer) error {
 		}
 	}
 	summary(stdout, name, opts, existing != nil, res, len(want), unresolved, proj.Todos, unpinned, conflicts)
+	if len(noSource) > 0 {
+		fmt.Fprintf(stdout, "galaxy.yml has no source for a dependency, so these are taken from Galaxy: %s\n", strings.Join(noSource, ", "))
+	}
+	if len(skippedSources) > 0 {
+		fmt.Fprintf(stdout, "Not a dependency galaxy.yml can express, left out: %s\n", strings.Join(skippedSources, ", "))
+	}
 	return nil
 }
 
@@ -471,4 +522,50 @@ func contains(list []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// galaxyFile is the galaxy.yml (or .yaml) of dir if it is a collection's: one
+// with a namespace and a name. "" otherwise.
+func galaxyFile(dir string) string {
+	for _, n := range []string{"galaxy.yml", "galaxy.yaml"} {
+		path := filepath.Join(dir, n)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var g struct{ Namespace, Name string }
+		if yaml.Unmarshal(data, &g) == nil && g.Namespace != "" && g.Name != "" {
+			return path
+		}
+	}
+	return ""
+}
+
+// collectionRoot is the nearest directory from start upwards that is a
+// collection's (galaxy.yml). The walk stops at the home directory, which never
+// counts, and skips world-writable directories, like the project root's. A
+// directory with an ansible.cfg is a project: the walk does not go above it.
+func collectionRoot(start string) string {
+	home, _ := os.UserHomeDir()
+	for d := start; ; d = filepath.Dir(d) {
+		if d == home || d == filepath.Dir(d) {
+			return ""
+		}
+		if fi, err := os.Stat(d); err == nil && fi.Mode().Perm()&0o002 == 0 {
+			if galaxyFile(d) != "" {
+				return d
+			}
+			if _, err := os.Stat(filepath.Join(d, "ansible.cfg")); err == nil {
+				return "" // a project of its own
+			}
+		}
+	}
+}
+
+// relPath is path relative to cwd, with .. where it lies above it.
+func relPath(path, cwd string) string {
+	if rel, err := filepath.Rel(cwd, path); err == nil {
+		return rel
+	}
+	return path
 }
