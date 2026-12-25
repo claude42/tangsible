@@ -245,10 +245,10 @@ Built:
   host lines count the checks only (`recapScope`); localhost, the
   controller, is left out.
 - The wrapper on `PATH` carries the events (see Architecture).
-- Re-run: `r` (once the test is over) starts the same `molecule test` again,
-  with no dialog: tags, hosts and plays mean nothing to it. The tree and the
-  output start over; the filter goes back to all and switches to the results
-  at the end again.
+- No re-run key: a test has no tags, hosts or plays to choose, and the role
+  view's `t`/`T` and the command line start it again. (`r` used to run the
+  same `molecule test` again in the session; removed 2026-12-26 along with
+  `runner.NewMoleculeRerun`.)
 - History: a run is recorded under its own target, `PlaybookHistory.Test`, the
   role's absolute directory (`config.TestHistoryTarget`; the history functions
   take it as a `test:` role argument, so the generation code of `run` and
@@ -662,10 +662,10 @@ What is not built, with what is known about each, so it can be picked up later.
   stop the loop after the first failed scenario. Small: the loop already
   decides this.
 - **Re-run only the failed scenarios** of an all-roles run, from the summary.
-  Needs the failed items kept in the session and a loop over just them; the
-  history entry would record the narrower run.
-- **`r` on a scenario's row** re-runs that scenario alone, and **collapsing a
-  scenario's rows** in the tree. Both belong with the item above (one session,
+  Needs the failed items kept in the session and a loop over just them (the
+  test has no `r` now, so another key or the command line, `tangsible test
+  web db`); the history entry would record the narrower run.
+- **Collapsing a scenario's rows** in the tree belongs with it (one session,
   several runs).
 
 ### Smaller

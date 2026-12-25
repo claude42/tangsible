@@ -902,9 +902,8 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 	}
 	requestRerun := runner.NewRequestRerun(playbook, e.Role, invArgs.Rest, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, &progH, apply, recordOutcome, sourceIndex)
 	if e.Test != "" {
-		rerunTest := runner.NewMoleculeRerun(e.Test, testArgs, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, apply, recordOutcome, sourceIndex)
-		requestRerun = func(string, string, string, string) { rerunTest() }
-		startWithRerunDialog = false // a test has no dialog: Enter opens the run, r runs it again
+		requestRerun = nil           // a test is not run again from here
+		startWithRerunDialog = false // a test has no dialog: Enter opens the run
 	}
 
 	revisitReturn := func() {

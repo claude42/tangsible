@@ -329,7 +329,7 @@ With `--plain`, or when stdout is not a terminal, `tangsible test` prints a repo
 
 `--step <step>` runs one Molecule command instead of the whole test: `dependency`, `syntax`, `create`, `prepare`, `converge`, `idempotence`, `verify` or `destroy`. The instance stays as that step leaves it, so `converge` then `verify` is a quick edit loop. Steps without assertions show all tasks and the ordinary summary.
 
-`-p <platform>` tests only that platform; over all roles, scenarios without it are skipped. `molecule` must be installed. Playbook verifiers only. `r` runs the test again, and `tangsible revisit` lists earlier runs.
+`-p <platform>` tests only that platform; over all roles, scenarios without it are skipped. `molecule` must be installed. Playbook verifiers only. `tangsible revisit` lists earlier runs.
 
 ### Render and debug a Jinja2 template
 

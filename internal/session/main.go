@@ -624,9 +624,9 @@ func Main(build BuildInfo) {
 	}
 	requestRerun := runner.NewRequestRerun(plan.playbook, plan.roleName, plan.originalArgs.Rest, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, &progH, apply, recordOutcome, sourceIndex)
 	if plan.moleculeArgs != nil {
-		// 'r' of a test session starts the same test again, with no dialog.
-		rerunMolecule := runner.NewMoleculeRerun(plan.sourceRoot, plan.moleculeArgs, state, &procH, &processDone, &exitCode, &lastStderr, &outLog, apply, recordOutcome, sourceIndex)
-		requestRerun = func(string, string, string, string) { rerunMolecule() }
+		// A test has no 'r': the command line starts it again, the role view's
+		// t and T run a step or the test.
+		requestRerun = nil
 	}
 	if plan.noRerun {
 		// debug never uses the plain SpawnGeneration-based mechanism above:

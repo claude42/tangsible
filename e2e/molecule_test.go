@@ -197,8 +197,12 @@ func TestE2E_Molecule_Passes(t *testing.T) {
 // r runs the test again in the same session; both runs are in the history,
 // and revisit opens a saved test run.
 func TestE2E_Molecule_RerunAndRevisit(t *testing.T) {
-	s, _, project, bin := startMoleculeIn(t, "default", "Ran 3 checks")
+	s, first, project, bin := startMoleculeIn(t, "default", "Ran 3 checks")
 
+	// A test has no r: it is not offered, and the key does nothing.
+	if strings.Contains(first, "r: re-run") {
+		t.Errorf("a finished test offers r:\n%s", first)
+	}
 	s.send("r")
 	time.Sleep(time.Second)
 	if now := s.capture(); strings.Contains(now, "create") && !strings.Contains(now, "Test completed successfully") {

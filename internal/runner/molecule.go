@@ -29,9 +29,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/molecule"
-	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/rolepath"
-	"code.aw.net/claude/tangsible/internal/source"
 )
 
 // moleculeControl is the path of the running test's control FIFO ("": none).
@@ -255,38 +253,4 @@ func StartMoleculeGeneration(roleDir string, args []string, procH *ProcHandle, c
 	}
 	childStdout.discard()
 	return &PendingGeneration{Cmd: cmd, StdoutCh: stdoutCh, StderrLines: stderrLines, First: first, RunID: runID, OutLog: outLog}, true, nil
-}
-
-// NewMoleculeRerun is NewRequestRerun for `tangsible test`: the returned func
-// runs the same test again in the same session - resetting the state and the
-// output log, recording the invocation and spawning molecule - from whatever
-// goroutine calls it (tview's event loop, like NewRequestRerun's).
-func NewMoleculeRerun(roleDir string, args []string, state *pb.PlaybookState, procH *ProcHandle, processDone *atomic.Bool, exitCode *atomic.Int32, lastStderr *atomic.Pointer[[]string], outLogH *atomic.Pointer[OutputLog], apply func(StreamItem), recordOutcome func(GenerationOutcome), sourceIndex source.TaskSourceIndex) func() {
-	target := config.TestHistoryTarget(roleDir)
-	return func() {
-		state.Reset()
-		exitCode.Store(0)
-		processDone.Store(false)
-		outLog := NewOutputLog()
-		outLogH.Store(outLog)
-
-		// The role's files may have been edited: show the current source.
-		for k, v := range source.IndexOfDir(roleDir) {
-			sourceIndex[k] = v
-		}
-		_ = config.AppendInvocationEE(config.TangsibleStatePath, "", target, config.ArgsToHistoryString(args), "")
-
-		go func() {
-			cmd, stdoutCh, stderrLines, runID, err := SpawnMolecule(roleDir, args, procH, outLog, nil)
-			if err != nil {
-				exitCode.Store(-1)
-				lastStderr.Store(&[]string{err.Error()})
-				recordOutcome(GenerationOutcome{ExitCode: -1, WaitErr: err})
-				_ = config.FinalizeInvocation(config.TangsibleStatePath, "", target, -1, "")
-				processDone.Store(true)
-				return
-			}
-			RunOneGeneration(cmd, stdoutCh, stderrLines, outLog, runID, "", target, apply, exitCode, processDone, lastStderr, recordOutcome)
-		}()
-	}
 }
