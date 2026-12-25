@@ -156,6 +156,12 @@ func Enter(v config.Verb, args []string, cwd, home string) ([]string, string) {
 	if v == config.VerbRerun && hasOwnHistory(cwd) {
 		return args, "" // a history is a marker of a project too
 	}
+	if v == config.VerbTest && molecule.CollectionName(cwd) != "" {
+		// A collection's root is where its scenarios (extensions/molecule) are
+		// found and Molecule is run from: an ansible.cfg further up must not
+		// take the test away from it.
+		return args, ""
+	}
 	root, found := rolepath.ProjectRoot(cwd, home)
 	if !found || root == cwd {
 		return args, ""

@@ -114,6 +114,26 @@ func TestEnterProjectRoot(t *testing.T) {
 			t.Errorf("got %q, %q; want all roles from the root", args, to)
 		}
 	})
+	t.Run("test: a collection's root is its own project", func(t *testing.T) {
+		col := filepath.Join(proj, "collections", "tools")
+		if err := os.MkdirAll(filepath.Join(col, "roles"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(col, "galaxy.yml"), []byte("namespace: acme\nname: tools\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if args, to := Enter(config.VerbTest, []string{"-s", "vhs"}, col, home); to != "" || !reflect.DeepEqual(args, []string{"-s", "vhs"}) {
+			t.Errorf("at the root of a collection: got %q, %q; want to stay", args, to)
+		}
+		// Below the root nothing changes: the nearest ansible.cfg decides.
+		if _, to := Enter(config.VerbTest, []string{"--plain"}, filepath.Join(col, "roles"), home); to != proj {
+			t.Errorf("below the root of a collection: moved to %q, want %q", to, proj)
+		}
+		// Other verbs are not affected.
+		if _, to := Enter(config.VerbRun, nil, col, home); to != proj {
+			t.Errorf("run in a collection moved to %q, want %q", to, proj)
+		}
+	})
 	t.Run("requirements: the directory and the output file are paths", func(t *testing.T) {
 		rel, _ := filepath.Rel(proj, sub)
 		args, to := Enter(config.VerbRequirements, []string{"-o", "r.yml", "--versions", "."}, sub, home)
