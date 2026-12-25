@@ -63,6 +63,18 @@ func ParseFailure(output string) (action, text string) {
 			break
 		}
 	}
+	text = failedBoxError(lines, limit)
+	if action == "" && text == "" {
+		// Molecule failed by itself: a configuration it cannot load, a driver
+		// it does not know. Its own log says so.
+		text = moleculeLog(lines)
+	}
+	return action, text
+}
+
+// failedBoxError is the error of the last ansible-playbook box that ended with
+// a failure before line limit, "" if there is none.
+func failedBoxError(lines []string, limit int) string {
 	end := -1
 	for i := limit - 1; i >= 0; i-- {
 		if m := boxEndRe.FindStringSubmatch(lines[i]); m != nil && m[1] != "0" {
@@ -71,7 +83,7 @@ func ParseFailure(output string) (action, text string) {
 		}
 	}
 	if end < 0 {
-		return action, ""
+		return ""
 	}
 	start := -1
 	for i := end - 1; i >= 0; i-- {
@@ -81,13 +93,45 @@ func ParseFailure(output string) (action, text string) {
 		}
 	}
 	if start < 0 {
-		return action, ""
+		return ""
 	}
 	var body []string
 	for _, l := range lines[start+1 : end] {
 		body = append(body, strings.TrimRight(boxLineRe.ReplaceAllString(l, ""), " "))
 	}
-	return action, boxError(body)
+	return boxError(body)
+}
+
+// logLineRe is a line of Molecule's own log: the level, then the message.
+var logLineRe = regexp.MustCompile(`^(CRITICAL|ERROR|WARNING|INFO|DEBUG)\s+(.*)$`)
+
+// moleculeLog is the CRITICAL and ERROR lines of Molecule's own log (the
+// message only, with the lines Molecule wraps joined to it), without the
+// ones that only repeat a failure the tree shows anyway.
+func moleculeLog(lines []string) string {
+	var out []string
+	in := false
+	for _, l := range lines {
+		if m := logLineRe.FindStringSubmatch(l); m != nil {
+			in = m[1] == "CRITICAL" || m[1] == "ERROR"
+			msg := strings.TrimSpace(m[2])
+			if !in || strings.HasPrefix(msg, "Ansible return code was") || strings.HasPrefix(msg, "Molecule executed ") {
+				in = false
+				continue
+			}
+			out = append(out, msg)
+			continue
+		}
+		if in && strings.HasPrefix(l, " ") && strings.TrimSpace(l) != "" && !strings.ContainsAny(l, "┌│└") {
+			out[len(out)-1] += " " + strings.TrimSpace(l)
+			continue
+		}
+		in = false
+	}
+	if len(out) > failureTextLines {
+		out = out[:failureTextLines]
+	}
+	return strings.Join(out, "\n")
 }
 
 // boxError is the error part of a box's lines: from the first line ansible

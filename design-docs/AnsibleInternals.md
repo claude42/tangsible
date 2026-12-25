@@ -635,7 +635,9 @@ directory (`Linting.md`). Developed against ansible-lint 25.6.1.
   before that line, from the first `[ERROR]:`/`ERROR!`/`fatal:` line, else what
   follows the command. Molecule wraps long lines itself, so the text is wrapped
   too. Seen with Molecule 26.12.0; a box or a line it does not find gives no
-  text, and the tree says to look at the output as before.
+  text, and the tree says to look at the output as before. With no failed action and no box
+  (Molecule failed by itself) the text is its own `CRITICAL`/`ERROR` log lines,
+  those starting a line with the level and a message.
 * **Our own variable reaches every stage (class D).** The loop sets
   `TANGSIBLE_TEST_JOB` (a scenario's number) on the `molecule` it starts; the
   wrapper and the callback plugin read it and put `job` on every event, so

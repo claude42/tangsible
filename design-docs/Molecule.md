@@ -588,6 +588,15 @@ left alone, and an output without a box or a failed line changes nothing: the
 tree then still says to look at the output. The plain report shows the first
 paragraph of the text on its line.
 
+When Molecule fails by itself (a `molecule.yml` it cannot load, an unknown
+driver) there is neither a box nor a failed action. With no action and no box
+the text is Molecule's own `CRITICAL` and `ERROR` lines (the message only,
+Molecule's wrapped lines joined; `Ansible return code was ...` and `Molecule
+executed N scenarios` left out as repeats), and the action is called
+`molecule`: "failed in molecule", a failed task "molecule failed" with the
+text. An action that failed with no box (the idempotence check, which is
+Molecule's own verdict) gets no text: its changed tasks are in the tree.
+
 ### The output view of several scenarios
 
 The loop leads every output line with `[role/scenario] ` whenever a test runs
@@ -675,8 +684,6 @@ What is not built, with what is known about each, so it can be picked up later.
 - **A base config given with `--base-config`** (Molecule's top-level option)
   is not seen by the platform check; the scenario runs and Molecule decides.
 - **Roles from Ansible's roles path** in the all-roles run (only `./roles`).
-- **Molecule's own stderr** (its log) is only in the `o` view, in the tree and
-  after exit it is not shown. A failed run that sent no event prints it.
 - **Collections** (`extensions/molecule`), the `MOLECULE_*` variables, and
   `--all` and `--destroy never` as features of their own (`--all` today just
   bypasses the loop).

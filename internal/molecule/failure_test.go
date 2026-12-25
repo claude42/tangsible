@@ -82,3 +82,28 @@ func TestTailBufferKeepsTheEnd(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestParseFailureOfMoleculeItself(t *testing.T) {
+	out := "CRITICAL Unable to load '/p/roles/r/molecule/default/molecule.yml' (line 4, column 1): while\n" +
+		"  parsing a flow node, expected the node content, but found '<stream end>'\n" +
+		"WARNING  something harmless\n"
+	action, text := ParseFailure(out)
+	want := "Unable to load '/p/roles/r/molecule/default/molecule.yml' (line 4, column 1): while parsing a flow node, expected the node content, but found '<stream end>'"
+	if action != "" || text != want {
+		t.Errorf("got %q, %q; want the CRITICAL line, joined", action, text)
+	}
+	// Lines that repeat what the tree shows, or are no failure, give nothing.
+	for _, noise := range []string{
+		"ERROR    Molecule executed 1 scenario (1 failed)\n",
+		"CRITICAL Ansible return code was 4, command was: ansible-playbook x\n",
+		"INFO     default ➜ destroy: Executing\n",
+	} {
+		if a, txt := ParseFailure(noise); a != "" || txt != "" {
+			t.Errorf("%q: %q %q", noise, a, txt)
+		}
+	}
+	// A failed action with no box is not Molecule's own failure: no text.
+	if a, txt := ParseFailure("CRITICAL Idempotence test failed because of the following tasks:\nERROR a ➜ idempotence: Executed: Failed\n"); a != "idempotence" || txt != "" {
+		t.Errorf("idempotence: %q %q", a, txt)
+	}
+}

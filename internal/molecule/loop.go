@@ -365,6 +365,9 @@ func endEvent(it Item, i, job int, status string, code int, capt *tailBuffer) ma
 	ev := map[string]any{"role": it.Role, "scenario": it.Scenario, "status": status, "exit": code, "scenario_index": i + 1, "job": job}
 	if status == "failed" {
 		action, text := ParseFailure(capt.String())
+		if action == "" && text != "" {
+			action = "molecule" // Molecule itself, before or outside any action
+		}
 		if action != "" {
 			ev["failed_action"] = action
 		}

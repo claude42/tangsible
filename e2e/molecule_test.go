@@ -811,3 +811,32 @@ func TestE2E_Molecule_SeveralRoles(t *testing.T) {
 		t.Errorf("an unknown role: exit %d, output:\n%s", code, out)
 	}
 }
+
+// Molecule failing by itself (a configuration it cannot load) runs no
+// ansible-playbook: the report carries Molecule's own message, not just "failed".
+func TestE2E_Molecule_FailureTextOfMoleculeItself(t *testing.T) {
+	requireE2ETools(t)
+	if _, err := exec.LookPath("molecule"); err != nil {
+		t.Skip("molecule not installed")
+	}
+	bin := buildE2EBinary(t)
+	project := moleculeProject(t, "localhost/debian-python:13")
+	mol := filepath.Join(project, "roles", "spikerole", "molecule")
+	for _, sc := range []string{"assertfail", "convergefail", "idem"} {
+		if err := os.RemoveAll(filepath.Join(mol, sc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(mol, "default", "molecule.yml"), []byte("driver:\n  name: podman\nplatforms: [\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bin, "test", "--plain")
+	cmd.Dir = project
+	cmd.Env = os.Environ()
+	out, _ := cmd.CombinedOutput()
+	for _, want := range []string{"failed in molecule", "Unable to load", "molecule.yml"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the report lacks %q:\n%s", want, out)
+		}
+	}
+}
