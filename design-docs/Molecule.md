@@ -313,7 +313,9 @@ scenario, a line per check, per failed task (with its stage and `msg`) and
 per task that changed in the idempotence stage, and the scenario's result. The
 summary is the TUI's, as with the test filter on (roles without tests only
 counted). No colors. A signal goes on to the loop as SIGINT, so cleanup is the
-same; exit status 1 on failure, 128+signal when stopped. Molecule's own output
+same; exit status 1 on failure, 128+signal when stopped (a script's
+convention; the TUI keeps `run`'s: 1 on failure, 0 after Ctrl-C or `q`, decided
+2026-12-26). Molecule's own output
 is not printed, except when no event came at all (it refused to start). There
 is no `--tui`: the TUI needs a terminal.
 
@@ -677,6 +679,11 @@ What is not built, with what is known about each, so it can be picked up later.
   marked `0 checks`, because every task of `verify.yml` is a check
   (`uikit.TaskIsCheck`). Leaving out `debug`/`meta`/`set_fact` would bring the
   silent-scenario warning back; undecided.
+- **`q` in the role view waits about a second** for `molecule list` (leaving
+  with instances running, `roleQuit`), also for a role that never created
+  anything. A shortcut: skip the call when no state directory exists for the
+  role's scenarios (`~/.ansible/tmp/molecule.<id>.<scenario>/`; the naming is
+  to be checked), or when no step ran in this session.
 - **`T` in the role view and the dialog's scenario.** The dialog's scenario
   field starts empty (the whole test runs all scenarios; a single step uses the
   default one) and keeps what the user typed, on running a step or on Esc
