@@ -435,7 +435,12 @@ at the same time: both passed, 32 s for both against 31 s for one.
   create.lock`, `flock`) around the create stage, so one scenario at a time
   starts its containers; every other stage still runs side by side. Four
   full runs of a six-scenario project at `-j5` then passed (before: about half
-  failed). Without `flock` there is no lock.
+  failed). Without `flock` there is no lock. Podman 6.2.1, built from source
+  (2026-12-24, `seccomp=unconfined`, the user's image store written by 5.4.2, the
+  system crun and conmon), did not show the race: 0 failures in 225 starts of
+  the same stress that failed 12 of 45 times with 5.4.2 (trixie). The fix was
+  not identified. The lock can go once podman versions with the race no longer
+  matter.
 - **Cost.** Most of a run is not setup but waiting. The default container
   command ignores SIGTERM, so podman waited its stop timeout of 10 s at every
   destroy. Done: a test runs with a containers.conf override
