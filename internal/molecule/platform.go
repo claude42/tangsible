@@ -221,3 +221,38 @@ func PrebuiltImages(roleDir, scenario string) []string {
 	}
 	return images
 }
+
+// countSystemd counts the platforms of a molecule config file that run systemd
+// (`systemd: always` or true), only the one named platform if it is not empty.
+// present is whether the file has a platforms list at all.
+func countSystemd(file, platform string) (n int, present bool) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return 0, false
+	}
+	var cfg struct {
+		Platforms []struct {
+			Name    string `yaml:"name"`
+			Systemd any    `yaml:"systemd"`
+		} `yaml:"platforms"`
+	}
+	if yaml.Unmarshal(b, &cfg) != nil {
+		return 0, false
+	}
+	for _, p := range cfg.Platforms {
+		if platform != "" && p.Name != platform {
+			continue
+		}
+		switch v := p.Systemd.(type) {
+		case bool:
+			if v {
+				n++
+			}
+		case string:
+			if v == "always" || v == "true" {
+				n++
+			}
+		}
+	}
+	return n, len(cfg.Platforms) > 0
+}

@@ -15,6 +15,9 @@
 package session
 
 import (
+	"bufio"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -49,11 +52,13 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	severalScenarios := false // one role, all its scenarios
 	name := filepath.Base(cwd) + " (all roles)"
 	platform := molecule.PlatformArg(a.Rest)
+	var manyItems []molecule.Item // what may run side by side
 	if allRoles {
 		items, err := molecule.Discover(cwd, a.Scenario)
 		if err != nil {
 			return sessionPlan{}, startFailure(2, "%s\n%v", config.UsageLine(config.VerbTest), err)
 		}
+		manyItems = items
 		// A scenario without the platform is skipped, but a platform that no
 		// scenario has is a mistake, not an empty run.
 		if platform != "" && !anyHasPlatform(items, platform) {
@@ -73,6 +78,7 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 		name = filepath.Base(roleDir)
 		if items := molecule.RoleItems(roleDir, a.Scenario); items != nil {
 			severalScenarios = true
+			manyItems = items
 			if platform != "" && !anyHasPlatform(items, platform) {
 				return sessionPlan{}, startFailure(2, "no scenario of %s has a platform named %q", filepath.Base(roleDir), platform)
 			}
@@ -111,9 +117,21 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 	plan.testNoAsserts = !molecule.HasAsserts(a.Step)
 	plan.parallel = (allRoles || severalScenarios) && runner.TestJobs(molArgs) > 1
+	interactive := !a.Plain && stdoutIsTerminal()
+	if plan.parallel {
+		if msg := inotifyWarning(manyItems, platform, runner.TestJobs(molArgs)); msg != "" {
+			// The screen would hide it a moment later: with a terminal to
+			// ask, the run waits for a key.
+			if !interactive || !stdinIsTerminal() {
+				fmt.Fprintln(os.Stderr, msg)
+			} else if !confirmWarning(msg, os.Stdin, os.Stderr) {
+				return sessionPlan{}, startFailure(99, "tangsible: not started")
+			}
+		}
+	}
 	plan.junit, plan.junitRole, plan.junitScenario = a.JUnit, filepath.Base(plan.sourceRoot), a.Scenario
 	_ = config.AppendInvocationEE(config.TangsibleStatePath, "", config.TestHistoryTarget(plan.sourceRoot), config.ArgsToHistoryString(molArgs), "")
-	if a.Plain || !stdoutIsTerminal() {
+	if !interactive {
 		// No terminal to draw on (CI, a pipe), or asked for: a report.
 		plan.done = true
 		plan.exitCode = runMoleculePlain(plan, molArgs, env.procH, env.cleanup.run)
@@ -149,4 +167,42 @@ func anyHasPlatform(items []molecule.Item, platform string) bool {
 		}
 	}
 	return false
+}
+
+// inotifyWarning is the inotify warning (molecule.InotifyWarning) for the
+// scenarios that run at once, "" when they fit the user's limit or it can't be
+// read.
+func inotifyWarning(items []molecule.Item, platform string, jobs int) string {
+	limit := molecule.InotifyLimit()
+	if limit == 0 {
+		return ""
+	}
+	return inotifyWarningFor(items, platform, jobs, limit, molecule.InotifyInUse)
+}
+
+// confirmWarning prints msg and waits for a line: Enter (or a closed input)
+// carries on, q stops. It is for before the screen exists, when a warning
+// would be hidden by it a moment later.
+func confirmWarning(msg string, in io.Reader, out io.Writer) bool {
+	fmt.Fprintln(out, msg)
+	fmt.Fprint(out, "\nPress Enter to start anyway, q and Enter to quit: ")
+	line, _ := bufio.NewReader(in).ReadString('\n')
+	fmt.Fprintln(out)
+	return !strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "q")
+}
+
+// inotifyWarningFor is the warning for items run jobs at a time under limit;
+// inUse is only asked when the estimate alone is not small enough to skip it.
+func inotifyWarningFor(items []molecule.Item, platform string, jobs, limit int, inUse func() int) string {
+	var counts []int
+	for _, it := range items {
+		if it.Scenario != "" {
+			counts = append(counts, molecule.SystemdPlatforms(it.Dir, it.Scenario, platform))
+		}
+	}
+	est := molecule.InotifyEstimate(counts, jobs)
+	if est == 0 {
+		return ""
+	}
+	return molecule.InotifyWarning(est, inUse(), limit)
 }

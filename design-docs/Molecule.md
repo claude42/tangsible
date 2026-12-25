@@ -467,6 +467,23 @@ at the same time: both passed, 32 s for both against 31 s for one.
   the same stress that failed 12 of 45 times with 5.4.2 (trixie). The fix was
   not identified. The lock can go once podman versions with the race no longer
   matter.
+- **inotify instances.** A second, different cause of spurious failures at
+  `-j5`: rootless containers share their user's `fs.inotify.max_user_instances`
+  (128 by default), and one systemd container takes 7 of them (measured with
+  Debian 13's systemd; 18 were taken by the desktop session). Five scenarios of
+  three systemd containers need about 105, so a service randomly fails to
+  start (`Unable to start service`) or `podman exec` fails with 255 (`Failed to
+  create temporary directory`), on any distribution, in any role. Raising the
+  limit (1024) stopped it. Before a parallel run (`-j` above 1, several
+  scenarios) `planMolecule` estimates the instances of the largest `-j`
+  scenarios (`molecule.SystemdPlatforms`, 7 each, `-p` respected) plus those
+  in use now (`/proc/*/fd`), and warns when that is more than 80% of the limit
+  (`molecule.InotifyWarning`). In a terminal the run then waits for Enter (`q`
+  quits with 99: `confirmWarning`), because the screen opens a moment later and
+  would hide a plain message until the run is over; with `--plain`, a pipe or no
+  terminal on stdin it is a line on stderr and the run goes on. There is no
+  switch (a raised limit silences it), and nothing
+  is checked where `/proc/sys/fs/inotify` is missing.
 - **Cost.** Most of a run is not setup but waiting. The default container
   command ignores SIGTERM, so podman waited its stop timeout of 10 s at every
   destroy. Done: a test runs with a containers.conf override

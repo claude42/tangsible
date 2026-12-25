@@ -264,6 +264,9 @@ Pure part of `tangsible test` (`design-docs/Molecule.md`).
   `HasPlatform`/`HasSeveralPlatforms`/`RolePlatforms` (a scenario's platform
   names, from its `molecule.yml` or the base config), `Driver` and
   `PrebuiltImages` (the driver and the plain images of a scenario).
+- **inotify.go** - the warning before a parallel test: `SystemdPlatforms`,
+  `InotifyEstimate` (7 instances per systemd container), `InotifyWarning`,
+  `InotifyLimit`/`InotifyInUse` (`/proc`).
 - **list.go** - `ParseList`/`Instances`/`LoginArgs`: the instances of a role's
   scenarios from `molecule list` (the role view's login dialog).
 - **matrix.go** - `ParseMatrix`/`Sequence`: the actions a step runs in a

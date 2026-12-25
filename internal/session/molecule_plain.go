@@ -225,6 +225,7 @@ func plainExitCode(code, signal int) int {
 // between the TUI and plain output.
 // A variable so the tests, whose stdout is a pipe, can stand in a terminal.
 var stdoutIsTerminal = func() bool { return term.IsTerminal(int(os.Stdout.Fd())) }
+var stdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 
 // runMoleculePlain runs the test without a TUI, printing a report to stdout,
 // and returns the exit status. A signal is passed on to the test, which cleans
