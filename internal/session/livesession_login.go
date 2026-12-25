@@ -301,7 +301,7 @@ func (s *liveSession) roleLogin(in molecule.Instance) {
 		dir = r.dir
 	}
 	var startErr error
-	s.app.Suspend(func() {
+	s.suspend(func() {
 		// A blank alternate screen, as roleRunVerb has it, so that neither the
 		// shell's own screen nor the role view shows around the login.
 		const altScreen = "\x1b[?1049h\x1b[2J\x1b[H"

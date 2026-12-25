@@ -859,6 +859,9 @@ thin constructor/wiring shell.
     page (`uikit.MasterDetail`: tree beside tabs) that stays alive while a
     run replaces it. `roleInit`/`roleShow`/`roleLeave`, the tabs
     (`roleOpen`, `roleCloseActive`, `roleReload`), `roleEdit`, keys and mouse.
+  - **hangwatch.go** - the hang watchdog (`design-docs/HangWatch.md`):
+    `startHangWatch`, and `liveSession.suspend`, through which every
+    `Suspend` goes.
   - **livesession_login.go** - the role view's `c`: the login dialog
     (`loginDialogState`, its instance list from `molecule.Instances`) and
     `roleLogin`, `molecule login` on the terminal.

@@ -483,7 +483,7 @@ func (s *liveSession) roleEdit() {
 		return
 	}
 	row, _ := t.view.GetScrollOffset()
-	editor.Edit(s.app.Suspend, s.rolePath(t.rel), row+1, "")
+	editor.Edit(s.suspend, s.rolePath(t.rel), row+1, "")
 	s.roleReload()
 }
 
@@ -544,7 +544,7 @@ func (s *liveSession) roleRunVerb(args []string, what string) (exit int) {
 		dir = r.dir
 	}
 	var refusal string
-	s.app.Suspend(func() {
+	s.suspend(func() {
 		// Suspend leaves the alternate screen, which shows the shell's own screen
 		// until the verb's TUI is up (and again before ours is back): go
 		// straight back onto a blank alternate screen so it never shows.

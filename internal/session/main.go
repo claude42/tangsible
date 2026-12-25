@@ -709,7 +709,10 @@ func Main(build BuildInfo) {
 	// SIGTERM and SIGHUP take the same path as quitting (signals.go).
 	termination := watchTermination(app, &procH, &processDone, &quitting, runDone)
 
+	hangAfterRun, hangStop := startHangWatch(app, string(v), quitting.Load)
+	defer hangStop()
 	runErr := uikit.RunWithTitleStack(app)
+	hangAfterRun()
 	close(runDone)
 	termination.Stop()
 	quitting.Store(true) // defensive: also stop the streamer if Run() ever
