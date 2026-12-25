@@ -81,3 +81,22 @@ func ScenarioDir(dir, scenario string) string {
 	}
 	return role
 }
+
+// CollectionRoot is the root of the collection the role in roleDir is part of
+// (roleDir is <root>/roles/<name> and the root has a galaxy.yml, the layout
+// Molecule itself recognises); "" when it is no role of a collection.
+func CollectionRoot(roleDir string) string {
+	abs, err := filepath.Abs(roleDir)
+	if err != nil {
+		return ""
+	}
+	roles := filepath.Dir(abs)
+	if filepath.Base(roles) != "roles" {
+		return ""
+	}
+	root := filepath.Dir(roles)
+	if CollectionName(root) == "" {
+		return ""
+	}
+	return root
+}

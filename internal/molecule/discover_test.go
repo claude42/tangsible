@@ -176,3 +176,22 @@ func TestSingleItem(t *testing.T) {
 		t.Errorf("a role with no scenario is not one")
 	}
 }
+
+func TestCollectionRoot(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "roles", "vhs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := CollectionRoot(filepath.Join(root, "roles", "vhs")); got != "" {
+		t.Errorf("no galaxy.yml: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(root, "galaxy.yml"), []byte("namespace: a\nname: b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := CollectionRoot(filepath.Join(root, "roles", "vhs")); got != root {
+		t.Errorf("CollectionRoot = %q, want %q", got, root)
+	}
+	if got := CollectionRoot(root); got != "" {
+		t.Errorf("the root itself is no role: %q", got)
+	}
+}

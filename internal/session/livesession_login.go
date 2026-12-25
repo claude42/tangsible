@@ -152,10 +152,11 @@ func (d *loginDialogState) draw() {
 func (s *liveSession) openLoginDialog() {
 	r := &s.role
 	d := &s.loginDlg
+	home, ok := roleTestsOf(r.dir)
 	switch {
-	case !roleHasTests(r.dir):
-		r.notice = "no molecule/ directory in this role"
-	case len(molecule.Scenarios(r.dir)) == 0:
+	case !ok:
+		r.notice = noTestsNotice(r.dir)
+	case len(home.scenarios) == 0:
 		r.notice = noScenarioNotice
 	}
 	if r.notice != "" {
@@ -170,7 +171,7 @@ func (s *liveSession) openLoginDialog() {
 	d.draw()
 	s.pages.ShowPage("login")
 	s.app.SetFocus(d.list)
-	dir := r.dir
+	dir := home.dir
 	go func() {
 		insts, err := molecule.Instances(dir)
 		if s.quitting.Load() {
@@ -296,9 +297,13 @@ const loginQuick = 3 * time.Second
 // editing does, and comes back to the files when the shell ends.
 func (s *liveSession) roleLogin(in molecule.Instance) {
 	r := &s.role
-	dir, err := filepath.Abs(r.dir)
+	dirOf := r.dir
+	if h, ok := roleTestsOf(r.dir); ok {
+		dirOf = h.dir
+	}
+	dir, err := filepath.Abs(dirOf)
 	if err != nil {
-		dir = r.dir
+		dir = dirOf
 	}
 	var startErr error
 	s.suspend(func() {

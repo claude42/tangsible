@@ -47,6 +47,11 @@ the only created instance is used without asking. The shell runs on the
 terminal and the files are back when it ends. An instance that does not exist
 yet is created with *t*.
 
+In a collection, a role without a *molecule/* directory is tested with the
+collection's scenarios (*extensions/molecule*): *t* needs a scenario (one named
+like the role is filled in), there is no *T*, and *c* lists the instances of all
+those scenarios.
+
 *l* lints the role (see *tangsible-lint*(1)); *q* returns to the files.
 
 # ADDITIONAL OPTIONS

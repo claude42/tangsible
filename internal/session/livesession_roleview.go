@@ -26,7 +26,6 @@ import (
 	"sync/atomic"
 
 	"code.aw.net/claude/tangsible/internal/editor"
-	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/roleview"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -44,6 +43,10 @@ import (
 // opens the file under it.
 
 const roleViewHint = " ?: help  e: edit  R: reload  r: run  l: lint  esc: close tab "
+
+// roleViewHintCollection is the bar of a role whose tests are the collection's
+// scenarios: no full test of the role (T).
+const roleViewHintCollection = " ?: help  e: edit  R: reload  r: run  l: lint  t: test steps  c: connect  esc: close tab "
 
 // roleViewHintTest is the same bar of a role with Molecule scenarios.
 const roleViewHintTest = " ?: help  e: edit  R: reload  r: run  l: lint  t: test steps  T: full test  c: connect  esc: close tab "
@@ -78,8 +81,11 @@ func (s *liveSession) roleInit(dir, name, note string) {
 	tabs := uikit.NewTabbedPane()
 	tabs.SetHeaderStyle(s.chromeStyle, s.chromeColorName())
 	hint := roleViewHint
-	if roleHasTests(dir) {
+	if h, ok := roleTestsOf(dir); ok {
 		hint = roleViewHintTest
+		if h.collection {
+			hint = roleViewHintCollection
+		}
 	}
 	r.page = uikit.NewTabPage(s.app, tabs, hint)
 	// NewTabPage registered the search bar's own "a tab switch ends the
@@ -501,13 +507,21 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 	// testScenario is what the dialog remembers (rememberStepScenario): the
 	// scenario a step ran on may be the default one it filled in for it.
 	r.testStep, r.testPlatform = step, platform
-	if !roleHasTests(r.dir) {
-		r.notice = "no molecule/ directory in this role"
+	home, ok := roleTestsOf(r.dir)
+	if !ok {
+		r.notice = noTestsNotice(r.dir)
 		s.roleRefresh()
 		return
 	}
-	if len(molecule.Scenarios(r.dir)) == 0 {
+	if len(home.scenarios) == 0 {
 		r.notice = noScenarioNotice
+		s.roleRefresh()
+		return
+	}
+	if home.collection && scenario == "" {
+		// The collection's scenarios are not the role's: which one tests it is
+		// for the user to say.
+		r.notice = "name a scenario of the collection: " + strings.Join(home.scenarios, ", ")
 		s.roleRefresh()
 		return
 	}
@@ -523,7 +537,11 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 	if platform != "" {
 		args = append(args, "-p", platform)
 	}
-	switch s.roleRunVerb(args, "the test") {
+	inDir := ""
+	if home.collection {
+		inDir = home.dir
+	}
+	switch s.roleRunIn(args, "the test", inDir) {
 	case stepDialogExitCode:
 		s.openStepDialog() // t in the test: the next step
 	case loginDialogExitCode:
@@ -535,6 +553,13 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 // role's directory) on the real terminal and comes back to the files. what
 // names it in a notice when it cannot start.
 func (s *liveSession) roleRunVerb(args []string, what string) (exit int) {
+	return s.roleRunIn(args, what, "")
+}
+
+// roleRunIn is roleRunVerb that, with inDir, runs the verb in that directory
+// (a collection's root) with no role named, staying there however an ansible.cfg
+// further up would have it.
+func (s *liveSession) roleRunIn(args []string, what, inDir string) (exit int) {
 	r := &s.role
 	exe, err := os.Executable()
 	if err != nil {
@@ -556,6 +581,11 @@ func (s *liveSession) roleRunVerb(args []string, what string) (exit int) {
 		defer fmt.Fprint(os.Stdout, altScreen)
 		cmd := exec.Command(exe, append(args, dir)...)
 		cmd.Env = append(os.Environ(), runner.NoGateEnv+"=1")
+		if inDir != "" {
+			cmd = exec.Command(exe, args...)
+			cmd.Dir = inDir
+			cmd.Env = append(os.Environ(), runner.NoGateEnv+"=1", "TANGSIBLE_HERE=1")
+		}
 		// What the verb says on stderr is also kept: one that refuses to
 		// start (a scenario that is not there) prints it and ends before any
 		// screen of its own, and switching back would wipe it.
@@ -660,6 +690,11 @@ func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
 		s.openStepDialog()
 		return nil
 	case rune_ == 'T':
+		if h, ok := roleTestsOf(r.dir); ok && h.collection {
+			r.notice = "T tests the role's own scenarios; this role's are the collection's: use t"
+			s.roleRefresh()
+			return nil
+		}
 		s.roleTestStep("test", r.testScenario, "")
 		return nil
 	case rune_ == 'c':

@@ -879,6 +879,8 @@ thin constructor/wiring shell.
   - **hangwatch.go** - the hang watchdog (`design-docs/HangWatch.md`):
     `startHangWatch`, and `liveSession.suspend`, through which every
     `Suspend` goes.
+  - **livesession_roletests.go** - `roleTestsOf`: where a role's Molecule tests
+    are (its own `molecule/`, or its collection's `extensions/molecule`).
   - **livesession_rolequit.go** - leaving the role view (`q`, Ctrl-C, `:q`) with
     instances running: `roleQuit` asks Molecule, the dialog offers quit anyway,
     destroy and quit, cancel.

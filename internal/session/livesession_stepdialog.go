@@ -122,6 +122,7 @@ type stepDialogState struct {
 	platforms   []string // the platforms of all the scenarios
 	showPlat    bool
 	roleDir     string
+	collection  bool // the scenarios are a collection's: the field must name one
 	notice      string
 	// seqs are the sequences Molecule reported, by scenario and command;
 	// asked marks the scenarios whose sequences were asked for already.
@@ -302,16 +303,17 @@ func (d *stepDialogState) autocompleteOpen() bool {
 func (s *liveSession) openStepDialog() {
 	r := &s.role
 	d := &s.stepDlg
-	if !roleHasTests(r.dir) {
-		r.notice = "no molecule/ directory in this role"
+	home, ok := roleTestsOf(r.dir)
+	if !ok {
+		r.notice = noTestsNotice(r.dir)
 		s.roleRefresh()
 		return
 	}
 	d.build(s)
-	d.roleDir = r.dir
-	d.scenarios = molecule.Scenarios(r.dir)
-	d.platforms = molecule.RolePlatforms(r.dir, d.scenarios)
-	d.showPlat = molecule.HasSeveralPlatforms(r.dir, d.scenarios)
+	d.roleDir, d.collection = home.dir, home.collection
+	d.scenarios = home.scenarios
+	d.platforms = molecule.RolePlatforms(home.dir, d.scenarios)
+	d.showPlat = molecule.HasSeveralPlatforms(home.dir, d.scenarios)
 	d.layout(s)
 	platform := r.testPlatform
 	if !contains(d.platforms, platform) {
@@ -319,6 +321,9 @@ func (s *liveSession) openStepDialog() {
 	}
 	d.platField.SetText(platform)
 	d.field.SetText(r.testScenario) // empty until the user names one
+	if d.collection && r.testScenario == "" && contains(d.scenarios, roleName(r.dir)) {
+		d.field.SetText(roleName(r.dir)) // a scenario named like the role is likely its test
+	}
 	d.sel, d.inField, d.inPlat, d.acDismissed, d.notice = 0, false, false, true, ""
 	for i, e := range stepEntries {
 		if e.name == r.testStep {
@@ -412,6 +417,11 @@ func (s *liveSession) runStep(e stepEntry) {
 	}
 	if scenario != "" && !contains(d.scenarios, scenario) {
 		d.notice = fmt.Sprintf("no scenario %q (have: %s)", scenario, strings.Join(d.scenarios, ", "))
+		d.drawHint()
+		return
+	}
+	if d.collection && scenario == "" {
+		d.notice = "name a scenario (the collection's: " + strings.Join(d.scenarios, ", ") + ")"
 		d.drawHint()
 		return
 	}

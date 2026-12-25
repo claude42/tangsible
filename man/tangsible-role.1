@@ -54,6 +54,11 @@ the only created instance is used without asking.\& The shell runs on the
 terminal and the files are back when it ends.\& An instance that does not exist
 yet is created with \fBt\fR.\&
 .PP
+In a collection, a role without a \fBmolecule/\fR directory is tested with the
+collection'\&s scenarios (\fBextensions/molecule\fR): \fBt\fR needs a scenario (one named
+like the role is filled in), there is no \fBT\fR, and \fBc\fR lists the instances of all
+those scenarios.\&
+.PP
 \fBl\fR lints the role (see \fBtangsible-lint\fR(1)); \fBq\fR returns to the files.\&
 .PP
 .SH ADDITIONAL OPTIONS

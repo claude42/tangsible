@@ -1010,21 +1010,10 @@ func TestE2E_Molecule_SwitchVerb(t *testing.T) {
 // A collection's own scenarios (extensions/molecule, run from its root) are
 // found next to its roles': listed under the collection's name, run by -s, and
 // named in the error when given as a role.
-func TestE2E_Molecule_CollectionScenarios(t *testing.T) {
-	requireE2ETools(t)
-	for _, tool := range []string{"molecule", "podman"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("%s not installed", tool)
-		}
-	}
-	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
-	if image == "" {
-		image = "localhost/debian-python:13"
-	}
-	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
-		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
-	}
-	bin := buildE2EBinary(t)
+// collectionProject is a collection (acme.tools) whose role spikerole has no
+// molecule/ directory: its one scenario, ext, lives in extensions/molecule.
+func collectionProject(t *testing.T, image string) string {
+	t.Helper()
 	project := moleculeProject(t, image)
 	role := filepath.Join(project, "roles", "spikerole")
 	write := func(rel, text string) {
@@ -1057,6 +1046,25 @@ func TestE2E_Molecule_CollectionScenarios(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(role, "molecule")); err != nil {
 		t.Fatal(err)
 	}
+	return project
+}
+
+func TestE2E_Molecule_CollectionScenarios(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := collectionProject(t, image)
 	cleanup := func() {
 		cmd := exec.Command("molecule", "destroy", "-s", "ext")
 		cmd.Dir = project
@@ -1096,4 +1104,65 @@ func TestE2E_Molecule_CollectionScenarios(t *testing.T) {
 	if !strings.Contains(string(msg), "ext is a scenario of this collection: use -s ext") {
 		t.Errorf("a collection scenario named as a role:\n%s", msg)
 	}
+}
+
+// In the role view of a role whose tests are a collection's scenarios: no T,
+// t needs a scenario (one named like the role is filled in), c logs in to the
+// instance the step made, and leaving asks about it.
+func TestE2E_Molecule_RoleViewOfACollection(t *testing.T) {
+	requireE2ETools(t)
+	for _, tool := range []string{"molecule", "podman"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	image := os.Getenv("TANGSIBLE_MOLECULE_IMAGE")
+	if image == "" {
+		image = "localhost/debian-python:13"
+	}
+	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
+		t.Skipf("image %s not available (set TANGSIBLE_MOLECULE_IMAGE)", image)
+	}
+	bin := buildE2EBinary(t)
+	project := collectionProject(t, image)
+	// The role is named like the scenario, which the dialog then fills in.
+	if err := os.Rename(filepath.Join(project, "roles", "spikerole"), filepath.Join(project, "roles", "ext")); err != nil {
+		t.Fatal(err)
+	}
+	destroy := func() {
+		cmd := exec.Command("molecule", "destroy", "-s", "ext")
+		cmd.Dir = project
+		_ = cmd.Run()
+		_ = exec.Command("podman", "rm", "-f", "instance").Run()
+	}
+	destroy()
+	t.Cleanup(destroy)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s %s role ext -i localhost, -c local", shellQuote(project), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
+	bar := s.waitFor("c: connect", 30*time.Second)
+	if strings.Contains(bar, "T: full test") {
+		t.Errorf("the bar offers T:\n%s", bar)
+	}
+	s.send("T")
+	s.waitFor("use t", 5*time.Second)
+	time.Sleep(500 * time.Millisecond)
+
+	// The dialog has the scenario filled in; create the instance.
+	s.send("t")
+	dlg := s.waitFor("Test the role", 5*time.Second)
+	if !strings.Contains(dlg, "ext") {
+		t.Errorf("scenario not filled in:\n%s", dlg)
+	}
+	s.send("r")
+	s.waitFor("Completed", 240*time.Second)
+	s.waitFor("c: connect", 30*time.Second)
+	s.send("c")
+	s.waitFor("root@instance", 60*time.Second)
+	s.send("exit", "Enter")
+	s.waitFor("Press Enter to go back to tangsible", 10*time.Second)
+	s.send("Enter")
+	s.waitFor("c: connect", 30*time.Second)
+	s.send("q")
+	s.waitFor("Quit with instances running", 30*time.Second)
+	s.send("q")
 }

@@ -169,7 +169,8 @@ func (s *liveSession) roleExit(to *switchcmd.Command) {
 		s.quitNow()
 		return
 	}
-	if !roleHasTests(r.dir) || len(molecule.Scenarios(r.dir)) == 0 {
+	home, ok := roleTestsOf(r.dir)
+	if !ok || len(home.scenarios) == 0 {
 		s.quitNow()
 		return
 	}
@@ -178,7 +179,7 @@ func (s *liveSession) roleExit(to *switchcmd.Command) {
 	d.checking = true
 	r.notice = quitChecking
 	s.roleRefresh()
-	dir := r.dir
+	dir := home.dir
 	go func() {
 		insts, err := molecule.Instances(dir)
 		if s.quitting.Load() {
@@ -297,9 +298,13 @@ func (s *liveSession) handleQuitDialogMouse(event *tcell.EventMouse, action tvie
 // A failure waits for Enter and returns to the files, which then say it.
 func (s *liveSession) roleDestroyAndQuit(insts []molecule.Instance) {
 	r := &s.role
-	dir, err := filepath.Abs(r.dir)
+	dirOf := r.dir
+	if h, ok := roleTestsOf(r.dir); ok {
+		dirOf = h.dir
+	}
+	dir, err := filepath.Abs(dirOf)
 	if err != nil {
-		dir = r.dir
+		dir = dirOf
 	}
 	var scenarios []string
 	for _, in := range insts {

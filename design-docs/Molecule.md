@@ -85,8 +85,15 @@ itself: only that role).
   scenario's `molecule.yml`, else the base config (`ScenarioDir`). The `CRITICAL
   ... default/molecule.yml glob failed` line Molecule prints when a collection
   has no scenario called default is no failure and is left out of the failure
-  text. Not covered: the role view's `t`, `T` and `c` still work on a role's own
-  `molecule/` only.
+  text. In the role view (`roleTestsOf`) a role with no `molecule/` of its own,
+  in a collection with scenarios, uses those: `t` runs `tangsible test
+  --step ... -s <scenario>` in the collection's root with no role named (and
+  `TANGSIBLE_HERE=1`, so that an `ansible.cfg` further up does not move it), the
+  scenario field is mandatory and completes the collection's scenarios (one named
+  like the role is filled in), `T` says to use `t`, and `c` and the question on
+  leaving list the instances of all the collection's scenarios, since a scenario is
+  not tied to a role. A role that has its own `molecule/` keeps the normal ways, in
+  a collection too. Not covered: `:` to `test` still suggests the role.
 - **Scenarios:** run one after the other. A failure never stops the rest; a
   `--fail-fast` option may come later.
 - **Tree:** role, scenario, then only the tasks of `verify.yml`. Stages are not nodes. A
