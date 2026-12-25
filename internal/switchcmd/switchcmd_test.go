@@ -315,3 +315,123 @@ func TestCompleteBeforePrefetchOffersNothingForLookups(t *testing.T) {
 }
 
 func after() <-chan time.Time { return time.After(2 * time.Millisecond) }
+
+// The test verb: a role and the scenario carry to it, and from it only a single
+// role carries on; its options are Molecule's, never ansible-playbook's.
+func TestSuggestTest(t *testing.T) {
+	cases := []struct {
+		prev, to, want string
+	}{
+		{"role web -t x", "test", "web"},
+		{"role web --here", "test", "web --here"},
+		{"run site.yml -l web -i h", "test", ""},
+		{"test web", "role", "web"},
+		{"test web", "revisit", "web"},
+		{"test web db", "role", ""},
+		{"test web db", "revisit", ""},
+		{"test", "role", ""},
+		{"test web -s ubuntu -j 3 --junit out.xml", "role", "web"},
+		{"test -s ubuntu web", "revisit", "web"},
+		{"test web -s ubuntu", "test", "web -s ubuntu"},
+		{"test web db", "test", "web db"},
+		{"test web", "run", ""},
+		{"test web", "host", ""},
+		{"test web --here", "role", "web --here"},
+	}
+	for _, c := range cases {
+		if got := Join(Suggest(cmd(c.prev), config.Verb(c.to))); got != c.want {
+			t.Errorf("Suggest(%q -> %s) = %q, want %q", c.prev, c.to, got, c.want)
+		}
+	}
+	// The scenario of the role view's step dialog.
+	prev := cmd("role web")
+	prev.Scenario = "ubuntu"
+	if got := Join(Suggest(prev, config.VerbTest)); got != "web -s ubuntu" {
+		t.Errorf("role with a scenario -> test = %q", got)
+	}
+	if got := Join(Suggest(prev, config.VerbRun)); strings.Contains(got, "ubuntu") {
+		t.Errorf("the scenario went to run: %q", got)
+	}
+}
+
+func TestCheckTest(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := os.MkdirAll("roles/web/molecule/ubuntu", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("roles/web/molecule/ubuntu/molecule.yml", []byte("---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll("roles/plain/tasks", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Without molecule on PATH the check has its own answer.
+	t.Setenv("PATH", t.TempDir())
+	if _, err := Check("test web"); err == nil || !strings.Contains(err.Error(), "molecule is not installed") {
+		t.Errorf("no molecule: %v", err)
+	}
+	// With one (a stand-in) the operands decide.
+	bin := t.TempDir()
+	if err := os.WriteFile(bin+"/molecule", []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	for _, line := range []string{"test", "test web", "test web -s ubuntu", "test web --step converge", "test -j 2 web --plain"} {
+		if c, err := Check(line); err != nil || c.Verb != config.VerbTest {
+			t.Errorf("Check(%q) = %+v, %v", line, c, err)
+		}
+	}
+	bad := map[string]string{
+		"test nosuch":          "nosuch",
+		"test plain":           "molecule/",
+		"test web -s nosuch":   `scenario "nosuch"`,
+		"test web --step nope": "unknown step",
+		"test web -j 0":        "number",
+		"test web -s":          "scenario name",
+	}
+	for line, want := range bad {
+		if _, err := Check(line); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Check(%q) = %v, want an error with %q", line, err, want)
+		}
+	}
+}
+
+func TestCompleteTest(t *testing.T) {
+	e := testEngine("role nginx")
+	e.d.HasTests = func(r string) bool { return r == "nginx" }
+	e.d.Scenarios = func(r string) []string {
+		if r == "nginx" {
+			return []string{"default", "ubuntu"}
+		}
+		return nil
+	}
+	cases := []struct {
+		line  string
+		items []string
+		ghost string
+	}{
+		{"test", nil, " nginx"}, // the role of the role screen
+		{"test ", nil, "nginx"}, // only roles with tests
+		{"test p", nil, ""},     // postgres has none
+		{"test nginx -s ", []string{"test nginx -s default", "test nginx -s ubuntu"}, ""},
+		{"test nginx -s u", nil, "buntu"},
+		{"test -s u nginx", nil, ""},          // the role is not known yet: nothing to offer
+		{"test nginx --step c", nil, "reate"}, // create, converge: ambiguous below
+		{"test nginx --st", nil, "ep"},
+		{"test nginx -j ", nil, ""},        // a number
+		{"test -s default ", nil, "nginx"}, // the value is no role
+	}
+	for _, c := range cases {
+		r := e.Complete(c.line)
+		if c.line == "test nginx --step c" {
+			if len(r.Items) != 2 || r.Items[0] != "test nginx --step converge" {
+				t.Errorf("Complete(%q) = %+v", c.line, r)
+			}
+			continue
+		}
+		if !reflect.DeepEqual(r.Items, c.items) || r.Ghost != c.ghost {
+			t.Errorf("Complete(%q) = %+v, want items %q ghost %q", c.line, r, c.items, c.ghost)
+		}
+	}
+}

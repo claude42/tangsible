@@ -30,7 +30,7 @@ template, diff, the run list) each wired just a few of them by hand.
 ## Switching verbs (`:`)
 
 `:` opens a one-line command line at the bottom of the screen in `run`/`rerun`/
-`role`/`debug`/`view` (once nothing runs), `revisit`'s list, `template`, `host`,
+`role`/`test`/`debug`/`view` (once nothing runs; not in a test the role view started), `revisit`'s list, `template`, `host`,
 `hosts` and `inventory` (`design-docs/SwitchVerb.md`). Not while a text input has the focus
 (there `:` is a colon) or a dialog is open.
 

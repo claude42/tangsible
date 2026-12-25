@@ -25,6 +25,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/complete"
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/rolepath"
 )
 
@@ -40,6 +41,10 @@ type Deps struct {
 	ReadDir func(dir string) ([]fs.DirEntry, error)
 	// Roles lists the names of the roles ansible finds.
 	Roles func() []string
+	// HasTests says whether the role of that name has a molecule/ directory.
+	HasTests func(role string) bool
+	// Scenarios lists the Molecule scenarios of the role of that name.
+	Scenarios func(role string) []string
 }
 
 // RealDeps is the production set.
@@ -62,7 +67,24 @@ func RealDeps() Deps {
 			}
 			return out
 		},
+		HasTests: func(role string) bool {
+			dir := roleDirOf(role)
+			return dir != "" && molecule.HasScenarios(dir)
+		},
+		Scenarios: func(role string) []string {
+			if dir := roleDirOf(role); dir != "" {
+				return molecule.Scenarios(dir)
+			}
+			return nil
+		},
 	}
+}
+
+// roleDirOf finds a role the way `tangsible test` does, from the current
+// directory.
+func roleDirOf(role string) string {
+	cwd, _ := os.Getwd()
+	return rolepath.Find(role, cwd, rolepath.Dirs())
 }
 
 // Result is what the command line shows for the text typed so far. Items is
@@ -167,7 +189,7 @@ func (e *Engine) Complete(line string) Result {
 	}
 	rest := line[sp+1:]
 	// A role is named first; the options that carry over can wait.
-	needsRole := verb == config.VerbRole && e.Prev.Verb != config.VerbRole && strings.TrimSpace(rest) == ""
+	needsRole := verb == config.VerbRole && e.Prev.Verb != config.VerbRole && e.Prev.Verb != config.VerbTest && strings.TrimSpace(rest) == ""
 	if s := Join(Suggest(e.Prev, verb)); !needsRole && s != "" && strings.HasPrefix(s, rest) && s != rest {
 		return Result{Ghost: s[len(rest):]}
 	}
@@ -220,6 +242,14 @@ func (e *Engine) completeWords(line string, verb config.Verb, rest string) Resul
 		prevWord = before[len(before)-1]
 	}
 	switch {
+	case verb == config.VerbTest && (prevWord == "-s" || prevWord == "--scenario-name"):
+		if roles := testPositionals(before); len(roles) == 1 && e.d.Scenarios != nil {
+			cands = withPrefix(cur, e.d.Scenarios(roles[0]))
+		}
+	case verb == config.VerbTest && prevWord == "--step":
+		cands = withPrefix(cur, molecule.Steps)
+	case verb == config.VerbTest && testValueFlags[prevWord]:
+		// a value nothing is known about
 	case prevWord == "-l" || prevWord == "--limit":
 		cands = e.completeKind(complete.KindHosts, cur, verb, before)
 	case prevWord == "-t" || prevWord == "--tags" || prevWord == "--skip-tags":
@@ -238,6 +268,9 @@ func (e *Engine) completeWords(line string, verb config.Verb, rest string) Resul
 		// the value of an option nothing is known about
 	default:
 		_, pos := config.SplitOptions(before)
+		if verb == config.VerbTest {
+			pos = testPositionals(before)
+		}
 		cands = e.completePositional(verb, len(pos), cur, before)
 	}
 	prefixLine := line[:len(line)-len(cur)]
@@ -296,6 +329,15 @@ func (e *Engine) completePositional(verb config.Verb, idx int, cur string, befor
 		if idx == 0 {
 			return e.roleNames(cur)
 		}
+	case config.VerbTest:
+		// any number of roles, the ones with tests
+		var out []string
+		for _, r := range e.roleNames(cur) {
+			if e.d.HasTests == nil || e.d.HasTests(r) {
+				out = append(out, r)
+			}
+		}
+		return out
 	case config.VerbRevisit:
 		if idx == 0 {
 			return append(playbooks(), e.roleNames(cur)...)
@@ -395,6 +437,8 @@ func withPrefix(cur string, cands []string) []string {
 // optionNames are the long options worth completing for a verb.
 func optionNames(v config.Verb) []string {
 	switch v {
+	case config.VerbTest:
+		return []string{"--scenario-name", "--step", "--jobs", "--platform-name", "--junit", "--plain", "--here"}
 	case config.VerbRevisit:
 		return []string{"--tags", "--limit", "--here"}
 	case config.VerbTemplate, config.VerbHost, config.VerbHosts, config.VerbInventory:

@@ -110,6 +110,23 @@ Per verb:
 - from `role`, the playbook is never offered: the stub playbook it runs is
   deleted at exit.
 
+- `test` (a source and a target; Molecule's options, not ansible-playbook's, so
+  its arguments are read by `molecule.ParseArgs`, never `config.SplitOptions`)
+  - as a target: from `role`, the typed role and the scenario last used in the
+    step dialog (`Command.Scenario`: `-s scenario`); from `test`, its roles and
+    `-s`; nothing from any other verb (`-i`, `-l`, `-t` mean nothing to
+    Molecule)
+  - as a source: only a single named role carries on, to `role` and `revisit`
+    (`revisit <role>` lists the test runs); two roles, or none (the role of the
+    directory, or all of them), carry nothing
+  - completion: the roles that have a `molecule/` directory (any number),
+    `-s` the scenarios of the role named before it, `--step` the steps
+  - checked before anything is closed (`checkTest`): `molecule` installed, a
+    known step, every named role found with the scenario
+  - a test the role view started (`fromRoleView`) has no `:`: the view waits
+    for that process, so replacing it would break the exit status protocol
+    (`Molecule.md`, "Steps")
+
 ### Examples
 
 - `tangsible run -l somehost -t sometag`

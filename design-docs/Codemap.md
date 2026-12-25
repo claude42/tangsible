@@ -162,6 +162,7 @@ pure apart from the lookups it is given.
 
 - **command.go** - `Command` (a verb with its arguments), `Split`/`Join`
   (shell-like words), `Started` (what this process was started with).
+- **test.go** - the `test` verb: `checkTest`, `testPositionals`, `suggestFromTest`.
 - **check.go** - `Check` refuses what cannot work before anything is closed;
   `Verbs`/`Offered`; `Checkers` for the verbs whose own check lives elsewhere
   (revisit's).

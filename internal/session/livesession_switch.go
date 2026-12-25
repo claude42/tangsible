@@ -50,8 +50,8 @@ func (s *liveSession) noteFilters(tags, skipTags, hosts string) {
 // as the user changed it since (design-docs/SwitchVerb.md, "What step 2 offers").
 func (s *liveSession) switchPrev() switchcmd.Command {
 	start := switchcmd.Started
-	if s.revisitActive || start.Verb == config.VerbRevisit {
-		return start
+	if s.revisitActive || start.Verb == config.VerbRevisit || start.Verb == config.VerbTest {
+		return start // a test is its arguments as typed (switchcmd.suggestFromTest)
 	}
 	tags, skip, lim := s.initialTags, s.initialSkipTags, s.initialHosts
 	if s.sw.chosen {
@@ -84,7 +84,11 @@ func (s *liveSession) switchPrev() switchcmd.Command {
 			args = append(args, f.flag, f.val)
 		}
 	}
-	return switchcmd.Command{Verb: start.Verb, Args: args, Here: start.Here}
+	c := switchcmd.Command{Verb: start.Verb, Args: args, Here: start.Here}
+	if s.role.present {
+		c.Scenario = s.role.testScenario // what the step dialog last ran: "test" is offered with it
+	}
+	return c
 }
 
 // optionKind names the kind of one of tangsible's own options: "play"
@@ -120,6 +124,10 @@ func (s *liveSession) initSwitchLine() {
 func (s *liveSession) canOpenSwitchLine() bool {
 	switch {
 	case s.quitting.Load(), !s.processDone.Load():
+		return false
+	case s.fromRoleView:
+		// A test the role view started: the view waits for this process and
+		// its exit status, so it cannot be replaced by another verb.
 		return false
 	case s.popup.Open, s.searchDialogOpen, s.rerunDialogOpen, s.filterDialogOpen:
 		return false

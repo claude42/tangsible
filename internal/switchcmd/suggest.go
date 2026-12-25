@@ -90,6 +90,9 @@ func playbookOf(c Command, pos []string) string {
 // with prev (design-docs/SwitchVerb.md, "What step 2 offers"): the arguments
 // that carry over, as separate words; nil for none.
 func Suggest(prev Command, to config.Verb) []string {
+	if prev.Verb == config.VerbTest {
+		return suggestFromTest(prev, to)
+	}
 	opts, pos := config.SplitOptions(prev.Args)
 	var out []string
 	flat := func(groups [][]string) {
@@ -114,6 +117,17 @@ func Suggest(prev Command, to config.Verb) []string {
 			if k := optKind(o[0]); k == "limit" || k == "tags" {
 				out = append(out, o...)
 			}
+		}
+		here()
+
+	case to == config.VerbTest:
+		// Only a role carries over (the one typed, as for role), and the
+		// scenario the step dialog was last used with.
+		if prev.Verb == config.VerbRole && len(pos) > 0 {
+			out = append(out, pos[0])
+		}
+		if prev.Scenario != "" {
+			out = append(out, "-s", prev.Scenario)
 		}
 		here()
 

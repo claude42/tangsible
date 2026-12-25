@@ -30,7 +30,7 @@ import (
 // drop-down lists them. Not offered: vault, ee, version, help, and lint (no
 // playbook context).
 var offered = []config.Verb{
-	config.VerbView, config.VerbRun, config.VerbRerun, config.VerbDebug, config.VerbRole,
+	config.VerbView, config.VerbRun, config.VerbRerun, config.VerbDebug, config.VerbRole, config.VerbTest,
 	config.VerbRevisit, config.VerbTemplate, config.VerbHost, config.VerbHosts, config.VerbInventory,
 }
 
@@ -124,6 +124,8 @@ func checkOperands(v config.Verb, args []string) error {
 		return nil
 	}
 	switch v {
+	case config.VerbTest:
+		return checkTest(args)
 	case config.VerbHost:
 		if !explicit {
 			return fmt.Errorf("host needs a host name")

@@ -35,6 +35,9 @@ type Command struct {
 	Here bool
 	// Quit asks to leave tangsible instead (":q", ":q!"); nothing else is set.
 	Quit bool
+	// Scenario is the Molecule scenario the screen last worked on (the role
+	// view's step dialog): not an argument, only what "test" is suggested with.
+	Scenario string
 }
 
 // Line is the command as the user would type it after "tangsible ".

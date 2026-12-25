@@ -215,7 +215,7 @@ playbook and options of the current screen, which Tab accepts. In a list, Enter
 takes the highlighted entry. Otherwise Enter starts the verb as if it had been
 typed in the shell. *:q* quits tangsible. Esc closes the line. In a text field, *:* is just a colon.
 
-It works in *run*, *rerun*, *role*, *debug*, *view*, *revisit*, *template*,
+It works in *run*, *rerun*, *role*, *test*, *debug*, *view*, *revisit*, *template*,
 *host*, *hosts* and *inventory*, once nothing is running.
 
 # EXIT STATUS
