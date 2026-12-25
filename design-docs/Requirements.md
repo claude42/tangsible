@@ -1,0 +1,107 @@
+# `tangsible requirements`: write a requirements.yml
+
+## Status
+
+Implemented.
+
+## Problem
+
+A project's roles use modules, lookups and roles of many collections, and
+nothing lists them in one place. `ee init` finds them for one playbook but
+writes them into an execution-environment draft.
+
+## Goal
+
+A batch verb (no TUI) that finds the collections a directory's roles and
+playbooks need and adds them to a `requirements.yml`:
+
+```
+tangsible requirements [--here] [-o file] [--stdout] [--versions] [directory]
+```
+
+No directory means the project root (`ProjectRoot.md`; `--here` the current
+directory). A directory (a role, a collection, any other) scans just that.
+
+## What counts as needed
+
+The scan is `ee init`'s (`eeinit.ScanDir`, a directory version of
+`ScanProject`): modules, lookups, filters, and the plugins that `ansible.cfg`,
+variables and inventory files name (`eeinit.ConfigNeeded`). On top of that
+`ScanRefs` reads what a file names outright:
+
+- `collections:` lists (play, block, task, role `meta/main.yml`);
+- roles with a fully qualified name (`roles:`, `include_role`, `import_role`,
+  `meta` dependencies);
+- `dependencies:` of a `galaxy.yml`.
+
+A role's own `requirements.yml` (anywhere below the directory) is a source too.
+A plain entry (a name, maybe a version) counts and keeps its version. An entry
+with a `source` or `type` (a git URL, a private Galaxy server) is copied whole,
+without its comments: its other keys are written back under the name, in the
+mapping form. Where several files list the same collection, an entry with a
+source wins over a plain one; two different sources are a conflict: the first
+by path is used and the summary names the collection. An entry named by a URL
+is a collection of its own as far as the merge can tell, because tangsible
+cannot map the URL to a `namespace.collection`: a project that also uses
+modules of that collection gets both entries.
+
+Short module names go through `ansible-doc` on the host, as in `ee init`: a
+collection that is not installed cannot be placed, and the use is listed in the
+summary instead of written as a guess. There is no `# TODO` in the file.
+
+Left out: `ansible.builtin`/`ansible.legacy`; the project's own collections (a
+directory with a `galaxy.yml`, or a path through `ansible_collections/ns/name`)
+including their own short-named plugins (a file in `plugins/modules` or
+`plugins/lookup`); installed collections (a directory with a `MANIFEST.json`,
+which `ProjectFiles` does not enter) and `.git`, `.ansible`, `.tangsible` and
+virtual-environment directories. Molecule scenarios and test playbooks are
+scanned like any other file: their collections are needed to run the tests.
+
+## Merging
+
+The file is `./requirements.yml` or `-o`. `Merge` (pure) is additive and
+textual:
+
+- the names already listed (a bare string or `name:`) are read with yaml.v3;
+- each missing collection is appended to the `collections:` list, after the
+  last line of its last item, with the list's own indentation, and as a bare
+  name when the list has only bare names and no version is written, otherwise
+  as `- name:`;
+- no `collections:` key: it is added at the end (or the file created with
+  `---`); an empty `collections:` takes the entries below the key;
+- everything else stays byte for byte, line endings included; the file is
+  replaced through a temporary file and keeps its mode;
+- nothing missing: the file is not touched;
+- a collection the file lists that nothing needs is kept, and the summary names
+  it. Tangsible cannot tell an unused entry from one used through a dynamic
+  include, so it never removes.
+
+A flow-style list (`[a, b]`, also `[]`), a flow-style top level, the older
+plain list of roles and invalid YAML cannot take an appended line: the merge
+refuses (`ErrNotMergeable`), writes nothing and prints the collections found.
+
+Each new entry has a comment: where the collection is first used
+(`label in path:line`, `(+N more)`). Versions: one from a role's requirements
+file always, else the host's installed version with `--versions`
+(`eeinit.InstalledCollections`); a collection not installed has none and is
+named in the summary.
+
+`--stdout` prints the whole resulting file and writes nothing; the summary then
+goes to stderr.
+
+## Decisions
+
+- **Additive merge, no replace.** A requirements file holds things tangsible
+  cannot find (pinned versions, git sources, `roles:`); replacing it with a
+  backup, as `ee init` does with its draft, would drop them. Hence no backup
+  either: nothing is removed or changed.
+- **One scan.** The directory scan lives in `eeinit` next to `ScanProject`, so
+  the two verbs cannot drift apart; `ScanProject` and `ScanDir` share
+  `scanFile` and `scanSurroundings`.
+- **Not a `ee` subcommand.** It needs no podman, image or base: it is a
+  project verb and moves to the project root like `run`.
+
+## Not done
+
+- `--replace` (rebuild the file from scratch with a backup).
+- Pinning to Galaxy's newest version (`ee init --latest`).

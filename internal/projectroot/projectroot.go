@@ -27,6 +27,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/molecule"
+	"code.aw.net/claude/tangsible/internal/requirements"
 	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/vault"
 )
@@ -37,17 +38,38 @@ import (
 // after the move. role does its own (enterRoleProject); the others join this
 // table one by one.
 var projectVerbs = map[config.Verb]func(args []string, cwd, root string) []string{
-	config.VerbTemplate:  positionalPaths(0), // the template file; the second one is a host
-	config.VerbVault:     vault.RebaseArgs,
-	config.VerbRun:       positionalPaths(0), // the playbook
-	config.VerbDebug:     positionalPaths(0),
-	config.VerbView:      positionalPaths(0),
-	config.VerbRerun:     filePositionals(0), // a playbook, or a role name
-	config.VerbRevisit:   filePositionals(0), // a playbook or an export file; or a role name
-	config.VerbHost:      positionalPaths(1), // the host is the first; the playbook the second
-	config.VerbHosts:     positionalPaths(0), // the playbook
-	config.VerbInventory: positionalPaths(0),
-	config.VerbTest:      testPaths,
+	config.VerbTemplate:     positionalPaths(0), // the template file; the second one is a host
+	config.VerbVault:        vault.RebaseArgs,
+	config.VerbRun:          positionalPaths(0), // the playbook
+	config.VerbDebug:        positionalPaths(0),
+	config.VerbView:         positionalPaths(0),
+	config.VerbRerun:        filePositionals(0), // a playbook, or a role name
+	config.VerbRevisit:      filePositionals(0), // a playbook or an export file; or a role name
+	config.VerbHost:         positionalPaths(1), // the host is the first; the playbook the second
+	config.VerbHosts:        positionalPaths(0), // the playbook
+	config.VerbInventory:    positionalPaths(0),
+	config.VerbTest:         testPaths,
+	config.VerbRequirements: requirementsPaths,
+}
+
+// requirementsPaths rebases requirements' directory and its -o file.
+func requirementsPaths(args []string, cwd, root string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case requirements.TakesValue(a) && i+1 < len(args):
+			out = append(out, a, config.RebaseTyped(args[i+1], cwd, root))
+			i++
+		case strings.HasPrefix(a, "--output="):
+			out = append(out, "--output="+config.RebaseTyped(strings.TrimPrefix(a, "--output="), cwd, root))
+		case strings.HasPrefix(a, "-"):
+			out = append(out, a)
+		default:
+			out = append(out, config.RebaseTyped(a, cwd, root))
+		}
+	}
+	return out
 }
 
 // testPaths rebases test's role and its --junit file. The role you stand in
@@ -175,7 +197,7 @@ func Moves(v config.Verb) bool {
 // the verbs of projectVerbs, in the order of the usage text.
 func Names() string {
 	var names []string
-	for _, v := range []config.Verb{config.VerbRun, config.VerbRerun, config.VerbRole, config.VerbDebug, config.VerbView, config.VerbTemplate, config.VerbVault, config.VerbHost, config.VerbHosts, config.VerbInventory, config.VerbRevisit, config.VerbLint} {
+	for _, v := range []config.Verb{config.VerbRun, config.VerbRerun, config.VerbRole, config.VerbDebug, config.VerbView, config.VerbTemplate, config.VerbVault, config.VerbHost, config.VerbHosts, config.VerbInventory, config.VerbRevisit, config.VerbLint, config.VerbRequirements} {
 		if v == config.VerbRole || v == config.VerbLint || Moves(v) {
 			names = append(names, string(v))
 		}

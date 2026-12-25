@@ -437,22 +437,23 @@ func ColorSchemePreference(cfg SettingsConfig) string {
 type Verb string
 
 const (
-	VerbRun       Verb = "run"
-	VerbRerun     Verb = "rerun"
-	VerbRole      Verb = "role"
-	VerbTemplate  Verb = "template"
-	VerbHost      Verb = "host"
-	VerbHosts     Verb = "hosts"
-	VerbInventory Verb = "inventory"
-	VerbRevisit   Verb = "revisit"
-	VerbVault     Verb = "vault"
-	VerbEE        Verb = "ee"
-	VerbVersion   Verb = "version"
-	VerbDebug     Verb = "debug"
-	VerbView      Verb = "view"
-	VerbLint      Verb = "lint"
-	VerbTest      Verb = "test"
-	VerbHelp      Verb = "help"
+	VerbRun          Verb = "run"
+	VerbRerun        Verb = "rerun"
+	VerbRole         Verb = "role"
+	VerbTemplate     Verb = "template"
+	VerbHost         Verb = "host"
+	VerbHosts        Verb = "hosts"
+	VerbInventory    Verb = "inventory"
+	VerbRevisit      Verb = "revisit"
+	VerbVault        Verb = "vault"
+	VerbEE           Verb = "ee"
+	VerbVersion      Verb = "version"
+	VerbDebug        Verb = "debug"
+	VerbView         Verb = "view"
+	VerbLint         Verb = "lint"
+	VerbTest         Verb = "test"
+	VerbRequirements Verb = "requirements"
+	VerbHelp         Verb = "help"
 )
 
 // ParseVerb reads args[0] (os.Args[1:]) as the verb Tangsible was invoked
@@ -466,7 +467,7 @@ func ParseVerb(args []string) (v Verb, rest []string, ok bool) {
 		return VerbRun, nil, true
 	}
 	switch Verb(args[0]) {
-	case VerbRun, VerbRerun, VerbRole, VerbTemplate, VerbHost, VerbHosts, VerbInventory, VerbRevisit, VerbVault, VerbEE, VerbVersion, VerbDebug, VerbView, VerbLint, VerbTest, VerbHelp:
+	case VerbRun, VerbRerun, VerbRole, VerbTemplate, VerbHost, VerbHosts, VerbInventory, VerbRevisit, VerbVault, VerbEE, VerbVersion, VerbDebug, VerbView, VerbLint, VerbTest, VerbRequirements, VerbHelp:
 		return Verb(args[0]), args[1:], true
 	}
 	if args[0] == "--version" || args[0] == "-V" {

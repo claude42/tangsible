@@ -62,6 +62,7 @@ Working with Ansible often means juggling commands, scrolling through output, ad
 - **Manage encrypted variables.** Add, edit, remove or rekey individual Ansible Vault-encrypted variables without manually handling encrypted strings.
 - **Run a role's Molecule test.** See the stages of `molecule test` as a tree that shows failed tasks, asserts and idempotence changes at the end, with a summary.
 - **Lint a project.** Browse the YAML files of a project in a tree marked with `ansible-lint` findings, edit a file and lint it again, preview and apply fixes.
+- **List the collections a project needs.** Scan all roles and playbooks and add the collections they use to a `requirements.yml`.
 
 ### Work with execution environments
 
@@ -181,6 +182,7 @@ If you don't specify a playbook, Tangsible can resolve one from its configuratio
 | `tangsible vault` | Edit individual encrypted variables |
 | `tangsible lint` | Lint a project's YAML files with ansible-lint and browse the findings |
 | `tangsible test` | Run a role's Molecule test and browse the results |
+| `tangsible requirements` | Write a requirements.yml naming the collections a project needs |
 | `tangsible ee init` | Generate an execution-environment definition from a playbook |
 | `tangsible ee verify` | Build and check an EE definition against a playbook |
 | `tangsible ee build` | Build an execution-environment image |
@@ -352,6 +354,18 @@ When `ansible-lint --fix` would fix a finding in a file, the file page has a Fix
 `ansible-lint` must be installed. It runs on the host with the project's own `.ansible-lint` configuration. Started below the project directory, it shows that directory but lints it with the project's configuration.
 
 To run it in an execution environment instead, for a newer `ansible-lint` or the project's collections, set `image` under `[lint]` in `config.toml` or pass `--ee <image>`; `--no-ee` forces the host. The image must contain `ansible-lint` and `git`, and is not the image of `[execution_environment]`, whose other keys still apply. A vault password file or inventory that `ansible.cfg` names outside the project is made available to it.
+
+### List the collections a project needs
+
+```sh
+tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [<directory>]
+```
+
+Scans the roles, playbooks and templates of the project, or of the directory you name, and adds the collections they need to `requirements.yml`. A collection counts when a module, lookup or filter of it is used, or when a file lists it under `collections:`, names one of its roles or lists it in a role's own `requirements.yml`. No screen is shown.
+
+Collections already in the file stay as they are; new ones are appended with a comment naming where they are used, and the rest of the file is not touched. Running it again changes nothing. `--versions` gives each new entry the version installed on your host, `--stdout` prints the result instead of writing it, and `-o` names another file.
+
+A module named without its collection is found with `ansible-doc`, so its collection has to be installed on your host; the ones that can't be placed are listed.
 
 ### Edit individual Vault-encrypted variables
 

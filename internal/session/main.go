@@ -44,6 +44,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/molecule"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/projectroot"
+	"code.aw.net/claude/tangsible/internal/requirements"
 	"code.aw.net/claude/tangsible/internal/revisit"
 	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -162,7 +163,7 @@ func Main(build BuildInfo) {
 	// - start that now, so its ~250 ms overlaps the work in between instead
 	// of adding to it (internal/ansibleconfig).
 	switch v {
-	case config.VerbRevisit, config.VerbVault, config.VerbVersion, config.VerbLint:
+	case config.VerbRevisit, config.VerbVault, config.VerbVersion, config.VerbLint, config.VerbRequirements:
 	default:
 		ansibleconfig.Prefetch()
 	}
@@ -219,7 +220,7 @@ func Main(build BuildInfo) {
 	// of the password.
 	startupSettings := config.MergedSettingsConfig()
 	var bgQuery *termbg.Query
-	if config.ColorSchemeAuto(startupSettings) && v != config.VerbVault && v != config.VerbEE {
+	if config.ColorSchemeAuto(startupSettings) && v != config.VerbVault && v != config.VerbEE && v != config.VerbRequirements {
 		bgQuery = termbg.Start()
 	}
 	var applyColorsOnce sync.Once
@@ -291,6 +292,13 @@ func Main(build BuildInfo) {
 		}
 		printStartupWarnings()
 		os.Exit(code)
+	}
+	if v == config.VerbRequirements {
+		// A batch verb like ee init: no TUI, so no colors; ansible-doc is its
+		// only ansible call (design-docs/Requirements.md).
+		code := requirements.Run(args)
+		printStartupWarnings()
+		finish(code)
 	}
 	if v == config.VerbTemplate {
 		applyColors()

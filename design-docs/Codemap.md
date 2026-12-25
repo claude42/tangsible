@@ -321,9 +321,27 @@ execution-environment.yml. The drafting is pure; host/probe/run do the I/O.
 - **write.go** - `WriteDraft` (temp file, hard-link backup `.N`, atomic rename,
   pruning to five), `CheckOutputPath`, the numbering helpers.
 - **run.go** - `ParseArgs`, `RunEEVerb`: the verb.
+- **project.go** - `ScanProject`: everything one playbook reaches, scanned
+  with the per-file helpers `scanFile`, `scanSurroundings`, `scanTemplateFile`.
+- **scandir.go** - `ProjectFiles`, `ScanDir`: the same scan over every YAML
+  file and template below a directory (`tangsible requirements`); installed
+  collections (`MANIFEST.json`) and tool directories are not entered.
 
 `internal/source.ReachableYAML` supplies the files (project plus referenced
 roles, shared with the task index's role walk).
+
+## internal/requirements
+
+`tangsible requirements` (`design-docs/Requirements.md`): adds the
+collections a project needs to a `requirements.yml`. Uses `eeinit`'s scan.
+
+- **args.go** - `Options`, `ParseArgs`, `Usage`.
+- **refs.go** - `ScanRefs` (what a file names outright: `collections:`,
+  fully qualified roles, role `meta`, `galaxy.yml` dependencies),
+  `DeclaredCollections` (a role's own requirements file).
+- **merge.go** - `Merge`: the additive, textual merge into an existing file.
+- **run.go** - `Run`: the verb; the project's own collections (`owners`),
+  resolution through `eeinit`, the summary.
 
 ## internal/eebuild
 

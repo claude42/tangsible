@@ -1,0 +1,61 @@
+tangsible-requirements(1) "Tangsible" "Tangsible Manual"
+
+# NAME
+
+tangsible-requirements - write a requirements.yml naming the collections a project needs
+
+# SYNOPSIS
+
+*tangsible requirements* [--here] [-o _file_] [--stdout] [--versions] [_directory_]
+
+# DESCRIPTION
+
+*requirements* scans the roles, playbooks and templates below _directory_ and
+adds the collections they need to a *requirements.yml*. Without _directory_ it
+scans the project directory (see *tangsible*(1)); a role, a collection or any
+other directory scans just that. No screen is shown.
+
+A collection counts as needed when a file:
+
+- uses one of its modules, lookups or filters, or a plugin that *ansible.cfg*, a variable or an inventory file names;
+- lists it under *collections:*, in a play, a task or a role's *meta/main.yml*;
+- uses a role of it by its full name (*roles:*, *include_role*, *import_role*, a role dependency);
+- lists it in a *requirements.yml* of a role, or in the *dependencies* of a *galaxy.yml*.
+
+A module named without its collection is looked up with *ansible-doc* on this
+host, so its collection must be installed here. Those that cannot be placed are
+listed after the run. *ansible.builtin* is never written. Neither are the
+collections found in the scanned tree (a *galaxy.yml*, or an
+*ansible_collections/namespace/name* directory), nor installed ones (a
+directory with a *MANIFEST.json*), whose files are not scanned. *.git*,
+*.ansible* and *.tangsible* are not scanned either.
+
+*requirements.yml* in the current directory is created, or added to: a
+collection already listed is left alone, and a new one is appended to the
+*collections:* list with a comment naming where it is used. The rest of the file
+is not changed, and a collection it lists that nothing needs is kept and
+reported. A file that cannot take an appended line (a list written as
+*[a, b]*) is refused; nothing is written then, and the collections found are
+printed. Run again, the command changes nothing.
+
+# OPTIONS
+
+*-o*, *--output* _file_
+	Add to _file_ instead of *requirements.yml*. It is not read as a source of collections.
+
+*--stdout*
+	Print the file as it would be after the merge and write nothing. The summary goes to standard error.
+
+*--versions*
+	Give each new entry the version installed on this host. A version a role's own *requirements.yml* gives is used instead. Without the option, entries have no version.
+
+*--here*
+	Stay in the current directory instead of the project directory.
+
+# EXIT STATUS
+
+0 on success, 1 on an error, 2 on a usage error.
+
+# SEE ALSO
+
+*tangsible*(1), *tangsible-ee*(1)

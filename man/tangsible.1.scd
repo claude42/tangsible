@@ -65,6 +65,9 @@ The verb *run* is optional: an invocation whose first argument is not a verb is 
 *tangsible-test*(1)
 	Run a role's Molecule test and browse the results.
 
+*tangsible-requirements*(1)
+	Write a requirements.yml naming the collections a project's roles and playbooks need.
+
 *tangsible-ee*(1)
 	Draft an execution-environment.yml (*ee init*), build it into a throw-away image and check it (*ee verify*), build it (*ee build*), push the image (*ee push*), or show what an image contains (*ee inspect*).
 
@@ -237,4 +240,4 @@ It works in *run*, *rerun*, *role*, *debug*, *view*, *revisit*, *template*,
 
 # SEE ALSO
 
-*ansible-playbook*(1), *tangsible-run*(1), *tangsible-rerun*(1), *tangsible-role*(1), *tangsible-template*(1), *tangsible-host*(1), *tangsible-hosts*(1), *tangsible-inventory*(1), *tangsible-revisit*(1), *tangsible-vault*(1), *tangsible-debug*(1), *tangsible-view*(1), *tangsible-lint*(1), *tangsible-test*(1), *tangsible-ee*(1)
+*ansible-playbook*(1), *tangsible-run*(1), *tangsible-rerun*(1), *tangsible-role*(1), *tangsible-template*(1), *tangsible-host*(1), *tangsible-hosts*(1), *tangsible-inventory*(1), *tangsible-revisit*(1), *tangsible-vault*(1), *tangsible-debug*(1), *tangsible-view*(1), *tangsible-lint*(1), *tangsible-test*(1), *tangsible-requirements*(1), *tangsible-ee*(1)

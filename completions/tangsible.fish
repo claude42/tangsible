@@ -51,7 +51,7 @@ end
 # is completed like run's.
 function __tangsible_implicit_run
 	set -l tokens (commandline -opc)
-	test (count $tokens) -ge 2; and not contains -- $tokens[2] run rerun role template host hosts inventory revisit vault ee debug view lint test version help
+	test (count $tokens) -ge 2; and not contains -- $tokens[2] run rerun role template host hosts inventory revisit vault ee debug view lint test requirements version help
 end
 complete -c tangsible -n '__fish_is_nth_token 1' -a '(__fish_complete_suffix .yml .yaml)' -d Playbook
 
@@ -69,12 +69,13 @@ complete -c tangsible -n '__fish_is_nth_token 1' -a debug -d 'Set breakpoints an
 complete -c tangsible -n '__fish_is_nth_token 1' -a view -d 'Browse a playbook without running it'
 complete -c tangsible -n '__fish_is_nth_token 1' -a lint -d 'Lint YAML files with ansible-lint'
 complete -c tangsible -n '__fish_is_nth_token 1' -a test -d "Run a role's Molecule test and browse the results"
+complete -c tangsible -n '__fish_is_nth_token 1' -a requirements -d 'Write a requirements.yml naming the collections a project needs'
 complete -c tangsible -n '__fish_is_nth_token 1' -a version -d 'Print version and build info, then exit'
 complete -c tangsible -n '__fish_is_nth_token 1' -a help -d 'List all verbs with their synopsis'
 
 # --- Verb-specific positionals ---
 
-complete -c tangsible -n '__fish_seen_subcommand_from help; and __fish_is_nth_token 2' -a 'run rerun role template host hosts inventory revisit vault ee debug view lint test version help'
+complete -c tangsible -n '__fish_seen_subcommand_from help; and __fish_is_nth_token 2' -a 'run rerun role template host hosts inventory revisit vault ee debug view lint test requirements version help'
 
 # run/rerun/hosts/inventory/revisit/debug: tangsible <playbook.yml> [ansible-playbook args...]
 # revisit's own positional is optional too (falls back to the most
@@ -234,7 +235,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from vault' -l ask-vault-pass -
 # enough," it's actively wrong.
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun; or __tangsible_implicit_run' -l start-at-play -x -d 'Start at this play (by name), dropping every earlier one'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l dialog -d 'Always show the re-run dialog at startup'
-complete -c tangsible -n '__fish_seen_subcommand_from run rerun role template vault host hosts inventory revisit debug view lint; or __tangsible_implicit_run' -l here -d 'Stay in this directory instead of moving to the project directory'
+complete -c tangsible -n '__fish_seen_subcommand_from run rerun role template vault host hosts inventory revisit debug view lint requirements; or __tangsible_implicit_run' -l here -d 'Stay in this directory instead of moving to the project directory'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun role; or __tangsible_implicit_run' -l no-dialog -d 'Never show the re-run dialog at startup'
 complete -c tangsible -n '__fish_seen_subcommand_from run rerun; or __tangsible_implicit_run' -l plain -d 'No TUI: print the playbook output'
 # test: tangsible test [--plain] [--junit <file>] [--step <step>] [-s <scenario>] [-p <platform>] [-j <jobs>] [molecule test options ...] [<role>]
@@ -246,6 +247,12 @@ complete -c tangsible -n '__fish_seen_subcommand_from test' -s s -l scenario-nam
 complete -c tangsible -n '__fish_seen_subcommand_from test' -s p -l platform-name -x -d 'Test only this platform'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -s j -l jobs -x -d 'Scenarios to run at once'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l destroy -x -a 'always never' -d 'When to destroy the instances'
+
+# requirements: tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [<directory>]
+complete -c tangsible -n '__fish_seen_subcommand_from requirements' -a '(__fish_complete_directories)' -d 'Directory to scan'
+complete -c tangsible -n '__fish_seen_subcommand_from requirements' -s o -l output -r -F -d 'Requirements file to add to (default requirements.yml)'
+complete -c tangsible -n '__fish_seen_subcommand_from requirements' -l stdout -d 'Print the resulting file instead of writing it'
+complete -c tangsible -n '__fish_seen_subcommand_from requirements' -l versions -d "Pin new entries to the versions installed on this host"
 
 # lint: tangsible lint [--ee <image> | --no-ee] [--here] [<file> ...] - any number of YAML files or directories
 complete -c tangsible -n '__fish_seen_subcommand_from lint' -a '(__fish_complete_suffix .yml .yaml)' -d 'File to lint'

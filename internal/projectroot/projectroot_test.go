@@ -114,6 +114,22 @@ func TestEnterProjectRoot(t *testing.T) {
 			t.Errorf("got %q, %q; want all roles from the root", args, to)
 		}
 	})
+	t.Run("requirements: the directory and the output file are paths", func(t *testing.T) {
+		rel, _ := filepath.Rel(proj, sub)
+		args, to := Enter(config.VerbRequirements, []string{"-o", "r.yml", "--versions", "."}, sub, home)
+		want := []string{"-o", filepath.Join(rel, "r.yml"), "--versions", filepath.ToSlash(rel)}
+		if to != proj || !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q, %q; want %q", args, to, want)
+		}
+		args, _ = Enter(config.VerbRequirements, []string{"--output=r.yml"}, sub, home)
+		if want := []string{"--output=" + filepath.Join(rel, "r.yml")}; !reflect.DeepEqual(args, want) {
+			t.Errorf("got %q; want %q", args, want)
+		}
+		args, _ = Enter(config.VerbRequirements, nil, sub, home)
+		if to != proj || len(args) != 0 {
+			t.Errorf("with no arguments the project root is scanned: got %q", args)
+		}
+	})
 	t.Run("vault: a file that is not there yet", func(t *testing.T) {
 		args, to := Enter(config.VerbVault, []string{"--vault-password-file", "../hosts", "fresh.yml"}, sub, home)
 		want := []string{"--vault-password-file", "hosts", filepath.Join("templates", "fresh.yml")}
