@@ -125,6 +125,7 @@ func (s *liveSession) roleShow() {
 	s.roleReload()
 	r.md.Layout()
 	s.roleFocus()
+	s.prefetchInstances()
 }
 
 // roleFocus gives the keyboard to the page, or to the tree when no file is
@@ -538,7 +539,9 @@ func (s *liveSession) roleTestStep(step, scenario string) {
 	if home.collection {
 		inDir = home.dir
 	}
-	switch s.roleRunIn(args, "the test", inDir) {
+	exit := s.roleRunIn(args, "the test", inDir)
+	s.prefetchInstances() // what the test left running, for q
+	switch exit {
 	case stepDialogExitCode:
 		s.openStepDialog() // t in the test: the next step
 	case loginDialogExitCode:

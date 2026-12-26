@@ -460,9 +460,15 @@ with a notice, and the bottom bar offers them only to roles that have one.
 A step leaves its instance (see Steps), and so does quitting the role view, so
 the containers would stay until someone destroys them. `q`, Ctrl-C and `:q` in
 the file view (`roleQuit`, `livesession_rolequit.go`) therefore ask Molecule for
-the role's instances first (`molecule.Instances`, about a second, in the
-background; the footer says so, and a second quit key at that moment quits at
-once, as does a Molecule that cannot answer). With no created instance the view
+the role's instances first (`molecule.Instances`, about a second). Nobody
+should wait for that at `q`, so it is asked in the background when the role
+view is shown and after every test or step (`prefetchInstances`), and the
+answer stands for ten minutes (`instancesMaxAge`; a test or step drops it at
+once, as does a failed destroy); instances that someone else creates or
+destroys meanwhile are not seen. Without a fresh answer (a role view open for
+longer, or a `q` within a second of a test) `q` asks then, in the background;
+the footer says so, and a second quit key at that moment quits at once, as does
+a Molecule that cannot answer. With no created instance the view
 quits as before. Else a dialog lists them and offers Quit anyway (the default,
 what `q` did before, so `q q` still quits), Destroy them and quit, and Cancel
 (hotkeys q, d, Esc). Destroying runs `molecule destroy -s <scenario>` for each
@@ -740,11 +746,6 @@ What is not built, with what is known about each, so it can be picked up later.
 
 ### Smaller
 
-- **`q` in the role view waits about a second** for `molecule list` (leaving
-  with instances running, `roleQuit`), also for a role that never created
-  anything. A shortcut: skip the call when no state directory exists for the
-  role's scenarios (`~/.ansible/tmp/molecule.<id>.<scenario>/`; the naming is
-  to be checked), or when no step ran in this session.
 - **A verify playbook of tasks that cannot fail** (only `debug`) is no longer
   marked `0 checks`, because every task of `verify.yml` is a check
   (`uikit.TaskIsCheck`). Leaving out `debug`/`meta`/`set_fact` would bring the

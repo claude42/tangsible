@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/molecule"
@@ -79,6 +80,51 @@ type quitDialogState struct {
 	// pending is the verb a switch asked for, which quitting then starts
 	// (nil: a plain quit).
 	pending *switchcmd.Command
+	// known are the role's created instances as Molecule last said, asked for
+	// in the background when the role view is shown and after every test or
+	// step (so that q has the answer at once); knownAt is when, zero while
+	// there is none. They are only trusted for instancesMaxAge: instances may
+	// have changed outside tangsible since.
+	known      []molecule.Instance
+	knownAt    time.Time
+	prefetchID int
+}
+
+// instancesMaxAge is how long an answer of Molecule stands in for asking again.
+const instancesMaxAge = 10 * time.Minute
+
+// prefetchInstances asks Molecule, in the background, for the role's
+// instances, for the q that comes later. A step or test that ran has made the
+// earlier answer stale, so it is dropped at once.
+func (s *liveSession) prefetchInstances() {
+	d := &s.quitDlg
+	d.knownAt = time.Time{}
+	home, ok := roleTestsOf(s.role.dir)
+	if !ok || len(home.scenarios) == 0 || s.quitting.Load() {
+		return
+	}
+	d.prefetchID++
+	id := d.prefetchID
+	dir := home.dir
+	go func() {
+		insts, err := molecule.Instances(dir)
+		if s.quitting.Load() {
+			return
+		}
+		s.app.QueueUpdateDraw(func() {
+			if s.quitting.Load() || d.prefetchID != id {
+				return
+			}
+			if err != nil {
+				return // asked again when q needs it
+			}
+			var created []molecule.Instance
+			for _, i := range createdInstances(insts) {
+				created = append(created, insts[i])
+			}
+			d.known, d.knownAt = created, time.Now()
+		})
+	}()
 }
 
 func (d *quitDialogState) choices() *[3]quitChoiceRow {
@@ -174,6 +220,11 @@ func (s *liveSession) roleExit(to *switchcmd.Command) {
 		s.quitNow()
 		return
 	}
+	if !d.knownAt.IsZero() && time.Since(d.knownAt) < instancesMaxAge {
+		// Molecule said not long ago and nothing has run since: no wait.
+		s.roleExitWith(d.known)
+		return
+	}
 	d.gen++
 	gen := d.gen
 	d.checking = true
@@ -198,17 +249,28 @@ func (s *liveSession) roleExit(to *switchcmd.Command) {
 			for _, i := range createdInstances(insts) {
 				created = append(created, insts[i])
 			}
-			if err != nil || len(created) == 0 {
+			if err != nil {
 				s.quitNow()
 				return
 			}
-			d.build()
-			d.insts, d.sel, d.open = created, quitAnyway, true
-			d.draw(s)
-			s.pages.ShowPage("rolequit")
-			s.app.SetFocus(d.text)
+			s.roleExitWith(created)
 		})
 	}()
+}
+
+// roleExitWith leaves, or asks first when some of the role's instances (the
+// created ones) are running.
+func (s *liveSession) roleExitWith(created []molecule.Instance) {
+	d := &s.quitDlg
+	if len(created) == 0 {
+		s.quitNow()
+		return
+	}
+	d.build()
+	d.insts, d.sel, d.open = created, quitAnyway, true
+	d.draw(s)
+	s.pages.ShowPage("rolequit")
+	s.app.SetFocus(d.text)
 }
 
 // closeQuitDialog hides the dialog and gives the files the keys back.
@@ -349,6 +411,7 @@ func (s *liveSession) roleDestroyAndQuit(insts []molecule.Instance) {
 	}
 	s.quitDlg.pending = nil // back in the files: nothing is left to start
 	s.roleReload()
+	s.prefetchInstances() // some may be gone: what q knows is out of date
 	switch {
 	case startErr != nil:
 		msg := "cannot destroy: " + startErr.Error()
