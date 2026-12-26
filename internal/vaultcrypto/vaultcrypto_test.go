@@ -1,6 +1,7 @@
 package vaultcrypto
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"os/exec"
@@ -142,9 +143,9 @@ func TestEncrypt_RealAnsibleVaultInterop(t *testing.T) {
 	}
 
 	cmd := exec.Command(binary, "decrypt", vaultFile, "--vault-password-file", passwordFile, "--output", "-")
-	out, err := cmd.CombinedOutput()
+	out, stderr, err := stdoutStderr(cmd)
 	if err != nil {
-		t.Fatalf("ansible-vault decrypt failed: %v\noutput:\n%s", err, out)
+		t.Fatalf("ansible-vault decrypt failed: %v\nstderr:\n%s", err, stderr)
 	}
 	if got := string(out); got != plaintext {
 		t.Fatalf("ansible-vault decrypted our output to %q, want %q", got, plaintext)
@@ -263,9 +264,9 @@ func TestLabeledRealAnsibleVaultInterop(t *testing.T) {
 	if err := os.WriteFile(f, []byte(ours), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command(binary, "decrypt", f, "--vault-id", "prod@"+pwFile, "--output", "-").CombinedOutput()
+	out, stderr, err := stdoutStderr(exec.Command(binary, "decrypt", f, "--vault-id", "prod@"+pwFile, "--output", "-"))
 	if err != nil || string(out) != "from tangsible" {
-		t.Fatalf("ansible-vault decrypting our labeled value: %v\n%s", err, out)
+		t.Fatalf("ansible-vault decrypting our labeled value: %v\nstdout: %s\nstderr: %s", err, out, stderr)
 	}
 
 	// theirs -> ours
@@ -286,4 +287,14 @@ func TestLabeledRealAnsibleVaultInterop(t *testing.T) {
 	if got, _, err := DecryptWith(value, []Secret{{ID: "prod", Password: "label-pw"}}); err != nil || got != "from ansible" {
 		t.Fatalf("decrypting ansible's labeled value: %q, %v", got, err)
 	}
+}
+
+// stdoutStderr runs cmd and returns its two streams apart: a Python warning of
+// the host's ansible (cryptography's deprecation notices) goes to stderr and is
+// no part of the value.
+func stdoutStderr(cmd *exec.Cmd) (stdout, stderr []byte, err error) {
+	var o, e bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &o, &e
+	err = cmd.Run()
+	return o.Bytes(), e.Bytes(), err
 }
