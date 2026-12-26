@@ -277,7 +277,7 @@ Pure part of `tangsible test` (`design-docs/Molecule.md`).
 - **list.go** - `ParseList`/`Instances`/`LoginArgs`: the instances of a role's
   scenarios from `molecule list` (the role view's login dialog).
 - **matrix.go** - `ParseMatrix`/`Sequence`: the actions a step runs in a
-  scenario, from `molecule matrix` (the step dialog's rows).
+  scenario, from `molecule matrix` (the step dialog's detail lines).
 - **ansible-playbook.sh** - the embedded wrapper Molecule runs instead of
   `ansible-playbook`: announces the stage on the event FIFO, adds the plugin
   directory and `--diff`, runs the real one.

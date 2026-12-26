@@ -26,9 +26,17 @@ var ansiColor = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 // ParseMatrix reads the actions off the output of `molecule matrix -s <scenario>
 // <command>`: the entries of the tree it prints, in order, without those that
-// have no playbook (Molecule skips them).
+// have no playbook (Molecule skips them). Two actions are listed as having
+// none and still run, because they use the converge playbook: syntax (a syntax
+// check of it) and idempotence (a second run of it); they stay unless the tree
+// says converge has none (a sequence of idempotence alone does not list it).
 func ParseMatrix(out string) []string {
-	var actions []string
+	type entry struct {
+		name    string
+		missing bool
+	}
+	var entries []entry
+	convergeMissing := false
 	for _, line := range strings.Split(ansiColor.ReplaceAllString(out, ""), "\n") {
 		line = strings.TrimSpace(line)
 		var rest string
@@ -41,10 +49,20 @@ func ParseMatrix(out string) []string {
 			continue
 		}
 		fields := strings.Fields(rest)
-		if len(fields) == 0 || strings.Contains(rest, "Missing playbook") {
+		if len(fields) == 0 {
 			continue
 		}
-		actions = append(actions, fields[0])
+		missing := strings.Contains(rest, "Missing playbook")
+		if fields[0] == "converge" && missing {
+			convergeMissing = true
+		}
+		entries = append(entries, entry{fields[0], missing})
+	}
+	var actions []string
+	for _, e := range entries {
+		if !e.missing || (!convergeMissing && (e.name == "syntax" || e.name == "idempotence")) {
+			actions = append(actions, e.name)
+		}
 	}
 	return actions
 }

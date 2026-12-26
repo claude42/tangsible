@@ -502,11 +502,11 @@ func roleHasTests(dir string) bool {
 // roleTestStep runs a Molecule step of the role (tangsible test --step <step>
 // -s <scenario> <role>; "test" for the whole test) on the real terminal and
 // comes back to the files, as editing does.
-func (s *liveSession) roleTestStep(step, scenario, platform string) {
+func (s *liveSession) roleTestStep(step, scenario string) {
 	r := &s.role
 	// testScenario is what the dialog remembers (rememberStepScenario): the
 	// scenario a step ran on may be the default one it filled in for it.
-	r.testStep, r.testPlatform = step, platform
+	r.testStep = step
 	home, ok := roleTestsOf(r.dir)
 	if !ok {
 		r.notice = noTestsNotice(r.dir)
@@ -533,9 +533,6 @@ func (s *liveSession) roleTestStep(step, scenario, platform string) {
 		// Named, also "default": without -s a role with several scenarios
 		// runs all of them.
 		args = append(args, "-s", scenario)
-	}
-	if platform != "" {
-		args = append(args, "-p", platform)
 	}
 	inDir := ""
 	if home.collection {
@@ -695,7 +692,7 @@ func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
 			s.roleRefresh()
 			return nil
 		}
-		s.roleTestStep("test", r.testScenario, "")
+		s.roleTestStep("test", r.testScenario)
 		return nil
 	case rune_ == 'c':
 		s.openLoginDialog()

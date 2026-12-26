@@ -444,8 +444,8 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	s.waitFor("t: test steps", 30*time.Second)
 
 	s.send("t")
-	dlg := s.waitFor("Test the role", 5*time.Second)
-	for _, want := range []string{"converge", "idempotence", "Scenario:"} {
+	dlg := s.waitFor("Test spikerole", 5*time.Second)
+	for _, want := range []string{"Apply role to instances", "Check if role is idempotent", "Scenario:"} {
 		if !strings.Contains(dlg, want) {
 			t.Errorf("dialog lacks %q:\n%s", want, dlg)
 		}
@@ -453,8 +453,8 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	if strings.Contains(dlg, "Scenario:   default") {
 		t.Errorf("the scenario field starts empty:\n%s", dlg)
 	}
-	if strings.Contains(dlg, "Platform:") {
-		t.Errorf("a role with one platform has no platform field:\n%s", dlg)
+	if strings.Contains(dlg, "Platform:") || strings.Contains(dlg, "dependency  ") {
+		t.Errorf("the dialog has no platform field and no dependency step:\n%s", dlg)
 	}
 	// The scenario field completes the role's scenarios; Shift-Tab from the
 	// first step goes round to it.
@@ -469,7 +469,7 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	time.Sleep(500 * time.Millisecond) // else tcell reads Escape + Enter as Alt-Enter
 	s.send("Enter")                    // back to the steps; an empty scenario is the default one for a step
 
-	s.send("c")
+	s.send("a")
 	done := s.waitFor("Completed", 240*time.Second)
 	if !strings.Contains(done, "Test: spikerole (default) · converge") || !strings.Contains(done, "Filter: All") {
 		t.Errorf("converge is not shown as a step:\n%s", done)
@@ -480,26 +480,18 @@ func TestE2E_Molecule_RoleStepDialog(t *testing.T) {
 	// t in the finished step opens the dialog for the next one, no q between.
 	// verify finds the instance converge left.
 	s.send("t")
-	s.waitFor("Test the role", 10*time.Second)
+	s.waitFor("Test spikerole", 10*time.Second)
 	s.send("v")
 	if v := s.waitFor("3 checks", 240*time.Second); !strings.Contains(v, "Test: spikerole (default) · verify") {
 		t.Errorf("verify is not shown as a step:\n%s", v)
 	}
 	s.send("t")
-	s.waitFor("Test the role", 10*time.Second)
+	s.waitFor("Test spikerole", 10*time.Second)
 	s.send("d")
 	s.waitFor("Completed", 240*time.Second)
 	s.send("q")
 	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
 
-	// A step that sends no event keeps its screen, says how it ended, and q
-	// comes back to the files.
-	s.send("t")
-	s.waitFor("Test the role", 5*time.Second)
-	s.send("s")
-	s.waitFor("Test completed successfully", 120*time.Second)
-	s.send("q")
-	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
 	if out, _ := exec.Command("podman", "ps", "-a", "--format", "{{.Names}}").Output(); strings.Contains("\n"+string(out), "\ninstance\n") {
 		t.Errorf("destroy left the instance:\n%s", out)
 	}
@@ -550,10 +542,10 @@ func TestE2E_Molecule_RoleLogin(t *testing.T) {
 	s.send("Escape")
 	time.Sleep(500 * time.Millisecond) // else tcell reads Escape + t as Alt-t
 
-	// Create the instance (the step dialog's r), come back, log in.
+	// Create the instance (the step dialog's c), come back, log in.
 	s.send("t")
-	s.waitFor("Test the role", 5*time.Second)
-	s.send("r")
+	s.waitFor("Test spikerole", 5*time.Second)
+	s.send("c")
 	s.waitFor("Completed", 240*time.Second)
 	// c in the finished test goes straight to the login, without a q first.
 	s.waitFor("c: connect", 30*time.Second)
@@ -577,8 +569,9 @@ func TestE2E_Molecule_RoleLogin(t *testing.T) {
 	s.send("q")
 }
 
-// A role with several platforms gets a platform field in the step dialog,
-// which completes them and refuses one the scenario lacks.
+// A role with several platforms gets no platform field in the step dialog
+// (Molecule's -p belongs to the test alone, which has the option on its own),
+// and what is typed in the scenario field is remembered.
 func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {
 	requireE2ETools(t)
 	for _, tool := range []string{"molecule", "podman"} {
@@ -616,8 +609,9 @@ func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {
 	s.waitFor("t: test steps", 30*time.Second)
 
 	s.send("t")
-	if dlg := s.waitFor("Platform:", 5*time.Second); strings.Contains(dlg, "Scenario:   default") {
-		t.Errorf("dialog:\n%s", dlg)
+	dlg := s.waitFor("Test spikerole", 5*time.Second)
+	if strings.Contains(dlg, "Platform:") || strings.Contains(dlg, "Scenario:   default") {
+		t.Errorf("no platform field, and the scenario starts empty:\n%s", dlg)
 	}
 	// What is typed in the scenario field is kept when the dialog is closed
 	// with Esc, for the next time it opens.
@@ -627,46 +621,12 @@ func TestE2E_Molecule_RoleStepDialogPlatform(t *testing.T) {
 	s.send("Escape") // the dialog: the typed name is complete, no list is open
 	time.Sleep(500 * time.Millisecond)
 	s.send("t")
-	if dlg := s.waitFor("Test the role", 5*time.Second); !strings.Contains(dlg, "Scenario:   multi") {
+	if dlg := s.waitFor("Test spikerole", 5*time.Second); !strings.Contains(dlg, "Scenario:   multi") {
 		t.Errorf("the scenario was not remembered:\n%s", dlg)
 	}
-	// The scenario multi (Shift-Tab goes round to the scenario field), then its
-	// platforms are offered while typing.
-	s.send("BTab")
-	s.waitFor("Enter/Tab: next", 5*time.Second)
-	s.send("C-u")
-	s.send("multi")
-	s.waitFor("Scenario:   multi", 5*time.Second)
-	s.send("Tab")  // the steps
-	s.send("Down") // the platform: the arrows go through the fields too
-	s.waitFor("Only the test step takes one", 5*time.Second)
-	s.send("b")
-	s.waitFor("tsg-beta", 5*time.Second)
-	s.send("C-u")
-	s.send("nope")
-	s.send("BTab") // the steps: the test step
-	s.send("Enter")
-	s.waitFor("no platform \"nope\" in multi", 5*time.Second)
-
-	// Only the test step takes a platform: Molecule's other steps have no -p.
-	s.send("Tab") // the platform field follows the test step
-	s.send("C-u")
-	s.send("tsg-alpha")
-	s.send("Tab") // the next step
-	s.send("c")
-	s.waitFor("only the test step takes a platform", 5*time.Second)
-
-	// The test runs on that platform alone.
-	s.send("t")
-	done := s.waitFor("Test completed successfully", 240*time.Second)
-	if strings.Contains(done, "tsg-beta") {
-		t.Errorf("the other platform ran too:\n%s", done)
-	}
-	if !strings.Contains(done, "tsg-alpha") {
-		t.Errorf("the platform did not run:\n%s", done)
-	}
+	s.send("Escape")
+	time.Sleep(500 * time.Millisecond)
 	s.send("q")
-	s.waitFor("spikerole/tasks/main.yml", 30*time.Second)
 }
 
 // The o view of a test with several scenarios opens on the scenario the cursor
@@ -888,8 +848,8 @@ func TestE2E_Molecule_RoleQuitWithInstances(t *testing.T) {
 	s.waitFor("c: connect", 30*time.Second)
 
 	s.send("t")
-	s.waitFor("Test the role", 5*time.Second)
-	s.send("r")
+	s.waitFor("Test spikerole", 5*time.Second)
+	s.send("c")
 	s.waitFor("Completed", 240*time.Second)
 	s.send("q") // back to the files
 	s.waitFor("t: test steps", 30*time.Second)
@@ -973,8 +933,8 @@ func TestE2E_Molecule_SwitchVerb(t *testing.T) {
 
 	// A test started from the role view has no ":".
 	s.send("t")
-	s.waitFor("Test the role", 5*time.Second)
-	s.send("r")
+	s.waitFor("Test spikerole", 5*time.Second)
+	s.send("c")
 	s.waitFor("Completed", 240*time.Second)
 	s.send(":")
 	time.Sleep(time.Second)
@@ -1160,11 +1120,11 @@ func TestE2E_Molecule_RoleViewOfACollection(t *testing.T) {
 
 	// The dialog has the scenario filled in; create the instance.
 	s.send("t")
-	dlg := s.waitFor("Test the role", 5*time.Second)
+	dlg := s.waitFor("Test ext", 5*time.Second)
 	if !strings.Contains(dlg, "ext") {
 		t.Errorf("scenario not filled in:\n%s", dlg)
 	}
-	s.send("r")
+	s.send("c")
 	s.waitFor("Completed", 240*time.Second)
 	s.waitFor("c: connect", 30*time.Second)
 	s.send("c")

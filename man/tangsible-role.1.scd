@@ -33,10 +33,10 @@ role through a stub playbook (*hosts: all*) written to the current directory
 and removed when Tangsible exits. Narrow the target with *-i*/*-l*
 passthrough arguments. *q* after the run returns to the files; *q* there quits.
 
-*t* opens a list of Molecule steps for a role that has a *molecule/* directory
-(see *tangsible-test*(1)): each has a hotkey, and a scenario field completes
-the role's scenarios (*Tab* moves to it). A role with several platforms also
-gets a platform field, which limits the test step to one. *T* runs the whole
+*t* opens a list for a role that has a *molecule/* directory (see
+*tangsible-test*(1)): full test, create instances, apply the role, check
+idempotence, verify, destroy. Each has a hotkey, and a scenario field on top
+completes the role's scenarios (*Tab* moves to it). *T* runs the whole
 test. The test
 shows on the terminal; *t* there, once it has finished, opens the list again for
 the next step, and *q* returns to the files.

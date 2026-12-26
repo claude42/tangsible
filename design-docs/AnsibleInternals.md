@@ -623,6 +623,13 @@ directory (`Linting.md`). Developed against ansible-lint 25.6.1.
   `molecule_plugins`). The idempotence run is `converge.yml` started with
   `molecule-idempotence-notest` in `--skip-tags`; the wrapper reads it from its
   arguments.
+* **`molecule matrix` (class C).** It prints each action of a sequence with
+  its playbook, or `Missing playbook` for one that has none. For dependency,
+  cleanup, side_effect and prepare that means nothing runs (`molecule
+  dependency` says `Executed: 2 missing`). For `syntax` and `idempotence` it
+  is wrong: both run (a syntax check of `converge.yml`, a second play of it),
+  so `ParseMatrix` keeps them while converge has a playbook. Seen with
+  Molecule 26.12.0.
 * **The idempotence verdict (class C).** Molecule decides it from the changes
   of the second run (`CRITICAL Idempotence test failed because of the following
   tasks`); the playbook itself exits 0. Tangsible does not read that text: it

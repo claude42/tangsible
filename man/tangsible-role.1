@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-role" "1" "2026-12-25" "Tangsible" "Tangsible Manual"
+.TH "tangsible-role" "1" "2026-12-26" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -40,10 +40,10 @@ role through a stub playbook (\fBhosts: all\fR) written to the current directory
 and removed when Tangsible exits.\& Narrow the target with \fB-i\fR/\fB-l\fR
 passthrough arguments.\& \fBq\fR after the run returns to the files; \fBq\fR there quits.\&
 .PP
-\fBt\fR opens a list of Molecule steps for a role that has a \fBmolecule/\fR directory
-(see \fBtangsible-test\fR(1)): each has a hotkey, and a scenario field completes
-the role'\&s scenarios (\fBTab\fR moves to it).\& A role with several platforms also
-gets a platform field, which limits the test step to one.\& \fBT\fR runs the whole
+\fBt\fR opens a list for a role that has a \fBmolecule/\fR directory (see
+\fBtangsible-test\fR(1)): full test, create instances, apply the role, check
+idempotence, verify, destroy.\& Each has a hotkey, and a scenario field on top
+completes the role'\&s scenarios (\fBTab\fR moves to it).\& \fBT\fR runs the whole
 test.\& The test
 shows on the terminal; \fBt\fR there, once it has finished, opens the list again for
 the next step, and \fBq\fR returns to the files.\&

@@ -398,17 +398,37 @@ makes a converge/verify loop quick. What follows from it:
 
 ### The role file view
 
-`t` opens the step dialog (`livesession_stepdialog.go`): the nine steps, each
-with a hotkey (underlined; `c` converge, `r` cReate, `e` dEpendency, the first
-letter otherwise), Up/Down and Enter, and a scenario field. The field starts on
-the scenario used last (`default` or the role's first), completes the role's
+`t` opens the step dialog (`livesession_stepdialog.go`), titled with the role:
+a scenario field on top and six steps, named for what a developer does, not
+for Molecule's commands: Perform full test, incl. destruction of instances
+(`test`), Create and prepare instances (`create`), Apply role to instances
+(`converge`), Check if role is idempotent (`idempotence`), Verify role
+(`verify`), Destroy instances (`destroy`). Each has a hotkey (underlined: `t`,
+`c`, `a`, `i`, `v`, `d`), Up/Down and Enter. `dependency`, `syntax` and
+`prepare` are not in it: the sequences of create and apply already run them,
+and a changed `prepare.yml` is a destroy and a create. They stay available as
+`tangsible test --step`, which takes every Molecule command. Nor is there a
+platform field: Molecule's `-p` belongs to `test` alone, so a dialog that
+offered it for one step of six was confusing. `-p` stays an option of
+`tangsible test`; for a role that is tested on one platform at a time, give
+that platform a scenario of its own.
+
+The scenario field starts on the scenario used last (empty until one is
+named; in a collection a scenario named like the role), completes the role's
 scenarios (`molecule.Scenarios`, the re-run dialog's `uikit.MatchSingleValue`
 with every scenario offered for an empty field) and refuses one the role lacks.
-Up/Down and Tab/Shift-Tab move through the steps and the field(s) alike, in the
-order they stand on the screen (the test step, the platform field if there is
-one, the other steps, the scenario field), round the ends; an open completion
-list has the arrows and Tab while it is open. In a field every key is text. Esc
-or `q` closes.
+The keys start in the list, where the hotkeys work (in a field every key is
+text), except for a collection's role with no scenario named yet, which starts
+in the field. Up/Down and Tab/Shift-Tab move through the field and the steps
+alike, in the order they stand on the screen, round the ends; an open
+completion list has the arrows and Tab while it is open. Esc or `q` closes.
+
+Two lines under the list say what the selected step runs: the actions of the
+scenario's own sequence for it (`dependency → create → prepare → converge`;
+`verify`; for the full test all twelve, which take both lines). A step whose playbook the scenario lacks
+(`converge.yml` for apply and idempotence, `verify.yml` for verify) is dimmed
+and says so there ("no verify.yml: Molecule skips it"); it still runs. A scenario that
+names its own playbooks (`playbooks:` in `molecule.yml`) is not judged.
 
 The test runs as a child `tangsible test` (`roleRunVerb`) on the terminal. Once
 it has finished, `t` in it (only when the role view started it,
@@ -417,27 +437,17 @@ status 70 (`stepDialogExitCode`); the role view takes that to mean "open the
 dialog again", so one step can follow another without a `q`, and the last `q`
 still returns to the files. The bottom bar then offers `t: steps` and `c: connect`; `c` ends the test the same way with status 71 (`loginDialogExitCode`) and the role view opens the login dialog (not in the output view, where `c` is the CSV export).
 
-A role in which some scenario has several platforms (`molecule.HasSeveralPlatforms`;
-names that are templates don't count) gets a second field, Platform, between the
-test step (the only one that takes it) and the other steps; Scenario stays
-below them, and Tab goes list, platform, scenario. It completes the platforms of
-the scenario named in the Scenario field (all of the role's when those can't be
-told) and refuses one the scenario lacks. Empty
-means all. It becomes `-p`, which only `molecule test` takes: another step
-with a platform is refused in the dialog ("only the test step takes a
-platform"), and `T` runs all platforms. The field starts on the platform used
-last.
-
 Molecule's commands are goals, not single actions: `molecule converge` runs
 the scenario's `converge_sequence` (by default dependency, create, prepare,
-converge; an action without a playbook is skipped), and the actions are what
-the tree shows as stages. So each row says what the step reaches ("role
-applied") and, when it runs more than itself, its sequence: `role applied:
-create → converge`. The sequences come from `molecule matrix -s <scenario>
+converge; an action without a playbook is skipped, except syntax and
+idempotence, which run on the converge playbook though Molecule lists them
+as having none), and the actions are what
+the tree shows as stages. So the lines under the list show the selected
+step's sequence. The sequences come from `molecule matrix -s <scenario>
 <command>` (`molecule.Sequence`, `ParseMatrix`), asked for in the background
 once per scenario, when the dialog opens and when the field names another
-scenario; a row shows its goal alone until the answer is there, or when
-Molecule could not be asked. `test` shows no sequence (twelve actions). `T` runs the whole test on the scenario used last.
+scenario; the line stays empty until the answer is there, or when
+Molecule could not be asked. `T` runs the whole test on the scenario used last.
 
 A run is `tangsible test [--step s] [-s scenario] <role>` in `app.Suspend`, on
 the real terminal, started with `TANGSIBLE_TEST_NO_GATE` so its TUI is up at
