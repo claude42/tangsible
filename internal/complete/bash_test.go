@@ -63,6 +63,10 @@ func TestBashScript(t *testing.T) {
 		{"role has hosts", "tangsible role web -l w", []string{"tangsible", "role", "web", "-l", "w"}, "__complete hosts w -- role web -l", "wX"},
 		{"role has no tags", "tangsible role web -t w", []string{"tangsible", "role", "web", "-t", "w"}, "", ""},
 		{"ee build -t is an image tag", "tangsible ee build -t n", []string{"tangsible", "ee", "build", "-t", "n"}, "", ""},
+		{"test -s", "tangsible test -s de", []string{"tangsible", "test", "-s", "de"}, "__complete scenarios de -- test -s", "deX"},
+		{"test --scenario-name=", "tangsible test --scenario-name=de", []string{"tangsible", "test", "--scenario-name", "=", "de"}, "__complete scenarios de -- test", "deX"},
+		{"roles before -s narrow it", "tangsible test motd -s ", []string{"tangsible", "test", "motd", "-s", ""}, "__complete scenarios  -- test motd -s", "X"},
+		{"-s is no scenario elsewhere", "tangsible run -s x", []string{"tangsible", "run", "-s", "x"}, "", ""},
 		{"host verbs have no -l values", "tangsible hosts -l w", []string{"tangsible", "hosts", "-l", "w"}, "", ""},
 	}
 	for _, c := range cases {

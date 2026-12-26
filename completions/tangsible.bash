@@ -160,8 +160,8 @@ _tangsible_roles()
 }
 
 # Candidates for the value of -t/--tags/--skip-tags (kind "tags": the
-# playbook's tags) or -l/--limit (kind "hosts": the inventory's hosts and
-# groups), asked of tangsible's own hidden `__complete` subcommand
+# playbook's tags), -l/--limit (kind "hosts": the inventory's hosts and
+# groups) or test's -s (kind "scenarios": the Molecule scenarios), asked of tangsible's own hidden `__complete` subcommand
 # (internal/complete). $1 kind, $2 the value typed so far (a comma list
 # completes its last item), the rest the words before it. It answers within
 # ~0.3 s and prints nothing when it cannot.
@@ -224,12 +224,18 @@ _tangsible()
 	case "$lbefore" in
 	-t | --tags | --skip-tags) vkind=tags vvalue=$llast ;;
 	-l | --limit) vkind=hosts vvalue=$llast ;;
+	-s | --scenario-name) vkind=scenarios vvalue=$llast ;;
 	esac
 	case "$llast" in
 	--tags=* | --skip-tags=*) vkind=tags vvalue=${llast#*=} ;;
 	--limit=*) vkind=hosts vvalue=${llast#*=} ;;
+	--scenario-name=*) vkind=scenarios vvalue=${llast#*=} ;;
 	esac
 	case "$verb:$vkind" in
+	test:scenarios)
+		_tangsible_complete_value "$vkind" "$vvalue" "${lw[@]:1:${#lw[@]}-2}"
+		return
+		;;
 	run:tags | rerun:tags | debug:tags | view:tags | run:hosts | rerun:hosts | role:hosts | debug:hosts | view:hosts)
 		_tangsible_complete_value "$vkind" "$vvalue" "${lw[@]:1:${#lw[@]}-2}"
 		return

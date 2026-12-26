@@ -644,9 +644,10 @@ run/rerun/role session and by revisit's own rerun.
 
 ## internal/complete
 
-- **complete.go** - the hidden `tangsible __complete <tags|hosts|roles> <word> --
+- **complete.go** - the hidden `tangsible __complete <tags|hosts|roles|scenarios> <word> --
   <words before it>` the completion scripts call: the role names of the
-  project's `roles` and the role path, the playbook's tags (the
+  project's `roles` and the role path, the Molecule scenarios for test's `-s`
+  (those of the roles named so far or of every role, and a collection's), the playbook's tags (the
   static `source.BuildTaskSourceIndex` scan, no ansible run) and the
   inventory's hosts and groups (`ansible-inventory --list` with the
   inventory/vault options typed so far, 3 s timeout); comma/colon lists

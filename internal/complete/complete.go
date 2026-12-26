@@ -35,6 +35,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/projectroot"
 	"code.aw.net/claude/tangsible/internal/source"
 )
@@ -44,6 +45,9 @@ const (
 	KindTags  = "tags"
 	KindHosts = "hosts"
 	KindRoles = "roles"
+	// KindScenarios completes the value of test's -s: the scenarios of the roles
+	// named so far (else of every role of the project) and of a collection.
+	KindScenarios = "scenarios"
 )
 
 // Timeout bounds the one external command a completion may run
@@ -63,6 +67,10 @@ type Deps struct {
 	// user stands) and of the directories ANSIBLE_ROLES_PATH names, else
 	// ansible's built-in ones.
 	Roles func() []string
+	// Scenarios returns the Molecule scenarios of the roles named (every role
+	// of ./roles when none is), of the directory itself when it is a role, and
+	// of a collection's extensions/molecule.
+	Scenarios func(roles []string) []string
 	// DefaultPlaybook is the playbook used when none was typed.
 	DefaultPlaybook func() string
 	// EnterProject moves to the project root, as the verb itself will
@@ -89,7 +97,8 @@ func Real() Deps {
 			}
 			return append(inventory.GroupNames(raw), inventory.FlattenInventoryHosts(raw)...)
 		},
-		Roles: roleNames,
+		Roles:     roleNames,
+		Scenarios: scenarioNames,
 		DefaultPlaybook: func() string {
 			p, _ := config.ResolvePlaybook()
 			return p
@@ -123,6 +132,33 @@ func roleNames() []string {
 		}
 	}
 	return names
+}
+
+// scenarioNames is Real's Scenarios.
+func scenarioNames(roles []string) []string {
+	var dirs []string
+	if len(roles) == 0 {
+		entries, _ := os.ReadDir("roles")
+		for _, e := range entries {
+			if fi, err := os.Stat(filepath.Join("roles", e.Name())); err == nil && fi.IsDir() {
+				dirs = append(dirs, filepath.Join("roles", e.Name()))
+			}
+		}
+	}
+	for _, r := range roles {
+		for _, c := range []string{filepath.Join("roles", r), r} {
+			if fi, err := os.Stat(filepath.Join(c, "molecule")); err == nil && fi.IsDir() {
+				dirs = append(dirs, c)
+				break
+			}
+		}
+	}
+	dirs = append(dirs, ".")
+	var names []string
+	for _, d := range dirs {
+		names = append(names, molecule.Scenarios(d)...)
+	}
+	return append(names, molecule.CollectionScenarios(".")...)
 }
 
 // enterProject is Real's EnterProject: --here and TANGSIBLE_HERE keep the
@@ -175,6 +211,20 @@ func Complete(d Deps, kind, cur string, words []string) []string {
 			return nil
 		}
 		return withPrefix(cur, "", d.Roles())
+	case KindScenarios:
+		if verb != config.VerbTest || d.Scenarios == nil {
+			return nil
+		}
+		// The roles typed so far narrow the scenarios; the -s that is being
+		// completed has no value yet and would make the parse fail.
+		if n := len(args); n > 0 && (args[n-1] == "-s" || args[n-1] == "--scenario-name") {
+			args = args[:n-1]
+		}
+		var roles []string
+		if a, err := molecule.ParseArgs(args); err == nil {
+			roles = a.Roles
+		}
+		return withPrefix(cur, "", d.Scenarios(roles))
 	case KindTags:
 		switch verb {
 		case config.VerbRun, config.VerbRerun, config.VerbDebug, config.VerbView:

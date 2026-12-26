@@ -252,3 +252,72 @@ func TestComplete_RolesFromWithinTheRolesDirectory(t *testing.T) {
 		t.Errorf("from roles/: got %q, want %q (a file is no role)", got, want)
 	}
 }
+
+func TestComplete_Scenarios(t *testing.T) {
+	d, _, _ := fakeDeps(t)
+	var asked []string
+	d.Scenarios = func(roles []string) []string {
+		asked = roles
+		return []string{"default", "login", "default", "vhs"}
+	}
+	cases := []struct {
+		name  string
+		words []string
+		cur   string
+		want  []string
+		roles []string
+	}{
+		{"all", []string{"test", "-s"}, "", []string{"default", "login", "vhs"}, nil},
+		{"prefix", []string{"test", "-s"}, "d", []string{"default"}, nil},
+		{"the long spelling", []string{"test", "--scenario-name"}, "l", []string{"login"}, nil},
+		{"roles named narrow it", []string{"test", "motd", "nginx", "-s"}, "", []string{"default", "login", "vhs"}, []string{"motd", "nginx"}},
+		{"not for run", []string{"run", "-s"}, "", nil, nil},
+	}
+	for _, c := range cases {
+		asked = nil
+		if got := Complete(d, KindScenarios, c.cur, c.words); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+		if c.want != nil && !slices.Equal(asked, c.roles) {
+			t.Errorf("%s: asked for the roles %q, want %q", c.name, asked, c.roles)
+		}
+	}
+}
+
+// Real's scenarios: the roles' own, the directory's own, and a collection's.
+func TestScenarioNames(t *testing.T) {
+	root := t.TempDir()
+	mk := func(parts ...string) {
+		dir := filepath.Join(append([]string{root}, parts...)...)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "molecule.yml"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk("roles", "web", "molecule", "default")
+	mk("roles", "web", "molecule", "tls")
+	mk("roles", "db", "molecule", "default")
+	mk("extensions", "molecule", "suite")
+	if err := os.WriteFile(filepath.Join(root, "galaxy.yml"), []byte("namespace: me\nname: mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := os.Getwd()
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	all := withPrefix("", "", scenarioNames(nil))
+	if want := []string{"default", "suite", "tls"}; !slices.Equal(all, want) {
+		t.Errorf("all: %q, want %q", all, want)
+	}
+	web := withPrefix("", "", scenarioNames([]string{"web"}))
+	if want := []string{"default", "suite", "tls"}; !slices.Equal(web, want) {
+		t.Errorf("web: %q, want %q", web, want)
+	}
+	db := withPrefix("", "", scenarioNames([]string{"db"}))
+	if want := []string{"default", "suite"}; !slices.Equal(db, want) {
+		t.Errorf("db: %q, want %q (tls is web's)", db, want)
+	}
+}

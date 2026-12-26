@@ -29,7 +29,8 @@ complete -c tangsible -f
 # tracking, not a real parse of which flags consume a following word.
 
 # Values of -t/--tags/--skip-tags (the playbook's tags), -l/--limit (the
-# inventory's hosts and groups) and the role names of role/test, asked of
+# inventory's hosts and groups), the role names of role/test and the scenarios
+# of test's -s, asked of
 # tangsible itself: the hidden `__complete` subcommand does the lookup
 # (internal/complete) and prints replacements for the current token, so a
 # comma list completes its last item. It answers within ~0.3 s and prints
@@ -243,7 +244,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from test' -a '(__tangsible_val
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l plain -d 'Print a report instead of showing the TUI'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l junit -r -F -d 'Write a JUnit report to this file'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l step -x -a 'test dependency syntax create prepare converge idempotence verify destroy' -d 'Run this Molecule step instead of the whole test'
-complete -c tangsible -n '__fish_seen_subcommand_from test' -s s -l scenario-name -x -d 'Scenario to test'
+complete -c tangsible -n '__fish_seen_subcommand_from test' -s s -l scenario-name -x -a '(__tangsible_values scenarios)' -d 'Scenario to test'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -s p -l platform-name -x -d 'Test only this platform'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -s j -l jobs -x -d 'Scenarios to run at once'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l destroy -x -a 'always never' -d 'When to destroy the instances'
