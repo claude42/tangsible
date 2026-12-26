@@ -53,8 +53,16 @@ jobs:
           # the callback tests compare our plugin with ansible.posix.jsonl, run
           # as a black box; without the collection they skip. Into the system
           # collections path, not ~/.ansible: the tests move ANSIBLE_HOME.
-          /opt/ansible/bin/ansible-galaxy collection install ansible.posix \
-            -p /usr/share/ansible/collections
+          # Galaxy answers 503 now and then: try a few times before giving up.
+          for attempt in 1 2 3 4 5; do
+            /opt/ansible/bin/ansible-galaxy collection install ansible.posix \
+              -p /usr/share/ansible/collections && break
+            if [ "$attempt" = 5 ]; then
+              echo "ansible-galaxy failed five times" >&2
+              exit 1
+            fi
+            sleep 15
+          done
           /opt/ansible/bin/ansible-playbook --version
 
       - name: Callback plugin tests
