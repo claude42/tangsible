@@ -347,3 +347,44 @@ func TestMoleculeMatrixNoInstanceHint(t *testing.T) {
 		t.Errorf("many scenarios: %q", many)
 	}
 }
+
+// The end summary is a line per scenario, a role's together: a pass with
+// checks says nothing more, anything else says why; roles with no tests follow
+// when the filter shows them.
+func TestMoleculeSummaryListsScenarios(t *testing.T) {
+	st := &playbook.PlaybookState{}
+	check := func() {
+		for _, l := range []string{playEv("Verify"), taskEv("t", "assert"), resultEv("v2_runner_on_ok", "t", "instance", `{"action":"ansible.builtin.assert"}`)} {
+			st.Apply(mustEvent(t, l))
+		}
+	}
+	st.Apply(scenarioEv("web", "default", "start", 5))
+	st.Apply(mustEvent(t, stageEv("verify")))
+	check()
+	st.Apply(scenarioEv("web", "default", "passed", 5))
+	st.Apply(scenarioEv("acme.tools", "vhs", "start", 5))
+	st.Apply(scenarioEv("acme.tools", "vhs", "passed", 5))
+	st.Apply(scenarioEv("web", "login", "start", 5))
+	st.Apply(scenarioEv("web", "login", "failed", 5))
+	st.Apply(playbook.RawEvent{Event: "tangsible_test_scenario", Role: "plain", Status: "notests", ScenarioTotal: 5})
+	rows := func(testsOnly bool) []string {
+		var out []string
+		for _, r := range moleculeSummaryRows(st, testsOnly) {
+			out = append(out, r.Text)
+		}
+		return out
+	}
+	text := strings.Join(rows(false), "\n")
+	for _, want := range []string{"web / default", "web / login", "acme.tools / vhs", "plain  no tests", "failed", "0 checks, no instance"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("summary lacks %q:\n%s", want, text)
+		}
+	}
+	// A role's scenarios are together although the other one started between.
+	if iDef, iLog, iVhs := strings.Index(text, "web / default"), strings.Index(text, "web / login"), strings.Index(text, "acme.tools / vhs"); !(iDef < iLog && iLog < iVhs) && !(iVhs < iDef && iDef < iLog) {
+		t.Errorf("web's scenarios are not together:\n%s", text)
+	}
+	if strings.Contains(strings.Join(rows(true), "\n"), "plain") {
+		t.Errorf("a role with no tests is only counted with the filter on")
+	}
+}

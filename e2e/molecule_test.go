@@ -286,7 +286,7 @@ func TestE2E_Molecule_AllRoles(t *testing.T) {
 		"✗ spikerole / idem  failed in idempotence",
 		"1 role with no tests",
 		"Showing only test results",
-		"spikerole  ✓",
+		"\n✓ spikerole / default\n",
 	} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("screen lacks %q:\n%s", want, screen)
@@ -304,7 +304,7 @@ func TestE2E_Molecule_AllRoles(t *testing.T) {
 	s.send("T")
 	s.waitFor("Filter: All", 5*time.Second)
 	s.send("End")
-	screen = s.waitFor("plain      no tests", 5*time.Second)
+	screen = s.waitFor("  plain  no tests", 5*time.Second)
 	if strings.Contains(screen, "Showing only test results") {
 		t.Errorf("the filter note stays with the filter off:\n%s", screen)
 	}

@@ -81,7 +81,7 @@ func TestPlainReporterAllRoles(t *testing.T) {
 		"web / idem\n  ✗ converge: work  i2: boom\n✗ web / idem  failed in converge",
 		"Summary\n=======",
 		"2 scenarios: 0 passed, 2 failed. 1 role with no tests.",
-		"web  ✗        ✗",
+		"\n✗ web / default  1 of 2 checks failed\n✗ web / idem     failed in converge\n\ni  : ok=1",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("report lacks %q:\n%s", want, got)

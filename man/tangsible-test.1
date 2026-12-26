@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-test" "1" "2026-12-25" "Tangsible" "Tangsible Manual"
+.TH "tangsible-test" "1" "2026-12-26" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -46,7 +46,7 @@ Without \fIrole\fR, in a directory that is not a role, \fBtest\fR runs every sce
 of every role in \fB.\&/roles\fR, one after the other.\& A failure does not stop the
 rest.\& The tree has a row per scenario with its stage and result, and under it
 the checks; a scenario without checks is marked \fI0 checks\fR.\& The
-summary is a table of roles by scenarios.\& A role without a \fBmolecule\fR directory
+summary is a line per scenario with its result.\& A role without a \fBmolecule\fR directory
 is listed as \fIno tests\fR once the test filter (\fBf\fR, \fBT\fR) is off; with it on, the
 summary only counts them.\& \fB-s\fR limits the run to that scenario.\&
 .PP

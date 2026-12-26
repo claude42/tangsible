@@ -80,10 +80,21 @@ func ScenarioNoInstance(sc *playbook.ScenarioNode) bool {
 
 // ScenarioNote is the words after a scenario's name: what it is doing, or how
 // it ended.
-func ScenarioNote(sc *playbook.ScenarioNode) string {
+func ScenarioNote(sc *playbook.ScenarioNode) string { return scenarioNote(sc, true) }
+
+// ScenarioSummaryNote is the note of a scenario in the end summary: what is
+// not a plain pass (a pass with checks has none), without the time.
+func ScenarioSummaryNote(sc *playbook.ScenarioNode) string {
+	if passed, failed := ScenarioChecks(sc); sc.Status == playbook.ScenarioPassed && passed+failed > 0 {
+		return ""
+	}
+	return scenarioNote(sc, false)
+}
+
+func scenarioNote(sc *playbook.ScenarioNode, withTime bool) string {
 	passed, failed := ScenarioChecks(sc)
 	took := ""
-	if d := sc.Duration(); d >= time.Second {
+	if d := sc.Duration(); withTime && d >= time.Second {
 		took = fmt.Sprintf("  %02d:%02d", int(d.Minutes()), int(d.Seconds())%60)
 	}
 	switch sc.Status {

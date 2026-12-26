@@ -117,8 +117,12 @@ itself: only that role).
   counter (`scenario 3 of 12`) with a progress bar like `run`'s. The scenario
   count is known up front; the time per scenario is not, so the bar counts
   scenarios, not tasks.
-- **Summary:** a table of roles by scenarios (pass, fail, `0 checks`,
-  `no tests`) with the time of each.
+- **Summary:** a line per scenario, a role's together, in the order they ran:
+  the mark, `role / scenario`, and a note only for what is no plain pass (where
+  it failed, `0 checks, no instance`, skipped), no time. Roles with no tests
+  follow as dim lines when the filter shows them. It was a table of roles by
+  scenarios until a collection with many scenarios and one row made it wide and
+  mostly empty.
 - **Skip:** a key skips the running scenario (stops it, then
   `molecule destroy` for it) and goes on with the next.
 - **Ctrl-C:** stops the run and cleans up: `molecule destroy` for the running

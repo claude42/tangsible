@@ -39,7 +39,7 @@ Without _role_, in a directory that is not a role, *test* runs every scenario
 of every role in *./roles*, one after the other. A failure does not stop the
 rest. The tree has a row per scenario with its stage and result, and under it
 the checks; a scenario without checks is marked _0 checks_. The
-summary is a table of roles by scenarios. A role without a *molecule* directory
+summary is a line per scenario with its result. A role without a *molecule* directory
 is listed as _no tests_ once the test filter (*f*, *T*) is off; with it on, the
 summary only counts them. *-s* limits the run to that scenario.
 

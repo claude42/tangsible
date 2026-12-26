@@ -170,9 +170,9 @@ func (s *liveSession) recapNarrativeText(elapsed time.Duration) string {
 }
 
 // moleculeMatrixRows is the end summary of a test over all roles: a line of
-// totals, then a table of roles by scenarios with the result of each.
+// totals, then a line per scenario with its result.
 func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.Row {
-	var roles, scenarios []string
+	var roles []string
 	seen := func(list []string, s string) bool {
 		for _, x := range list {
 			if x == s {
@@ -195,9 +195,6 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 	for _, sc := range state.Scenarios {
 		if !(testsOnly && !ran[sc.Role]) && !seen(roles, sc.Role) {
 			roles = append(roles, sc.Role)
-		}
-		if sc.Name != "" && !seen(scenarios, sc.Name) {
-			scenarios = append(scenarios, sc.Name)
 		}
 		cell[[2]string{sc.Role, sc.Name}] = sc
 		switch mark, _ := uikit.ScenarioMark(sc); {
@@ -235,34 +232,39 @@ func moleculeMatrixRows(state *playbook.PlaybookState, testsOnly bool) []uikit.R
 	}
 	add(tview.Escape(totals + "."))
 	add("")
-	roleW := 0
-	for _, r := range roles {
-		roleW = max(roleW, len([]rune(r)))
-	}
-	widths := make([]int, len(scenarios))
-	header := fmt.Sprintf("%-*s", roleW, "")
-	for i, sc := range scenarios {
-		widths[i] = len([]rune(sc))
-		header += "  " + fmt.Sprintf("%-*s", widths[i], sc)
-	}
-	if len(scenarios) > 0 {
-		add("[" + uikit.NothingReportedColor + "]" + tview.Escape(header) + "[-]")
-	}
+	// One line per scenario, a role's together, in the order they ran.
+	var listed []*playbook.ScenarioNode
 	for _, role := range roles {
-		line := fmt.Sprintf("%-*s", roleW, tview.Escape(role))
-		if sc := cell[[2]string{role, ""}]; sc != nil {
-			line += "  [" + uikit.NothingReportedColor + "]no tests[-]"
-		}
-		for i, name := range scenarios {
-			sc := cell[[2]string{role, name}]
-			if sc == nil {
-				line += "  " + fmt.Sprintf("%-*s", widths[i], "")
-				continue
+		for _, sc := range state.Scenarios {
+			if sc.Role == role && sc.Name != "" {
+				listed = append(listed, sc)
 			}
-			mark, color := uikit.ScenarioMark(sc)
-			line += fmt.Sprintf("  [%s]%s[-]%s", color, mark, fmt.Sprintf("%*s", widths[i]-1, ""))
+		}
+	}
+	nameW := 0
+	for _, sc := range listed {
+		nameW = max(nameW, len([]rune(uikit.ScenarioName(sc))))
+	}
+	for _, sc := range listed {
+		mark, color := uikit.ScenarioMark(sc)
+		noteColor := color
+		if sc.NothingToRun() {
+			mark, color, noteColor = " ", uikit.NothingReportedColor, uikit.NothingReportedColor
+		} else if mark == "✓" || mark == "–" {
+			noteColor = uikit.NothingReportedColor
+		}
+		name := uikit.ScenarioName(sc)
+		line := fmt.Sprintf("[%s]%s[-] %s", color, mark, tview.Escape(name))
+		if note := uikit.ScenarioSummaryNote(sc); note != "" {
+			line += strings.Repeat(" ", nameW-len([]rune(name))+2) + "[" + noteColor + "]" + tview.Escape(note) + "[-]"
 		}
 		add(line)
+	}
+	// Roles with nothing to test, when the filter shows them.
+	for _, role := range roles {
+		if sc := cell[[2]string{role, ""}]; sc != nil {
+			add("  [" + uikit.NothingReportedColor + "]" + tview.Escape(role) + "  no tests[-]")
+		}
 	}
 	if names := noInstanceNames(state); len(names) > 0 {
 		add("")
