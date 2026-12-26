@@ -4,26 +4,26 @@
 
 ### Added
 
-- `host`, `hosts` and `inventory` show the host's installed packages and services in two new tabs
-- `tangsible test` runs a role's Molecule test and shows the stages as a tree with the verify tasks, failures and a summary. When run from the project root it will run all available tests. Tests can be run in parallel. Output can be shown in the TUI, as plain text or in JUnit format.
+- `tangsible role` now shows the directory tree and all files of the selected role. Files can be edited. From the role view, the role can be linted, tests can be initiated and the role can be run on any host.
+- `tangsible test` provides a interface to Molecule test. Supports both interactive testing a single role as well as all testing all available scenarios in parallel in a single run. Works with tests for single roles as well as collections. Output can be shown in the TUI, as plain text or in JUnit format.
 - Pressing `:` in a screen now opens a command line to switch to another verb, taking the options along, and `:q` quits
-- Most verbs can now be started in a project's subdirectory and will correctly determine the project root, playbook, inventory or config files, depending on the verb, on the current role (`role`, `test`) or directory (`lint`)
-- `tangsible role` now shows the directory tree and all files of the selected role. Files can be edited. From the role view, the role can be linted, tested and run.
 - The console output view can now save its output to a file
-- `tangsible requirements` adds the collections that the roles and playbooks of a project use to a `requirements.yml`
+- `tangsible requirements` adds the collections that the roles and playbooks of a project use to a `requirements.yml` (or `galaxy.yml` in case of a collection).
 - `tangsible run` and `tangsible rerun` print the playbook output instead of showing the TUI with `--plain`, or when stdout is not a terminal. The run can still be revisited later on with `tangsible revisit`
+- `host`, `hosts` and `inventory` show the host's installed packages and services in two new tabs
 
 ### Changed
 
+- Most verbs can now be started in a project's subdirectory and will correctly determine the project root, playbook, inventory or config files, depending on the verb, on the current role (`role`, `test`) or directory (`lint`)
 - `tangsible revisit`: Vaulted values are now masked in saved runs and their exports
 - `tangsible revisit` now stops with an error on options it does not use, such as `-i`
 - `tangsible role` now exits with an error when the role is not found
 - `tangsible lint`, `tangsible inventory` and `tangsible role` tree views now look the same
+- `tangsible lint` now reports its status to herdr and sends the finished notification
+- `tangsible lint` no longer reports an error when a fix removes every finding of a file
 - Tabs that are too wide for the screen now scroll
 - The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
-- `tangsible lint` now reports its status to herdr and sends the finished notification
-- `tangsible lint` no longer reports an error when a fix removes every finding of a file
 - Shell completion of role names, tags and hosts now works from any directory in a project
 
 ## [0.7.0] - 2026-12-13
