@@ -1,6 +1,7 @@
 package vaultfile
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"os/exec"
@@ -557,9 +558,13 @@ func TestReassemble_RealAnsibleVaultCanReadReencryptedValue(t *testing.T) {
 	}
 
 	cmd := exec.Command(binary, "decrypt", vaultFile, "--vault-password-file", passwordFile, "--output", "-")
-	out, err := cmd.CombinedOutput()
+	// Stdout only: a Python warning of the host's ansible (cryptography's
+	// deprecation notices) goes to stderr and is no part of the value.
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("ansible-vault decrypt failed: %v\noutput:\n%s", err, out)
+		t.Fatalf("ansible-vault decrypt failed: %v\nstderr:\n%s", err, stderr.String())
 	}
 	if got := string(out); got != "verified via the real ansible-vault binary" {
 		t.Errorf("ansible-vault decrypted our re-encrypted value to %q, want the edited plaintext", got)

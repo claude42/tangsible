@@ -303,7 +303,10 @@ func TestE2E_Run_CaptureKeepsVaultedValuesOutOfTheSavedRun(t *testing.T) {
 		if strings.Contains(string(data), "sekrit-token-value") {
 			t.Errorf("%s holds the vaulted value", filepath.Base(f))
 		}
-		if strings.HasSuffix(f, ".jsonl") && strings.Contains(string(data), "<vaulted>") {
+		// ansible-core 2.22 redacts a vaulted value in a task's result itself
+		// ($REDACTED$): the secret never reaches the stream, so there is nothing
+		// for tangsible's mask to replace.
+		if strings.HasSuffix(f, ".jsonl") && (strings.Contains(string(data), "<vaulted>") || strings.Contains(string(data), "$REDACTED$")) {
 			sawPlaceholder = true
 		}
 	}
