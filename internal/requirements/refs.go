@@ -29,7 +29,7 @@ import (
 // belongs to one.
 type Ref struct {
 	Collection string
-	// Label says what names it ("collections: keyword", "role x.y.z").
+	// Label says what names it ("role x.y.z", "galaxy.yml dependencies").
 	Label string
 	// Loc is "path:line".
 	Loc string
@@ -56,10 +56,10 @@ func roleCollection(name string) (string, bool) {
 	return parts[0] + "." + parts[1], true
 }
 
-// ScanRefs finds the collections one YAML file names outright: a collections:
-// list (a play's, a block's, a task's or a role's meta/main.yml), a role
-// named fully qualified (roles:, include_role, import_role, meta
-// dependencies), and the dependencies of a galaxy.yml. path decides whether
+// ScanRefs finds the collections one YAML file names outright: a role named
+// fully qualified (roles:, include_role, import_role, meta dependencies) and
+// the dependencies of a galaxy.yml. A collections: list is not one: it only
+// says where short names are searched, not that anything uses the collection. path decides whether
 // the file is a role's meta/main.yml or a galaxy.yml; shown is how locations
 // read. Names with Jinja in them are skipped.
 func ScanRefs(path, shown string, data []byte) []Ref {
@@ -126,12 +126,6 @@ func (s *refScanner) visit(n *yaml.Node) {
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			key, val := n.Content[i], n.Content[i+1]
 			switch name := key.Value; {
-			case name == "collections" && val.Kind == yaml.SequenceNode:
-				for _, c := range val.Content {
-					if c.Kind == yaml.ScalarNode && collectionName.MatchString(strings.TrimSpace(c.Value)) {
-						s.add(strings.TrimSpace(c.Value), "collections: keyword", c)
-					}
-				}
 			case name == "roles" && val.Kind == yaml.SequenceNode:
 				for _, c := range val.Content {
 					s.role(c)

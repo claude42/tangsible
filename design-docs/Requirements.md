@@ -29,10 +29,13 @@ The scan is `ee init`'s (`eeinit.ScanDir`, a directory version of
 variables and inventory files name (`eeinit.ConfigNeeded`). On top of that
 `ScanRefs` reads what a file names outright:
 
-- `collections:` lists (play, block, task, role `meta/main.yml`);
 - roles with a fully qualified name (`roles:`, `include_role`, `import_role`,
   `meta` dependencies);
 - `dependencies:` of a `galaxy.yml`.
+
+A `collections:` list is not a source: it only says where short names are
+searched, not that anything uses the collection, so a stale entry would put an
+unused collection into the file. (An earlier version counted it.)
 
 A role's own `requirements.yml` (anywhere below the directory) is a source too.
 A plain entry (a name, maybe a version) counts and keeps its version. An entry

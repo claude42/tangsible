@@ -367,7 +367,7 @@ To run it in an execution environment instead, for a newer `ansible-lint` or the
 tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [<directory>]
 ```
 
-Scans the roles, playbooks and templates of the project, or of the directory you name, and adds the collections they need to `requirements.yml`. A collection counts when a module, lookup or filter of it is used, or when a file lists it under `collections:`, names one of its roles or lists it in a role's own `requirements.yml`. No screen is shown.
+Scans the roles, playbooks and templates of the project, or of the directory you name, and adds the collections they need to `requirements.yml`. A collection counts when a module, lookup or filter of it is used, or when a file names one of its roles or lists it in a role's own `requirements.yml`. No screen is shown.
 
 In a collection (a directory with a `galaxy.yml`) the collections go into its `dependencies` instead; `molecule`, `tests` and `.github` are not scanned then. `-o requirements.yml` writes a requirements file there and scans everything.
 

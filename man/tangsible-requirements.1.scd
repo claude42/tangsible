@@ -27,7 +27,6 @@ the collection is taken from Galaxy, and an entry named by a URL is left out.
 A collection counts as needed when a file:
 
 - uses one of its modules, lookups or filters, or a plugin that *ansible.cfg*, a variable or an inventory file names;
-- lists it under *collections:*, in a play, a task or a role's *meta/main.yml*;
 - uses a role of it by its full name (*roles:*, *include_role*, *import_role*, a role dependency);
 - lists it in a *requirements.yml* of a role, or in the *dependencies* of a *galaxy.yml*.
 

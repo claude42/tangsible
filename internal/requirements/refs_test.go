@@ -40,7 +40,6 @@ func TestScanRefsPlaybook(t *testing.T) {
 		"ansible.posix|role ansible.posix.firewall_role|site.yml:9",
 		"community.crypto|role community.crypto.acme|site.yml:12",
 		"community.docker|role community.docker.registry|site.yml:7",
-		"community.general|collections: keyword|site.yml:3",
 		"ns.coll|role ns.coll.thing|site.yml:17",
 	}
 	if fmt.Sprint(got) != fmt.Sprint(exp) {
@@ -69,14 +68,13 @@ dependencies:
 	got := refNames(ScanRefs("/r/roles/web/meta/main.yml", "meta/main.yml", []byte(src)))
 	exp := []string{
 		"community.docker|role community.docker.base|meta/main.yml:6",
-		"community.general|collections: keyword|meta/main.yml:4",
 		"ns.coll|role ns.coll.other|meta/main.yml:8",
 	}
 	if fmt.Sprint(got) != fmt.Sprint(exp) {
 		t.Errorf("got\n%s\nwant\n%s", join(got), join(exp))
 	}
 	// Outside meta/, dependencies: means nothing.
-	if got := ScanRefs("/r/other/main.yml", "main.yml", []byte(src)); len(got) != 1 {
+	if got := ScanRefs("/r/other/main.yml", "main.yml", []byte(src)); len(got) != 0 {
 		t.Errorf("dependencies outside meta/ read: %v", refNames(got))
 	}
 }

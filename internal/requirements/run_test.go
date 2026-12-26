@@ -77,7 +77,6 @@ func TestRunWritesNewFile(t *testing.T) {
 	}
 	text := string(data)
 	for _, want := range []string{
-		"- name: ansible.posix  # collections: keyword in roles/web/meta/main.yml:2",
 		"- name: community.crypto  # requirements file in roles/web/requirements.yml\n    version: '>=2.0.0'",
 		"- name: community.docker  # role community.docker.base in roles/web/meta/main.yml:4",
 		"- name: community.general  # community.general.ini_file in roles/web/tasks/main.yml:2 (+1 more)",
@@ -93,7 +92,7 @@ func TestRunWritesNewFile(t *testing.T) {
 			t.Errorf("%s must not be listed:\n%s", not, text)
 		}
 	}
-	if !strings.HasPrefix(out, "Added 7 collections to the new requirements.yml: ") {
+	if !strings.HasPrefix(out, "Added 6 collections to the new requirements.yml: ") {
 		t.Errorf("summary: %s", out)
 	}
 	if strings.Contains(out, "not copied") {
@@ -252,7 +251,6 @@ func TestRunCollectionWritesGalaxyYml(t *testing.T) {
 			}
 			data, _ := os.ReadFile(filepath.Join(root, "galaxy.yml"))
 			want := "namespace: me\nname: mine\nversion: 1.0.0\ndependencies:\n" +
-				"  ansible.posix: \"*\"  # collections: keyword in roles/web/meta/main.yml:2\n" +
 				"  community.general: \"*\"  # community.general.ini_file in roles/web/tasks/main.yml:1\n" +
 				"  community.hashi_vault: \"*\"  # requirements file in roles/web/requirements.yml\n" +
 				"tags: []\n"
@@ -264,13 +262,13 @@ func TestRunCollectionWritesGalaxyYml(t *testing.T) {
 					t.Errorf("%s must not be a dependency:\n%s", not, data)
 				}
 			}
-			if !strings.Contains(string(data), "community.hashi_vault: \"*\"") || !strings.Contains(string(data), "ansible.posix: \"*\"") {
+			if !strings.Contains(string(data), "community.hashi_vault: \"*\"") {
 				t.Errorf("got\n%s", data)
 			}
 			if _, err := os.Stat(filepath.Join(root, "requirements.yml")); err == nil {
 				t.Error("a requirements.yml was written")
 			}
-			for _, w := range []string{"galaxy.yml: ansible.posix, community.general, community.hashi_vault", "these are taken from Galaxy: community.hashi_vault", "left out: https://example.com/x.git"} {
+			for _, w := range []string{"galaxy.yml: community.general, community.hashi_vault", "these are taken from Galaxy: community.hashi_vault", "left out: https://example.com/x.git"} {
 				if !strings.Contains(out, w) {
 					t.Errorf("summary lacks %q:\n%s", w, out)
 				}

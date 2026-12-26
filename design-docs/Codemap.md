@@ -348,7 +348,7 @@ roles, shared with the task index's role walk).
 collections a project needs to a `requirements.yml`. Uses `eeinit`'s scan.
 
 - **args.go** - `Options`, `ParseArgs`, `Usage`.
-- **refs.go** - `ScanRefs` (what a file names outright: `collections:`,
+- **refs.go** - `ScanRefs` (what a file names outright:
   fully qualified roles, role `meta`, `galaxy.yml` dependencies),
   `DeclaredCollections` (a role's own requirements file).
 - **merge.go** - `Merge`: the additive, textual merge into an existing file.
