@@ -123,7 +123,7 @@ func Suggest(prev Command, to config.Verb) []string {
 	case to == config.VerbTest:
 		// Only a role carries over (the one typed, as for role), and the
 		// scenario the step dialog was last used with.
-		if prev.Verb == config.VerbRole && len(pos) > 0 {
+		if prev.Verb == config.VerbRole && len(pos) > 0 && prev.TestRoot == "" {
 			out = append(out, pos[0])
 		}
 		if prev.Scenario != "" {

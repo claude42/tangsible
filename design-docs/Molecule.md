@@ -93,7 +93,9 @@ itself: only that role).
   like the role is filled in), `T` says to use `t`, and `c` and the question on
   leaving list the instances of all the collection's scenarios, since a scenario is
   not tied to a role. A role that has its own `molecule/` keeps the normal ways, in
-  a collection too. Not covered: `:` to `test` still suggests the role.
+  a collection too. `:test` from such a role view suggests `-s <scenario>` with no
+  role, completes the collection's scenarios after `-s`, and starts in the
+  collection's root (`Command.TestRoot`, `Command.Dir`).
 - **Scenarios:** run one after the other. A failure never stops the rest; a
   `--fail-fast` option may come later.
 - **Tree:** role, scenario, then only the tasks of `verify.yml`. Stages are not nodes. A

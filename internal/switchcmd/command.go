@@ -38,6 +38,12 @@ type Command struct {
 	// Scenario is the Molecule scenario the screen last worked on (the role
 	// view's step dialog): not an argument, only what "test" is suggested with.
 	Scenario string
+	// TestRoot is the root of the collection whose scenarios are this screen's
+	// tests (the role view of a role with no molecule/ of its own): "test" is
+	// then suggested without the role, and starts in that directory.
+	TestRoot string
+	// Dir is the directory the new process starts in; "" is the current one.
+	Dir string
 }
 
 // Line is the command as the user would type it after "tangsible ".

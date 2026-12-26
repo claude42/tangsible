@@ -87,6 +87,9 @@ func (s *liveSession) switchPrev() switchcmd.Command {
 	c := switchcmd.Command{Verb: start.Verb, Args: args, Here: start.Here}
 	if s.role.present {
 		c.Scenario = s.role.testScenario // what the step dialog last ran: "test" is offered with it
+		if h, ok := roleTestsOf(s.role.dir); ok && h.collection {
+			c.TestRoot = h.dir // its tests are the collection's scenarios, not the role's
+		}
 	}
 	return c
 }
@@ -161,6 +164,12 @@ func (s *liveSession) runSwitch(line string) error {
 	c, err := switchcmd.Check(line)
 	if err != nil {
 		return err
+	}
+	if c.Verb == config.VerbTest && s.role.present {
+		// A test of the collection's scenarios is started in its root.
+		if h, ok := roleTestsOf(s.role.dir); ok && h.collection {
+			c.Dir = h.dir
+		}
 	}
 	if s.role.present && s.role.active {
 		// Leaving the role view with instances running asks, whether for

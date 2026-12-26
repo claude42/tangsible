@@ -245,6 +245,13 @@ func (e *Engine) completeWords(line string, verb config.Verb, rest string) Resul
 	case verb == config.VerbTest && (prevWord == "-s" || prevWord == "--scenario-name"):
 		if roles := testPositionals(before); len(roles) == 1 && e.d.Scenarios != nil {
 			cands = withPrefix(cur, e.d.Scenarios(roles[0]))
+		} else if len(roles) == 0 {
+			// No role: the scenarios of the collection the screen is in.
+			root := e.Prev.TestRoot
+			if root == "" {
+				root, _ = os.Getwd()
+			}
+			cands = withPrefix(cur, molecule.CollectionScenarios(root))
 		}
 	case verb == config.VerbTest && prevWord == "--step":
 		cands = withPrefix(cur, molecule.Steps)

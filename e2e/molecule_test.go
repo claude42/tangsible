@@ -1129,6 +1129,14 @@ func TestE2E_Molecule_RoleViewOfACollection(t *testing.T) {
 	if err := os.Rename(filepath.Join(project, "roles", "spikerole"), filepath.Join(project, "roles", "ext")); err != nil {
 		t.Fatal(err)
 	}
+	conv := filepath.Join(project, "extensions", "molecule", "ext", "converge.yml")
+	text, err := os.ReadFile(conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(conv, []byte(strings.ReplaceAll(string(text), "acme.tools.spikerole", "acme.tools.ext")), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	destroy := func() {
 		cmd := exec.Command("molecule", "destroy", "-s", "ext")
 		cmd.Dir = project
@@ -1164,5 +1172,18 @@ func TestE2E_Molecule_RoleViewOfACollection(t *testing.T) {
 	s.waitFor("c: connect", 30*time.Second)
 	s.send("q")
 	s.waitFor("Quit with instances running", 30*time.Second)
+	s.send("Escape") // cancel
+	s.waitForAbsence("Quit with instances running", 10*time.Second)
+	time.Sleep(500 * time.Millisecond) // else tcell reads Escape + : as Alt-:
+
+	// :test offers the scenario without the role (it is named like it, so a
+	// role in the suggestion would show), and starts in the collection's root.
+	s.send(":")
+	s.send("test")
+	if p := s.waitFor(":test ", 5*time.Second); strings.Contains(p, ":test ext") || !strings.Contains(p, "-s ext") {
+		t.Errorf("the suggestion should be -s ext without the role:\n%s", p)
+	}
+	s.send("Tab", "Enter")
+	s.waitFor("Test completed successfully", 240*time.Second)
 	s.send("q")
 }

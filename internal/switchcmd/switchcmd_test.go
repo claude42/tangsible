@@ -18,6 +18,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -351,6 +352,42 @@ func TestSuggestTest(t *testing.T) {
 	}
 	if got := Join(Suggest(prev, config.VerbRun)); strings.Contains(got, "ubuntu") {
 		t.Errorf("the scenario went to run: %q", got)
+	}
+	// A role whose tests are the collection's scenarios: no role to name.
+	coll := cmd("role vhs")
+	coll.Scenario, coll.TestRoot = "vhs", "/c"
+	if got := Join(Suggest(coll, config.VerbTest)); got != "-s vhs" {
+		t.Errorf("collection role -> test = %q, want %q", got, "-s vhs")
+	}
+	if got := Join(Suggest(coll, config.VerbRole)); got != "vhs" {
+		t.Errorf("collection role -> role = %q", got)
+	}
+}
+
+// With no role named, -s completes the scenarios of the collection the screen
+// is in.
+func TestCompleteScenarioOfACollection(t *testing.T) {
+	root := t.TempDir()
+	for _, sc := range []string{"vhs", "motd"} {
+		dir := filepath.Join(root, "extensions", "molecule", sc)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "molecule.yml"), []byte("---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "galaxy.yml"), []byte("namespace: a\nname: b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev := cmd("role vhs")
+	prev.TestRoot = root
+	e := NewEngine(prev, Deps{})
+	if got := e.Complete("test -s v"); got.Ghost != "hs" {
+		t.Errorf("Complete(v) = %+v, want the ghost of vhs", got)
+	}
+	if got := strings.Join(e.Complete("test -s ").Items, "|"); got != "test -s motd|test -s vhs" {
+		t.Errorf("Complete() = %q", got)
 	}
 }
 

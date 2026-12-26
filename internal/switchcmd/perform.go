@@ -76,6 +76,12 @@ func Perform(c Command) error {
 		return fmt.Errorf("tangsible itself is gone (%s)", exe)
 	}
 	runCleanups()
+	if c.Dir != "" {
+		if err := os.Chdir(c.Dir); err != nil {
+			return fmt.Errorf("cannot change to %s: %v", c.Dir, err)
+		}
+		os.Setenv("PWD", c.Dir)
+	}
 	argv := append([]string{exe}, c.Argv()...)
 	return syscall.Exec(exe, argv, os.Environ())
 }
