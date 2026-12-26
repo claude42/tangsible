@@ -135,7 +135,9 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	plan := sessionPlan{
 		displayName:  name,
 		sourceRoot:   roleDir,
-		moleculeArgs: molArgs,
+		// Never nil, also for a test without options: nil is how main.go tells
+		// that this is no test (its history key, no re-run).
+		moleculeArgs: append([]string{}, molArgs...),
 		originalArgs: config.ParsePassthroughArgs(a.Rest),
 	}
 	if abs, err := filepath.Abs(roleDir); err == nil {

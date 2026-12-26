@@ -278,6 +278,9 @@ func TestE2E_Molecule_AllRoles(t *testing.T) {
 	s.waitFor("Test ", 240*time.Second)
 	s.send("End")
 	screen := s.waitFor("2 scenarios: 1 passed, 1 failed", 240*time.Second)
+	if strings.Contains(screen, "r: re-run") {
+		t.Errorf("a test over all roles offers a re-run:\n%s", screen)
+	}
 	for _, want := range []string{
 		"✓ spikerole / default  3 checks",
 		"✗ spikerole / idem  failed in idempotence",
