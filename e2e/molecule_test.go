@@ -1152,7 +1152,7 @@ func TestE2E_Molecule_RoleViewOfACollection(t *testing.T) {
 		t.Errorf("the bar offers T:\n%s", bar)
 	}
 	s.send("T")
-	s.waitFor("use t", 5*time.Second)
+	s.waitFor("press t and pick a scenario", 5*time.Second)
 	time.Sleep(500 * time.Millisecond)
 
 	// The dialog has the scenario filled in; create the instance.

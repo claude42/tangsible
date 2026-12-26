@@ -691,7 +691,7 @@ func (s *liveSession) handleRoleViewKey(event *tcell.EventKey) *tcell.EventKey {
 		return nil
 	case rune_ == 'T':
 		if h, ok := roleTestsOf(r.dir); ok && h.collection {
-			r.notice = "T tests the role's own scenarios; this role's are the collection's: use t"
+			r.notice = "This role has no tests of its own: press t and pick a scenario of the collection"
 			s.roleRefresh()
 			return nil
 		}
