@@ -548,6 +548,19 @@ at the same time: both passed, 32 s for both against 31 s for one.
   the same stress that failed 12 of 45 times with 5.4.2 (trixie). The fix was
   not identified. The lock can go once podman versions with the race no longer
   matter.
+- **Collection install.** In a collection, Molecule's prerun runs
+  `ansible-galaxy collection install -vvv --force <the collection>` at the start
+  of every scenario, into `~/.ansible/collections`, which all scenarios share.
+  Two of them at the same moment delete each other's files and one dies with
+  "Unexpected Exception, this is probably a bug" (a `FileNotFoundError` in
+  `shutil.rmtree`); the scenario then fails in `molecule` before any stage.
+  Reproduced with three scenarios of a two-line collection at `-j3`: two of
+  three runs failed, none of five after the fix. A second wrapper
+  (`internal/molecule/ansible-galaxy.sh`, first on `PATH` beside
+  `ansible-playbook`) takes a lock file (`EnvGalaxyLock`, `galaxy.lock`) around
+  `collection install` only, so the installs take turns; every other call runs as
+  it is. Not covered: a scenario in the middle of a stage while another one
+  reinstalls the collection under it (the files are gone for an instant).
 - **inotify instances.** A second, different cause of spurious failures at
   `-j5`: rootless containers share their user's `fs.inotify.max_user_instances`
   (128 by default), and one systemd container takes 7 of them (measured with

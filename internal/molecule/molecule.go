@@ -32,6 +32,9 @@ import (
 //go:embed ansible-playbook.sh
 var wrapperScript []byte
 
+//go:embed ansible-galaxy.sh
+var galaxyScript []byte
+
 // Names of the environment variables the wrapper reads.
 const (
 	EnvRealAnsible = "TANGSIBLE_MOLECULE_ANSIBLE_PLAYBOOK"
@@ -44,12 +47,18 @@ const (
 	// EnvCreateLock names the lock file that lets one scenario at a time run
 	// its create stage, set when scenarios run side by side.
 	EnvCreateLock = "TANGSIBLE_TEST_CREATE_LOCK"
+	// EnvGalaxyLock names the lock file that lets one scenario at a time
+	// install the collection it is in (Molecule's prerun), likewise.
+	EnvGalaxyLock = "TANGSIBLE_TEST_GALAXY_LOCK"
 )
 
 // WriteWrapper writes the wrapper into dir under the name Molecule looks up
 // on PATH, and the podman settings of a test next to it (ContainersEnv).
 func WriteWrapper(dir string) error {
 	if err := os.WriteFile(filepath.Join(dir, containersConfName), []byte(containersConf), 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ansible-galaxy"), galaxyScript, 0o700); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "ansible-playbook"), wrapperScript, 0o700)

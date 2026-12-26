@@ -298,3 +298,56 @@ func TestWrapperRunsOneCreateAtATime(t *testing.T) {
 		t.Fatalf("the two creates overlapped: %q", got)
 	}
 }
+
+// Collection installs of scenarios that run side by side take turns, others
+// run as they are.
+func TestGalaxyWrapperLocksOnlyCollectionInstalls(t *testing.T) {
+	if _, err := exec.LookPath("flock"); err != nil {
+		t.Skip("no flock")
+	}
+	dir := t.TempDir()
+	if err := WriteWrapper(dir); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	slow := "#!/bin/sh\necho start \"$@\" >> \"$FAKE_LOG\"\nsleep 0.5\necho end \"$@\" >> \"$FAKE_LOG\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "ansible-galaxy"), []byte(slow), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(dir, "log")
+	run := func(args ...string) *exec.Cmd {
+		cmd := exec.Command(filepath.Join(dir, "ansible-galaxy"), args...)
+		cmd.Env = []string{"PATH=" + dir + ":" + bin + ":/usr/bin:/bin", "FAKE_LOG=" + log,
+			EnvGalaxyLock + "=" + filepath.Join(dir, "galaxy.lock")}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		return cmd
+	}
+	wait := func(cmds ...*exec.Cmd) {
+		for _, c := range cmds {
+			if err := c.Wait(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	read := func() []string {
+		b, _ := os.ReadFile(log)
+		return strings.Split(strings.TrimSpace(string(b)), "\n")
+	}
+	wait(run("collection", "install", "--force", "a"), run("collection", "install", "--force", "b"))
+	got := read()
+	// start, end, start, end: never two starts in a row.
+	if len(got) != 4 || !strings.HasPrefix(got[0], "start") || !strings.HasPrefix(got[1], "end") || !strings.HasPrefix(got[2], "start") {
+		t.Errorf("the installs overlapped: %q", got)
+	}
+	os.Remove(log)
+	wait(run("--version"), run("role", "list"))
+	got = read()
+	if len(got) != 4 || !strings.HasPrefix(got[1], "start") {
+		t.Errorf("other calls should run side by side: %q", got)
+	}
+}
