@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 
 	"code.aw.net/claude/tangsible/internal/ansibledoc"
 	"code.aw.net/claude/tangsible/internal/debugverb"
@@ -59,7 +60,35 @@ func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, res
 			names, contents = append(names, "Variables"), append(contents, text)
 		}
 	}
+	if text, ok := s.consoleTab(task, host); ok && len(names) > 0 && names[len(names)-1] == "Details" {
+		at := len(names) - 1 // before Details, which stays last
+		names = append(names[:at], append([]string{"Console"}, names[at:]...)...)
+		contents = append(contents[:at], append([]string{text}, contents[at:]...)...)
+	}
 	s.setOutputTabsWithItems(names, contents, item >= 0)
+}
+
+// consoleTab is the Console tab (design-docs/OutputPerTask.md): what the
+// user's own stdout callback printed for this task, as the `o` view shows
+// it. Absent when the log has no marks (an old run, a callback that prints
+// only at the end) or nothing was printed for the task.
+func (s *liveSession) consoleTab(task *playbook.TaskNode, host string) (string, bool) {
+	log := s.outLog.Load()
+	if log == nil {
+		return "", false
+	}
+	lines, _ := log.TaskLines(task.IDs, host)
+	if len(lines) == 0 {
+		return "", false
+	}
+	var b strings.Builder
+	for i, line := range lines {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(stdoutLineText(line, s.useColor))
+	}
+	return b.String(), true
 }
 
 // setOutputTabs replaces the drill-down's tabs by one text view per entry.

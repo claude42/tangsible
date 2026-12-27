@@ -526,6 +526,56 @@ class MessageTests(Base):
                 self.assertFalse(e["message"].startswith("Deprecation warnings can"))
 
 
+class OutputMarkTests(Base):
+    # design-docs/OutputPerTask.md: with TANGSIBLE_OUTPUT_MARKS the plugin
+    # ends the console output of each event with a mark naming its task, so
+    # the text before a mark is what the stdout callback printed for it.
+    PLAY = """
+        - hosts: all
+          gather_facts: false
+          tasks:
+            - name: first
+              debug: msg=hello-one
+            - name: second
+              debug: msg=hello-two
+              loop: [a, b]
+    """
+    MARK = re.compile("\x1b\\]7770;tangsible;(.);([^;]*);([^;]*)\x07")
+
+    def segments(self):
+        out, pos, segs = self.proc.stdout, 0, []
+        for m in self.MARK.finditer(out):
+            segs.append((m.group(1), m.group(2), m.group(3), out[pos:m.start()]))
+            pos = m.end()
+        return segs
+
+    def test_text_is_marked_with_the_task_that_printed_it(self):
+        events = self.events(self.PLAY, env={"TANGSIBLE_OUTPUT_MARKS": "1"})
+        ids = {e["task"]["name"]: e["task"]["id"]
+               for e in self.of(events, "playbook_on_task_start")}
+        segs = self.segments()
+        for name, needles in (("first", ["TASK [first]", "hello-one"]),
+                              ("second", ["TASK [second]", "(item=a)", "(item=b)"])):
+            text = "".join(t for kind, ident, _, t in segs
+                           if kind == "t" and ident == ids[name])
+            for needle in needles:
+                self.assertIn(needle, text, name)
+        # Nothing of one task under the other's id.
+        other = "".join(t for kind, ident, _, t in segs
+                        if kind == "t" and ident == ids["first"])
+        self.assertNotIn("hello-two", other)
+
+    def test_no_marks_unless_asked(self):
+        self.events(self.PLAY)
+        self.assertNotIn("\x1b]7770", self.proc.stdout)
+        self.assertNotIn("\x1b]7770", self.proc.stderr)
+
+    def test_no_deprecation_notice_about_the_plugin(self):
+        events = self.events(self.PLAY, everything=True,
+                             env={"TANGSIBLE_OUTPUT_MARKS": "1"})
+        self.assertFalse([e for e in events if e["_event"] == "tangsible_message"])
+
+
 class StrategyTests(Base):
     def setUp(self):
         super().setUp()

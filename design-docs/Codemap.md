@@ -613,6 +613,8 @@ run/rerun/role session and by revisit's own rerun.
 - **outputlog.go** - `OutputLog`: one generation's console output
   (the user's stdout callback merged with stderr) for the `o` view,
   plus `StripANSI`/`SplitANSI`.
+- **mark.go** - the plugin's output marks: stripped from the console
+  stream, each line gets its task/host (`TaskLines`); `OutputPerTask.md`.
 - **generation.go** - `RunOneGeneration`/`NewRequestRerun`: draining
   one generation to completion and starting a fresh one on request.
 - **callbackplugin.go** - `ResolveCallbackPluginDir`: `$TANGSIBLE_CALLBACK_DIR`

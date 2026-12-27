@@ -52,6 +52,10 @@ func (o Outcome) String() string {
 
 type TaskNode struct {
 	Name string
+	// IDs are the ansible task ids this node answers to: one, or one per
+	// host for a dynamic include under strategy: free. They tie console
+	// output marked with a task id (runner.OutputLog.TaskLines) to the node.
+	IDs []string
 	// Stage is the Molecule stage of the play the task belongs to (see
 	// PlayNode.Stage); empty outside "tangsible test".
 	Stage string
@@ -583,6 +587,7 @@ func (s *PlaybookState) resolveTask(ev RawEvent, host string) *TaskNode {
 				if s.tasksByID == nil {
 					s.tasksByID = map[string]*TaskNode{}
 				}
+				t.IDs = append(t.IDs, ev.Task.ID)
 				s.tasksByID[ev.Task.ID] = t // alias this host's own id too, so its later events for this task hit the id-only fast path above directly
 				return t
 			}
@@ -590,6 +595,7 @@ func (s *PlaybookState) resolveTask(ev RawEvent, host string) *TaskNode {
 	}
 	t := &TaskNode{
 		Name:      ev.Task.Name,
+		IDs:       []string{ev.Task.ID},
 		Stage:     s.currentPlay.Stage,
 		Path:      ev.Task.Path,
 		IsHandler: ev.Task.IsHandler,
