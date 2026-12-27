@@ -123,6 +123,26 @@ list) or plain (a scalar); the screen shows it masked, `y` copies it unmasked.
   such condition. `switchcmd.Check` gets a "running" reason next to its other
   refusals; completion offers the verbs only when they are allowed.
 
+## As built
+
+- `internal/jinjaeval` holds what both routes share and the fresh-play route
+  (`Run`); `session/eval.go` the snapshot route. `uikit.EvalPopup` is the box,
+  used by the live session and, through `switchline.Config.Eval`, by `host`,
+  `hosts`, `inventory` and `template`; `jinjaeval.ForScreen` builds that hook.
+- The fresh play runs two tasks: `template` (decrypted value) and `debug` of the
+  same expression. Wherever `debug` shows `$REDACTED$` the screen shows
+  `<vaulted>`; a string, list or dict only partly redacted is masked whole.
+  The snapshot route masks with the snapshot's secrets instead.
+- Limit: ansible's redaction does not follow a vaulted value through a filter
+  (`db_password | upper`). The fresh-play route shows that in clear; the snapshot
+  route masks it (its masker ignores case).
+- Facts: the user's fact cache if `ansible-inventory --host` shows facts, else
+  a private `jsonfile` cache in the user cache directory (`tangsible/eval-facts`).
+  Only an expression that mentions `ansible_` or `facts` gathers. Typing `eval `
+  starts that gather in the background (`Prefetch`, once per host).
+- Not covered by tests against other ansible-core lines than 2.22.1, nor in an
+  EE; the role view's variables are untested live.
+
 ## Not decided
 
 - A standalone `tangsible eval` verb.

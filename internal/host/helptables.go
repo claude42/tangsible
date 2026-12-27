@@ -37,6 +37,7 @@ var hostsListHelp = uikit.HelpScreen{
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},
 			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
+			{Keys: ":eval <expression>", Desc: "Evaluate a Jinja expression for the host shown with ansible; the result pops up (y copies it, Esc closes)"},
 			{Keys: "q / Ctrl-C", Desc: "Quit"},
 		}},
 		{Title: "Mouse", Entries: []uikit.HelpEntry{
@@ -78,6 +79,7 @@ var inventoryTreeHelp = uikit.HelpScreen{
 		{Title: "General", Entries: []uikit.HelpEntry{
 			{Keys: "? / F1", Desc: "This help"},
 			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
+			{Keys: ":eval <expression>", Desc: "Evaluate a Jinja expression for the host shown with ansible; the result pops up (y copies it, Esc closes)"},
 			{Keys: "q / Ctrl-C", Desc: "Quit"},
 		}},
 		{Title: "Mouse", Entries: []uikit.HelpEntry{
@@ -164,6 +166,7 @@ var hostDetailHelp = uikit.HelpScreen{
 			{Keys: "Esc / q", Desc: "Back to the list of hosts (when no search is active)", ID: hostDetailIDBack},
 			{Keys: "Ctrl-C", Desc: "Quit", ID: hostDetailIDQuitFromList},
 			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
+			{Keys: ":eval <expression>", Desc: "Evaluate a Jinja expression for the host shown with ansible; the result pops up (y copies it, Esc closes)"},
 			{Keys: "q / Ctrl-C", Desc: "Quit", ID: hostDetailIDQuitStandalone},
 		}},
 		{Title: "Mouse", Entries: []uikit.HelpEntry{

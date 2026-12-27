@@ -19,6 +19,7 @@ import (
 	"os"
 	"sync/atomic"
 
+	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/switchline"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -251,10 +252,23 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		}()
 	}
 
+	evalHost := func() string {
+		if md.Viewing() {
+			return currentHostname
+		}
+		if selectedIdx >= 0 && selectedIdx < len(hosts) {
+			return hosts[selectedIdx]
+		}
+		return ""
+	}
+	evalFn, prefetch := jinjaeval.ForScreen(evalHost, rest, "", nil)
 	sl := switchline.New(switchline.Config{
-		Prev:    func() switchcmd.Command { return switchcmd.Started },
-		Allowed: func() bool { return !(md.Viewing() && detailPage.Search.IsComposing()) },
-		Stop:    func() { quitting.Store(true); app.Stop() },
+		Prev:     func() switchcmd.Command { return switchcmd.Started },
+		Allowed:  func() bool { return !(md.Viewing() && detailPage.Search.IsComposing()) },
+		Stop:     func() { quitting.Store(true); app.Stop() },
+		Eval:     evalFn,
+		Queue:    func(f func()) { app.QueueUpdateDraw(f) },
+		Prefetch: prefetch,
 	})
 	app.SetAfterDrawFunc(sl.Draw)
 
@@ -341,6 +355,9 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		}
 		if ev, act, handled := help.HandleMouse(event, action); handled {
 			return ev, act
+		}
+		if sl.HandleMouse(event, action) {
+			return nil, action
 		}
 		if ev, act, handled := md.HandleMouse(event, action); handled {
 			return ev, act

@@ -29,6 +29,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/switchline"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -709,10 +710,24 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		}()
 	}
 
+	evalHost := func() string {
+		n := selectedNode
+		if md.Viewing() {
+			n = currentHostNode
+		}
+		if n != nil && n.kind == invHost {
+			return n.name
+		}
+		return ""
+	}
+	evalFn, prefetch := jinjaeval.ForScreen(evalHost, rest, "", nil)
 	sl := switchline.New(switchline.Config{
-		Prev:    func() switchcmd.Command { return switchcmd.Started },
-		Allowed: func() bool { return !(md.Viewing() && detailPage.Search.IsComposing()) },
-		Stop:    func() { quitting.Store(true); app.Stop() },
+		Prev:     func() switchcmd.Command { return switchcmd.Started },
+		Allowed:  func() bool { return !(md.Viewing() && detailPage.Search.IsComposing()) },
+		Stop:     func() { quitting.Store(true); app.Stop() },
+		Eval:     evalFn,
+		Queue:    func(f func()) { app.QueueUpdateDraw(f) },
+		Prefetch: prefetch,
 	})
 	app.SetAfterDrawFunc(sl.Draw)
 
@@ -816,6 +831,9 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 		}
 		if ev, act, handled := help.HandleMouse(event, action); handled {
 			return ev, act
+		}
+		if sl.HandleMouse(event, action) {
+			return nil, action
 		}
 		if ev, act, handled := md.HandleMouse(event, action); handled {
 			return ev, act

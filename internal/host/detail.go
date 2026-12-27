@@ -21,6 +21,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/ansiblever"
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/switchline"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -517,10 +518,14 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 	}
 	pages := tview.NewPages().AddPage("main", page.Root, true, true)
 	help := uikit.NewHelpOverlay(app, pages)
+	evalFn, prefetch := jinjaeval.ForScreen(func() string { return hostname }, rest, "", nil)
 	sl := switchline.New(switchline.Config{
-		Prev:    func() switchcmd.Command { return switchcmd.Started },
-		Allowed: func() bool { return !searchBar.IsComposing() },
-		Stop:    app.Stop,
+		Prev:     func() switchcmd.Command { return switchcmd.Started },
+		Allowed:  func() bool { return !searchBar.IsComposing() },
+		Stop:     app.Stop,
+		Eval:     evalFn,
+		Queue:    func(f func()) { app.QueueUpdateDraw(f) },
+		Prefetch: prefetch,
 	})
 	app.SetAfterDrawFunc(sl.Draw)
 
@@ -565,6 +570,9 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 		}
 		if ev, act, handled := help.HandleMouse(event, action); handled {
 			return ev, act
+		}
+		if sl.HandleMouse(event, action) {
+			return nil, action
 		}
 		if x, y := event.Position(); uikit.InRect(x, y, header) || uikit.InRect(x, y, searchBar.Primitive()) {
 			return nil, action

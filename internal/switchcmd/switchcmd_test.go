@@ -472,3 +472,33 @@ func TestCompleteTest(t *testing.T) {
 		}
 	}
 }
+
+func TestEvalExpr(t *testing.T) {
+	for _, tc := range []struct {
+		line, expr string
+		ok         bool
+	}{
+		{"eval", "", true},
+		{"eval  inventory_hostname ", "inventory_hostname", true},
+		{" eval\tcfg.port + 1", "cfg.port + 1", true},
+		{"evaluate x", "", false},
+		{"run site.yml", "", false},
+		{"q", "", false},
+	} {
+		expr, ok := EvalExpr(tc.line)
+		if expr != tc.expr || ok != tc.ok {
+			t.Errorf("EvalExpr(%q) = %q, %v; want %q, %v", tc.line, expr, ok, tc.expr, tc.ok)
+		}
+	}
+}
+
+func TestWithEval(t *testing.T) {
+	if got := WithEval([]string{"ee"}, "e"); len(got) != 2 || got[1] != "eval" {
+		t.Errorf("e: %v", got)
+	}
+	for _, typed := range []string{"", "eval", "r"} {
+		if got := WithEval(nil, typed); len(got) != 0 {
+			t.Errorf("%q: %v", typed, got)
+		}
+	}
+}

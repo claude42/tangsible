@@ -42,6 +42,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/jinjawrap"
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/rolepath"
@@ -1040,10 +1041,29 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 							AddItem(tview.NewBox(), 1, 0, false), 1, 0, false).
 		AddItem(tview.NewBox(), 1, 0, false) // bottom margin
 
+	// ":eval": the host of the open tab (its tab is named after it), with the
+	// role variables the template itself gets.
+	evalFn, prefetch := jinjaeval.ForScreen(func() string {
+		name := tabs.ActiveName()
+		for _, h := range hosts {
+			if h == name {
+				return h
+			}
+		}
+		return ""
+	}, rest, "", func() func(b *strings.Builder) {
+		if dir, _ := RoleDir(templatePath); dir == "" {
+			return nil
+		}
+		return func(b *strings.Builder) { WriteRoleContext(b, templatePath) }
+	})
 	sl := switchline.New(switchline.Config{
-		Prev:    func() switchcmd.Command { return switchcmd.Started },
-		Allowed: func() bool { return !hostDialogOpen && !searchBar.IsComposing() },
-		Stop:    app.Stop,
+		Prev:     func() switchcmd.Command { return switchcmd.Started },
+		Allowed:  func() bool { return !hostDialogOpen && !searchBar.IsComposing() },
+		Stop:     app.Stop,
+		Eval:     evalFn,
+		Queue:    func(f func()) { app.QueueUpdateDraw(f) },
+		Prefetch: prefetch,
 	})
 	app.SetAfterDrawFunc(sl.Draw)
 
@@ -1135,6 +1155,9 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		}
 		if ev, act, handled := help.HandleMouse(event, action); handled {
 			return ev, act
+		}
+		if sl.HandleMouse(event, action) {
+			return nil, action
 		}
 		if hostDialogOpen {
 			// hostFlex has its own bare tview.NewBox() top margin (see its

@@ -42,11 +42,13 @@ refused in the line, "still running - wait until it has ended"), `revisit`'s lis
 - **↑ / ↓**: in the drop-down, else the commands entered before
 - **Enter**: run what is typed (not the suggestion), after the verb; an error stays in the line
 - **`q`**, **`q!`** (after `:`): quit tangsible
-- **`eval <expression>`** (after `:`, in a task's drill-down; `design-docs/Eval.md`):
-  ansible evaluates the Jinja expression for the task's host, with the
-  variables the task had; the result pops up at the bottom (a dict or list as
-  YAML, vaulted values as `<vaulted>`): **y** copies it unmasked, **↑/↓/PgUp/
-  PgDn** scroll, **Esc**/**Enter**/**q** close
+- **`eval <expression>`** (after `:`; `design-docs/Eval.md`): ansible evaluates
+  the Jinja expression. In a task's drill-down: for the task's host, with the
+  variables the task had. Elsewhere: for the host under the cursor or shown, else
+  the first host of the inventory, with the variables a run would load (a role's
+  as well in `role` and `template`). The result pops up at the bottom (a dict or
+  list as YAML, vaulted values as `<vaulted>`): **y** copies it unmasked,
+  **↑/↓/PgUp/PgDn** scroll, **Esc**/**Enter**/**q** close
 - **Esc**, **Ctrl-C**, **Backspace** on an empty line: close; **←/→**, **Home/End**, **Ctrl-A/E/U/K/W**: edit
 
 ## In the main tree view

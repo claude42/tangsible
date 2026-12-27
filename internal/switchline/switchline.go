@@ -21,9 +21,11 @@
 package switchline
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
 
 	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -40,13 +42,26 @@ type Config struct {
 	Stop func()
 	// Deps are the completion's lookups; zero means the real ones.
 	Deps *switchcmd.Deps
+	// Eval is the screen's ":eval <expression>" (design-docs/Eval.md): it
+	// returns the popup's header lines and the evaluation to run in the
+	// background, or an error to show in the line. nil: the screen has no
+	// context to evaluate in.
+	Eval func(expr string) (header []uikit.EvalLine, run func() (shown, copied string, err error), err error)
+	// Queue runs a function on the application's event loop
+	// (app.QueueUpdateDraw); needed with Eval.
+	Queue func(func())
+	// Prefetch is called once per opening of the line, when "eval " has been
+	// typed: the screen may start gathering what an expression will need.
+	Prefetch func()
 }
 
 // Line is the command line of one screen.
 type Line struct {
-	cfg    Config
-	cl     uikit.CommandLine
-	engine *switchcmd.Engine
+	cfg        Config
+	cl         uikit.CommandLine
+	engine     *switchcmd.Engine
+	eval       uikit.EvalPopup
+	prefetched bool
 }
 
 // New returns a closed line.
@@ -57,7 +72,11 @@ func New(cfg Config) *Line {
 			return nil, ""
 		}
 		r := l.engine.Complete(line)
-		return r.Items, r.Ghost
+		if l.cfg.Prefetch != nil && !l.prefetched && strings.HasPrefix(strings.TrimLeft(line, " \t"), switchcmd.EvalCommand+" ") {
+			l.prefetched = true
+			l.cfg.Prefetch()
+		}
+		return switchcmd.WithEval(r.Items, line), r.Ghost
 	}
 	l.cl.Run = l.run
 	return l
@@ -66,6 +85,9 @@ func New(cfg Config) *Line {
 func (l *Line) run(line string) error {
 	if strings.TrimSpace(line) == "" {
 		return nil
+	}
+	if expr, ok := switchcmd.EvalExpr(line); ok {
+		return l.startEval(expr)
 	}
 	c, err := switchcmd.Check(line)
 	if err != nil {
@@ -76,6 +98,21 @@ func (l *Line) run(line string) error {
 	return nil
 }
 
+func (l *Line) startEval(expr string) error {
+	if l.cfg.Eval == nil || l.cfg.Queue == nil {
+		return errors.New("eval has nothing to evaluate in here")
+	}
+	if strings.TrimSpace(expr) == "" {
+		return errors.New("usage: eval <expression>")
+	}
+	header, run, err := l.cfg.Eval(expr)
+	if err != nil {
+		return err
+	}
+	l.eval.Start(header, l.cfg.Queue, run)
+	return nil
+}
+
 // Open says whether the line is showing.
 func (l *Line) Open() bool { return l.cl.Open }
 
@@ -83,6 +120,9 @@ func (l *Line) Open() bool { return l.cl.Open }
 // ":" and the line may open; it reports whether it did. Call it first in the
 // screen's input capture.
 func (l *Line) HandleKey(ev *tcell.EventKey) bool {
+	if !l.cl.Open && l.eval.HandleKey(ev) { // the popup of ":eval"; ":" is left for the line
+		return true
+	}
 	if l.cl.Open {
 		if ev.Key() == tcell.KeyCtrlC {
 			l.cl.Close()
@@ -95,6 +135,7 @@ func (l *Line) HandleKey(ev *tcell.EventKey) bool {
 		if l.cfg.Deps != nil {
 			d = *l.cfg.Deps
 		}
+		l.prefetched = false
 		l.engine = switchcmd.NewEngine(l.cfg.Prev(), d)
 		l.engine.Prefetch()
 		l.cl.Show()
@@ -103,5 +144,14 @@ func (l *Line) HandleKey(ev *tcell.EventKey) bool {
 	return false
 }
 
-// Draw paints the line; wire it with app.SetAfterDrawFunc.
-func (l *Line) Draw(screen tcell.Screen) { l.cl.Draw(screen) }
+// HandleMouse takes the mouse while the ":eval" popup is open; it reports
+// whether it did. Call it from the screen's mouse capture.
+func (l *Line) HandleMouse(ev *tcell.EventMouse, action tview.MouseAction) bool {
+	return l.eval.HandleMouse(ev, action)
+}
+
+// Draw paints the popup and the line; wire it with app.SetAfterDrawFunc.
+func (l *Line) Draw(screen tcell.Screen) {
+	l.eval.Draw(screen)
+	l.cl.Draw(screen)
+}

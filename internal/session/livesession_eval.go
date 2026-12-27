@@ -15,179 +15,169 @@
 package session
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
-	"github.com/gdamore/tcell/v2"
-	"github.com/rivo/tview"
-
 	"code.aw.net/claude/tangsible/internal/debugverb"
+	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/jinjaeval"
+	"code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/template"
 	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
-// ":eval <expression>" (design-docs/Eval.md): ansible evaluates a Jinja
-// expression in the context of the drill-down's task and host, and the result
-// shows in a pop-up at the bottom.
+// ":eval <expression>" in the live session (design-docs/Eval.md). Where the
+// cursor is a host of a task (the tree's host row, or the drill-down) and that
+// task's variables were captured, ansible evaluates with them (the snapshot
+// route: what the task saw, registered results and loop item included).
+// Anywhere else a stub play loads the host's variables the way a run does (the
+// fresh-play route): the host of the row, else the first of the inventory, with
+// the role's variables of a task or of the role view.
 
-const (
-	evalMaxHeight = 16
-	evalTitleBase = " :eval - Esc: close, y: copy "
-)
-
-// evalState is the pop-up. gen numbers the evaluations: an answer that arrives
-// after the pop-up was closed or another expression was started is dropped.
-type evalState struct {
-	open    bool
-	running bool
-	gen     int
-	view    *tview.TextView
-	copied  string // the result as copied: nothing masked
+// evalTarget is the task and host the cursor is on; ok is false where there is
+// none (a play row, the role view, the run list).
+func (s *liveSession) evalTarget() (task *playbook.TaskNode, host string, ok bool) {
+	if s.viewingOutput && s.outputTask != nil && s.outputHost != "" {
+		return s.outputTask, s.outputHost, true
+	}
+	if !s.viewingStdout && !s.viewingStats && !s.role.active {
+		if row, isHost := s.currentID.(uikit.HostRowID); isHost && row.Task != nil {
+			return row.Task, row.Host, true
+		}
+	}
+	return nil, "", false
 }
 
-// evalContext is what ":eval" evaluates in: the drill-down's task and host and
-// the variables captured for them. why says what is missing otherwise.
-func (s *liveSession) evalContext() (key debugVarsKey, snapshot json.RawMessage, mask vaultMask, why error) {
-	if !s.viewingOutput || s.outputTask == nil || s.outputHost == "" {
-		return key, nil, mask, errors.New("eval works in the drill-down of a task for now: open one with Enter")
+// evalRolePath is a path inside the role whose variables the evaluation loads:
+// the task's own role, else the role the role view shows; "" for none.
+func (s *liveSession) evalRolePath(task *playbook.TaskNode) string {
+	if task != nil {
+		if dir, _ := template.RoleDir(trimLine(task.Path)); dir != "" {
+			return trimLine(task.Path)
+		}
 	}
-	if !s.varsCaptured() {
-		return key, nil, mask, errors.New("this run's variables are not captured, so there is nothing to evaluate in")
+	if s.role.present && s.role.dir != "" {
+		return filepath.Join(s.role.dir, "tasks", "main.yml")
 	}
-	key = debugVarsKey{debugverb.TaskLabel(s.outputTask.Name, s.outputTask.IsHandler), s.outputHost}
-	snap, ok := s.debug.taskVarsCache[key]
-	if !ok {
-		return key, nil, mask, errors.New("no variables were captured for this task and host (yet)")
-	}
-	return key, snap, s.debug.vaultMaskCache[key], nil
+	return ""
 }
 
-// runEval is ":eval expr": start the evaluation and show the pop-up.
+// trimLine is a task path ("<file>:<line>") without the line.
+func trimLine(path string) string {
+	if i := strings.LastIndex(path, ":"); i > 0 {
+		return path[:i]
+	}
+	return path
+}
+
+// runEval is ":eval expr": start the evaluation and show the popup.
 func (s *liveSession) runEval(expr string) error {
-	if _, err := evalTemplate(expr); err != nil {
+	if _, err := jinjaeval.Clean(expr); err != nil {
 		return err
 	}
-	_, snapshot, mask, err := s.evalContext()
-	if err != nil {
-		return err
-	}
-	task, host := s.outputTask, s.outputHost
+	expr = strings.TrimSpace(expr)
+	task, host, haveHost := s.evalTarget()
 	rest, dir := s.passthroughArgs, s.debug.playbookDir
-	s.eval.gen++
-	gen := s.eval.gen
-	s.eval.running = true
-	header := fmt.Sprintf("[%s]:eval[-] %s\n[%s]%s on %s, with the variables the task had[-]\n\n",
-		uikit.KeyHighlightColor, tview.Escape(strings.TrimSpace(expr)), uikit.AnnotationColor,
-		tview.Escape(uikit.TruncateRunes(task.Name, 60)), tview.Escape(host))
-	s.showEval(header + "[" + uikit.AnnotationColor + "]evaluating...[-]")
-	go func() {
-		raw, err := evalExpression(expr, task.Path, host, rest, snapshot, dir)
-		var text string
-		if err == nil {
-			text, err = evalText(raw)
+
+	// The snapshot route, when this task and host have one.
+	if haveHost && s.varsCaptured() {
+		key := debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}
+		if snapshot, ok := s.debug.taskVarsCache[key]; ok {
+			mask := s.debug.vaultMaskCache[key]
+			header := evalHeader(expr, fmt.Sprintf("%s on %s, with the variables the task had", uikit.TruncateRunes(task.Name, 60), host))
+			s.eval.Start(header, s.queueEval, func() (string, string, error) {
+				raw, err := evalExpression(expr, task.Path, host, rest, snapshot, dir)
+				if err != nil {
+					return "", "", err
+				}
+				text, err := jinjaeval.Text(raw)
+				return evalShown(text, mask), text, err
+			})
+			return nil
 		}
-		if s.quitting.Load() {
-			return
-		}
-		s.app.QueueUpdateDraw(func() {
-			if gen != s.eval.gen || !s.eval.open {
-				return
-			}
-			s.eval.running = false
+	}
+
+	// The fresh-play route.
+	rolePath := s.evalRolePath(task)
+	where := "its inventory variables"
+	if rolePath != "" {
+		where = "its inventory and the role's variables"
+	}
+	if haveHost && task != nil {
+		where += "; none were captured for this task"
+	}
+	s.eval.Start(evalHeader(expr, ""), s.queueEval, func() (string, string, error) {
+		h := host
+		if h == "" {
+			hosts, err := inventory.ListInventoryHosts(rest)
 			if err != nil {
-				s.eval.copied = ""
-				s.showEval(header + "[" + uikit.OutcomeFailedColor + "]" + tview.Escape(err.Error()) + "[-]")
-				return
+				return "", "", err
 			}
-			s.eval.copied = text
-			s.showEval(header + tview.Escape(evalShown(text, mask)))
-		})
-	}()
+			if len(hosts) == 0 {
+				return "", "", errors.New("the inventory has no hosts")
+			}
+			h = hosts[0]
+		}
+		o := jinjaeval.Options{Host: h, Rest: rest, PlaybookDir: dir}
+		if rolePath != "" {
+			o.RoleContext = func(b *strings.Builder) { template.WriteRoleContext(b, rolePath) }
+		}
+		res, err := jinjaeval.Run(expr, o)
+		if err != nil {
+			return "", "", err
+		}
+		shown, err := res.Shown()
+		if err != nil {
+			return "", "", err
+		}
+		copied, err := res.Copied()
+		return "on " + h + ", with " + where + "\n\n" + shown, copied, err
+	})
 	return nil
 }
 
-// showEval (re)builds the pop-up around body (tview-tagged text).
-func (s *liveSession) showEval(body string) {
-	tv := tview.NewTextView().SetDynamicColors(true).SetScrollable(true).SetWrap(true)
-	tv.SetTextColor(tcell.GetColor(uikit.StandardTextColor))
-	tv.SetBorder(true).SetBorderColor(tcell.GetColor(uikit.DialogBorderColor)).
-		SetTitleColor(tcell.GetColor(uikit.StandardTextColor)).SetTitle(evalTitleBase)
-	tv.SetText(body)
-	lines := strings.Count(body, "\n") + 1
-	if _, _, w, _ := s.pages.GetRect(); w > 4 { // long lines wrap
-		for _, l := range strings.Split(body, "\n") {
-			lines += len([]rune(l)) / (w - 3)
-		}
+// evalHeader is the popup's first lines: the expression and where it runs.
+func evalHeader(expr, where string) []uikit.EvalLine {
+	lines := []uikit.EvalLine{{Text: ":eval " + expr, Color: uikit.KeyHighlightColor}}
+	if where != "" {
+		lines = append(lines, uikit.EvalLine{Text: where, Color: uikit.AnnotationColor})
 	}
-	s.eval.view, s.eval.open = tv, true
-	s.pages.RemovePage("eval")
-	s.pages.AddPage("eval", uikit.BottomModal(tv, min(lines+2, evalMaxHeight)), true, true)
+	return append(lines, uikit.EvalLine{})
 }
 
-// evalStatus says in the pop-up's title what "y" did.
-func (s *liveSession) evalStatus(text string) {
-	if s.eval.view != nil {
-		s.eval.view.SetTitle(" :eval - " + text + " ")
+// queueEval runs f on the event loop unless the session is ending.
+func (s *liveSession) queueEval(f func()) {
+	if !s.quitting.Load() {
+		s.app.QueueUpdateDraw(f)
 	}
 }
 
-func (s *liveSession) closeEval() {
-	if !s.eval.open {
+// evalPrefetch starts gathering facts of the host an expression typed now would
+// use, when the fresh-play route would have to gather them, so they are there
+// by the time it is typed. Once per opening of the command line.
+func (s *liveSession) evalPrefetch() {
+	if s.sw.evalPrefetched {
 		return
 	}
-	s.eval.open, s.eval.running, s.eval.view, s.eval.copied = false, false, nil, ""
-	s.eval.gen++ // an answer still on its way is no longer wanted
-	s.pages.RemovePage("eval")
-}
-
-// handleEvalKey: the pop-up owns the keyboard while it is open.
-func (s *liveSession) handleEvalKey(event *tcell.EventKey) (*tcell.EventKey, bool) {
-	if !s.eval.open {
-		return nil, false
-	}
-	switch {
-	case event.Key() == tcell.KeyEscape, event.Key() == tcell.KeyEnter,
-		event.Key() == tcell.KeyRune && event.Rune() == 'q':
-		s.closeEval()
-	case event.Key() == tcell.KeyRune && event.Rune() == 'y':
-		switch {
-		case s.eval.running:
-			s.evalStatus("still evaluating")
-		case s.eval.copied == "":
-			s.evalStatus("nothing to copy")
-		default:
-			if err := uikit.CopyToClipboard(s.eval.copied); err != nil {
-				s.evalStatus("copy failed: " + err.Error())
-			} else {
-				s.evalStatus(fmt.Sprintf("copied the result (%d bytes)", len(s.eval.copied)))
-			}
+	s.sw.evalPrefetched = true
+	task, host, haveHost := s.evalTarget()
+	if haveHost && s.varsCaptured() {
+		if _, ok := s.debug.taskVarsCache[debugVarsKey{debugverb.TaskLabel(task.Name, task.IsHandler), host}]; ok {
+			return // the snapshot has the facts
 		}
-	case event.Key() == tcell.KeyRune && event.Rune() == ':':
-		// Another expression: the line opens over the pop-up, which stays until
-		// the new answer replaces it.
-		s.openCommandLine()
-	default:
-		s.eval.view.InputHandler()(event, func(p tview.Primitive) {})
 	}
-	return nil, true
-}
-
-// handleEvalMouse: a click outside the pop-up closes it; the wheel scrolls it.
-func (s *liveSession) handleEvalMouse(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction, bool) {
-	if !s.eval.open {
-		return nil, action, false
-	}
-	x, y := event.Position()
-	if action == tview.MouseLeftClick && !uikit.InRect(x, y, s.eval.view) {
-		s.closeEval()
-		return nil, action, true
-	}
-	if action == tview.MouseMove {
-		return event, action, true
-	}
-	if uikit.InRect(x, y, s.eval.view) {
-		s.eval.view.MouseHandler()(action, event, func(tview.Primitive) {}) // the wheel scrolls the text
-	}
-	return nil, action, true
+	rest, dir := s.passthroughArgs, s.debug.playbookDir
+	go func() {
+		h := host
+		if h == "" {
+			hosts, err := inventory.ListInventoryHosts(rest)
+			if err != nil || len(hosts) == 0 {
+				return
+			}
+			h = hosts[0]
+		}
+		jinjaeval.Prefetch(jinjaeval.Options{Host: h, Rest: rest, PlaybookDir: dir})
+	}()
 }

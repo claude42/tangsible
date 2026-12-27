@@ -37,6 +37,7 @@ type switchState struct {
 	engine *switchcmd.Engine
 	// The tags, skip-tags and hosts of the generation now shown, once the
 	// re-run dialog has changed them; chosen says they have.
+	evalPrefetched      bool // facts of ":eval"'s host are being gathered (once per opening)
 	chosen              bool
 	tags, skipTags, lim string
 }
@@ -118,10 +119,10 @@ func (s *liveSession) initSwitchLine() {
 			return nil, ""
 		}
 		r := s.sw.engine.Complete(line)
-		if typed := strings.TrimLeft(line, " \t"); strings.HasPrefix("eval", typed) && typed != "" && typed != "eval" {
-			r.Items = append(r.Items, "eval") // not a verb: evaluates a Jinja expression
+		if strings.HasPrefix(strings.TrimLeft(line, " \t"), switchcmd.EvalCommand+" ") {
+			s.evalPrefetch() // facts, so they are there once the expression is typed
 		}
-		return r.Items, r.Ghost
+		return switchcmd.WithEval(r.Items, line), r.Ghost
 	}
 	s.sw.line.Run = s.runSwitch
 }
@@ -155,6 +156,7 @@ func (s *liveSession) handleSwitchLineOpen(event *tcell.EventKey) (*tcell.EventK
 
 // openCommandLine shows the line with a fresh completion engine.
 func (s *liveSession) openCommandLine() {
+	s.sw.evalPrefetched = false
 	s.sw.engine = switchcmd.NewEngine(s.switchPrev(), switchcmd.RealDeps())
 	s.sw.engine.Prefetch()
 	s.sw.line.Show()
@@ -181,7 +183,7 @@ func (s *liveSession) runSwitch(line string) error {
 	if strings.TrimSpace(line) == "" {
 		return nil
 	}
-	if expr, ok := evalLine(line); ok {
+	if expr, ok := switchcmd.EvalExpr(line); ok {
 		return s.runEval(expr)
 	}
 	c, err := switchcmd.Check(line)

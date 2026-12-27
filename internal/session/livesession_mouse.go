@@ -50,8 +50,8 @@ func (s *liveSession) handleMouse(event *tcell.EventMouse, action tview.MouseAct
 	if result, resultAction, handled := s.handleCopyChoiceMouse(event, action); handled {
 		return result, resultAction
 	}
-	if result, resultAction, handled := s.handleEvalMouse(event, action); handled {
-		return result, resultAction
+	if s.eval.HandleMouse(event, action) {
+		return nil, action
 	}
 	if result, resultAction, handled := s.handleStepDialogMouse(event, action); handled {
 		return result, resultAction
