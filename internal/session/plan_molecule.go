@@ -50,7 +50,7 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	allRoles := a.Role == "" && !molecule.HasScenarios(cwd)
 	roleDir := cwd
 	severalScenarios := false // one role, all its scenarios
-	name := filepath.Base(cwd) + " (all roles)"
+	name := filepath.Base(cwd) + " (all tests)"
 	platform := molecule.PlatformArg(a.Rest)
 	var manyItems []molecule.Item // what may run side by side
 	if len(a.Roles) > 1 {
