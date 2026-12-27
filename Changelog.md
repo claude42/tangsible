@@ -17,6 +17,7 @@
 - `tangsible requirements` adds the collections that the roles and playbooks of a project use to a `requirements.yml` (or `galaxy.yml` in case of a collection).
 - `tangsible run` and `tangsible rerun` print the playbook output instead of showing the TUI with `--plain`, or when stdout is not a terminal. The run can still be revisited later on with `tangsible revisit`
 - `host`, `hosts` and `inventory` show the host's installed packages and services in two new tabs
+- The drill-down has a new Console tab with the console output of the selected task and host
 
 ### Changed
 
