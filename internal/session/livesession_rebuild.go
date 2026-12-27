@@ -833,6 +833,16 @@ func (s *liveSession) rebuild() {
 		}
 	}
 
+	// While following, the cursor is pinned to a row from in here, which the
+	// list's changed callback ignores (s.rebuilding), so s.currentID would
+	// stay on the row of the last real navigation. Once the user stops
+	// following (the mouse wheel does, without moving the cursor) the next
+	// rebuild restores the cursor by s.currentID, and the view jumped back
+	// to that row, however far up it was.
+	if s.following {
+		s.currentID = s.currentRows[selectedIndex].ID
+	}
+
 	// Re-render just the row under the cursor with its selected
 	// styling (see PlayRowText/TaskLabel/HostLabel's own selected
 	// parameter, and NewLiveTUI's SetSelectedStyle comment for why
