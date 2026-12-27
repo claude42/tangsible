@@ -21,6 +21,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -259,9 +260,22 @@ func TestWrapperStageEventNamesTheJob(t *testing.T) {
 	}
 }
 
-// Two scenarios that run side by side take turns at create: the second
-// wrapper waits for the first one's ansible-playbook to end.
+// Two scenarios that run side by side take turns at create and destroy, also
+// with each other: the second wrapper waits for the first one's
+// ansible-playbook to end. Other stages are not held back.
 func TestWrapperRunsOneCreateAtATime(t *testing.T) {
+	for _, tc := range []struct{ name, first, second string }{
+		{"create, create", "create.yml", "create.yml"},
+		{"create, destroy", "create.yml", "destroy.yml"},
+		{"destroy, create", "destroy.yml", "create.yml"},
+		{"destroy, destroy", "destroy.yml", "destroy.yml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { wrapperTakesTurns(t, tc.first, tc.second, true) })
+	}
+	t.Run("converge, create", func(t *testing.T) { wrapperTakesTurns(t, "converge.yml", "create.yml", false) })
+}
+
+func wrapperTakesTurns(t *testing.T, first, second string, serial bool) {
 	if _, err := exec.LookPath("flock"); err != nil {
 		t.Skip("no flock")
 	}
@@ -275,8 +289,8 @@ func TestWrapperRunsOneCreateAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := filepath.Join(dir, "log")
-	start := func(job string) *exec.Cmd {
-		cmd := exec.Command(filepath.Join(dir, "ansible-playbook"), "/p/molecule/default/create.yml")
+	start := func(job, playbook string) *exec.Cmd {
+		cmd := exec.Command(filepath.Join(dir, "ansible-playbook"), "/p/molecule/default/"+playbook)
 		cmd.Env = []string{"PATH=/usr/bin:/bin", "FAKE_LOG=" + log,
 			EnvEventFile + "=" + filepath.Join(dir, "events"), EnvRealAnsible + "=" + real,
 			EnvJob + "=" + job, EnvCreateLock + "=" + filepath.Join(dir, "create.lock")}
@@ -285,7 +299,9 @@ func TestWrapperRunsOneCreateAtATime(t *testing.T) {
 		}
 		return cmd
 	}
-	a, b := start("1"), start("2")
+	a := start("1", first)
+	time.Sleep(100 * time.Millisecond) // the first one holds the lock before the second asks
+	b := start("2", second)
 	for _, c := range []*exec.Cmd{a, b} {
 		if err := c.Wait(); err != nil {
 			t.Fatal(err)
@@ -293,6 +309,13 @@ func TestWrapperRunsOneCreateAtATime(t *testing.T) {
 	}
 	got, _ := os.ReadFile(log)
 	lines := strings.Fields(strings.ReplaceAll(string(got), "\n", " "))
+	if !serial {
+		// The second one does not wait: start 1 start 2 ...
+		if len(lines) != 8 || lines[0] != "start" || lines[2] != "start" {
+			t.Fatalf("a stage that needs no turn waited: %q", got)
+		}
+		return
+	}
 	// start N end N start M end M: never two starts in a row.
 	if len(lines) != 8 || lines[0] != "start" || lines[2] != "end" || lines[4] != "start" || lines[6] != "end" {
 		t.Fatalf("the two creates overlapped: %q", got)

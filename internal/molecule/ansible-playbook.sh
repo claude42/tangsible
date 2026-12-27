@@ -12,7 +12,7 @@
 #   TANGSIBLE_EVENT_FILE                 the event pipe
 #   TANGSIBLE_TEST_JOB                   the scenario's number, when several run at once
 #   TANGSIBLE_TEST_CREATE_LOCK           a lock file, when several run at once: only one
-#                                        scenario at a time runs its create stage
+#                                        scenario at a time runs its create or destroy stage
 
 real=$TANGSIBLE_MOLECULE_ANSIBLE_PLAYBOOK
 if [ -z "$real" ]; then
@@ -66,11 +66,12 @@ fi
 if [ -z "$stage" ]; then
 	exec "$real" "$@" --diff
 fi
-# Containers that start at the same moment in several podman storages can
-# fail to start (design-docs/Molecule.md, "Parallel runs"): create waits for
-# its turn. flock lets go when the process ends, however it ends.
+# Containers that start in one podman storage while another storage removes
+# its own can fail to start (design-docs/Molecule.md, "Parallel runs"): create
+# and destroy take turns, all of them. flock lets go when the process ends,
+# however it ends.
 lock=
-if [ "$stage" = create ] && [ -n "$TANGSIBLE_TEST_CREATE_LOCK" ] && command -v flock >/dev/null 2>&1; then
+if { [ "$stage" = create ] || [ "$stage" = destroy ]; } && [ -n "$TANGSIBLE_TEST_CREATE_LOCK" ] && command -v flock >/dev/null 2>&1; then
 	lock=$TANGSIBLE_TEST_CREATE_LOCK
 fi
 # A run that stops before it reports anything (a task ansible cannot parse)

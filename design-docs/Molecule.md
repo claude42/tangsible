@@ -567,7 +567,8 @@ at the same time: both passed, 32 s for both against 31 s for one.
   cause was not found (podman 5.4.2, crun, rootless overlay). The wrapper
   therefore takes a lock file (`EnvCreateLock`, `<cache>/tangsible/jobs/
   create.lock`, `flock`) around the create stage, so one scenario at a time
-  starts its containers; every other stage still runs side by side. Four
+  starts its containers (and, since 2026-12-27, destroys them); every other stage
+  still runs side by side. Four
   full runs of a six-scenario project at `-j5` then passed (before: about half
   failed). Without `flock` there is no lock. Podman 6.2.1, built from source
   (2026-12-24, `seccomp=unconfined`, the user's image store written by 5.4.2, the
@@ -575,6 +576,14 @@ at the same time: both passed, 32 s for both against 31 s for one.
   the same stress that failed 12 of 45 times with 5.4.2 (trixie). The fix was
   not identified. The lock can go once podman versions with the race no longer
   matter.
+  **The lock covers destroy as well (2026-12-27).** A project run at `-j5` still
+  failed once in `create` (fedora44, the same message): another job's destroy
+  was removing its four containers at that moment. Plain `podman run`/`rm`
+  with the create lock only, five stores, four containers each, started and
+  removed at once: 4 failures in 680 starts (a container left in `created`,
+  exit 127); the same with destroy under the same lock: 0 in 680. Fewer
+  stages overlap, so `-j` pays a little: a scenario's destroy (a few seconds,
+  at its start and its end) now waits for the others' create and destroy.
 - **Collection install.** In a collection, Molecule's prerun runs
   `ansible-galaxy collection install -vvv --force <the collection>` at the start
   of every scenario, into `~/.ansible/collections`, which all scenarios share.
