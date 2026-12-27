@@ -17,6 +17,7 @@ package playbook
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -204,6 +205,41 @@ func (t *TaskNode) ConsoleText(host string) string {
 		}
 	}
 	return b.String()
+}
+
+var ansiSeq = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+
+// HiddenFailure is the reason of a failure that no_log censored: ansible
+// replaces the whole result, but still prints its "[ERROR]: ..." line, which
+// the task's console text holds. Empty when the result is not censored or the
+// console text has no such line.
+func (t *TaskNode) HiddenFailure(host string) string {
+	var res map[string]any
+	if json.Unmarshal(t.Raw[host], &res) != nil {
+		return ""
+	}
+	if _, censored := res["censored"]; !censored {
+		return ""
+	}
+	for _, c := range t.Console {
+		if !c.Stderr || (c.Host != "" && c.Host != host) {
+			continue
+		}
+		text := ansiSeq.ReplaceAllString(c.Text, "")
+		_, rest, found := strings.Cut(text, "[ERROR]: ")
+		if !found {
+			continue
+		}
+		// The message, up to the "Origin:" line or the blank line after it.
+		if i := strings.Index(rest, "\nOrigin:"); i >= 0 {
+			rest = rest[:i]
+		}
+		if i := strings.Index(rest, "\n\n"); i >= 0 {
+			rest = rest[:i]
+		}
+		return normSpace(rest)
+	}
+	return ""
 }
 
 // normSpace folds runs of whitespace, since ansible wraps long warnings.

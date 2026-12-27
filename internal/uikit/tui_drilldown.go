@@ -1017,6 +1017,13 @@ func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[s
 			output = "No output for this item."
 		}
 	}
+	if why := hiddenFailure(task, host, o); why != "" {
+		// no_log censored the result; ansible's own error line is what is left.
+		if output != "" && !strings.HasSuffix(output, "\n") {
+			output += "\n\n\n"
+		}
+		output += SectionLabel(OutcomeFailedColor, "Error") + tview.Escape(why) + "\n\n\n"
+	}
 	if len(task.Notices) > 0 {
 		// Controller-side warnings of the task itself, not of this host
 		// (TaskNode.Notices): the same Warnings section a result's own
@@ -1189,6 +1196,10 @@ func BuildTaskTab(task *playbook.TaskNode, host string, decoded map[string]inter
 	}
 	label := statusLabel + ":"
 	fmt.Fprintf(&b, "[%s]%s[-]%s[%s::b]%s[-::-]\n", KeyHighlightColor, label, strings.Repeat(" ", width-len(label)+1), HostColorTag(task, host, o, true), tview.Escape(status))
+	if why := hiddenFailure(task, host, o); why != "" {
+		label = "Reason:"
+		fmt.Fprintf(&b, "[%s]%s[-]%s[%s]%s[-]\n", KeyHighlightColor, label, strings.Repeat(" ", max(width-len(label)+1, 1)), OutcomeFailedColor, tview.Escape(why))
+	}
 	// design-docs/Stats.md: how long this host took for this task, when
 	// known (HostDuration's own "unknown, not zero" convention).
 	if haveDuration {
@@ -1196,6 +1207,15 @@ func BuildTaskTab(task *playbook.TaskNode, host string, decoded map[string]inter
 		fmt.Fprintf(&b, "[%s]%s[-]%s[%s]%s[-]\n", KeyHighlightColor, label, strings.Repeat(" ", width-len(label)+1), ValueHighlightColor, FormatDuration(duration))
 	}
 	return b.String()
+}
+
+// hiddenFailure is the reason of a failed host whose result no_log censored
+// (TaskNode.HiddenFailure), "" for any other outcome.
+func hiddenFailure(task *playbook.TaskNode, host string, o playbook.Outcome) string {
+	if o != playbook.OutcomeFailed && o != playbook.OutcomeUnreachable {
+		return ""
+	}
+	return task.HiddenFailure(host)
 }
 
 // BuildOutputTab merges what used to be separate Output/Warnings/Items/

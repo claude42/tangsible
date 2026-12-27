@@ -67,3 +67,13 @@ lines it closes.
 - Tested on ansible-core 2.19 - 2.22 (`make test-ansible-all`); the ordering
   guarantee is ansible's own comment, not documented API, and
   `ConsoleEventTests` is the tripwire.
+
+## A failure no_log hides
+
+`no_log` (which Molecule's playbooks set) makes ansible censor a task's whole
+result, so the events carry no reason. Ansible still prints its `[ERROR]: ...`
+line, which is in the task's console text. `TaskNode.HiddenFailure` takes the
+message from there for a failed host whose result is censored; the Task tab
+shows it as `Reason`, the Output tab as `Error`, and the plain `test` output
+and the JUnit report use it as the message. Without console events (an older
+run) there is no reason to show.

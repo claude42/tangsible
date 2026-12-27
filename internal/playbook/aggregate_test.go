@@ -1374,3 +1374,22 @@ func TestApply_KeepsConsoleTextPerTask(t *testing.T) {
 		t.Errorf("task two: %q, want %q", got, want)
 	}
 }
+
+// TestHiddenFailure: a failure no_log censored gets its reason from ansible's
+// own "[ERROR]:" console line; an uncensored result, or another host's line,
+// gives none.
+func TestHiddenFailure(t *testing.T) {
+	s := &PlaybookState{}
+	s.Apply(playStartEvent("p"))
+	s.Apply(taskStartEvent("t1", "one", "/pb.yml:3"))
+	s.Apply(hostResultEvent("v2_runner_on_failed", "t1", "web1", json.RawMessage(`{"censored":"hidden","failed":true}`)))
+	s.Apply(hostResultEvent("v2_runner_on_failed", "t1", "web2", json.RawMessage(`{"msg":"plain","failed":true}`)))
+	s.Apply(consoleEvent("t1", "web1", "stderr", "\x1b[0;31m[ERROR]: Task failed: Can't pull\n image x\x1b[0m\nOrigin: /a.yml:1:2\n\n1 - name: one\n"))
+	task := s.Plays[0].Tasks[0]
+	if got, want := task.HiddenFailure("web1"), "Task failed: Can't pull image x"; got != want {
+		t.Errorf("web1: %q, want %q", got, want)
+	}
+	if got := task.HiddenFailure("web2"); got != "" {
+		t.Errorf("web2 (not censored): %q, want none", got)
+	}
+}
