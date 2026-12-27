@@ -344,6 +344,7 @@ func (s *liveSession) switchPage(name string) {
 func (s *liveSession) rebuild() {
 	s.rebuilding = true
 	defer func() { s.rebuilding = false }()
+	s.indexTaskFiles()
 
 	now := time.Now() // captured once per rebuild - shared by the top
 	// bar's elapsed/spinner and every active row's spinner below, so a

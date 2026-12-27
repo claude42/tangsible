@@ -202,6 +202,13 @@ after an `r`).
 - **Idempotence failure:** Molecule decides it, not Ansible (the playbook
   exits 0). Tangsible lists the tasks with `changed` in the idempotence run.
 - **Asserts:** the result of a task carries `action: ansible.builtin.assert`.
+- **Source of a task:** the Task definition tab reads the index of the
+  project's own YAML files (`source.IndexOfDir`). A collection's roles run
+  from the copy Molecule installs under `~/.ansible/collections`, so half the
+  tasks of a collection test (556 of 1,091 paths in one run) had no source.
+  `liveSession.indexTaskFiles` reads the file of any task the index does not
+  know, once, at the start of every `rebuild`; the event's path is the file
+  Ansible really loaded.
 - **Discovery:** Molecule has no JSON output. `molecule list --format yaml`
   and `molecule matrix` list instances and stages. Collections can use the
   `extensions/molecule` layout.

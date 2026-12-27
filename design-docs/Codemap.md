@@ -855,6 +855,9 @@ thin constructor/wiring shell.
     (`onPlayAdded`/`onPlayStarted`/`onTaskAdded`/`onHostRecorded`) and
     `applyLive`, the function `NewLiveTUI` returns to feed live
     `RawEvent`s in.
+  - **livesession_taskfiles.go** - `indexTaskFiles`: reads the file of a
+    task the source index does not know (an installed collection, a role on
+    the roles path), once, at the start of every `rebuild`.
   - **livesession_heartbeat.go** - `startHeartbeat`/`startResizeWatcher`,
     the two permanent background tickers.
   - **livesession_input.go** - `handleKey`, the keyboard dispatcher, and

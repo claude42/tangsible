@@ -102,11 +102,14 @@ type liveSession struct {
 	// OutputLog) - swapped for a fresh one on every rerun; nil-valued
 	// until anything has spawned, or for a revisited run saved before
 	// .stdout files existed. Backs the 'o' view (livesession_stdout.go).
-	outLog        *atomic.Pointer[runner.OutputLog]
-	sourceIndex   source.TaskSourceIndex
-	twoPaneLayout bool
-	requestRerun  func(startAtPlay, tags, skipTags, hosts string)
-	progH         *atomic.Pointer[runner.ProgressTracker]
+	outLog      *atomic.Pointer[runner.OutputLog]
+	sourceIndex source.TaskSourceIndex
+	// taskFilesTried: the files indexTaskFiles has already read (or found
+	// unreadable), so none is read twice.
+	taskFilesTried map[string]bool
+	twoPaneLayout  bool
+	requestRerun   func(startAtPlay, tags, skipTags, hosts string)
+	progH          *atomic.Pointer[runner.ProgressTracker]
 	// lastTitlePercent is the percentage (0-100) most recently written to
 	// the window title (updateWindowTitle, design-docs/
 	// ProgressIndicator.md) - -1 means none yet, so the very first real
