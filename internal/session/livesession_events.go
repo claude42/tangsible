@@ -38,7 +38,17 @@ func (s *liveSession) onPlayStarted(name string) { s.progH.Load().AdvanceToPlay(
 // afterward inherits true from whichever task was added most recently,
 // not just the ones already on screen when 'E' was pressed.
 func (s *liveSession) onTaskAdded(play *playbook.PlayNode, task *playbook.TaskNode) {
-	s.expanded[task] = uikit.InheritedExpandState(uikit.AllTasks(s.state), s.expanded, s.autoExpanded, s.startExpanded)
+	// The new task is not always the last row (playbook.PlayNode.addTask puts
+	// one of a host that is behind next to that host): what it inherits from
+	// is the row above it, so the rows below it are left out.
+	all := uikit.AllTasks(s.state)
+	for i := len(all) - 1; i >= 0; i-- {
+		if all[i] == task {
+			all = all[:i+1]
+			break
+		}
+	}
+	s.expanded[task] = uikit.InheritedExpandState(all, s.expanded, s.autoExpanded, s.startExpanded)
 	// A miss here (a handler - see progress.go's own doc comment - or any
 	// task the skeleton couldn't predict) is a silent no-op by design:
 	// runner.ProgressTracker.Advance leaves its own state untouched rather

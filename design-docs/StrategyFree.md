@@ -534,6 +534,42 @@ Concretely:
   `strategy: free` bullet) and `README.md`'s "Current limitations" section.
   Add a `Changelog.md` `[Unreleased]` entry.
 
+### 5. Where a new row goes, and what a redraw costs (found on a 27-minute run)
+
+Found with a saved run (`.tangsible/runs`, replayed through
+`PlaybookState.Apply`) of a collection with 60 roles on three hosts: 1,900
+rows, 10,000 events.
+
+**Placement.** A row used to be appended when its first event arrived. Under
+`free` the hosts are at different tasks, so a task only one host runs (a
+dynamic include: its own ids per host, and its tasks known to that host
+alone) came after everything the fastest host had started: a host at row 393
+that began an `include_tasks` loop got its rows at row 500, green, among rows
+that were still waiting for it, and the rows between turned green one by one
+afterwards. It looked like a task running out of order. Now
+`PlayNode.addTask` puts a row from a host right after the row that host
+reached last (`PlayNode.lastByHost`, kept by `reached`); a host at the end of
+the tree, and every event without a host (the linear strategy's task start),
+append as before. `reached` only moves a host forward: a handler that runs a
+second time shows on its first row, and is no step back. The saved run had
+25 visits against the order of the finished tree before, 9 after.
+
+What is left of the 9: the argument-spec check `include_role` runs for every
+role reports the include's own line (the play's line) as its path, so the
+path fallback above takes the first row with that path the host has not seen,
+whatever its name. A host that skips one role's check (a `when:`) takes the
+next role's row for it. Not fixed: it needs the play's path to tell such a
+task from a real one, which the per-job cursors would have to carry.
+
+**Redraw cost.** `rebuild()` asked every task and host for its action
+(`uikit.TaskAction`, for the recap's check column, the molecule results, the
+debug messages) by decoding the whole result, again on every redraw, and a
+result can be tens of kilobytes (gathered facts): 1.5 s per key press on that
+run, 90% of it JSON decoding. `TaskNode.Actions` now holds each result's
+action, read once when it is stored (`TaskNode.SetRaw`, which everything that
+sets a result uses), and the debug-message collection leaves the results of
+other modules undecoded. A key press takes about 15 ms there.
+
 ## Verification (every increment, this project's established discipline)
 
 `go build ./...`, `go vet ./...`, `gofmt -l .`, `go test ./...` after each

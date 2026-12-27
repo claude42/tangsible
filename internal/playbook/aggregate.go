@@ -304,6 +304,56 @@ type PlayNode struct {
 	// same file would otherwise collide on one shared path key. Unexported;
 	// findOrCreateTask is the only reader/writer.
 	tasksByPath map[string][]*TaskNode
+
+	// lastByHost is the row each host has most recently reached, the
+	// furthest one in the tree: where a task new to the tree belongs when
+	// that host is the one that brings it (addTask).
+	lastByHost map[string]*TaskNode
+}
+
+// indexOf is t's row in Tasks, -1 if it is not there. Searches from the
+// end: the rows being asked about are the recent ones.
+func (p *PlayNode) indexOf(t *TaskNode) int {
+	for i := len(p.Tasks) - 1; i >= 0; i-- {
+		if p.Tasks[i] == t {
+			return i
+		}
+	}
+	return -1
+}
+
+// addTask puts a task that is new to the tree into Tasks. Under strategy:
+// free the hosts are at different tasks, and a task one host runs that the
+// others do not know yet (a dynamic include: its own id per host, the
+// included tasks of one host only) belongs where that host is, not after
+// everything the fastest host has started - a slow host's rows would
+// otherwise show up far ahead of it, among the tasks it has still to reach.
+// So it goes right after the row its host reached last. With no host (the
+// linear strategy, where a task starts for all hosts at once) or a host
+// that is at the end anyway, it is appended.
+func (p *PlayNode) addTask(host string, t *TaskNode) {
+	pos := len(p.Tasks)
+	if last := p.lastByHost[host]; host != "" && last != nil {
+		if i := p.indexOf(last); i >= 0 {
+			pos = i + 1
+		}
+	}
+	p.Tasks = append(p.Tasks, nil)
+	copy(p.Tasks[pos+1:], p.Tasks[pos:])
+	p.Tasks[pos] = t
+}
+
+// reached notes that host is now at t, unless it is behind the row it
+// already reached: a handler that runs a second time shows again on its
+// first row, which is no step back for the host.
+func (p *PlayNode) reached(host string, t *TaskNode) {
+	if p.lastByHost == nil {
+		p.lastByHost = map[string]*TaskNode{}
+	}
+	last := p.lastByHost[host]
+	if last == nil || p.indexOf(t) > p.indexOf(last) {
+		p.lastByHost[host] = t
+	}
 }
 
 // PlaybookState is the play -> task -> host tree built up from the live
@@ -479,6 +529,15 @@ func (s *PlaybookState) Reset() {
 // two different plays including the exact same file would otherwise
 // collide on one shared path key despite being unrelated.
 func (s *PlaybookState) findOrCreateTask(ev RawEvent, host string) *TaskNode {
+	t := s.resolveTask(ev, host)
+	if t != nil && host != "" {
+		s.currentPlay.reached(host, t)
+	}
+	return t
+}
+
+// resolveTask is findOrCreateTask without noting where the host now is.
+func (s *PlaybookState) resolveTask(ev RawEvent, host string) *TaskNode {
 	if ev.Task == nil {
 		return nil
 	}
@@ -529,7 +588,7 @@ func (s *PlaybookState) findOrCreateTask(ev RawEvent, host string) *TaskNode {
 		Finished:  map[string]time.Time{},
 		InFlight:  map[string]bool{},
 	}
-	s.currentPlay.Tasks = append(s.currentPlay.Tasks, t)
+	s.currentPlay.addTask(host, t)
 	if s.tasksByID == nil {
 		s.tasksByID = map[string]*TaskNode{}
 	}

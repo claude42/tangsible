@@ -1256,3 +1256,69 @@ func TestScenarioFailureShowsTheErrorText(t *testing.T) {
 		t.Fatalf("plays %d, stage %q", len(s.Plays), s.Scenarios[0].Stage)
 	}
 }
+
+// freeStart is a v2_runner_on_start of one host, as strategy: free sends it
+// (no task start event at all).
+func freeStart(host, id, name, path string) RawEvent {
+	return RawEvent{Event: "v2_runner_on_start", Host: host, Task: &TaskRef{ID: id, Name: name, Path: path}}
+}
+
+func taskNames(p *PlayNode) []string {
+	var out []string
+	for _, t := range p.Tasks {
+		out = append(out, t.Name)
+	}
+	return out
+}
+
+// A host that is behind runs a dynamic include whose tasks the others do
+// not know: they go where the host is, not after the fastest host's rows.
+func TestFreeStrategyIncludedTasksStayWithTheirHost(t *testing.T) {
+	s := &PlaybookState{}
+	s.Apply(RawEvent{Event: "v2_playbook_on_play_start", Play: &PlayRef{Name: "p"}})
+	// fast runs ahead through t1..t4; slow is at t1
+	for i, n := range []string{"t1", "t2", "t3", "t4"} {
+		s.Apply(freeStart("fast", "id"+n, n, "f.yml:"+string(rune('1'+i))))
+	}
+	s.Apply(freeStart("slow", "idt1", "t1", "f.yml:1"))
+	// slow now runs its own included tasks, then goes on with t2
+	s.Apply(freeStart("slow", "inc-a", "inc a", "inc.yml:1"))
+	s.Apply(freeStart("slow", "inc-b", "inc b", "inc.yml:5"))
+	s.Apply(freeStart("slow", "idt2", "t2", "f.yml:2"))
+	got := taskNames(s.Plays[0])
+	want := []string{"t1", "inc a", "inc b", "t2", "t3", "t4"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("rows %v, want %v", got, want)
+	}
+}
+
+// The leading host's new rows still come at the end, and linear (no host)
+// always appends.
+func TestNewTasksOfTheLeadingHostAreAppended(t *testing.T) {
+	s := &PlaybookState{}
+	s.Apply(RawEvent{Event: "v2_playbook_on_play_start", Play: &PlayRef{Name: "p"}})
+	s.Apply(freeStart("a", "1", "one", "x.yml:1"))
+	s.Apply(freeStart("a", "2", "two", "x.yml:2"))
+	s.Apply(freeStart("b", "1", "one", "x.yml:1"))
+	s.Apply(freeStart("a", "3", "three", "x.yml:3"))
+	s.Apply(RawEvent{Event: "v2_playbook_on_task_start", Task: &TaskRef{ID: "4", Name: "four", Path: "x.yml:4"}})
+	if got := strings.Join(taskNames(s.Plays[0]), ","); got != "one,two,three,four" {
+		t.Fatalf("rows %s", got)
+	}
+}
+
+// A handler that runs again is no step back: the host's next new row goes
+// after the rows it has really reached.
+func TestAHandlerRunningAgainDoesNotMoveTheHostBack(t *testing.T) {
+	s := &PlaybookState{}
+	s.Apply(RawEvent{Event: "v2_playbook_on_play_start", Play: &PlayRef{Name: "p"}})
+	s.Apply(freeStart("a", "h", "handler", "h.yml:1"))
+	for i, n := range []string{"t1", "t2", "t3"} {
+		s.Apply(freeStart("a", "id"+n, n, "f.yml:"+string(rune('1'+i))))
+	}
+	s.Apply(freeStart("a", "h", "handler", "h.yml:1")) // again
+	s.Apply(freeStart("a", "h2", "second handler", "h.yml:9"))
+	if got := strings.Join(taskNames(s.Plays[0]), ","); got != "handler,t1,t2,t3,second handler" {
+		t.Fatalf("rows %s", got)
+	}
+}
