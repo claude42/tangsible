@@ -80,6 +80,9 @@ func (s *liveSession) runEval(expr string) error {
 	expr = strings.TrimSpace(expr)
 	task, host, haveHost := s.evalTarget()
 	rest, dir := s.passthroughArgs, s.debug.playbookDir
+	if dir == "" {
+		dir = jinjaeval.ProjectDir("") // a revisited run has no playbook of its own
+	}
 
 	// The snapshot route, when this task and host have one.
 	if haveHost && s.varsCaptured() {
@@ -169,6 +172,9 @@ func (s *liveSession) evalPrefetch() {
 		}
 	}
 	rest, dir := s.passthroughArgs, s.debug.playbookDir
+	if dir == "" {
+		dir = jinjaeval.ProjectDir("") // a revisited run has no playbook of its own
+	}
 	go func() {
 		h := host
 		if h == "" {

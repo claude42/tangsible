@@ -138,8 +138,18 @@ list) or plain (a scalar); the screen shows it masked, `y` copies it unmasked.
   route masks it (its masker ignores case).
 - Facts: the user's fact cache if `ansible-inventory --host` shows facts, else
   a private `jsonfile` cache in the user cache directory (`tangsible/eval-facts`).
-  Only an expression that mentions `ansible_` or `facts` gathers. Typing `eval `
-  starts that gather in the background (`Prefetch`, once per host).
+  Only an expression that mentions `ansible_` or `facts` gathers. Which of the
+  three sources a host uses is decided once per process (a check costs about
+  0.3 s) and typing `eval ` does that, and gathers, in the background
+  (`Prefetch`, `factPlan`).
+- An evaluation takes the time of an `ansible-playbook` run over the project
+  (about 0.35 s for ansible itself; loading `group_vars`/`host_vars`, vaulted
+  values above all, adds to it). Nothing more is cheap to cut: both tasks run in
+  one play.
+- The stub lives in the playbook's directory (`jinjaeval.ProjectDir`: the
+  playbook's, else the current one), so `playbook_dir` is the user's; a path of
+  the scratch directory left in a result is rewritten to it. The `revisit` list
+  evaluates in the current directory's project, for the first inventory host.
 - Not covered by tests against other ansible-core lines than 2.22.1, nor in an
   EE; the role view's variables are untested live.
 

@@ -146,6 +146,9 @@ func TestRun_Live(t *testing.T) {
 	if shown, copied, err := eval(`{"name": db_password, "num": 1}`); err != nil || shown != "name: "+Placeholder+"\nnum: 1" || !strings.Contains(copied, "s3cretvalue") {
 		t.Errorf("dict: shown %q, copied %q, %v", shown, copied, err)
 	}
+	if shown, _, err := eval("playbook_dir"); err != nil || shown != dir {
+		t.Errorf("playbook_dir: %q (want %q), %v", shown, dir, err)
+	}
 	if _, _, err := eval("nothing_here.x"); err == nil || !strings.Contains(err.Error(), "'nothing_here' is undefined") || strings.Contains(err.Error(), "Origin") {
 		t.Errorf("undefined: %v", err)
 	}

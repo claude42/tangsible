@@ -261,7 +261,7 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 		}
 		return ""
 	}
-	evalFn, prefetch := jinjaeval.ForScreen(evalHost, rest, "", nil)
+	evalFn, prefetch := jinjaeval.ForScreen(evalHost, rest, jinjaeval.ProjectDir(playbook), nil)
 	sl := switchline.New(switchline.Config{
 		Prev:     func() switchcmd.Command { return switchcmd.Started },
 		Allowed:  func() bool { return !(md.Viewing() && detailPage.Search.IsComposing()) },

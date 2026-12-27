@@ -34,10 +34,11 @@ func EvalExpr(line string) (expr string, ok bool) {
 }
 
 // WithEval adds "eval" to the verbs a drop-down offers for typed (the start of
-// the first word) when it begins with it; not once it is typed in full.
+// the first word): on an empty line and when it begins with it; not once it is
+// typed in full.
 func WithEval(items []string, typed string) []string {
 	typed = strings.TrimLeft(typed, " \t")
-	if typed != "" && typed != EvalCommand && strings.HasPrefix(EvalCommand, typed) {
+	if typed != EvalCommand && strings.HasPrefix(EvalCommand, typed) {
 		return append(items, EvalCommand)
 	}
 	return items

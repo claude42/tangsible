@@ -78,17 +78,53 @@ func Run(expr string, o Options) (Result, error) {
 
 	// Facts: an expression that may use them gets them from the user's fact
 	// cache, else from ours, else the play gathers them (into ours, so the
-	// next evaluation finds them).
-	var env, scratch []string
-	gather := false
-	if MentionsFacts(clean) && !factsCached(o.Host, rest, nil) {
-		dir, penv := privateFactCache()
-		if dir != "" {
-			env, scratch = penv, []string{dir}
-		}
-		gather = !factsCached(o.Host, rest, env)
+	// next evaluation finds them). Which of the three is decided once per host
+	// (about 0.3 s per check) - typing "eval " already does it (Prefetch).
+	if !MentionsFacts(clean) {
+		return runStub(tpl, clean, o, rest, nil, nil, false)
 	}
-	return runStub(tpl, clean, o, rest, env, scratch, gather)
+	p := planFor(o.Host, rest)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.decide(o.Host, rest)
+	res, err := runStub(tpl, clean, o, rest, p.env, p.scratch, p.gather)
+	if err == nil {
+		p.gather = false
+	}
+	return res, err
+}
+
+// factPlan says where a host's facts come from: env and scratch are the private
+// cache's (nil: the user's own cache has them, or none is wanted), gather that
+// the next evaluation has to gather them itself.
+type factPlan struct {
+	mu      sync.Mutex
+	decided bool
+	env     []string
+	scratch []string
+	gather  bool
+}
+
+var factPlans sync.Map // "host\x00rest" -> *factPlan
+
+func planFor(host string, rest []string) *factPlan {
+	v, _ := factPlans.LoadOrStore(host+"\x00"+strings.Join(rest, "\x00"), &factPlan{})
+	return v.(*factPlan)
+}
+
+// decide fills the plan in; the caller holds p.mu.
+func (p *factPlan) decide(host string, rest []string) {
+	if p.decided {
+		return
+	}
+	p.decided = true
+	if factsCached(host, rest, nil) {
+		return
+	}
+	if dir, env := privateFactCache(); dir != "" {
+		p.env, p.scratch = env, []string{dir}
+		p.gather = !factsCached(host, rest, env)
+	}
 }
 
 func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bool) (Result, error) {
@@ -191,6 +227,9 @@ func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bo
 		return Result{}, fmt.Errorf("ansible reported success but the value could not be read: %w", err)
 	}
 	value := strings.TrimSpace(string(content))
+	if o.PlaybookDir != "" && stubPath != filepath.Join(tmpDir, "stub.yml") {
+		value = strings.ReplaceAll(value, tmpDir, o.PlaybookDir)
+	}
 	if !json.Valid([]byte(value)) {
 		return Result{}, fmt.Errorf("ansible's answer could not be read: %s", truncate(value, 200))
 	}
@@ -264,23 +303,18 @@ func cacheScratch(env []string) []string {
 	return nil
 }
 
-var prefetched sync.Map // "host\x00rest" already started
-
-// Prefetch gathers host's facts in the background when nothing has them cached,
-// so that they are there by the time an expression that needs them is typed.
-// Once per host and arguments.
+// Prefetch decides where host's facts come from and gathers them in the
+// background when nothing has them cached, so they are there by the time an
+// expression that needs them is typed. Once per host and arguments (later calls
+// find the plan made).
 func Prefetch(o Options) {
 	rest := config.ParsePassthroughArgs(o.Rest).Rest
-	key := o.Host + "\x00" + strings.Join(rest, "\x00")
-	if _, loaded := prefetched.LoadOrStore(key, true); loaded {
-		return
-	}
+	p := planFor(o.Host, rest)
 	go func() {
-		if factsCached(o.Host, rest, nil) {
-			return
-		}
-		dir, env := privateFactCache()
-		if dir == "" || factsCached(o.Host, rest, env) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.decide(o.Host, rest)
+		if !p.gather {
 			return
 		}
 		tmpDir, err := os.MkdirTemp("", "tangsible-eval-*")
@@ -294,12 +328,14 @@ func Prefetch(o Options) {
 			return
 		}
 		cmd, err := runner.NewToolCommand("ansible-playbook", rest, runner.ToolOptions{
-			Playbook: stub, Scratch: []string{tmpDir, dir}, Env: env,
+			Playbook: stub, Scratch: append([]string{tmpDir}, p.scratch...), Env: p.env,
 		})
 		if err != nil {
 			return
 		}
-		_ = cmd.Run()
+		if cmd.Run() == nil {
+			p.gather = false
+		}
 	}()
 }
 
@@ -380,4 +416,21 @@ func ForScreen(hostFn func() string, rest []string, playbookDir string, roleFn f
 		}()
 	}
 	return eval, prefetch
+}
+
+// ProjectDir is the directory the stub play should live in, so that
+// playbook_dir and relative lookups are the user's: the playbook's directory,
+// else the current one.
+func ProjectDir(playbook string) string {
+	if playbook != "" {
+		if abs, err := filepath.Abs(playbook); err == nil {
+			if st, err := os.Stat(filepath.Dir(abs)); err == nil && st.IsDir() {
+				return filepath.Dir(abs)
+			}
+		}
+	}
+	if wd, err := os.Getwd(); err == nil {
+		return wd
+	}
+	return ""
 }

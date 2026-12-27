@@ -1051,7 +1051,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 			}
 		}
 		return ""
-	}, rest, "", func() func(b *strings.Builder) {
+	}, rest, jinjaeval.ProjectDir(""), func() func(b *strings.Builder) {
 		if dir, _ := RoleDir(templatePath); dir == "" {
 			return nil
 		}

@@ -518,7 +518,7 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 	}
 	pages := tview.NewPages().AddPage("main", page.Root, true, true)
 	help := uikit.NewHelpOverlay(app, pages)
-	evalFn, prefetch := jinjaeval.ForScreen(func() string { return hostname }, rest, "", nil)
+	evalFn, prefetch := jinjaeval.ForScreen(func() string { return hostname }, rest, jinjaeval.ProjectDir(playbook), nil)
 	sl := switchline.New(switchline.Config{
 		Prev:     func() switchcmd.Command { return switchcmd.Started },
 		Allowed:  func() bool { return !searchBar.IsComposing() },

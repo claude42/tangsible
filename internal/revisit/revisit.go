@@ -37,6 +37,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/molecule"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/role"
@@ -588,10 +589,16 @@ func RunRevisitListTUI(entries []RevisitEntry, initialRunID, purpose string, all
 	// inside a diff does not.
 	var sl *switchline.Line
 	if allowRerun && !nested {
+		// ":eval" has no run to take a host from: the first of the inventory
+		// that ansible.cfg names, in the project's directory.
+		evalFn, prefetch := jinjaeval.ForScreen(nil, nil, jinjaeval.ProjectDir(""), nil)
 		sl = switchline.New(switchline.Config{
-			Prev:    func() switchcmd.Command { return switchcmd.Started },
-			Allowed: func() bool { return !deleteOpen && !exportOpen && !renameOpen },
-			Stop:    app.Stop,
+			Prev:     func() switchcmd.Command { return switchcmd.Started },
+			Allowed:  func() bool { return !deleteOpen && !exportOpen && !renameOpen },
+			Stop:     app.Stop,
+			Eval:     evalFn,
+			Queue:    func(f func()) { app.QueueUpdateDraw(f) },
+			Prefetch: prefetch,
 		})
 		app.SetAfterDrawFunc(sl.Draw)
 	}

@@ -496,7 +496,10 @@ func TestWithEval(t *testing.T) {
 	if got := WithEval([]string{"ee"}, "e"); len(got) != 2 || got[1] != "eval" {
 		t.Errorf("e: %v", got)
 	}
-	for _, typed := range []string{"", "eval", "r"} {
+	if got := WithEval([]string{"run"}, ""); len(got) != 2 || got[1] != "eval" {
+		t.Errorf("empty line: %v", got)
+	}
+	for _, typed := range []string{"eval", "r"} {
 		if got := WithEval(nil, typed); len(got) != 0 {
 			t.Errorf("%q: %v", typed, got)
 		}
