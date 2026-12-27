@@ -1021,6 +1021,9 @@ func BuildOutputTabsCopy(task *playbook.TaskNode, host string, sourceIndex map[s
 	loopMode := item >= 0 && len(loopItems) > 0
 
 	output, pieces := buildOutputTab(decoded, o)
+	// A looped task is the sum of its items: nothing to show for any of them
+	// (all censored by no_log, say) means no tab, not one that says so per item.
+	anyOutput := len(pieces) > 0
 	if loopMode {
 		output, pieces = buildOutputTab(loopItems[item].Decoded, loopItems[item].Outcome)
 		if output == "" {
@@ -1034,6 +1037,7 @@ func BuildOutputTabsCopy(task *playbook.TaskNode, host string, sourceIndex map[s
 		}
 		output += SectionLabel(OutcomeFailedColor, "Error") + tview.Escape(why) + "\n\n\n"
 		pieces = append(pieces, CopyPiece{"Error", why})
+		anyOutput = true
 	}
 	if len(task.Notices) > 0 {
 		// Controller-side warnings of the task itself, not of this host
@@ -1041,6 +1045,10 @@ func BuildOutputTabsCopy(task *playbook.TaskNode, host string, sourceIndex map[s
 		// warnings get, after everything else of the tab.
 		output += SectionLabel(WarningColor, "Warnings (task)") + tview.Escape(strings.Join(task.Notices, "\n")) + "\n\n\n"
 		pieces = append(pieces, CopyPiece{"Warnings (task)", strings.Join(task.Notices, "\n")})
+		anyOutput = true
+	}
+	if !anyOutput {
+		output, pieces = "", nil
 	}
 	copies = map[string][]CopyPiece{"Output": pieces}
 	add("Output", output)

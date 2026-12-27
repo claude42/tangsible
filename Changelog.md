@@ -31,6 +31,7 @@
 - Tabs that are too wide for the screen now scroll
 - The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run
 - `y` in the drill-down no longer copies the Output tab's headlines or the Task definition's path, and the Output tab asks which part to copy
+- A looped task with no output in any item no longer has an Output tab
 - A failed task whose result `no_log` hides now shows ansible's error message as its reason
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
 - Shell completion of role names, tags and hosts now works from any directory in a project
