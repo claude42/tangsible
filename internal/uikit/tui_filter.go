@@ -167,6 +167,9 @@ func TaskAction(t *playbook.TaskNode, host string) string {
 	if !ok {
 		return ""
 	}
+	if action, ok := t.Actions[host]; ok {
+		return action // read when the result was stored; see TaskNode.Actions
+	}
 	var decoded map[string]interface{}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		return ""

@@ -243,7 +243,7 @@ func (c *Cursor) Apply(ev playbook.RawEvent) (recordedHost string, taskChanged b
 				// genuine failure" coloring both need them too, now that
 				// the main tree's own Enter-to-expand can show this host
 				// as its own HostLabel row, same as any other task's.
-				c.CurrentTask.Raw[host] = raw
+				c.CurrentTask.SetRaw(host, raw)
 				if ev.Event == "v2_runner_on_failed" {
 					c.CurrentTask.Ignored[host] = playbook.HasIgnoreErrors(raw)
 				}

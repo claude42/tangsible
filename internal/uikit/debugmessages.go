@@ -144,6 +144,11 @@ func CollectDebugMessages(state *playbook.PlaybookState) []DebugTask {
 				if o := task.Hosts[host]; o != playbook.OutcomeOK && o != playbook.OutcomeChanged {
 					continue
 				}
+				// only a debug task says anything: no need to decode the
+				// result of any other (they can be large)
+				if action, known := task.Actions[host]; known && ModuleShortName(map[string]interface{}{"action": action}) != "debug" {
+					continue
+				}
 				msgs := DebugMessagesOf(task.Raw[host])
 				if len(msgs) == 0 {
 					continue

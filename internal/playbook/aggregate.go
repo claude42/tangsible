@@ -87,6 +87,12 @@ type TaskNode struct {
 	// tui.go's showOutput on demand. Never formatted here; formatting is
 	// a UI concern (see tui.go).
 	Raw map[string]json.RawMessage
+	// Actions is each host's result's "action" (the module that ran, as
+	// the task spelled it), read once when the result is stored (SetRaw).
+	// The tree asks for it for every task and host on every redraw; decoding
+	// a result for it each time costs seconds on a run with a few thousand
+	// tasks, since a result can be tens of kilobytes (gathered facts).
+	Actions map[string]string
 	// Warnings mirrors Hosts, not Raw: like Outcome, "did this host report
 	// a non-empty warnings field for this task" is a classification
 	// decided once from the raw payload, not a rendering decision - the
@@ -226,13 +232,27 @@ func (t *TaskNode) record(host string, o Outcome, raw json.RawMessage, finishedA
 		t.HostOrder = append(t.HostOrder, host)
 	}
 	t.Hosts[host] = o
-	t.Raw[host] = raw
+	t.SetRaw(host, raw)
 	t.Warnings[host] = hasNonEmptyWarnings(raw)
 	t.noteResultWarnings(raw)
 	t.HasStderr[host] = hasNonEmptyStderr(raw)
 	t.Ignored[host] = HasIgnoreErrors(raw)
 	t.Finished[host] = finishedAt
 	delete(t.InFlight, host)
+}
+
+// SetRaw stores host's full result and, with it, its action (Actions).
+// Everything that sets a result goes through here, or Actions goes stale.
+func (t *TaskNode) SetRaw(host string, raw json.RawMessage) {
+	t.Raw[host] = raw
+	if t.Actions == nil {
+		t.Actions = map[string]string{}
+	}
+	var r struct {
+		Action string `json:"action"`
+	}
+	_ = json.Unmarshal(raw, &r)
+	t.Actions[host] = r.Action
 }
 
 // hasHost reports whether host has already touched this task node, in
