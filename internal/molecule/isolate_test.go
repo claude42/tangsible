@@ -57,3 +57,41 @@ func TestRemoveJobDirStopsItsContainers(t *testing.T) {
 		t.Error("the job's files are still there")
 	}
 }
+
+// The start race is in podman before 5.6.0 (5.5.2 fails, 5.6.0 does not); a
+// version that cannot be read keeps the lock.
+func TestStartRace(t *testing.T) {
+	for v, want := range map[string]bool{
+		"4.9.5": true, "5.4.2": true, "5.5.2": true, "v5.5.0": true,
+		"5.6.0": false, "5.6.2": false, "5.8.11": false, "6.0.2": false, "6.2.1": false, "10.1.0": false,
+		"5.6.0-dev": false, "5.5.0-rc1": true,
+		"": true, "podman": true, "5": true, "x.y.z": true,
+	} {
+		if got := StartRace(v); got != want {
+			t.Errorf("StartRace(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
+// Without the race there is no create lock in a job's environment; the galaxy
+// lock stays.
+func TestIsolationLocksStartsOnlyWithTheRace(t *testing.T) {
+	for _, tc := range []struct {
+		race bool
+	}{{true}, {false}} {
+		iso := &Isolation{base: t.TempDir(), mainStore: "/store", lockStarts: tc.race}
+		env, done, err := iso.Env(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer done()
+		var create, galaxy bool
+		for _, e := range env {
+			create = create || strings.HasPrefix(e, EnvCreateLock+"=")
+			galaxy = galaxy || strings.HasPrefix(e, EnvGalaxyLock+"=")
+		}
+		if create != tc.race || !galaxy {
+			t.Errorf("race=%v: create lock %v, galaxy lock %v", tc.race, create, galaxy)
+		}
+	}
+}

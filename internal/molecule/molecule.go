@@ -45,7 +45,8 @@ const (
 	// scenario's events are told apart when several run at once.
 	EnvJob = "TANGSIBLE_TEST_JOB"
 	// EnvCreateLock names the lock file that lets one scenario at a time run
-	// its create stage, set when scenarios run side by side.
+	// its create or destroy stage, set when scenarios run side by side on a
+	// podman with the start race (StartRace).
 	EnvCreateLock = "TANGSIBLE_TEST_CREATE_LOCK"
 	// EnvGalaxyLock names the lock file that lets one scenario at a time
 	// install the collection it is in (Molecule's prerun), likewise.

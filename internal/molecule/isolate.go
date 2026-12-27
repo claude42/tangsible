@@ -33,19 +33,46 @@ import (
 // Isolation hands out the environment of a job and takes its files away
 // again.
 type Isolation struct {
-	base      string // <cache>/tangsible/jobs
-	mainStore string // the user's own podman storage, whose images are shared
+	base       string // <cache>/tangsible/jobs
+	mainStore  string // the user's own podman storage, whose images are shared
+	lockStarts bool   // this podman has the start race: create and destroy take turns
+}
+
+// raceFixedMajor and raceFixedMinor are the first podman release without the
+// start race (design-docs/Molecule.md, "Parallel runs"): 5.5.2 shows it, 5.6.0
+// does not.
+const (
+	raceFixedMajor = 5
+	raceFixedMinor = 6
+)
+
+// StartRace reports whether a podman of this version can fail to start a
+// container while another storage starts or removes its own. A version that
+// cannot be read counts as affected: the lock only costs a little time.
+func StartRace(version string) bool {
+	v := strings.TrimPrefix(strings.TrimSpace(version), "v")
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 2 {
+		return true
+	}
+	major, err1 := strconv.Atoi(parts[0])
+	minor, err2 := strconv.Atoi(parts[1])
+	if err1 != nil || err2 != nil {
+		return true
+	}
+	return major < raceFixedMajor || (major == raceFixedMajor && minor < raceFixedMinor)
 }
 
 // NewIsolation prepares for jobs: it asks podman for the user's own storage
-// and removes what jobs of tangsible runs that died left behind. An error
-// means the jobs cannot be isolated (no podman).
+// (and its version) and removes what jobs of tangsible runs that died left
+// behind. An error means the jobs cannot be isolated (no podman).
 func NewIsolation() (*Isolation, error) {
-	out, err := exec.Command("podman", "info", "--format", "{{.Store.GraphRoot}}").Output()
+	out, err := exec.Command("podman", "info", "--format", "{{.Store.GraphRoot}}|{{.Version.Version}}").Output()
 	if err != nil {
 		return nil, fmt.Errorf("podman: %w", err)
 	}
-	store := strings.TrimSpace(string(out))
+	store, version, _ := strings.Cut(strings.TrimSpace(string(out)), "|")
+	store = strings.TrimSpace(store)
 	if store == "" {
 		return nil, fmt.Errorf("podman does not say where its storage is")
 	}
@@ -53,7 +80,7 @@ func NewIsolation() (*Isolation, error) {
 	if err != nil {
 		return nil, err
 	}
-	iso := &Isolation{base: filepath.Join(cache, "tangsible", "jobs"), mainStore: store}
+	iso := &Isolation{base: filepath.Join(cache, "tangsible", "jobs"), mainStore: store, lockStarts: StartRace(version)}
 	iso.sweep()
 	return iso, nil
 }
@@ -90,8 +117,10 @@ func (i *Isolation) Env(job int) (env []string, done func(), err error) {
 	env = []string{
 		"CONTAINERS_STORAGE_CONF=" + conf,
 		"MOLECULE_EPHEMERAL_DIRECTORY=" + filepath.Join(dir, "scenario"),
-		EnvCreateLock + "=" + filepath.Join(i.base, "create.lock"),
 		EnvGalaxyLock + "=" + filepath.Join(i.base, "galaxy.lock"),
+	}
+	if i.lockStarts {
+		env = append(env, EnvCreateLock+"="+filepath.Join(i.base, "create.lock"))
 	}
 	return env, func() { removeJobDir(dir) }, nil
 }

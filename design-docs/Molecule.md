@@ -584,6 +584,18 @@ at the same time: both passed, 32 s for both against 31 s for one.
   exit 127); the same with destroy under the same lock: 0 in 680. Fewer
   stages overlap, so `-j` pays a little: a scenario's destroy (a few seconds,
   at its start and its end) now waits for the others' create and destroy.
+  **Only podman before 5.6.0 has the race (2026-12-27).** Built from source
+  (`go build`, no seccomp/systemd/gpgme tags; `--security-opt
+  seccomp=unconfined`), the same private image store as the additional one,
+  five job storages, four containers started and removed at once, no lock:
+  Debian's 5.4.2 failed 36 of 200 starts, a 5.4.2 built the same way 45 of
+  200 (so the build does not hide it), 5.5.2 46 of 200; 5.6.0, 5.6.1, 5.6.2,
+  5.7.1, 5.8.11, 6.0.2, 6.1.4 and 6.2.1 failed none of 200 each. What changed
+  between 5.5.2 and 5.6.0 was not looked for. `molecule.StartRace` reads
+  `podman info`'s version: from 5.6.0 on the create lock is not set
+  (`Isolation.Env`), a version that cannot be read keeps it. A distribution
+  that backports the fix into an older number still locks: that costs time
+  only. The galaxy lock is a different matter and stays.
 - **Collection install.** In a collection, Molecule's prerun runs
   `ansible-galaxy collection install -vvv --force <the collection>` at the start
   of every scenario, into `~/.ansible/collections`, which all scenarios share.
