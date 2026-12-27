@@ -579,6 +579,11 @@ class CallbackModule(CallbackBase):
                 peer = getattr(arg, "_host", arg)
                 if type(peer).__name__ == "Host":
                     host = peer.name
+                # An include names the hosts it is for: a line for one host
+                # is that host's, one for several is the task's.
+                hosts = getattr(arg, "_hosts", None)
+                if type(arg).__name__ == "IncludedFile" and hosts and len(hosts) == 1:
+                    host = hosts[0].name
             for stream, text in chunks:
                 self._emit("tangsible_console", task=task, host=host,
                            stream=stream, text=text)

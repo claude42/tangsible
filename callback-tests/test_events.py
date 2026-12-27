@@ -564,6 +564,26 @@ class ConsoleEventTests(Base):
         self.assertIn("(item=a)", second)
         self.assertIn("(item=b)", second)
 
+    def test_an_include_line_for_one_host_is_that_hosts(self):
+        # strategy free prints a banner and an "included:" line per host; the
+        # line for one host must not show in the other's tab.
+        play = """
+            - hosts: all
+              gather_facts: false
+              strategy: free
+              tasks:
+                - name: inc
+                  include_tasks: sub.yml
+        """
+        self.write("sub.yml", "- debug: msg=sub\n")
+        self.write("inv2", "host1 ansible_connection=local\nhost2 ansible_connection=local\n")
+        events = self.events(play, everything=True, inventory="inv2")
+        lines = [(e["host"], e["text"]) for e in events
+                 if e["_event"] == "tangsible_console" and "included:" in e["text"]]
+        self.assertEqual(sorted(host for host, _ in lines), ["host1", "host2"], lines)
+        for host, text in lines:
+            self.assertIn("for " + host, text)
+
     def test_the_console_itself_is_not_changed(self):
         self.events(self.PLAY, everything=True)
         self.assertIn("TASK [first]", self.proc.stdout)
