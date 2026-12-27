@@ -260,7 +260,7 @@ tangsible revisit exported-run.txt
 
 Press `:` in a screen to switch to another verb, for example from `view` to `run` or `debug`, or from `template` to `host`. Type the verb, press Tab to take along the playbook and options of the current screen, and Enter to go.
 
-`:eval <expression>` evaluates a Jinja expression with ansible and shows the result in a pop-up; `y` copies it. In a task's drill-down it uses the task's host and the variables the task had, in `host`, `hosts`, `inventory`, `template` and `role` the host shown. Vaulted values show as `<vaulted>`; a vaulted value changed by a filter (`| upper`) may show in clear outside a drill-down.
+`:eval [@host] <expression>` evaluates a Jinja expression with ansible and shows the result in a pop-up; `y` copies it. In a task's drill-down it uses the task's host and the variables the task had, in `host`, `hosts`, `inventory`, `template` and `role` the host shown. Vaulted values show as `<vaulted>`; a vaulted value changed by a filter (`| upper`) may show in clear outside a drill-down.
 
 ## Explore hosts and inventories
 

@@ -505,3 +505,17 @@ func TestWithEval(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitEvalHost(t *testing.T) {
+	for _, tc := range []struct{ in, host, expr string }{
+		{"@hades ansible_facts.pkg_mgr", "hades", "ansible_facts.pkg_mgr"},
+		{"  @web1   a | b ", "web1", "a | b"},
+		{"@web1", "web1", ""},
+		{"x @ y", "", "x @ y"},
+	} {
+		host, expr := SplitEvalHost(tc.in)
+		if host != tc.host || expr != tc.expr {
+			t.Errorf("SplitEvalHost(%q) = %q, %q; want %q, %q", tc.in, host, expr, tc.host, tc.expr)
+		}
+	}
+}

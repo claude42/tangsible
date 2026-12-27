@@ -153,3 +153,17 @@ func TestRun_Live(t *testing.T) {
 		t.Errorf("undefined: %v", err)
 	}
 }
+
+func TestGatherNote(t *testing.T) {
+	res := scanResults([]byte(`{"_event":"v2_runner_on_unreachable","task":{"name":"Gathering Facts"},"hosts":{"abyss":{"msg":"Task failed: ssh: No route to host"},"other":{}}}
+not json
+{"_event":"v2_runner_on_ok","task":{"name":"x"},"hosts":{"abyss":{}}}
+`), "abyss")
+	want := " (the facts of abyss could not be gathered: ssh: No route to host)"
+	if got := gatherNote(res, "abyss"); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := gatherNote(scanResults([]byte(`{"_event":"v2_runner_on_ok","task":{"name":"Gathering Facts"},"hosts":{"abyss":{}}}`), "abyss"), "abyss"); got != "" {
+		t.Errorf("a successful gather has a note: %q", got)
+	}
+}

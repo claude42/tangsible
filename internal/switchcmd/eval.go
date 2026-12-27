@@ -43,3 +43,14 @@ func WithEval(items []string, typed string) []string {
 	}
 	return items
 }
+
+// SplitEvalHost splits a leading "@host " off an :eval expression: the host to
+// evaluate for, when it is not the one the screen would pick.
+func SplitEvalHost(expr string) (host, rest string) {
+	expr = strings.TrimSpace(expr)
+	if !strings.HasPrefix(expr, "@") {
+		return "", expr
+	}
+	name, rest, _ := strings.Cut(expr[1:], " ")
+	return name, strings.TrimSpace(rest)
+}

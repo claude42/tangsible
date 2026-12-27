@@ -153,6 +153,10 @@ list) or plain (a scalar); the screen shows it masked, `y` copies it unmasked.
 - Not covered by tests against other ansible-core lines than 2.22.1, nor in an
   EE; the role view's variables are untested live.
 
+- `@host` in front of the expression names the host (a fresh play, also in a
+  drill-down). Without it the first host of the inventory can be unreachable;
+  when its facts could not be gathered the error says so (`gatherNote`).
+
 ## Not decided
 
 - A standalone `tangsible eval` verb.

@@ -30,6 +30,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/inventory"
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/runner"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/uikit"
 )
 
@@ -81,17 +82,32 @@ func Run(expr string, o Options) (Result, error) {
 	// next evaluation finds them). Which of the three is decided once per host
 	// (about 0.3 s per check) - typing "eval " already does it (Prefetch).
 	if !MentionsFacts(clean) {
-		return runStub(tpl, clean, o, rest, nil, nil, false)
+		return runStub(tpl, clean, o, rest, nil, nil, false, "")
 	}
 	p := planFor(o.Host, rest)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.decide(o.Host, rest)
-	res, err := runStub(tpl, clean, o, rest, p.env, p.scratch, p.gather)
+	res, err := runStub(tpl, clean, o, rest, p.env, p.scratch, p.gather, p.note)
 	if err == nil {
 		p.gather = false
 	}
 	return res, err
+}
+
+// gatherNote is the sentence that tells why host's facts are missing, from the
+// events of a play that gathered them: "" when the gather went through.
+func gatherNote(results map[string]json.RawMessage, host string) string {
+	for _, ev := range []string{"v2_runner_on_unreachable", "v2_runner_on_failed"} {
+		if raw, ok := results["Gathering Facts\x00"+ev]; ok {
+			var r struct {
+				Msg string `json:"msg"`
+			}
+			_ = json.Unmarshal(raw, &r)
+			return fmt.Sprintf(" (the facts of %s could not be gathered: %s)", host, CleanError(r.Msg))
+		}
+	}
+	return ""
 }
 
 // factPlan says where a host's facts come from: env and scratch are the private
@@ -103,6 +119,7 @@ type factPlan struct {
 	env     []string
 	scratch []string
 	gather  bool
+	note    string // why a gather done ahead (Prefetch) found nothing
 }
 
 var factPlans sync.Map // "host\x00rest" -> *factPlan
@@ -127,7 +144,7 @@ func (p *factPlan) decide(host string, rest []string) {
 	}
 }
 
-func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bool) (Result, error) {
+func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bool, priorNote string) (Result, error) {
 	tmpDir, err := os.MkdirTemp("", "tangsible-eval-*")
 	if err != nil {
 		return Result{}, err
@@ -182,28 +199,21 @@ func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bo
 	cmd.Stderr = &stderr
 	out, runErr := cmd.Output()
 
-	results := map[string]json.RawMessage{}
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		var ev playbook.RawEvent
-		if json.Unmarshal([]byte(strings.TrimSpace(sc.Text())), &ev) != nil || ev.Task == nil {
-			continue
-		}
-		switch ev.Event {
-		case "v2_runner_on_ok", "v2_runner_on_failed", "v2_runner_on_unreachable":
-			if raw, ok := ev.Hosts[o.Host]; ok {
-				results[ev.Task.Name+"\x00"+ev.Event] = raw
-			}
-		}
-	}
+	results := scanResults(out, o.Host)
 
+	note := ""
+	if gather {
+		note = gatherNote(results, o.Host)
+	}
+	if note == "" {
+		note = priorNote
+	}
 	if raw, ok := results[evalTaskName+"\x00v2_runner_on_failed"]; ok {
 		var r struct {
 			Msg string `json:"msg"`
 		}
 		_ = json.Unmarshal(raw, &r)
-		return Result{}, errors.New(CleanError(r.Msg))
+		return Result{}, errors.New(CleanError(r.Msg) + note)
 	}
 	if raw, ok := results[evalTaskName+"\x00v2_runner_on_unreachable"]; ok {
 		var r struct {
@@ -328,14 +338,18 @@ func Prefetch(o Options) {
 			return
 		}
 		cmd, err := runner.NewToolCommand("ansible-playbook", rest, runner.ToolOptions{
-			Playbook: stub, Scratch: append([]string{tmpDir}, p.scratch...), Env: p.env,
+			Playbook: stub, Scratch: append([]string{tmpDir}, p.scratch...), Env: p.env, Plugin: true,
 		})
 		if err != nil {
 			return
 		}
-		if cmd.Run() == nil {
-			p.gather = false
+		cmd2 := cmd
+		out, err := cmd2.Output()
+		if err != nil {
+			return
 		}
+		p.gather = false
+		p.note = gatherNote(scanResults(out, o.Host), o.Host)
 	}()
 }
 
@@ -369,13 +383,12 @@ func ForScreen(hostFn func() string, rest []string, playbookDir string, roleFn f
 		return o
 	}
 	eval = func(expr string) ([]uikit.EvalLine, func() (string, string, error), error) {
+		named, expr := switchcmd.SplitEvalHost(expr)
 		if _, err := Clean(expr); err != nil {
 			return nil, nil, err
 		}
-		expr = strings.TrimSpace(expr)
 		// The host is read now, on the event loop; the evaluation runs elsewhere.
-		var named string
-		if hostFn != nil {
+		if named == "" && hostFn != nil {
 			named = hostFn()
 		}
 		header := []uikit.EvalLine{{Text: ":eval " + expr, Color: uikit.KeyHighlightColor}, {}}
@@ -433,4 +446,25 @@ func ProjectDir(playbook string) string {
 		return wd
 	}
 	return ""
+}
+
+// scanResults reads the events of a run (mixed stdout) into host's results by
+// "task name\x00event".
+func scanResults(out []byte, host string) map[string]json.RawMessage {
+	results := map[string]json.RawMessage{}
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		var ev playbook.RawEvent
+		if json.Unmarshal([]byte(strings.TrimSpace(sc.Text())), &ev) != nil || ev.Task == nil {
+			continue
+		}
+		switch ev.Event {
+		case "v2_runner_on_ok", "v2_runner_on_failed", "v2_runner_on_unreachable":
+			if raw, ok := ev.Hosts[host]; ok {
+				results[ev.Task.Name+"\x00"+ev.Event] = raw
+			}
+		}
+	}
+	return results
 }

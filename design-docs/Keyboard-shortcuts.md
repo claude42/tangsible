@@ -42,8 +42,8 @@ refused in the line, "still running - wait until it has ended"), `revisit`'s lis
 - **↑ / ↓**: in the drop-down, else the commands entered before
 - **Enter**: run what is typed (not the suggestion), after the verb; an error stays in the line
 - **`q`**, **`q!`** (after `:`): quit tangsible
-- **`eval <expression>`** (after `:`; `design-docs/Eval.md`): ansible evaluates
-  the Jinja expression. In a task's drill-down: for the task's host, with the
+- **`eval [@host] <expression>`** (after `:`; `design-docs/Eval.md`): ansible
+  evaluates the Jinja expression; `@host` names the host to use. In a task's drill-down: for the task's host, with the
   variables the task had. Elsewhere: for the host under the cursor or shown, else
   the first host of the inventory, with the variables a run would load (a role's
   as well in `role` and `template`). The result pops up at the bottom (a dict or

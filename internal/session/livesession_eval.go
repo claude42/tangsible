@@ -24,6 +24,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/inventory"
 	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/template"
 	"code.aw.net/claude/tangsible/internal/uikit"
 )
@@ -74,11 +75,14 @@ func trimLine(path string) string {
 
 // runEval is ":eval expr": start the evaluation and show the popup.
 func (s *liveSession) runEval(expr string) error {
+	override, expr := switchcmd.SplitEvalHost(expr)
 	if _, err := jinjaeval.Clean(expr); err != nil {
 		return err
 	}
-	expr = strings.TrimSpace(expr)
 	task, host, haveHost := s.evalTarget()
+	if override != "" { // "@host": that host, from a fresh play
+		host, haveHost = override, false
+	}
 	rest, dir := s.passthroughArgs, s.debug.playbookDir
 	if dir == "" {
 		dir = jinjaeval.ProjectDir("") // a revisited run has no playbook of its own
