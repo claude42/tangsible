@@ -35,7 +35,8 @@ import unittest
 
 def is_addition(event):
     """Events the reference jsonl has no counterpart for."""
-    return event["_event"] in ("v2_playbook_on_notify", "tangsible_message") or (
+    return event["_event"] in ("v2_playbook_on_notify", "tangsible_message",
+                              "tangsible_console") or (
         event["_event"] == "v2_runner_on_start" and "name" not in event["task"])
 
 
@@ -170,7 +171,8 @@ class OutputFormatTests(Base):
     def test_compact_single_line_sorted_keys_by_default(self):
         self.run_play(self.PLAY)
         for line in self.raw.splitlines():
-            self.assertNotRegex(line, r'[,:] ')
+            if '"_event":"tangsible_console"' not in line:  # its text has ": "
+                self.assertNotRegex(line, r'[,:] ')
             top = json.loads(line, object_pairs_hook=lambda pairs: [k for k, _ in pairs])
             self.assertEqual(top, sorted(top))
 
@@ -526,10 +528,11 @@ class MessageTests(Base):
                 self.assertFalse(e["message"].startswith("Deprecation warnings can"))
 
 
-class OutputMarkTests(Base):
-    # design-docs/OutputPerTask.md: with TANGSIBLE_OUTPUT_MARKS the plugin
-    # ends the console output of each event with a mark naming its task, so
-    # the text before a mark is what the stdout callback printed for it.
+class ConsoleEventTests(Base):
+    # design-docs/OutputPerTask.md: after each event the plugin sends what the
+    # console showed since the previous one as a tangsible_console event
+    # naming the event's task and host. ansible runs the stdout callback
+    # first, so that text is the event's own.
     PLAY = """
         - hosts: all
           gather_facts: false
@@ -540,39 +543,40 @@ class OutputMarkTests(Base):
               debug: msg=hello-two
               loop: [a, b]
     """
-    MARK = re.compile("\x1b\\]7770;tangsible;(.);([^;]*);([^;]*)\x07")
 
-    def segments(self):
-        out, pos, segs = self.proc.stdout, 0, []
-        for m in self.MARK.finditer(out):
-            segs.append((m.group(1), m.group(2), m.group(3), out[pos:m.start()]))
-            pos = m.end()
-        return segs
+    def console(self, events, task_id, host=None):
+        return "".join(
+            e["text"] for e in events
+            if e["_event"] == "tangsible_console" and e["task"]
+            and e["task"]["id"] == task_id
+            and (host is None or e["host"] in ("", host)))
 
-    def test_text_is_marked_with_the_task_that_printed_it(self):
-        events = self.events(self.PLAY, env={"TANGSIBLE_OUTPUT_MARKS": "1"})
+    def test_text_belongs_to_the_task_that_printed_it(self):
+        events = self.events(self.PLAY, everything=True)
         ids = {e["task"]["name"]: e["task"]["id"]
                for e in self.of(events, "playbook_on_task_start")}
-        segs = self.segments()
-        for name, needles in (("first", ["TASK [first]", "hello-one"]),
-                              ("second", ["TASK [second]", "(item=a)", "(item=b)"])):
-            text = "".join(t for kind, ident, _, t in segs
-                           if kind == "t" and ident == ids[name])
-            for needle in needles:
-                self.assertIn(needle, text, name)
-        # Nothing of one task under the other's id.
-        other = "".join(t for kind, ident, _, t in segs
-                        if kind == "t" and ident == ids["first"])
-        self.assertNotIn("hello-two", other)
+        first = self.console(events, ids["first"])
+        second = self.console(events, ids["second"])
+        self.assertIn("TASK [first]", first)
+        self.assertIn("hello-one", first)
+        self.assertNotIn("hello-two", first)
+        self.assertIn("TASK [second]", second)
+        self.assertIn("(item=a)", second)
+        self.assertIn("(item=b)", second)
 
-    def test_no_marks_unless_asked(self):
-        self.events(self.PLAY)
-        self.assertNotIn("\x1b]7770", self.proc.stdout)
-        self.assertNotIn("\x1b]7770", self.proc.stderr)
+    def test_the_console_itself_is_not_changed(self):
+        self.events(self.PLAY, everything=True)
+        self.assertIn("TASK [first]", self.proc.stdout)
+        self.assertNotIn("tangsible_console", self.proc.stdout)
+
+    def test_controller_warnings_arrive_as_stderr(self):
+        events = self.events(MessageTests.PLAY, everything=True)
+        errs = [e for e in events if e["_event"] == "tangsible_console"
+                and e["stream"] == "stderr"]
+        self.assertIn("reserved name 'name'", "".join(e["text"] for e in errs))
 
     def test_no_deprecation_notice_about_the_plugin(self):
-        events = self.events(self.PLAY, everything=True,
-                             env={"TANGSIBLE_OUTPUT_MARKS": "1"})
+        events = self.events(self.PLAY, everything=True)
         self.assertFalse([e for e in events if e["_event"] == "tangsible_message"])
 
 

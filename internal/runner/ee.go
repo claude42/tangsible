@@ -314,7 +314,7 @@ func newEERun(s *config.EESettings, playbook string, args []string) (*eeRun, err
 	in.PluginDir = pluginDir
 	in.EventDir = dir
 	in.EventFile = "events"
-	in.ExtraEnv = append(append(forceColorEnv(), "ANSIBLE_JSON_INDENT=0", OutputMarksEnv), in.ExtraEnv...)
+	in.ExtraEnv = append(append(forceColorEnv(), "ANSIBLE_JSON_INDENT=0"), in.ExtraEnv...)
 	in.Name = run.name
 	plan, err := ee.Build(in)
 	if err != nil {

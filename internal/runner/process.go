@@ -259,7 +259,7 @@ func SpawnGeneration(playbook string, args []string, procH *ProcHandle, outLog *
 			return nil, nil, nil, "", fmt.Errorf("failed to create event pipe: %w", err)
 		}
 		cmd.ExtraFiles = []*os.File{eventW}
-		cmd.Env = append(append(append(os.Environ(), pluginEnv...), forceColorEnv()...), "TANGSIBLE_EVENT_FD=3", OutputMarksEnv)
+		cmd.Env = append(append(append(os.Environ(), pluginEnv...), forceColorEnv()...), "TANGSIBLE_EVENT_FD=3")
 		if capt != nil {
 			// The launcher's two channels: fd 4 carries our commands, fd 5 its
 			// events (debugrun.SpawnHooks does the same).

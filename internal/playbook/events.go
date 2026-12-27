@@ -51,6 +51,13 @@ type RawEvent struct {
 	Level   string `json:"level"`
 	Message string `json:"message"`
 
+	// Stream ("stdout" or "stderr") and Text are only populated on a
+	// "tangsible_console" event: what the console showed since the previous
+	// event, which is this event's own (Task and Host name it; Host may be
+	// empty). design-docs/OutputPerTask.md.
+	Stream string `json:"stream"`
+	Text   string `json:"text"`
+
 	// Stage is only populated on a "tangsible_molecule_stage" event: the
 	// Molecule stage (create, converge, idempotence, verify, ...) the
 	// ansible-playbook run that follows belongs to. Written by the wrapper

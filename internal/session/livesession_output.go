@@ -60,7 +60,7 @@ func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, res
 			names, contents = append(names, "Variables"), append(contents, text)
 		}
 	}
-	if text, ok := s.consoleTab(task, host); ok && len(names) > 0 && names[len(names)-1] == "Details" {
+	if text, ok := consoleTab(task, host, s.useColor); ok && len(names) > 0 && names[len(names)-1] == "Details" {
 		at := len(names) - 1 // before Details, which stays last
 		names = append(names[:at], append([]string{"Console"}, names[at:]...)...)
 		contents = append(contents[:at], append([]string{text}, contents[at:]...)...)
@@ -69,26 +69,19 @@ func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, res
 }
 
 // consoleTab is the Console tab (design-docs/OutputPerTask.md): what the
-// user's own stdout callback printed for this task, as the `o` view shows
-// it. Absent when the log has no marks (an old run, a callback that prints
-// only at the end) or nothing was printed for the task.
-func (s *liveSession) consoleTab(task *playbook.TaskNode, host string) (string, bool) {
-	log := s.outLog.Load()
-	if log == nil {
+// user's own stdout callback printed for this task and host, as the `o` view
+// shows it. Absent when nothing was printed for the task (or the run predates
+// console events).
+func consoleTab(task *playbook.TaskNode, host string, color bool) (string, bool) {
+	text := strings.TrimRight(strings.ReplaceAll(task.ConsoleText(host), "\r\n", "\n"), "\n")
+	if strings.TrimSpace(text) == "" {
 		return "", false
 	}
-	lines, _ := log.TaskLines(task.IDs, host)
-	if len(lines) == 0 {
-		return "", false
-	}
-	var b strings.Builder
+	lines := strings.Split(text, "\n")
 	for i, line := range lines {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString(stdoutLineText(line, s.useColor))
+		lines[i] = stdoutLineText(line, color)
 	}
-	return b.String(), true
+	return strings.Join(lines, "\n"), true
 }
 
 // setOutputTabs replaces the drill-down's tabs by one text view per entry.

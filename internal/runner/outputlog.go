@@ -38,11 +38,8 @@ import (
 // Safe for concurrent use: exec's stdout copy goroutine and StreamStderr's
 // reader append, the TUI's event loop reads.
 type OutputLog struct {
-	mu    sync.Mutex
-	lines []string
-	// owners[i] is the task and host line i was printed for, as the
-	// callback plugin's output marks say (nil without marks).
-	owners []LineOwner
+	mu     sync.Mutex
+	lines  []string
 	file   *os.File
 	stdout outputStream
 	stderr outputStream
@@ -55,12 +52,6 @@ type OutputLog struct {
 type outputStream struct {
 	log     *OutputLog
 	partial []byte
-	// Output marks (mark.go): held is the start of a mark cut off by the end
-	// of a read, pending the indexes of this stream's lines since the last
-	// mark, carry the owner of a line that began before the last mark.
-	held    []byte
-	pending []int
-	carry   *LineOwner
 	// mirror, when set, gets each completed line as it arrives (Mirror).
 	mirror func(line string)
 }
@@ -78,7 +69,6 @@ func NewOutputLog() *OutputLog {
 func NewOutputLogFromLines(lines []string) *OutputLog {
 	l := NewOutputLog()
 	l.lines = lines
-	l.owners = make([]LineOwner, len(lines))
 	return l
 }
 
@@ -90,18 +80,12 @@ func (l *OutputLog) Stderr() io.Writer { return &l.stderr }
 func (w *outputStream) Write(p []byte) (int, error) {
 	w.log.mu.Lock()
 	defer w.log.mu.Unlock()
-	w.scanMarksLocked(p)
-	return len(p), nil
-}
-
-// writeTextLocked splits mark-free text into lines.
-func (w *outputStream) writeTextLocked(p []byte) {
 	data := p
 	for {
 		i := bytes.IndexByte(data, '\n')
 		if i < 0 {
 			w.partial = append(w.partial, data...)
-			return
+			return len(p), nil
 		}
 		line := append(w.partial, data[:i]...)
 		w.emitLocked(string(bytes.TrimSuffix(line, []byte("\r"))))
@@ -118,13 +102,7 @@ func (w *outputStream) flushLocked() {
 }
 
 func (w *outputStream) emitLocked(line string) {
-	idx := w.log.appendLocked(line)
-	if w.carry != nil {
-		w.log.owners[idx] = *w.carry
-		w.carry = nil
-	} else {
-		w.pending = append(w.pending, idx)
-	}
+	w.log.appendLocked(line)
 	if w.mirror != nil {
 		w.mirror(line)
 	}
@@ -139,11 +117,9 @@ func (l *OutputLog) Mirror(stdout, stderr func(line string)) {
 	l.stdout.mirror, l.stderr.mirror = stdout, stderr
 }
 
-func (l *OutputLog) appendLocked(line string) int {
+func (l *OutputLog) appendLocked(line string) {
 	l.lines = append(l.lines, line)
-	l.owners = append(l.owners, LineOwner{})
 	l.writeFileLocked(line)
-	return len(l.lines) - 1
 }
 
 func (l *OutputLog) writeFileLocked(line string) {

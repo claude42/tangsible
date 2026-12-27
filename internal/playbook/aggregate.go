@@ -52,10 +52,6 @@ func (o Outcome) String() string {
 
 type TaskNode struct {
 	Name string
-	// IDs are the ansible task ids this node answers to: one, or one per
-	// host for a dynamic include under strategy: free. They tie console
-	// output marked with a task id (runner.OutputLog.TaskLines) to the node.
-	IDs []string
 	// Stage is the Molecule stage of the play the task belongs to (see
 	// PlayNode.Stage); empty outside "tangsible test".
 	Stage string
@@ -176,9 +172,38 @@ type TaskNode struct {
 	// Attribution is by time: a message about a task about to start can
 	// land on the task before it.
 	Notices []string
+	// Console is what ansible-playbook's console showed for this task, in
+	// order (design-docs/OutputPerTask.md).
+	Console []ConsoleChunk
 	// resultTexts: every warning text seen in this task's results, to
 	// drop Notices that only repeat one.
 	resultTexts []string
+}
+
+// ConsoleChunk is a piece of console text printed for a task. Host is empty
+// for what belongs to the task as a whole (its banner).
+type ConsoleChunk struct {
+	Host   string
+	Stderr bool
+	Text   string
+}
+
+// AddConsole appends a "tangsible_console" event's text.
+func (t *TaskNode) AddConsole(ev RawEvent) {
+	t.Console = append(t.Console, ConsoleChunk{Host: ev.Host, Stderr: ev.Stream == "stderr", Text: ev.Text})
+}
+
+// ConsoleText is the console text of host: its own and the task's as a
+// whole, stdout and stderr in the order they were printed. Empty when the
+// task printed nothing, or the run predates console events.
+func (t *TaskNode) ConsoleText(host string) string {
+	var b strings.Builder
+	for _, c := range t.Console {
+		if c.Host == "" || c.Host == host {
+			b.WriteString(c.Text)
+		}
+	}
+	return b.String()
 }
 
 // normSpace folds runs of whitespace, since ansible wraps long warnings.
@@ -587,7 +612,6 @@ func (s *PlaybookState) resolveTask(ev RawEvent, host string) *TaskNode {
 				if s.tasksByID == nil {
 					s.tasksByID = map[string]*TaskNode{}
 				}
-				t.IDs = append(t.IDs, ev.Task.ID)
 				s.tasksByID[ev.Task.ID] = t // alias this host's own id too, so its later events for this task hit the id-only fast path above directly
 				return t
 			}
@@ -595,7 +619,6 @@ func (s *PlaybookState) resolveTask(ev RawEvent, host string) *TaskNode {
 	}
 	t := &TaskNode{
 		Name:      ev.Task.Name,
-		IDs:       []string{ev.Task.ID},
 		Stage:     s.currentPlay.Stage,
 		Path:      ev.Task.Path,
 		IsHandler: ev.Task.IsHandler,
@@ -699,6 +722,15 @@ func (s *PlaybookState) Apply(ev RawEvent) {
 		} else if ev.Task != nil {
 			if t, ok := s.tasksByID[ev.Task.ID]; ok {
 				t.AddNotice(text)
+			}
+		}
+
+	// Console text ansible-playbook printed for a task: kept on the task,
+	// silently dropped when that task isn't known.
+	case "tangsible_console":
+		if ev.Task != nil {
+			if t, ok := s.tasksByID[ev.Task.ID]; ok {
+				t.AddConsole(ev)
 			}
 		}
 

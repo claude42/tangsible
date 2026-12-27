@@ -376,6 +376,50 @@ def tangsible_variables(task_vars, stub_path=None):
 _LOCKSTEP_STRATEGIES = frozenset({"linear", "debug"})
 
 
+class _Tee:
+    """sys.stdout / sys.stderr, remembering what is written to it."""
+
+    def __init__(self, inner, name, console):
+        self._inner = inner
+        self._name = name
+        self._console = console
+
+    def write(self, text):
+        written = self._inner.write(text)
+        self._console.record(self._name, text)
+        return written
+
+    def __getattr__(self, attr):
+        return getattr(self._inner, attr)
+
+
+class _Console:
+    """What ansible-playbook prints, in order, until the plugin takes it.
+
+    Only the main process records: the workers hand their messages to it.
+    """
+
+    def __init__(self, pid):
+        self._pid = pid
+        self._chunks = []
+
+    def install(self):
+        sys.stdout = _Tee(sys.stdout, "stdout", self)
+        sys.stderr = _Tee(sys.stderr, "stderr", self)
+
+    def record(self, stream, text):
+        if os.getpid() != self._pid or not isinstance(text, str) or not text:
+            return
+        if self._chunks and self._chunks[-1][0] == stream:
+            self._chunks[-1][1].append(text)
+        else:
+            self._chunks.append((stream, [text]))
+
+    def take(self):
+        chunks, self._chunks = self._chunks, []
+        return [(stream, "".join(parts)) for stream, parts in chunks]
+
+
 class CallbackModule(CallbackBase):
     CALLBACK_VERSION = 2.0
     CALLBACK_TYPE = "aggregate"
@@ -402,10 +446,11 @@ class CallbackModule(CallbackBase):
         elif path:
             # A FIFO blocks here until the consumer has its read end open.
             self._sink = open(path, "w")
-        # Output marks (design-docs/OutputPerTask.md): only when the consumer
-        # asks, as it strips them again.
-        self._marks = bool(self._sink) and bool(
-            os.environ.get("TANGSIBLE_OUTPUT_MARKS"))
+        # Console text per event (design-docs/OutputPerTask.md).
+        self._console = None
+        if self._sink is not None:
+            self._console = _Console(self._main_pid)
+            self._console.install()
         self._hook_display()
 
     # -- helpers ---------------------------------------------------------
@@ -509,38 +554,36 @@ class CallbackModule(CallbackBase):
             task=self._describe(task, started, ended),
         )
 
-    # -- output marks -----------------------------------------------------
+    # -- console text -----------------------------------------------------
 
     def _mark(self, args):
-        """Close the console output of this event with a mark.
+        """Send what the console showed since the last event, as this event's.
 
         ansible runs the stdout callback before every other one, so all the
-        text its callback printed for this event is already out: the mark
-        says which task (and host) the text since the previous mark was for.
+        text its callback printed for this event is already out: what was
+        written since the previous event belongs to the task (and host) the
+        arguments name.
         """
-        if not self._marks or os.getpid() != self._main_pid:
+        if self._console is None or os.getpid() != self._main_pid:
             return
         try:
-            self._write_mark(args)
+            chunks = self._console.take()
+            if not chunks:
+                return
+            task, host = None, ""
+            for arg in args:
+                entity = getattr(arg, "_task", arg)
+                if type(entity).__name__ in ("Task", "Handler", "TaskInclude",
+                                             "HandlerTaskInclude"):
+                    task = {"id": str(entity._uuid)}
+                peer = getattr(arg, "_host", arg)
+                if type(peer).__name__ == "Host":
+                    host = peer.name
+            for stream, text in chunks:
+                self._emit("tangsible_console", task=task, host=host,
+                           stream=stream, text=text)
         except Exception:  # pylint: disable=broad-except
             pass
-
-    def _write_mark(self, args):
-        kind, ident, host = "-", "", ""
-        for arg in args:
-            entity = getattr(arg, "_task", arg)
-            name = type(entity).__name__
-            if name in ("Task", "Handler", "TaskInclude", "HandlerTaskInclude"):
-                kind, ident = "t", str(entity._uuid)
-            elif name == "Play" and kind == "-":
-                kind, ident = "p", str(entity._uuid)
-            peer = getattr(arg, "_host", arg)
-            if type(peer).__name__ == "Host":
-                host = peer.name
-        mark = "\x1b]7770;tangsible;%s;%s;%s\x07" % (kind, ident, host)
-        for stream in (sys.stdout, sys.stderr):
-            stream.write(mark)
-            stream.flush()
 
     # -- play and task lifecycle ----------------------------------------
 
@@ -619,7 +662,8 @@ class CallbackModule(CallbackBase):
             custom_stats=custom,
             global_custom_stats=global_custom,
         )
-        self._mark((stats,))
+        # No console text after it: the recap is no task's, and the stats
+        # stay the last event.
 
 
 def _marking(name):
@@ -629,7 +673,7 @@ def _marking(name):
     return method
 
 
-# Events the plugin has no other use for, which still end some console output
+# Events the plugin has no other use for, which still end some console text
 # (a loop item's line, a retry, a diff, an include). One method each:
 # v2_on_any is deprecated, and ansible warns whenever a plugin has it.
 for _name in (

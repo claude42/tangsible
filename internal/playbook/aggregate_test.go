@@ -1341,3 +1341,36 @@ func TestTasksOnThePlaysOwnLineAreMatchedByName(t *testing.T) {
 		t.Errorf("slow: on %s %v, on %s %v", rows[0].Name, rows[0].hasHost("slow"), rows[1].Name, rows[1].hasHost("slow"))
 	}
 }
+
+func consoleEvent(taskID, host, stream, text string) RawEvent {
+	return RawEvent{Event: "tangsible_console", Task: &TaskRef{ID: taskID}, Host: host, Stream: stream, Text: text}
+}
+
+// TestApply_KeepsConsoleTextPerTask: a task's console text is its own, a
+// host sees its own and the task's as a whole (the banner), stdout and stderr
+// in the order printed; text for an unknown task is dropped.
+func TestApply_KeepsConsoleTextPerTask(t *testing.T) {
+	s := &PlaybookState{}
+	s.Apply(playStartEvent("p"))
+	s.Apply(taskStartEvent("t1", "one", "/pb.yml:3"))
+	s.Apply(consoleEvent("t1", "", "stdout", "\nTASK [one] ***\n"))
+	s.Apply(hostResultEvent("v2_runner_on_ok", "t1", "web1", json.RawMessage(`{}`)))
+	s.Apply(consoleEvent("t1", "web1", "stderr", "[WARNING]: web1 odd\n"))
+	s.Apply(consoleEvent("t1", "web1", "stdout", "ok: [web1]\n"))
+	s.Apply(consoleEvent("t1", "web2", "stdout", "ok: [web2]\n"))
+	s.Apply(taskStartEvent("t2", "two", "/pb.yml:6"))
+	s.Apply(consoleEvent("t2", "", "stdout", "\nTASK [two] ***\n"))
+	s.Apply(consoleEvent("nope", "", "stdout", "stray\n"))
+	s.Apply(RawEvent{Event: "tangsible_console", Stream: "stdout", Text: "no task\n"})
+
+	one, two := s.Plays[0].Tasks[0], s.Plays[0].Tasks[1]
+	if got, want := one.ConsoleText("web1"), "\nTASK [one] ***\n[WARNING]: web1 odd\nok: [web1]\n"; got != want {
+		t.Errorf("web1: %q, want %q", got, want)
+	}
+	if got, want := one.ConsoleText("web2"), "\nTASK [one] ***\nok: [web2]\n"; got != want {
+		t.Errorf("web2: %q, want %q", got, want)
+	}
+	if got, want := two.ConsoleText("web1"), "\nTASK [two] ***\n"; got != want {
+		t.Errorf("task two: %q, want %q", got, want)
+	}
+}
