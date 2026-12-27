@@ -71,15 +71,22 @@ origin or source excerpt, those are the playbook's.)
 
 ## Secrets
 
-The snapshot's `secrets` and `vaulted` paths (`vaultMask`, `vaultmask.go`) say
-what to mask. The result is parsed, rendered as YAML (a dict or list) or plain
-(a scalar), and every string that is a known secret, or contains one, is shown
-as `<vaulted>`. `y` copies the unmasked text. Outside the snapshot (a fresh
-play) there is no list; the secrets come from the values `registerLogSecrets`
-already collects, and a result that is exactly a vaulted variable's value is
-masked only when we know the value. To be settled when implementing: the
-fresh play's route to the secrets (decrypting the project's vaulted values
-for the host the way the Variables tab's crawl does).
+Two routes, one result shape: a parsed value, rendered as YAML (a dict or
+list) or plain (a scalar); the screen shows it masked, `y` copies it unmasked.
+
+- **Snapshot** (drill-down): the snapshot's `secrets` and `vaulted` paths
+  (`vaultMask`, `vaultmask.go`) say what to mask: every string that is a known
+  secret, or contains one, shows as `<vaulted>`.
+- **Fresh play** (decided): the play has a second task, ansible's own
+  `ansible.builtin.debug` of the same expression, which redacts vaulted values
+  as `$REDACTED$`. The result of the `template` task (decrypted) is walked
+  together with it: wherever `debug` says `$REDACTED$` the screen shows
+  `<vaulted>`; a string with only a part redacted (`pw=$REDACTED$`) is shown
+  fully masked.
+- **Limit, both routes**: a value changed by a filter (`db_password | upper`)
+  is no longer recognised, by ansible's redaction as well as by the snapshot's
+  secret strings, and shows in clear. The help says so. Tested: `db_password`,
+  `'pw=' ~ db_password` and a dict holding it are redacted, `| upper` is not.
 
 ## Facts
 
@@ -117,5 +124,5 @@ for the host the way the Variables tab's crawl does).
 
 - A standalone `tangsible eval` verb.
 - Statements (`{% if %}`) and multi-line input: not for now.
-- How much of the fresh-play route to the secrets (above) to build first; the
-  drill-down route is complete with the snapshot.
+- Build order: the drill-down route first (complete with the snapshot), then
+  the fresh play with the `debug` overlay.
