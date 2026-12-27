@@ -83,6 +83,8 @@ type liveSession struct {
 	stepDlg stepDialogState
 	// loginDlg is the role file view's login dialog.
 	loginDlg loginDialogState
+	// eval is the pop-up of ":eval" (design-docs/Eval.md).
+	eval evalState
 	// copyDlg is the drill-down's "y" chooser, open when a tab has several pieces.
 	copyDlg copyChoiceState
 	// quitDlg is the role file view's "quit with instances running" dialog.

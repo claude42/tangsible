@@ -68,6 +68,9 @@ func (s *liveSession) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	if result, handled := s.handleCopyChoiceKey(event); handled {
 		return result
 	}
+	if result, handled := s.handleEvalKey(event); handled {
+		return result
+	}
 	if result, handled := s.handleRerunDialogKey(event); handled {
 		return result
 	}
@@ -153,6 +156,7 @@ func (s *liveSession) handleCtrlC(event *tcell.EventKey) (*tcell.EventKey, bool)
 		s.roleQuit()
 		return nil, true
 	}
+	s.closeEval()
 	s.closeDialogs()          // harmless no-op if neither dialog is open
 	s.search.closeComposing() // ditto if the tab-search prompt isn't open
 	s.stdout.search.closeComposing()

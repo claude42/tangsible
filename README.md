@@ -260,6 +260,8 @@ tangsible revisit exported-run.txt
 
 Press `:` in a screen to switch to another verb, for example from `view` to `run` or `debug`, or from `template` to `host`. Type the verb, press Tab to take along the playbook and options of the current screen, and Enter to go.
 
+`:eval <expression>` in a task's drill-down evaluates a Jinja expression for the task's host with the variables the task had and shows the result in a pop-up; `y` copies it. Vaulted values show as `<vaulted>`.
+
 ## Explore hosts and inventories
 
 Inspect one host:

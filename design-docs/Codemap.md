@@ -823,6 +823,9 @@ thin constructor/wiring shell.
     stay as `liveSession` methods in this same file (not part of the
     dedicated type) since they reach into the rest of the shared state
     pool on a rerun.
+  - **livesession_eval.go**, **eval.go** - `:eval` (`design-docs/Eval.md`):
+    the pop-up and its keys; the pure half (expression to template, ansible's
+    answer to text, masking, one-line errors).
   - **livesession_copy.go** - the drill-down's `y`: copies a tab's one
     `uikit.CopyPiece` at once, or opens the chooser when it has several.
   - **livesession_output.go** - the output drill-down: `renderOutputTabs`,

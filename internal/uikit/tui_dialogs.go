@@ -37,6 +37,15 @@ func CenteredModal(p tview.Primitive, width, height int) tview.Primitive {
 		AddItem(nil, 0, 1, false)
 }
 
+// BottomModal wraps p in a Flex so it renders as a box of the given height
+// across the bottom of whatever space its container gives it (a pop-up that
+// leaves the screen above it visible, ":eval"'s result).
+func BottomModal(p tview.Primitive, height int) tview.Primitive {
+	return tview.NewFlex().SetDirection(tview.FlexRow).
+		AddItem(nil, 0, 1, false).
+		AddItem(clearedPrimitive{p}, height, 1, true)
+}
+
 // clearedPrimitive paints its whole rect in the background color before
 // drawing the wrapped primitive. tview's Flex and Grid are created with
 // dontClear set, so any row of a Flex-built dialog that holds no widget

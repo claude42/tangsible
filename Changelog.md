@@ -17,10 +17,12 @@
 - `tangsible requirements` adds the collections that the roles and playbooks of a project use to a `requirements.yml` (or `galaxy.yml` in case of a collection).
 - `tangsible run` and `tangsible rerun` print the playbook output instead of showing the TUI with `--plain`, or when stdout is not a terminal. The run can still be revisited later on with `tangsible revisit`
 - `host`, `hosts` and `inventory` show the host's installed packages and services in two new tabs
+- `:eval <expression>` in a task's drill-down evaluates a Jinja expression with the variables of that task and host
 - The drill-down has a new Console tab with the console output of the selected task and host
 
 ### Changed
 
+- The `:` command line now also opens while a playbook is running
 - Most verbs can now be started in a project's subdirectory and will correctly determine the project root, playbook, inventory or config files, depending on the verb, on the current role (`role`, `test`) or directory (`lint`)
 - `tangsible revisit`: Vaulted values are now masked in saved runs and their exports
 - `tangsible revisit` now stops with an error on options it does not use, such as `-i`

@@ -2,7 +2,8 @@
 
 `:eval <expression>` evaluates a Jinja expression with ansible and shows the
 result. Idea: `Jinja.md`. This is the spike's findings and the design that
-follows from them. Nothing is implemented yet.
+follows from them. Step 1 (the drill-down, with the snapshot) is implemented; the fresh-play route
+is not.
 
 ## Decisions (from the discussion)
 
@@ -103,12 +104,14 @@ list) or plain (a scalar); the screen shows it masked, `y` copies it unmasked.
 ## UI
 
 - The result shows in a small pop-up at the bottom (not a scroll-up): the
-  expression's own line, then the result; Esc closes, `y` copies the result,
-  Up/Down recall earlier expressions.
+  expression's own line, then the result; Esc (or Enter, q) closes, `y` copies
+  the result, the arrows and PgUp/PgDn scroll it. Earlier expressions come
+  back with Up in the command line.
 - Evaluation happens on Enter, not while typing (about a second each). While it
-  runs the pop-up says "evaluating...", Ctrl-C cancels it. One at a time; the
-  scratch files live in one private directory removed at exit, like
-  `template`'s.
+  runs the pop-up says "evaluating..."; Esc closes it and drops the answer
+  (Ctrl-C keeps its global meaning: it quits). The stub's files live in a
+  directory of their own, removed after each evaluation, as the Resolved
+  tab's do.
 - Completion of variable names, as the debug watch has it from the snapshot's
   keys, for the drill-down; elsewhere none at first.
 - **`:` while something runs.** `:` is today the verb switch and opens only
