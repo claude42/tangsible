@@ -1322,3 +1322,22 @@ func TestAHandlerRunningAgainDoesNotMoveTheHostBack(t *testing.T) {
 		t.Fatalf("rows %s", got)
 	}
 }
+
+// The argument check of an include_role reports the play's own line as its
+// path, whatever the role: a host's check of one role must not land on the
+// row of another role's check that it has not visited yet.
+func TestTasksOnThePlaysOwnLineAreMatchedByName(t *testing.T) {
+	s := &PlaybookState{}
+	s.Apply(RawEvent{Event: "v2_playbook_on_play_start", Play: &PlayRef{Name: "p", Path: "play.yml:2"}})
+	s.Apply(freeStart("fast", "f1", "firewalld : Validating arguments", "play.yml:2"))
+	s.Apply(freeStart("fast", "f2", "ufw : Validating arguments", "play.yml:2"))
+	// slow has no firewalld role: its only check is ufw's
+	s.Apply(freeStart("slow", "s1", "ufw : Validating arguments", "play.yml:2"))
+	rows := s.Plays[0].Tasks
+	if len(rows) != 2 {
+		t.Fatalf("rows %v", taskNames(s.Plays[0]))
+	}
+	if rows[0].hasHost("slow") || !rows[1].hasHost("slow") {
+		t.Errorf("slow: on %s %v, on %s %v", rows[0].Name, rows[0].hasHost("slow"), rows[1].Name, rows[1].hasHost("slow"))
+	}
+}

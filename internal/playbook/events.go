@@ -109,6 +109,10 @@ func (ev RawEvent) Timestamp() time.Time {
 
 type PlayRef struct {
 	Name string `json:"name"`
+	// Path is the play's own source location ("<file>:<line>"). Tasks that
+	// Ansible generates for the play itself (the argument check of an
+	// include_role) report it as theirs: see PlayNode.Path.
+	Path string `json:"path"`
 }
 
 type TaskRef struct {

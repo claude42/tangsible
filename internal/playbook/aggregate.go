@@ -309,6 +309,14 @@ type PlayNode struct {
 	// furthest one in the tree: where a task new to the tree belongs when
 	// that host is the one that brings it (addTask).
 	lastByHost map[string]*TaskNode
+
+	// Path is the play's own source location ("<file>:<line>"), "" where
+	// the play is not one of a playbook's (a Molecule stage's synthetic one).
+	// Ansible reports it as the path of the tasks it generates for the play
+	// itself, the argument check of every include_role among them, so there
+	// one path stands for many different tasks: findOrCreateTask matches
+	// those by name as well.
+	Path string
 }
 
 // indexOf is t's row in Tasks, -1 if it is not there. Searches from the
@@ -398,6 +406,8 @@ type PlaybookState struct {
 	jobs      map[int]*jobCursor
 
 	pendingPlayName string
+	// pendingPlayPath is the source location of the play announced last.
+	pendingPlayPath string
 	// pendingStage is the Molecule stage announced by the latest
 	// tangsible_molecule_stage event; plays created after it carry it.
 	pendingStage string
@@ -465,6 +475,7 @@ func (s *PlaybookState) Reset() {
 	s.AllHosts = nil
 	s.HadUnreachable = false
 	s.pendingPlayName = ""
+	s.pendingPlayPath = ""
 	s.pendingStage = ""
 	s.stageFirstPlay = 0
 	s.activeJob = 0
@@ -542,7 +553,7 @@ func (s *PlaybookState) resolveTask(ev RawEvent, host string) *TaskNode {
 		return nil
 	}
 	if s.currentPlay == nil {
-		s.currentPlay = &PlayNode{Name: s.pendingPlayName, Stage: s.pendingStage, Scenario: s.currentScenario}
+		s.currentPlay = &PlayNode{Name: s.pendingPlayName, Path: s.pendingPlayPath, Stage: s.pendingStage, Scenario: s.currentScenario}
 		s.Plays = append(s.Plays, s.currentPlay)
 		if s.currentScenario != nil {
 			s.currentScenario.Plays = append(s.currentScenario.Plays, s.currentPlay)
@@ -563,7 +574,11 @@ func (s *PlaybookState) resolveTask(ev RawEvent, host string) *TaskNode {
 		return t
 	}
 	if host != "" && ev.Task.Path != "" {
+		onPlayLine := ev.Task.Path == s.currentPlay.Path
 		for _, t := range s.currentPlay.tasksByPath[ev.Task.Path] {
+			if onPlayLine && t.Name != ev.Task.Name {
+				continue // the play's own line is no task's: only the same name is the same task
+			}
 			if !t.hasHost(host) {
 				if s.tasksByID == nil {
 					s.tasksByID = map[string]*TaskNode{}
@@ -614,6 +629,7 @@ func (s *PlaybookState) Apply(ev RawEvent) {
 	case "v2_playbook_on_play_start":
 		if ev.Play != nil {
 			s.pendingPlayName = ev.Play.Name
+			s.pendingPlayPath = ev.Play.Path
 			if s.OnPlayStarted != nil {
 				s.OnPlayStarted(ev.Play.Name)
 			}
@@ -1124,6 +1140,7 @@ func (s *PlaybookState) recordHostIn(sc *ScenarioNode, task *TaskNode, host stri
 // events are applied.
 type jobCursor struct {
 	pendingPlayName string
+	pendingPlayPath string
 	pendingStage    string
 	stageFirstPlay  int
 	currentScenario *ScenarioNode
@@ -1140,12 +1157,12 @@ func (s *PlaybookState) switchJob(job int) {
 	if s.jobs == nil {
 		s.jobs = map[int]*jobCursor{}
 	}
-	s.jobs[s.activeJob] = &jobCursor{s.pendingPlayName, s.pendingStage, s.stageFirstPlay, s.currentScenario, s.currentPlay}
+	s.jobs[s.activeJob] = &jobCursor{s.pendingPlayName, s.pendingPlayPath, s.pendingStage, s.stageFirstPlay, s.currentScenario, s.currentPlay}
 	c := s.jobs[job]
 	if c == nil {
 		c = &jobCursor{}
 	}
-	s.pendingPlayName, s.pendingStage, s.stageFirstPlay, s.currentScenario, s.currentPlay = c.pendingPlayName, c.pendingStage, c.stageFirstPlay, c.currentScenario, c.currentPlay
+	s.pendingPlayName, s.pendingPlayPath, s.pendingStage, s.stageFirstPlay, s.currentScenario, s.currentPlay = c.pendingPlayName, c.pendingPlayPath, c.pendingStage, c.stageFirstPlay, c.currentScenario, c.currentPlay
 	s.activeJob = job
 }
 

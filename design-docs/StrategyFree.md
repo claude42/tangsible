@@ -554,12 +554,14 @@ append as before. `reached` only moves a host forward: a handler that runs a
 second time shows on its first row, and is no step back. The saved run had
 25 visits against the order of the finished tree before, 9 after.
 
-What is left of the 9: the argument-spec check `include_role` runs for every
-role reports the include's own line (the play's line) as its path, so the
-path fallback above takes the first row with that path the host has not seen,
-whatever its name. A host that skips one role's check (a `when:`) takes the
-next role's row for it. Not fixed: it needs the play's path to tell such a
-task from a real one, which the per-job cursors would have to carry.
+What was left: the argument-spec check `include_role` runs for every role
+reports the include's own line (the play's line) as its path, so the path
+fallback above took the first row with that path the host had not seen,
+whatever its name. A host that skips one role's check (a `when:`) took the
+next role's row for it. `PlayNode.Path` (the play event's own `path`) now
+tells such a task from a real one: on the play's line a task only matches a
+row of the same name. The saved run has 26 visits against the order of the
+finished tree without that, 18 with it; the rest is not explained.
 
 **Redraw cost.** `rebuild()` asked every task and host for its action
 (`uikit.TaskAction`, for the recap's check column, the molecule results, the
