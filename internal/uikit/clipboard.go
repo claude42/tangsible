@@ -107,6 +107,9 @@ func CopyActiveTabToClipboard(tabs *TabbedPane) (name string, n int, err error) 
 		return "", 0, fmt.Errorf("nothing to copy")
 	}
 	text := tv.GetText(true)
+	if pieces := tabs.CopyPieces(); len(pieces) == 1 {
+		text = pieces[0].Text // the one thing the tab has, without its headline
+	}
 	if err := CopyToClipboard(text); err != nil {
 		return tabs.ActiveName(), 0, err
 	}

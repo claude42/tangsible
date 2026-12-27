@@ -56,7 +56,8 @@ type TabbedPane struct {
 	// (see NewTabbedPane) - see SetHeaderStyle's own doc comment for why
 	// this needs to be kept alongside a real tcell.Style rather than
 	// derived from one.
-	tabColors map[string]string // renderHeader's own per-tab label-text
+	copies    map[string][]CopyPiece // what "y" copies per tab name, see SetCopyPieces
+	tabColors map[string]string      // renderHeader's own per-tab label-text
 	// color override, keyed by tab name - nil (the default) leaves every
 	// tab's label white, as before this field existed. See
 	// SetTabColorOverrides.
@@ -218,6 +219,7 @@ func (p *TabbedPane) SetTabs(names []string, content []tview.Primitive) {
 		panic("tabbedPane.SetTabs: names and content must be the same length")
 	}
 
+	p.copies = nil
 	prevActiveName := ""
 	if p.active >= 0 && p.active < len(p.names) {
 		prevActiveName = p.names[p.active]

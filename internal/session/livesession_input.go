@@ -65,6 +65,9 @@ func (s *liveSession) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	if result, handled := s.handleTabSearchComposingKey(event); handled {
 		return result
 	}
+	if result, handled := s.handleCopyChoiceKey(event); handled {
+		return result
+	}
 	if result, handled := s.handleRerunDialogKey(event); handled {
 		return result
 	}
@@ -525,8 +528,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		s.help.Open(outputHelp, s.helpEntryHidden)
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'y':
-		s.outputBottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
-		s.outputBottomBar.SetText(uikit.CopyActiveTabStatus(s.outputTabs))
+		s.copyOutputTab()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'e':
 		// Opens the file the currently displayed task's own source came

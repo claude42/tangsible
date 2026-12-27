@@ -152,7 +152,7 @@ var viewOutputHelp = uikit.HelpScreen{
 		}},
 		{Title: "This tab", Entries: []uikit.HelpEntry{
 			{Keys: "/", Desc: "Search this tab's text"},
-			{Keys: "y", Desc: "Copy this tab's text to the clipboard"},
+			{Keys: "y", Desc: "Copy this tab's text to the clipboard; the Output tab asks which part"},
 			{Keys: "e", Desc: "Open the task's source file in $VISUAL / $EDITOR; the playbook is read again when it returns"},
 			{Keys: "R", Desc: "Read the playbook again"},
 			{Keys: "click", Desc: "On a key in the Task definition tab: what that module option, module or task keyword means"},
@@ -182,7 +182,7 @@ var outputHelp = uikit.HelpScreen{
 		}},
 		{Title: "This tab", Entries: []uikit.HelpEntry{
 			{Keys: "/", Desc: "Search this tab's text"},
-			{Keys: "y", Desc: "Copy this tab's text to the clipboard"},
+			{Keys: "y", Desc: "Copy this tab's text to the clipboard; the Output tab asks which part"},
 			{Keys: "e", Desc: "Open the task's source file in $VISUAL / $EDITOR"},
 			{Keys: "click", Desc: "On a key in the Task definition tab: what that module option, module or task keyword means"},
 		}},

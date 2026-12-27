@@ -49,7 +49,7 @@ func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, res
 		item = s.outputItem
 		s.syncItemPicker(items)
 	}
-	names, contents := uikit.BuildOutputTabsItem(task, host, s.sourceIndex, resolved, docs, file, item)
+	names, contents, copies := uikit.BuildOutputTabsCopy(task, host, s.sourceIndex, resolved, docs, file, item)
 	if text, ok := s.debugVariablesTab(task, host); ok && len(names) > 0 {
 		if names[len(names)-1] == "Details" {
 			// Before Details, which stays last.
@@ -66,6 +66,9 @@ func (s *liveSession) renderOutputTabs(task *playbook.TaskNode, host string, res
 		contents = append(contents[:at], append([]string{text}, contents[at:]...)...)
 	}
 	s.setOutputTabsWithItems(names, contents, item >= 0)
+	for name, pieces := range copies { // what "y" copies, after SetTabs forgot it
+		s.outputTabs.SetCopyPieces(name, pieces)
+	}
 }
 
 // consoleTab is the Console tab (design-docs/OutputPerTask.md): what the

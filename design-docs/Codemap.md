@@ -47,6 +47,8 @@ subprocesses.
   after-draw hook like `InfoPopup`.
 - **tabs.go** - `TabbedPane`, the shared tab-bar widget (drill-down
   view, template page).
+- **copypiece.go** - `CopyPiece`, the part of a tab `y` copies on its own
+  (`TabbedPane.SetCopyPieces`).
 - **dividerdrag.go** - `DividerDrag`: mouse-draggable divider of the
   two-pane layouts (`run` family, `hosts`, `inventory`).
 - **tui_style.go** - palette/style constants (colors, indents,
@@ -821,6 +823,8 @@ thin constructor/wiring shell.
     stay as `liveSession` methods in this same file (not part of the
     dedicated type) since they reach into the rest of the shared state
     pool on a rerun.
+  - **livesession_copy.go** - the drill-down's `y`: copies a tab's one
+    `uikit.CopyPiece` at once, or opens the chooser when it has several.
   - **livesession_output.go** - the output drill-down: `renderOutputTabs`,
     `showOutputWithOrigin` (+ its three async resolve/docs/file fetch
     goroutines), `navigateOutputTask`/`navigateOutputHost`, `closeOutput`.

@@ -270,7 +270,8 @@ placeholder - see the Drilldown, Resolved Values.md design doc).
                      by any edit made to its source afterward. A no-op if
                      the task's source location couldn't be determined.
 * y                - copy the currently active tab's content to the
-                     clipboard (see "Copy to clipboard" below)
+                     clipboard (see "Copy to clipboard" below); the Output
+                     tab of a task with several parts asks which one
 * click            - on a key in the Task definition tab: a pop-up at the
                      click saying what it is (design-docs/Context Help.md) -
                      a module option (type, required, default, choices,

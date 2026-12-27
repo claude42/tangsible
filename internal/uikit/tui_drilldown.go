@@ -966,23 +966,33 @@ func BuildOutputTabs(task *playbook.TaskNode, host string, sourceIndex map[strin
 // item (LoopItems index). With item < 0, or a task that is no loop, they
 // show the whole result - for a loop, every item under its own headline.
 func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[string]string, resolved ResolvedRender, docs ResolvedRender, file ResolvedRender, item int) (names []string, contents []string) {
+	names, contents, _ = BuildOutputTabsCopy(task, host, sourceIndex, resolved, docs, file, item)
+	return names, contents
+}
+
+// BuildOutputTabsCopy is BuildOutputTabsItem, and also what "y" copies from the
+// tabs where that is not all of the text shown (CopyPiece), by tab name: the
+// Output tab's pieces without their headlines, the Task definition's source
+// without its path.
+func BuildOutputTabsCopy(task *playbook.TaskNode, host string, sourceIndex map[string]string, resolved ResolvedRender, docs ResolvedRender, file ResolvedRender, item int) (names []string, contents []string, copies map[string][]CopyPiece) {
 	raw := task.Raw[host]
 	if _, ran := task.Hosts[host]; !ran && slices.Contains(task.HostOrder, host) {
-		return buildPendingTabs(task, host, sourceIndex, resolved)
+		n, c := buildPendingTabs(task, host, sourceIndex, resolved)
+		return n, c, nil
 	}
 	if len(raw) == 0 {
 		// Shouldn't happen in normal operation - every host recorded via
 		// recordHost always has some raw payload - but a live jsonl stream
 		// from an external process isn't something to trust blindly, so
 		// degrade gracefully rather than showing a blank screen.
-		return []string{"Output"}, []string{fmt.Sprintf("(no output recorded for %s)", tview.Escape(host))}
+		return []string{"Output"}, []string{fmt.Sprintf("(no output recorded for %s)", tview.Escape(host))}, nil
 	}
 
 	var decoded map[string]interface{}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		// Not a JSON object - shouldn't happen for any real module
 		// result, but show the raw bytes rather than nothing.
-		return []string{"Output"}, []string{tview.Escape(string(raw))}
+		return []string{"Output"}, []string{tview.Escape(string(raw))}, nil
 	}
 
 	o := task.Hosts[host]
@@ -1010,9 +1020,9 @@ func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[s
 	}
 	loopMode := item >= 0 && len(loopItems) > 0
 
-	output := BuildOutputTab(decoded, o)
+	output, pieces := buildOutputTab(decoded, o)
 	if loopMode {
-		output = BuildOutputTab(loopItems[item].Decoded, loopItems[item].Outcome)
+		output, pieces = buildOutputTab(loopItems[item].Decoded, loopItems[item].Outcome)
 		if output == "" {
 			output = "No output for this item."
 		}
@@ -1023,13 +1033,16 @@ func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[s
 			output += "\n\n\n"
 		}
 		output += SectionLabel(OutcomeFailedColor, "Error") + tview.Escape(why) + "\n\n\n"
+		pieces = append(pieces, CopyPiece{"Error", why})
 	}
 	if len(task.Notices) > 0 {
 		// Controller-side warnings of the task itself, not of this host
 		// (TaskNode.Notices): the same Warnings section a result's own
 		// warnings get, after everything else of the tab.
 		output += SectionLabel(WarningColor, "Warnings (task)") + tview.Escape(strings.Join(task.Notices, "\n")) + "\n\n\n"
+		pieces = append(pieces, CopyPiece{"Warnings (task)", strings.Join(task.Notices, "\n")})
 	}
+	copies = map[string][]CopyPiece{"Output": pieces}
 	add("Output", output)
 	if loopMode {
 		// Present when some item has a diff; the others say so.
@@ -1069,6 +1082,10 @@ func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[s
 
 	taskSource := sourceIndex[task.Path]
 	add("Task definition", BuildSourceTab(task.Path, sourceIndex))
+	if taskSource != "" {
+		// The path line under the source is for reading, not for copying.
+		copies["Task definition"] = []CopyPiece{{"Task definition", strings.TrimRight(taskSource, "\n") + "\n"}}
+	}
 
 	// Omitted specifically when it would show nothing "Task definition"
 	// doesn't already - i.e. resolving finished cleanly and came back
@@ -1095,7 +1112,7 @@ func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[s
 	names = append(names, "Details")
 	contents = append(contents, BuildDetailsTab(decoded, raw))
 
-	return names, contents
+	return names, contents, copies
 }
 
 // buildPendingTabs is BuildOutputTabs for a host a debug session is paused at
@@ -1238,7 +1255,15 @@ func hiddenFailure(task *playbook.TaskNode, host string, o playbook.Outcome) str
 // Error content is untouched either way - not scoped by the request that
 // added this.
 func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
+	text, _ := buildOutputTab(decoded, o)
+	return text
+}
+
+// buildOutputTab is BuildOutputTab, and also each piece of it as plain text, in
+// the order shown, for "y" (CopyPiece).
+func buildOutputTab(decoded map[string]interface{}, o playbook.Outcome) (string, []CopyPiece) {
 	var b strings.Builder
+	var pieces []CopyPiece
 	// writeTextSection renders one label+plain-text piece - omitted
 	// entirely when text is empty. The trailing "\n\n\n" closes text's
 	// own last line and adds two blank lines before whatever comes next,
@@ -1249,6 +1274,7 @@ func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
 		if text == "" {
 			return
 		}
+		pieces = append(pieces, CopyPiece{label, text})
 		b.WriteString(SectionLabel(color, label))
 		if highlight {
 			b.WriteString(HighlightKeyValueLines(text))
@@ -1306,16 +1332,24 @@ func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
 	// error).
 	for _, it := range loopItems {
 		b.WriteString(loopItemHeadline(it))
-		if body := BuildOutputTab(it.Decoded, it.Outcome); body != "" {
+		body, itemPieces := buildOutputTab(it.Decoded, it.Outcome)
+		if body != "" {
 			b.WriteString(body)
 			b.WriteString("\n\n\n")
+		}
+		if len(itemPieces) > 0 {
+			texts := make([]string, len(itemPieces))
+			for i, p := range itemPieces {
+				texts[i] = p.Text
+			}
+			pieces = append(pieces, CopyPiece{it.Label + " [" + strings.ToLower(it.Outcome.String()) + "]", strings.Join(texts, "\n\n")})
 		}
 	}
 
 	stderr, _ := decoded["stderr"].(string)
 	writeTextSection(OutcomeFailedColor, "Error", stderr, false)
 
-	return strings.TrimRight(b.String(), "\n")
+	return strings.TrimRight(b.String(), "\n"), pieces
 }
 
 // BuildDiffTab renders the Diff tab's own content - "" (the tab omitted
