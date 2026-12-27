@@ -79,11 +79,15 @@ func CleanError(msg string) string {
 	}
 	msg = strings.TrimPrefix(msg, "Task failed: ")
 	msg = strings.Join(strings.Fields(msg), " ")
+	// debug wraps the template's own message in two sentences about its arguments.
+	msg = wrapperPrefix.ReplaceAllString(msg, "")
 	if msg == "" {
 		return "ansible reported an error"
 	}
 	return msg
 }
+
+var wrapperPrefix = regexp.MustCompile(`^(Finalization of task args for '[^']*' failed: )?(Error while resolving value for '[^']*': )?`)
 
 // Text is the value as text: a string as it is, anything else as YAML.
 func Text(raw json.RawMessage) (string, error) {

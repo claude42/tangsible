@@ -129,9 +129,10 @@ list) or plain (a scalar); the screen shows it masked, `y` copies it unmasked.
   (`Run`); `session/eval.go` the snapshot route. `uikit.EvalPopup` is the box,
   used by the live session and, through `switchline.Config.Eval`, by `host`,
   `hosts`, `inventory` and `template`; `jinjaeval.ForScreen` builds that hook.
-- The fresh play runs two tasks: `template` (decrypted value) and `debug` of the
-  same expression. Wherever `debug` shows `$REDACTED$` the screen shows
-  `<vaulted>`; a string, list or dict only partly redacted is masked whole.
+- The fresh play runs `debug` of the expression; only if its result holds
+  `$REDACTED$` a second play with `template` gets the decrypted value. Wherever
+  `debug` shows `$REDACTED$` the screen shows `<vaulted>`; a string, list or dict
+  only partly redacted is masked whole.
   The snapshot route masks with the snapshot's secrets instead.
 - Limit: ansible's redaction does not follow a vaulted value through a filter
   (`db_password | upper`). The fresh-play route shows that in clear; the snapshot
@@ -144,8 +145,12 @@ list) or plain (a scalar); the screen shows it masked, `y` copies it unmasked.
   (`Prefetch`, `factPlan`).
 - An evaluation takes the time of an `ansible-playbook` run over the project
   (about 0.35 s for ansible itself; loading `group_vars`/`host_vars`, vaulted
-  values above all, adds to it). Nothing more is cheap to cut: both tasks run in
-  one play.
+  values above all, adds to it). The first run has one `debug` task (a plugin,
+  quick). A `template` task (a module, about half a second more) runs in a second
+  play, only when `debug` reports `$REDACTED$`: ansible redacts a vaulted value in
+  every task result but the file the template module writes, and nothing inside a
+  play tells whether a derived value is vaulted. The drill-down's snapshot holds
+  secrets as plain text, so it needs the first run only.
 - The stub lives in the playbook's directory (`jinjaeval.ProjectDir`: the
   playbook's, else the current one), so `playbook_dir` is the user's; a path of
   the scratch directory left in a result is rewritten to it. The `revisit` list

@@ -51,6 +51,10 @@ type Options struct {
 	// RoleContext writes the play's `vars:`/`vars_files:` of a role (the
 	// template verb's WriteRoleContext of a path inside the role); nil for none.
 	RoleContext func(b *strings.Builder)
+	// ExtraVars is a JSON file of variables handed to the play (--extra-vars
+	// @file) before the expression's own: a task's captured snapshot, which
+	// also holds its facts, so nothing is gathered.
+	ExtraVars string
 }
 
 // Result is the answer: Value as ansible computed it (vaulted values in
@@ -62,10 +66,11 @@ type Result struct {
 }
 
 const (
-	evalTaskName     = "tangsible eval"
-	redactedTaskName = "tangsible eval (redacted)"
-	exprVar          = "tangsible_eval_expr"
-	factCanary       = "ansible_architecture" // a gathered fact, as host.FactCacheCanaryKey
+	evalTaskName  = "tangsible eval"         // debug: the value, vaulted parts redacted
+	plainTaskName = "tangsible eval (plain)" // template: the value in clear, only when something was redacted
+	jsonPrefix    = "J"                      // keeps ansible from reading the JSON text back into a value
+	exprVar       = "tangsible_eval_expr"
+	factCanary    = "ansible_architecture" // a gathered fact, as host.FactCacheCanaryKey
 )
 
 // Run evaluates expr for o.Host.
@@ -81,18 +86,33 @@ func Run(expr string, o Options) (Result, error) {
 	// cache, else from ours, else the play gathers them (into ours, so the
 	// next evaluation finds them). Which of the three is decided once per host
 	// (about 0.3 s per check) - typing "eval " already does it (Prefetch).
-	if !MentionsFacts(clean) {
-		return runStub(tpl, clean, o, rest, nil, nil, false, "")
+	if !MentionsFacts(clean) || o.ExtraVars != "" {
+		return runBoth(tpl, clean, o, rest, nil, nil, false, "")
 	}
 	p := planFor(o.Host, rest)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.decide(o.Host, rest)
-	res, err := runStub(tpl, clean, o, rest, p.env, p.scratch, p.gather, p.note)
+	res, err := runBoth(tpl, clean, o, rest, p.env, p.scratch, p.gather, p.note)
 	if err == nil {
 		p.gather = false
 	}
 	return res, err
+}
+
+// runBoth is the quick run and, when ansible redacted a vaulted value in it,
+// the run that gets the value in clear.
+func runBoth(tpl, expr string, o Options, rest, env, scratch []string, gather bool, note string) (Result, error) {
+	res, needPlain, err := runStub(tpl, expr, o, rest, env, scratch, gather, note, false)
+	if err != nil || !needPlain {
+		return res, err
+	}
+	plain, _, err := runStub(tpl, expr, o, rest, env, scratch, false, "", true)
+	if err != nil {
+		return Result{}, err
+	}
+	res.Value = plain.Value
+	return res, nil
 }
 
 // gatherNote is the sentence that tells why host's facts are missing, from the
@@ -144,21 +164,25 @@ func (p *factPlan) decide(host string, rest []string) {
 	}
 }
 
-func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bool, priorNote string) (Result, error) {
+// runStub runs the stub play once. Without plain it is the quick one (debug):
+// when ansible redacted something, the result says so (needPlain) and holds the
+// redacted JSON; plain runs the template module, the one that writes vaulted
+// values in clear, and returns the value from its file.
+func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bool, priorNote string, plain bool) (res Result, needPlain bool, err error) {
 	tmpDir, err := os.MkdirTemp("", "tangsible-eval-*")
 	if err != nil {
-		return Result{}, err
+		return Result{}, false, err
 	}
 	defer os.RemoveAll(tmpDir)
 	tplPath := filepath.Join(tmpDir, "expr.j2")
 	outPath := filepath.Join(tmpDir, "output")
 	varsPath := filepath.Join(tmpDir, "expr.json")
 	if err := os.WriteFile(tplPath, []byte(tpl), 0o600); err != nil {
-		return Result{}, err
+		return Result{}, false, err
 	}
-	exprJSON, _ := json.Marshal(map[string]string{exprVar: "{{ (" + expr + ") }}"})
+	exprJSON, _ := json.Marshal(map[string]string{exprVar: jsonPrefix + "{{ (" + expr + ") | to_json }}"})
 	if err := os.WriteFile(varsPath, exprJSON, 0o600); err != nil {
-		return Result{}, err
+		return Result{}, false, err
 	}
 
 	var b strings.Builder
@@ -170,11 +194,17 @@ func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bo
 	}
 	b.WriteString("  tasks:\n")
 	// connection: local, not just delegate_to: an inventory entry literally named
-	// localhost gets ssh otherwise (see the Resolved tab's stub).
-	fmt.Fprintf(&b, "    - name: %s\n      delegate_to: localhost\n      connection: local\n", evalTaskName)
-	fmt.Fprintf(&b, "      ansible.builtin.template:\n        src: %s\n        dest: %s\n", tplPath, outPath)
-	fmt.Fprintf(&b, "    - name: %s\n      delegate_to: localhost\n      connection: local\n", redactedTaskName)
-	fmt.Fprintf(&b, "      ansible.builtin.debug:\n        msg: \"{{ %s }}\"\n", exprVar)
+	// localhost gets ssh otherwise (see the Resolved tab's stub). debug is quick
+	// (a plugin) but ansible redacts vaulted values in its result; template (a
+	// module, about half a second more) writes them in clear, so it runs only
+	// when debug reports a redaction.
+	if plain {
+		fmt.Fprintf(&b, "    - name: %s\n      delegate_to: localhost\n      connection: local\n", plainTaskName)
+		fmt.Fprintf(&b, "      ansible.builtin.template:\n        src: %s\n        dest: %s\n", tplPath, outPath)
+	} else {
+		fmt.Fprintf(&b, "    - name: %s\n      delegate_to: localhost\n      connection: local\n", evalTaskName)
+		fmt.Fprintf(&b, "      ansible.builtin.debug:\n        msg: \"{{ %s }}\"\n", exprVar)
+	}
 
 	stubPath := filepath.Join(tmpDir, "stub.yml")
 	if o.PlaybookDir != "" {
@@ -185,15 +215,19 @@ func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bo
 		}
 	}
 	if err := os.WriteFile(stubPath, []byte(b.String()), 0o600); err != nil {
-		return Result{}, err
+		return Result{}, false, err
 	}
 
-	args := append(append([]string{}, rest...), "--extra-vars", "@"+varsPath)
+	args := append([]string{}, rest...)
+	if o.ExtraVars != "" {
+		args = append(args, "--extra-vars", "@"+o.ExtraVars)
+	}
+	args = append(args, "--extra-vars", "@"+varsPath)
 	cmd, err := runner.NewToolCommand("ansible-playbook", args, runner.ToolOptions{
 		Playbook: stubPath, Scratch: append([]string{tmpDir}, scratch...), Plugin: true, Env: env,
 	})
 	if err != nil {
-		return Result{}, err
+		return Result{}, false, err
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -208,21 +242,41 @@ func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bo
 	if note == "" {
 		note = priorNote
 	}
-	if raw, ok := results[evalTaskName+"\x00v2_runner_on_failed"]; ok {
-		var r struct {
-			Msg string `json:"msg"`
+	for _, name := range []string{evalTaskName, plainTaskName} {
+		if raw, ok := results[name+"\x00v2_runner_on_failed"]; ok {
+			var r struct {
+				Msg string `json:"msg"`
+			}
+			_ = json.Unmarshal(raw, &r)
+			return Result{}, false, errors.New(CleanError(r.Msg) + note)
 		}
-		_ = json.Unmarshal(raw, &r)
-		return Result{}, errors.New(CleanError(r.Msg) + note)
 	}
 	if raw, ok := results[evalTaskName+"\x00v2_runner_on_unreachable"]; ok {
 		var r struct {
 			Msg string `json:"msg"`
 		}
 		_ = json.Unmarshal(raw, &r)
-		return Result{}, fmt.Errorf("host %s is unreachable: %s", o.Host, CleanError(r.Msg))
+		return Result{}, false, fmt.Errorf("host %s is unreachable: %s", o.Host, CleanError(r.Msg))
 	}
-	if _, ok := results[evalTaskName+"\x00v2_runner_on_ok"]; !ok {
+	if plain {
+		if _, ok := results[plainTaskName+"\x00v2_runner_on_ok"]; !ok {
+			return Result{}, false, errors.New("ansible did not run the evaluation" + note)
+		}
+		content, err := os.ReadFile(outPath)
+		if err != nil {
+			return Result{}, false, fmt.Errorf("ansible reported success but the value could not be read: %w", err)
+		}
+		value := strings.TrimSpace(string(content))
+		if o.PlaybookDir != "" && stubPath != filepath.Join(tmpDir, "stub.yml") {
+			value = strings.ReplaceAll(value, tmpDir, o.PlaybookDir)
+		}
+		if !json.Valid([]byte(value)) {
+			return Result{}, false, fmt.Errorf("ansible's answer could not be read: %s", truncate(value, 200))
+		}
+		return Result{Value: json.RawMessage(value)}, false, nil
+	}
+	raw, ok := results[evalTaskName+"\x00v2_runner_on_ok"]
+	if !ok {
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" && runErr != nil {
 			msg = execerr.Fallback("ansible-playbook", runErr)
@@ -230,29 +284,27 @@ func runStub(tpl, expr string, o Options, rest, env, scratch []string, gather bo
 		if msg == "" {
 			msg = fmt.Sprintf("no result reported for host %q", o.Host)
 		}
-		return Result{}, errors.New(CleanError(msg))
+		return Result{}, false, errors.New(CleanError(msg))
 	}
-	content, err := os.ReadFile(outPath)
-	if err != nil {
-		return Result{}, fmt.Errorf("ansible reported success but the value could not be read: %w", err)
+	var r struct {
+		Msg string `json:"msg"`
 	}
-	value := strings.TrimSpace(string(content))
-	if o.PlaybookDir != "" && stubPath != filepath.Join(tmpDir, "stub.yml") {
-		value = strings.ReplaceAll(value, tmpDir, o.PlaybookDir)
+	if json.Unmarshal(raw, &r) != nil || !strings.HasPrefix(r.Msg, jsonPrefix) {
+		return Result{}, false, fmt.Errorf("ansible's answer could not be read: %s", truncate(r.Msg, 200))
 	}
-	if !json.Valid([]byte(value)) {
-		return Result{}, fmt.Errorf("ansible's answer could not be read: %s", truncate(value, 200))
-	}
-	res := Result{Value: json.RawMessage(value)}
-	if raw, ok := results[redactedTaskName+"\x00v2_runner_on_ok"]; ok {
-		var r struct {
-			Msg json.RawMessage `json:"msg"`
+	redactedJSON := strings.TrimPrefix(r.Msg, jsonPrefix)
+	if !strings.Contains(redactedJSON, redacted) {
+		// Nothing was vaulted: debug's answer is the value.
+		if !json.Valid([]byte(redactedJSON)) {
+			return Result{}, false, fmt.Errorf("ansible's answer could not be read: %s", truncate(redactedJSON, 200))
 		}
-		if json.Unmarshal(raw, &r) == nil && len(r.Msg) > 0 {
-			res.Redacted = r.Msg
-		}
+		return Result{Value: json.RawMessage(redactedJSON)}, false, nil
 	}
-	return res, nil
+	res = Result{Redacted: json.RawMessage(redactedJSON)}
+	if !json.Valid([]byte(redactedJSON)) {
+		res.Redacted = json.RawMessage(`"` + redacted + `"`) // redaction broke the JSON: all of it is secret
+	}
+	return res, true, nil
 }
 
 func truncate(s string, n int) string {

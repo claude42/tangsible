@@ -16,13 +16,11 @@ package session
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"os"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/jinjaeval"
-	"code.aw.net/claude/tangsible/internal/uikit"
+	"code.aw.net/claude/tangsible/internal/template"
 )
 
 // The snapshot route of ":eval" (design-docs/Eval.md): ansible evaluates the
@@ -30,13 +28,9 @@ import (
 // helpers are internal/jinjaeval's.
 
 // evalExpression has ansible evaluate expr for host, with the variables of
-// snapshot (a task's captured task_vars), and returns the value as JSON. The
-// stub is the Resolved tab's (renderTaskValues).
+// snapshot (a task's captured task_vars, facts included), and returns the value
+// as JSON. The play is the fresh-play route's, with the role of taskPath.
 func evalExpression(expr, taskPath, host string, rest []string, snapshot json.RawMessage, playbookDir string) (json.RawMessage, error) {
-	tpl, err := jinjaeval.Template(expr)
-	if err != nil {
-		return nil, err
-	}
 	snapFile, err := os.CreateTemp("", "tangsible-eval-snapshot-*.json")
 	if err != nil {
 		return nil, err
@@ -48,15 +42,17 @@ func evalExpression(expr, taskPath, host string, rest []string, snapshot json.Ra
 	if werr != nil {
 		return nil, werr
 	}
-	text, err := renderTaskValues(taskPath, tpl, host, rest, snapPath, playbookDir)
+	o := jinjaeval.Options{Host: host, Rest: rest, PlaybookDir: playbookDir, ExtraVars: snapPath}
+	if path := trimLine(taskPath); path != "" {
+		if dir, _ := template.RoleDir(path); dir != "" {
+			o.RoleContext = func(b *strings.Builder) { template.WriteRoleContext(b, path) }
+		}
+	}
+	res, err := jinjaeval.Run(expr, o)
 	if err != nil {
-		return nil, errors.New(jinjaeval.CleanError(err.Error()))
+		return nil, err
 	}
-	out := strings.TrimSpace(text)
-	if !json.Valid([]byte(out)) {
-		return nil, fmt.Errorf("ansible's answer could not be read: %s", uikit.TruncateRunes(out, 200))
-	}
-	return json.RawMessage(out), nil
+	return res.Value, nil
 }
 
 // evalShown is text as the screen shows it: what the mask knows to be secret

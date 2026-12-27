@@ -32,6 +32,7 @@ func TestCleanError(t *testing.T) {
 		{"Task failed: 'x' is undefined", "'x' is undefined"},
 		{"Task failed: Syntax error in template: unexpected ')'\nOrigin: /tmp/stub.yml:4:7\n\n4  - x", "Syntax error in template: unexpected ')'"},
 		{"Task failed: The lookup plugin 'file' failed:\n  File not found.", "The lookup plugin 'file' failed: File not found."},
+		{"Task failed: Finalization of task args for 'ansible.builtin.debug' failed: Error while resolving value for 'msg': 'x' is undefined", "'x' is undefined"},
 		{"", "ansible reported an error"},
 	} {
 		if got := CleanError(tc.in); got != tc.want {
