@@ -37,8 +37,25 @@ const (
 	ContainerSystemKnownHosts = "/etc/ssh/ssh_known_hosts"
 )
 
-// DefaultEngine is the only engine supported so far.
-const DefaultEngine = "podman"
+// The supported engines. Docker means rootless docker (see
+// design-docs/ExecutionEnvironments.md, "Docker spike"): the container runs
+// as root, which is the host user there, as with run_as_root on podman.
+const (
+	EnginePodman  = "podman"
+	EngineDocker  = "docker"
+	DefaultEngine = EnginePodman
+)
+
+// Engines lists the supported engines.
+var Engines = []string{EnginePodman, EngineDocker}
+
+// RunsAsRoot reports whether the container runs as root: asked for with
+// run_as_root, or always with docker, which cannot map the host user into
+// the container (no keep-id: --user 1000 is a sub-uid that cannot write the
+// project).
+func RunsAsRoot(engine string, runAsRoot bool) bool {
+	return runAsRoot || engine == EngineDocker
+}
 
 // Config is the user-facing [execution_environment] table.
 type Config struct {
@@ -62,7 +79,7 @@ type Config struct {
 // Home is the container user's home directory: tangsible's own tmpfs for
 // the host user, root's for root.
 func (c Config) Home() string {
-	if c.RunAsRoot {
+	if RunsAsRoot(c.Engine, c.RunAsRoot) {
 		return ContainerRootHome
 	}
 	return ContainerHome
@@ -157,8 +174,8 @@ func Build(in Inputs) (*Plan, error) {
 	if engine == "" {
 		engine = DefaultEngine
 	}
-	if engine != DefaultEngine {
-		return nil, fmt.Errorf("execution environment engine %q is not supported (only %s)", engine, DefaultEngine)
+	if !slices.Contains(Engines, engine) {
+		return nil, fmt.Errorf("execution environment engine %q is not supported (only %s)", engine, strings.Join(Engines, ", "))
 	}
 	if in.Image == "" {
 		return nil, fmt.Errorf("no execution environment image configured")
@@ -291,6 +308,14 @@ func Build(in Inputs) (*Plan, error) {
 	}
 
 	fixed := []string{"HOME=" + in.Home()}
+	// As root the container's own user name would be "root", which is what
+	// ansible takes for the default ssh user (getpass reads USER and
+	// LOGNAME first): name the host user, as it would be on the host.
+	if engine == EngineDocker && !in.RunAsRoot {
+		if u := firstNonEmpty(hostEnv["USER"], hostEnv["LOGNAME"]); u != "" {
+			fixed = append(fixed, "USER="+u, "LOGNAME="+u)
+		}
+	}
 	if in.PluginDir != "" {
 		fixed = append(fixed, "ANSIBLE_CALLBACK_PLUGINS="+ContainerPlugin)
 	}
@@ -322,7 +347,7 @@ func Build(in Inputs) (*Plan, error) {
 	// As root (run_as_root) none of that applies: podman gives root its own
 	// /root, writable, whatever is passed, and root in rootless podman is the
 	// host user for every file in a mount.
-	if in.RunAsRoot {
+	if RunsAsRoot(engine, in.RunAsRoot) {
 		argv = append(argv, "--user=root")
 	} else {
 		argv = append(argv, "--userns=keep-id",
@@ -366,6 +391,15 @@ func Build(in Inputs) (*Plan, error) {
 	}
 	p.Argv = append(argv, args...)
 	return p, nil
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // LauncherShell is the shell script that runs the launcher at script with the

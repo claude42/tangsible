@@ -66,7 +66,7 @@ func TestBuildMinimal(t *testing.T) {
 
 func TestBuildErrors(t *testing.T) {
 	cases := map[string]func(*Inputs){
-		"engine":     func(in *Inputs) { in.Engine = "docker" },
+		"engine":     func(in *Inputs) { in.Engine = "lxc" },
 		"no image":   func(in *Inputs) { in.Image = "" },
 		"selinux":    func(in *Inputs) { in.SELinux = "maybe" },
 		"relative":   func(in *Inputs) { in.Cwd = "proj" },
@@ -1172,5 +1172,56 @@ func TestLauncherModeNeedsChannels(t *testing.T) {
 	in.LauncherFile = "/tmp/l.py"
 	if _, err := Build(in); err == nil || !strings.Contains(err.Error(), "launcher mode") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// Docker (rootless): the container runs as root - the host user there - with
+// no passwd entry or keep-id, a root home, and the host user's name for ssh.
+func TestBuildDocker(t *testing.T) {
+	in := base()
+	in.Engine = "docker"
+	in.Playbook = "site.yml"
+	in.Name = "tgs-1"
+	in.HostEnv = []string{"USER=klaus", "LOGNAME=klaus"}
+	p := build(t, in)
+	if p.Engine != "docker" {
+		t.Errorf("engine = %q", p.Engine)
+	}
+	want := []string{"run", "--rm", "-i", "--name", "tgs-1", "--user=root",
+		"-w", "/home/u/proj", "-v", "/home/u/proj:/home/u/proj",
+		"-e", "HOME=/root", "-e", "USER=klaus", "-e", "LOGNAME=klaus",
+		"img:1", "ansible-playbook", "site.yml"}
+	if !reflect.DeepEqual(p.Argv, want) {
+		t.Errorf("argv = %q\nwant   %q", p.Argv, want)
+	}
+	for _, a := range p.Argv {
+		if strings.HasPrefix(a, "--userns") || strings.HasPrefix(a, "--passwd-entry") || a == "--tmpfs" {
+			t.Errorf("podman-only flag %q in a docker command", a)
+		}
+	}
+	// ~/.ssh goes to root's home.
+	in.SSHDir = "/home/u/.ssh"
+	p = build(t, in)
+	if !hasPair(p.Argv, "-v", "/home/u/.ssh:/root/.ssh:ro") {
+		t.Errorf("ssh dir not in /root: %q", p.Argv)
+	}
+	// No USER in the host environment: nothing is invented.
+	in.HostEnv = nil
+	for _, a := range build(t, in).Argv {
+		if strings.HasPrefix(a, "USER=") {
+			t.Errorf("USER set without a host user: %q", a)
+		}
+	}
+}
+
+func TestRunsAsRoot(t *testing.T) {
+	for _, c := range []struct {
+		engine string
+		root   bool
+		want   bool
+	}{{"podman", false, false}, {"", false, false}, {"podman", true, true}, {"docker", false, true}, {"docker", true, true}} {
+		if got := RunsAsRoot(c.engine, c.root); got != c.want {
+			t.Errorf("RunsAsRoot(%q, %v) = %v", c.engine, c.root, got)
+		}
 	}
 }

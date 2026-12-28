@@ -55,19 +55,23 @@ type PullDecision struct {
 // DecidePull applies a pull policy. present is whether the image is in local
 // storage; refreshedBefore whether this process already refreshed it (a
 // refreshing policy acts once per session, not before every re-run). An
-// unknown or empty policy means PullMissing.
-func DecidePull(policy, image string, present, refreshedBefore bool) PullDecision {
+// unknown or empty policy means PullMissing. engine ("" is podman) only
+// words the hints.
+func DecidePull(engine, policy, image string, present, refreshedBefore bool) PullDecision {
+	if engine == "" {
+		engine = EnginePodman
+	}
 	if LocalOnly(image) {
 		if present {
 			return PullDecision{}
 		}
-		return PullDecision{Err: fmt.Errorf("the image %s is not available locally, and images under localhost/ exist only locally (there is no registry to pull from)\nhint: build it (podman build -t %s ...) or load it (podman load -i FILE)", image, strings.TrimPrefix(image, "localhost/"))}
+		return PullDecision{Err: fmt.Errorf("the image %s is not available locally, and images under localhost/ exist only locally (there is no registry to pull from)\nhint: build it (%[2]s build -t %[3]s ...) or load it (%[2]s load -i FILE)", image, engine, strings.TrimPrefix(image, "localhost/"))}
 	}
 	if policy == PullNever {
 		if present {
 			return PullDecision{}
 		}
-		return PullDecision{Err: fmt.Errorf("pull_policy is %q and the image %s is not available locally\nhint: pull it yourself (podman pull %s) or set pull_policy = %q", PullNever, image, image, PullMissing)}
+		return PullDecision{Err: fmt.Errorf("pull_policy is %q and the image %s is not available locally\nhint: pull it yourself (%s pull %s) or set pull_policy = %q", PullNever, image, engine, image, PullMissing)}
 	}
 	if !present {
 		return PullDecision{Pull: true, Reason: "not available locally"}

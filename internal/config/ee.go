@@ -49,7 +49,7 @@ var EEPullPolicies = []string{"always", "missing", "never", "tag"}
 // eeEngines and eeSELinuxModes are the accepted values of the two
 // fixed-choice keys; "" (unset) is always fine.
 var (
-	eeEngines      = []string{"podman"}
+	eeEngines      = []string{"podman", "docker"}
 	eeSELinuxModes = []string{"auto", "disable", "z", "Z", "none"}
 )
 

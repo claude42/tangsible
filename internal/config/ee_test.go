@@ -70,7 +70,7 @@ func TestEEFromSettingsValues(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 	// Invalid choices fall back; "auto" means unset.
-	e.Engine, e.SELinux = "docker", "bogus"
+	e.Engine, e.SELinux = "lxc", "bogus"
 	if got := EEFromSettings(cfg); got.Engine != "podman" || got.SELinux != "" {
 		t.Errorf("fallbacks: %+v", got)
 	}
@@ -139,13 +139,13 @@ func TestEESettingsWarnings(t *testing.T) {
 	t.Cleanup(func() { pendingWarnings = nil })
 	path := writeConfig(t, `[execution_environment]
 image = "img"
-engine = "docker"
+engine = "lxc"
 selinux = "maybe"
 netwrk = "host"
 `)
 	ReadSettingsConfig(path)
 	for _, want := range []string{
-		`unsupported value "docker" for [execution_environment] engine`,
+		`unsupported value "lxc" for [execution_environment] engine`,
 		`invalid value "maybe" for [execution_environment] selinux`,
 		`unknown setting execution_environment.netwrk, ignored`,
 	} {

@@ -74,8 +74,10 @@ happens to be on the developer's host.
   environment or credentials) - the cost is a missing suggestion list, never
   a wrong run, since the run's hosts come from its own events - and routing
   it into the container would add a container start for a nicety.
-- **docker, macOS:** deliberately out of scope. (`debug` was too at first;
-  see "Debug mode in an EE".)
+- **docker:** rootless docker only, for the same verbs as podman, from
+  2026-12-28 (see "Docker spike" at the end; the standalone `ee` verbs and
+  `test -j` still need podman). **macOS:** out of scope. (`debug` was too at
+  first; see "Debug mode in an EE".)
 - **AppArmor** (Ubuntu's confinement) cannot apply to what tangsible runs:
   see the Ubuntu findings - rootless podman never confines containers with
   it, so the question only arises for rootful podman or docker, both out of
@@ -101,11 +103,8 @@ without building one.
 
 - **Platform:** Linux only for now. macOS (engine in a VM, so FIFO and
   `SSH_AUTH_SOCK` mounts are unreliable) is out of scope.
-- **Engine:** podman only in v1. The command builder takes the engine as
-  a parameter so docker (`--user` instead of `--userns=keep-id`, other
-  group/IPC flags) is a small later delta. `engine` accepts only
-  `"podman"`; anything else warns and falls back, saying docker isn't
-  supported yet.
+- **Engine:** podman in v1; `"docker"` (rootless only) since 2026-12-28.
+  Any other value warns and falls back to podman.
 - **Event transport:** a FIFO in a bind-mounted scratch dir, named to the
   plugin via a new `TANGSIBLE_EVENT_FILE=<container path>` (plugin opens
   it instead of using an fd). Same mechanism for any engine; keeps stdout
@@ -1037,3 +1036,52 @@ in mind if both are picked up around the same time.
   expand as in `pull_arguments`. Verified: unit tests for the guard,
   `TestE2E_EE_ContainerOptionsReachTheEngine` (a `--hostname` is seen by the
   playbook) and `TestE2E_EE_ForbiddenContainerOptionStopsAtStartup`.
+
+## Docker spike (2026-12-28, rootless)
+
+Hand-run `docker run` (docker.io 26.1.5 from Debian 13, rootless daemon started
+with `/usr/share/docker.io/contrib/dockerd-rootless.sh`, rootlesskit 2.0.2,
+slirp4netns, overlay2; `DOCKER_HOST=unix:///run/user/1000/docker.sock`) against
+`community-ee-base:2.21.6-1`. Rootful docker and SELinux: not tried yet.
+
+- **User mapping:** `--user 1000:1000` runs as a sub-uid on the host and cannot
+  write the project (`Permission denied`); docker has no `keep-id`. `--user 0`
+  is the host user: a file written in the project belongs to them. So rootless
+  docker runs as root, like `run_as_root = true` on podman. No `--passwd-entry`
+  and no `--userns` exist, and none is needed as root has a passwd entry.
+- **ssh user:** with `HOME=/root`, `USER` and `LOGNAME` set to the host user,
+  `getpass.getuser()` (Ansible's default remote user) gives the host user.
+- **Event FIFO:** a FIFO in a bind-mounted directory works (a write in the
+  container is read on the host).
+- **Signals:** SIGINT to the `docker run -i` client (no `-t`) reaches
+  ansible-playbook: "User interrupted execution", exit 99, container gone.
+  `docker kill --signal INT NAME` (the fallback) does the same.
+- **ssh agent:** the socket mounted at `/runner/ssh-agent.sock` works as root
+  (`ssh-add -l` lists the host's keys).
+- **Network:** the default and `--network=host` both reach the internet and a
+  host behind the host's WireGuard interface. The workstation has no IPv4
+  default route, which broke podman's pasta (it needed `--no-copy-routes` and
+  explicit addresses in `containers.conf`); slirp4netns NATs through sockets
+  and needs nothing. `--network=host` is the namespace of rootlesskit, not the
+  host's: the host's `127.0.0.1` is not reachable (rootlesskit's
+  `--disable-host-loopback` is on). `containers.conf` has no effect on docker.
+- **Missing:** `docker image exists` (use `docker image inspect`),
+  `--passwd-entry`, `--userns=keep-id`, `push --digestfile`.
+
+### Implemented (run, rerun, role, debug)
+
+`engine = "docker"` (`ee.EngineDocker`) builds `docker run --rm -i --user=root`
+with no `--userns`, `--passwd-entry` or home tmpfs (`ee.RunsAsRoot`: root's own
+`/root` is the home, `USER`/`LOGNAME` carry the host user's name for ssh).
+`runner.checkEngine` runs once before the first container: `docker info` must
+answer and list `rootless` among its security options, else an error says to
+start a rootless daemon and set `DOCKER_HOST`; a rootful daemon is refused (it
+would give the container real root over the project). `imagePresent` uses
+`docker image inspect` and reads "No such image" as absent. The pull hints name
+the engine. No become hint is queued (the user is root). Checked live: `run
+--plain`, the TUI (quit leaves no container) against a rootless daemon.
+
+Not done: `ee build/verify/push/inspect/init` (still podman, some commands
+hard-coded), `test -j` (podman storage isolation), rootful docker, SELinux with
+docker, a `containers.conf`-like place for docker's network settings (none
+needed on this host, see above), e2e and `scripts/test-ee.sh` for docker.

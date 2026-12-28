@@ -74,7 +74,7 @@ func TestDecidePull(t *testing.T) {
 		{"localhost image, absent, never", "never", "localhost/my-ee:1.0", false, false, false, false, "images under localhost/ exist only locally"},
 	}
 	for _, c := range cases {
-		d := DecidePull(c.policy, c.image, c.present, c.before)
+		d := DecidePull("", c.policy, c.image, c.present, c.before)
 		if c.errPart != "" {
 			if d.Err == nil || !strings.Contains(d.Err.Error(), c.errPart) || d.Pull {
 				t.Errorf("%s: %+v, want an error containing %q and no pull", c.name, d, c.errPart)
@@ -91,13 +91,13 @@ func TestDecidePull(t *testing.T) {
 }
 
 func TestDecidePullHintsAreActionable(t *testing.T) {
-	d := DecidePull("never", "ghcr.io/x/ee:1", false, false)
+	d := DecidePull("", "never", "ghcr.io/x/ee:1", false, false)
 	for _, part := range []string{"podman pull ghcr.io/x/ee:1", `pull_policy = "missing"`} {
 		if !strings.Contains(d.Err.Error(), part) {
 			t.Errorf("never: the hint should mention %q: %v", part, d.Err)
 		}
 	}
-	d = DecidePull("missing", "localhost/my-ee:1.0", false, false)
+	d = DecidePull("", "missing", "localhost/my-ee:1.0", false, false)
 	for _, part := range []string{"podman build -t my-ee:1.0", "podman load"} {
 		if !strings.Contains(d.Err.Error(), part) {
 			t.Errorf("localhost: the hint should mention %q: %v", part, d.Err)
@@ -108,5 +108,16 @@ func TestDecidePullHintsAreActionable(t *testing.T) {
 func TestExpandPathExported(t *testing.T) {
 	if got := ExpandPath("$A/x", "/home/u", []string{"A=/srv"}); got != "/srv/x" {
 		t.Errorf("ExpandPath = %q", got)
+	}
+}
+
+func TestDecidePullHintsNameTheEngine(t *testing.T) {
+	d := DecidePull("docker", "never", "ghcr.io/x/ee:1", false, false)
+	if d.Err == nil || !strings.Contains(d.Err.Error(), "docker pull ghcr.io/x/ee:1") || strings.Contains(d.Err.Error(), "podman") {
+		t.Errorf("never: %v", d.Err)
+	}
+	d = DecidePull("docker", "missing", "localhost/my-ee:1.0", false, false)
+	if d.Err == nil || !strings.Contains(d.Err.Error(), "docker build -t my-ee:1.0") || !strings.Contains(d.Err.Error(), "docker load") {
+		t.Errorf("localhost: %v", d.Err)
 	}
 }

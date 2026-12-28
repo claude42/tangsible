@@ -114,8 +114,16 @@ func wasRefreshed(image string) bool {
 // "image exists" answers by exit code: 0 present, 1 absent, anything else an
 // error (storage trouble, say) - which must not be mistaken for "absent",
 // because pulling would only bury the real problem under a second one.
+//
+// docker has no "image exists": its "image inspect" fails with exit 1 both
+// for an absent image ("No such image") and for a daemon it cannot reach, so
+// here the message tells them apart.
 func imagePresent(engine, image string) (bool, error) {
 	cmd := exec.Command(engine, "image", "exists", image)
+	docker := engine == ee.EngineDocker
+	if docker {
+		cmd = exec.Command(engine, "image", "inspect", "--format", "{{.Id}}", image)
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	err := cmd.Run()
@@ -129,7 +137,7 @@ func imagePresent(engine, image string) (bool, error) {
 		}
 		return false, fmt.Errorf("couldn't run %s: %w", engine, err)
 	}
-	if exit.ExitCode() == 1 {
+	if exit.ExitCode() == 1 && (!docker || strings.Contains(stderr.String(), "No such image")) {
 		return false, nil
 	}
 	detail := strings.TrimSpace(stderr.String())
@@ -137,6 +145,56 @@ func imagePresent(engine, image string) (bool, error) {
 		detail = exit.Error()
 	}
 	return false, fmt.Errorf("couldn't check whether the image %s is available: %s", image, detail)
+}
+
+// rootlessChecked holds the one answer of checkEngine for docker.
+var (
+	rootlessOnce sync.Once
+	rootlessErr  error
+)
+
+// checkEngine refuses an engine that cannot work, before any container
+// starts. For docker: the daemon must be reachable and rootless, the only
+// kind supported (a rootful daemon would run the container as root with
+// real root's rights over the project; see ExecutionEnvironments.md).
+// podman needs no check.
+func checkEngine(engine string) error {
+	if engine != ee.EngineDocker {
+		return nil
+	}
+	rootlessOnce.Do(func() {
+		var stderr bytes.Buffer
+		cmd := exec.Command(engine, "info", "--format", "{{json .SecurityOptions}}")
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) {
+				if msg := execerr.NotFoundMessage(engine, err); msg != "" {
+					rootlessErr = errors.New(msg)
+					return
+				}
+				rootlessErr = fmt.Errorf("couldn't run %s: %w", engine, err)
+				return
+			}
+			rootlessErr = fmt.Errorf("docker is not reachable: %s\nhint: start a rootless daemon and point DOCKER_HOST at it (unix://$XDG_RUNTIME_DIR/docker.sock)", strings.TrimSpace(stderr.String()))
+			return
+		}
+		// With no daemon, info still exits 0 and prints null for what only
+		// the daemon knows.
+		if o := strings.TrimSpace(string(out)); o == "" || o == "null" {
+			detail := strings.TrimSpace(stderr.String())
+			if detail == "" {
+				detail = "no answer from the daemon"
+			}
+			rootlessErr = fmt.Errorf("docker is not reachable: %s\nhint: start a rootless daemon and point DOCKER_HOST at it (unix://$XDG_RUNTIME_DIR/docker.sock)", detail)
+			return
+		}
+		if !strings.Contains(string(out), "rootless") {
+			rootlessErr = errors.New("this docker daemon is not rootless, which is the only kind supported for execution environments\nhint: set up rootless docker (dockerd-rootless-setuptool.sh install) and point DOCKER_HOST at it, or use engine = \"podman\"")
+		}
+	})
+	return rootlessErr
 }
 
 // containerOptions expands ~ and $VAR in container_options the same way.
@@ -172,11 +230,14 @@ func EnsureImage(w io.Writer) error {
 	if s == nil {
 		return nil
 	}
+	if err := checkEngine(s.Engine); err != nil {
+		return err
+	}
 	present, err := imagePresent(s.Engine, s.Image)
 	if err != nil {
 		return err
 	}
-	d := ee.DecidePull(s.PullPolicy, s.Image, present, wasRefreshed(s.Image))
+	d := ee.DecidePull(s.Engine, s.PullPolicy, s.Image, present, wasRefreshed(s.Image))
 	if d.Err != nil {
 		return d.Err
 	}
@@ -558,12 +619,12 @@ var becomeHintOnce sync.Once
 // execution environment that runs as the host user (with run_as_root sudo is
 // not involved) and ansible's own become failure among its output.
 func wantsBecomeHint(s *config.EESettings, output string) bool {
-	return s != nil && !s.RunAsRoot && ee.BecomeFailure(output)
+	return s != nil && !ee.RunsAsRoot(s.Engine, s.RunAsRoot) && ee.BecomeFailure(output)
 }
 
 // noteBecomeFailure queues the hint, printed after the TUI exits.
 func noteBecomeFailure(s *config.EESettings, log *OutputLog) {
-	if s == nil || s.RunAsRoot {
+	if s == nil || ee.RunsAsRoot(s.Engine, s.RunAsRoot) {
 		return
 	}
 	if wantsBecomeHint(s, strings.Join(log.LinesFrom(0), "\n")) {
