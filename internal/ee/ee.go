@@ -310,9 +310,14 @@ func Build(in Inputs) (*Plan, error) {
 	fixed := []string{"HOME=" + in.Home()}
 	// As root the container's own user name would be "root", which is what
 	// ansible takes for the default ssh user (getpass reads USER and
-	// LOGNAME first): name the host user, as it would be on the host.
+	// LOGNAME first): name the host user, as it would be on the host. Such
+	// a name must also resolve in the container, or ansible's "~user" for
+	// its temporary directory stays literal and a "~user" directory appears
+	// in the project: passwdShell adds the user, as another name of root.
+	hostUser := ""
 	if engine == EngineDocker && !in.RunAsRoot {
-		if u := firstNonEmpty(hostEnv["USER"], hostEnv["LOGNAME"]); u != "" {
+		if u := firstNonEmpty(hostEnv["USER"], hostEnv["LOGNAME"]); validUserName(u) {
+			hostUser = u
 			fixed = append(fixed, "USER="+u, "LOGNAME="+u)
 		}
 	}
@@ -381,7 +386,11 @@ func Build(in Inputs) (*Plan, error) {
 		return nil, err
 	}
 	argv = append(argv, in.ContainerOptions...)
-	argv = append(argv, in.Image, command)
+	argv = append(argv, in.Image)
+	if hostUser != "" {
+		argv = append(argv, "sh", "-c", passwdShell, hostUser)
+	}
+	argv = append(argv, command)
 	if in.LauncherFile != "" {
 		argv = argv[:len(argv)-1]
 		argv = append(argv, "sh", "-c", LauncherShell(ContainerLauncher), "sh")
@@ -391,6 +400,25 @@ func Build(in Inputs) (*Plan, error) {
 	}
 	p.Argv = append(argv, args...)
 	return p, nil
+}
+
+// passwdShell runs first in a docker container (root, so /etc/passwd is
+// writable; the container is gone afterwards): it makes $0, the host user's
+// name, a second name of root with root's home, then becomes the command.
+const passwdShell = `echo "$0:x:0:0::/root:/bin/sh" >>/etc/passwd 2>/dev/null; exec "$@"`
+
+// validUserName accepts what a passwd entry and a shell argument can carry
+// without surprises: letters, digits, "_", "-" and "." (not first).
+func validUserName(u string) bool {
+	if u == "" || len(u) > 64 || u[0] == '-' || u[0] == '.' {
+		return false
+	}
+	for _, c := range u {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.') {
+			return false
+		}
+	}
+	return true
 }
 
 func firstNonEmpty(vals ...string) string {

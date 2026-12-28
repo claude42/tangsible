@@ -31,6 +31,7 @@
 package e2e
 
 import (
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"fmt"
 	"os"
 	"os/exec"
@@ -119,7 +120,17 @@ func startTmuxSession(t *testing.T) *tmuxSession {
 	name := fmt.Sprintf("tangsible-e2e-%d-%d", os.Getpid(), time.Now().UnixNano())
 	// /bin/sh, not the user's login shell: the typed commands are POSIX
 	// (`$?`, `VAR=x cmd`), which fish, for one, rejects.
-	if out, err := exec.Command("tmux", "new-session", "-d", "-s", name, "-x", "160", "-y", "45", "/bin/sh").CombinedOutput(); err != nil {
+	args := []string{"new-session", "-d", "-s", name, "-x", "160", "-y", "45"}
+	// For an engine other than podman the panes get a global config naming
+	// it, and the daemon the test run itself uses (TANGSIBLE_EE_ENGINE).
+	if home := eetest.ConfigHome(t); home != "" {
+		args = append(args, "-e", "XDG_CONFIG_HOME="+home)
+		if h := os.Getenv("DOCKER_HOST"); h != "" {
+			args = append(args, "-e", "DOCKER_HOST="+h)
+		}
+	}
+	args = append(args, "/bin/sh")
+	if out, err := exec.Command("tmux", args...).CombinedOutput(); err != nil {
 		t.Fatalf("tmux new-session: %v\n%s", err, out)
 	}
 	s := &tmuxSession{name: name, t: t}

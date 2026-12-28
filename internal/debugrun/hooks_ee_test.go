@@ -16,13 +16,12 @@ package debugrun
 
 import (
 	"errors"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"code.aw.net/claude/tangsible/internal/runner"
 )
 
@@ -43,16 +42,10 @@ func hooksEEFixture(t *testing.T, playbook string) *HookSession {
 // hooksEEFixtureSetup activates TANGSIBLE_EE_IMAGE, or skips the test.
 func hooksEEFixtureSetup(t *testing.T) (root, dir string) {
 	t.Helper()
-	image := os.Getenv("TANGSIBLE_EE_IMAGE")
-	if image == "" {
-		t.Skip("TANGSIBLE_EE_IMAGE not set, skipping debug-in-EE test")
-	}
-	if _, err := exec.LookPath("podman"); err != nil {
-		t.Skip("podman not found in PATH")
-	}
+	engine, image := eetest.Require(t)
 	root = repoRoot(t)
 	t.Setenv("TANGSIBLE_CALLBACK_DIR", filepath.Join(root, "callback"))
-	runner.SetExecutionEnvironment(&config.EESettings{Image: image, PullPolicy: "never"})
+	runner.SetExecutionEnvironment(&config.EESettings{Image: image, Engine: engine, PullPolicy: "never"})
 	t.Cleanup(func() { runner.SetExecutionEnvironment(nil) })
 	return root, filepath.Join(root, "testdata", "debughooks")
 }
@@ -90,7 +83,7 @@ func TestProbeHooksEE_RealImage(t *testing.T) {
 
 func TestProbeHooksEE_MissingImage(t *testing.T) {
 	hooksEEFixtureSetup(t)
-	runner.SetExecutionEnvironment(&config.EESettings{Image: "localhost/tangsible-no-such-image", PullPolicy: "never"})
+	runner.SetExecutionEnvironment(&config.EESettings{Image: "localhost/tangsible-no-such-image", Engine: eetest.Engine(), PullPolicy: "never"})
 	if why, _ := ProbeHooksEE(); !strings.HasPrefix(why, "the launcher probe failed") {
 		t.Errorf("ProbeHooksEE = %q", why)
 	}

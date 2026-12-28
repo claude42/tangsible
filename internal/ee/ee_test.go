@@ -2,6 +2,7 @@ package ee
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -1190,7 +1191,7 @@ func TestBuildDocker(t *testing.T) {
 	want := []string{"run", "--rm", "-i", "--name", "tgs-1", "--user=root",
 		"-w", "/home/u/proj", "-v", "/home/u/proj:/home/u/proj",
 		"-e", "HOME=/root", "-e", "USER=klaus", "-e", "LOGNAME=klaus",
-		"img:1", "ansible-playbook", "site.yml"}
+		"img:1", "sh", "-c", passwdShell, "klaus", "ansible-playbook", "site.yml"}
 	if !reflect.DeepEqual(p.Argv, want) {
 		t.Errorf("argv = %q\nwant   %q", p.Argv, want)
 	}
@@ -1205,12 +1206,25 @@ func TestBuildDocker(t *testing.T) {
 	if !hasPair(p.Argv, "-v", "/home/u/.ssh:/root/.ssh:ro") {
 		t.Errorf("ssh dir not in /root: %q", p.Argv)
 	}
-	// No USER in the host environment: nothing is invented.
-	in.HostEnv = nil
-	for _, a := range build(t, in).Argv {
-		if strings.HasPrefix(a, "USER=") {
-			t.Errorf("USER set without a host user: %q", a)
+	// No USER in the host environment, or one that is no safe name: nothing
+	// is invented, and the command is not wrapped.
+	for _, env := range [][]string{nil, {"USER=a:b"}, {"USER=-x"}, {"USER=a b"}} {
+		in.HostEnv = env
+		p := build(t, in)
+		for _, a := range p.Argv {
+			if strings.HasPrefix(a, "USER=") || a == passwdShell {
+				t.Errorf("env %q: %q in the command", env, a)
+			}
 		}
+	}
+	// Launcher mode: the wrapper comes first, the launcher shell stays whole.
+	in.HostEnv = []string{"USER=klaus"}
+	in.LauncherFile, in.EventDir, in.HookCmdFile, in.HookEventFile = "/x/launcher.py", "/x/ev", "c", "e"
+	argv := build(t, in).Argv
+	i := slices.Index(argv, "img:1")
+	if got := argv[i+1 : i+5]; !reflect.DeepEqual(got, []string{"sh", "-c", passwdShell, "klaus"}) ||
+		argv[i+5] != "sh" || argv[i+6] != "-c" || argv[i+7] != LauncherShell(ContainerLauncher) {
+		t.Errorf("launcher argv after the image: %q", argv[i+1:])
 	}
 }
 

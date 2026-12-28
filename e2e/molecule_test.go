@@ -21,6 +21,7 @@
 package e2e
 
 import (
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"fmt"
 	"io/fs"
 	"os"
@@ -73,6 +74,7 @@ func startMolecule(t *testing.T, scenario, endNeedle string) (*tmuxSession, stri
 // startMoleculeIn is startMolecule that also returns the project directory
 // the test ran in and the tangsible binary.
 func startMoleculeIn(t *testing.T, scenario, endNeedle string) (s *tmuxSession, screen, project, bin string) {
+	eetest.RequirePodman(t)
 	t.Helper()
 	requireE2ETools(t)
 	for _, tool := range []string{"molecule", "podman"} {
@@ -250,6 +252,7 @@ func TestE2E_Molecule_RerunAndRevisit(t *testing.T) {
 // A test over all roles: roles without tests are listed, every scenario is a
 // row with its result, the checks below it, and the summary is a table.
 func TestE2E_Molecule_AllRoles(t *testing.T) {
+	eetest.RequirePodman(t)
 	requireE2ETools(t)
 	for _, tool := range []string{"molecule", "podman"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -317,6 +320,7 @@ func TestE2E_Molecule_AllRoles(t *testing.T) {
 // Plain output, with stdout not a terminal: no TUI, a line per check and
 // scenario, the summary, and exit status 1 for a failed scenario.
 func TestE2E_Molecule_Plain(t *testing.T) {
+	eetest.RequirePodman(t)
 	requireE2ETools(t)
 	for _, tool := range []string{"molecule", "podman"} {
 		if _, err := exec.LookPath(tool); err != nil {

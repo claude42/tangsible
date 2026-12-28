@@ -95,5 +95,9 @@ func CommandLine(cmd *exec.Cmd) string {
 // namespace mapping is what makes a new image's first start slow) with
 // nothing else, to tell a slow image from a problem in tangsible's own setup.
 func tryLine(engine, image string) string {
-	return quoteArg(engine) + " run --rm --userns=keep-id " + quoteArg(image) + " true"
+	user := "--userns=keep-id"
+	if engine == "docker" {
+		user = "--user=root"
+	}
+	return quoteArg(engine) + " run --rm " + user + " " + quoteArg(image) + " true"
 }

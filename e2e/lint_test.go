@@ -18,6 +18,7 @@
 package e2e
 
 import (
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"fmt"
 	"io/fs"
 	"os"
@@ -445,8 +446,9 @@ func TestE2E_Lint_InAnImage(t *testing.T) {
 	if image == "" {
 		t.Skip("set TANGSIBLE_EE_LINT_IMAGE to an image with ansible-lint and git")
 	}
-	if _, err := exec.LookPath("podman"); err != nil {
-		t.Skip("podman not installed")
+	engine := eetest.RequireEngine(t)
+	if !eetest.ImageExists(engine, image) {
+		t.Skipf("image %s is not available to %s", image, engine)
 	}
 	bin := buildE2EBinary(t)
 	// project returns a copy of testdata/lint whose ansible.cfg names a vault
@@ -605,9 +607,7 @@ func TestE2E_Lint_FromASubdirectoryLintsItWithTheProjectsConfiguration(t *testin
 // [lint] image is used (here one that does not exist, which is an error).
 func TestE2E_Lint_FromASubdirectoryUsesTheProjectsTangsibleSettings(t *testing.T) {
 	requireE2ETools(t)
-	if _, err := exec.LookPath("podman"); err != nil {
-		t.Skip("podman not installed")
-	}
+	eetest.RequireEngine(t)
 	bin := buildE2EBinary(t)
 	proj := filepath.Join(t.TempDir(), "proj")
 	for rel, text := range map[string]string{

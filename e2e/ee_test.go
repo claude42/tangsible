@@ -30,6 +30,7 @@
 package e2e
 
 import (
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"fmt"
 	"os"
 	"os/exec"
@@ -43,16 +44,7 @@ import (
 func requireEE(t *testing.T) (image string) {
 	t.Helper()
 	requireE2ETools(t)
-	image = os.Getenv("TANGSIBLE_EE_IMAGE")
-	if image == "" {
-		t.Skip("TANGSIBLE_EE_IMAGE not set - skipping execution environment e2e test")
-	}
-	if _, err := exec.LookPath("podman"); err != nil {
-		t.Skip("podman not found on PATH - skipping execution environment e2e test")
-	}
-	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
-		t.Skipf("image %s is not pulled locally - skipping", image)
-	}
+	_, image = eetest.Require(t)
 	return image
 }
 
@@ -72,12 +64,12 @@ func eeProject(t *testing.T, src, playbookName string) string {
 }
 
 // tangsibleContainers lists the names of tangsible's own containers still
-// known to podman (running or not); --rm means none should survive a run.
+// known to the engine under test (running or not); --rm means none should survive a run.
 func tangsibleContainers(t *testing.T) []string {
 	t.Helper()
-	out, err := exec.Command("podman", "ps", "-a", "--filter", "name=tangsible-", "--format", "{{.Names}}").Output()
+	out, err := exec.Command(eetest.Engine(), "ps", "-a", "--filter", "name=tangsible-", "--format", "{{.Names}}").Output()
 	if err != nil {
-		t.Fatalf("podman ps: %v", err)
+		t.Fatalf("%s ps: %v", eetest.Engine(), err)
 	}
 	return strings.Fields(string(out))
 }
@@ -344,9 +336,7 @@ func TestE2E_EE_VariableInPathOptionIsExpandedOnTheHost(t *testing.T) {
 // here exists, and nothing may be pulled.
 func TestE2E_EE_PullPolicyStopsWithAHint(t *testing.T) {
 	requireE2ETools(t)
-	if _, err := exec.LookPath("podman"); err != nil {
-		t.Skip("podman not found on PATH")
-	}
+	eetest.RequireEngine(t)
 	bin := buildE2EBinary(t)
 	work := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(work, ".tangsible"), 0o755); err != nil {
@@ -360,7 +350,7 @@ func TestE2E_EE_PullPolicyStopsWithAHint(t *testing.T) {
 		{"never, and the image is not there", "example.invalid/tangsible/none:1", `pull_policy = "never"`, `pull_policy is "never"`},
 	}
 	for _, c := range cases {
-		cfg := fmt.Sprintf("[execution_environment]\nimage = %q\n%s\n", c.image, c.extra)
+		cfg := fmt.Sprintf("[execution_environment]\nengine = %q\nimage = %q\n%s\n", eetest.Engine(), c.image, c.extra)
 		if err := os.WriteFile(filepath.Join(work, ".tangsible", "config.toml"), []byte(cfg), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -386,15 +376,15 @@ func TestE2E_EE_PullPolicyStopsWithAHint(t *testing.T) {
 // image does.
 func TestE2E_EE_SlowStartIsReported(t *testing.T) {
 	image := requireEE(t)
-	real, err := exec.LookPath("podman")
+	real, err := exec.LookPath(eetest.Engine())
 	if err != nil {
-		t.Skip("podman not found")
+		t.Skip(eetest.Engine() + " not found")
 	}
 	bin := buildE2EBinary(t)
 	work := t.TempDir()
 	shim := t.TempDir()
 	script := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = run ]; then sleep 5; fi\nexec %s \"$@\"\n", real)
-	if err := os.WriteFile(filepath.Join(shim, "podman"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(shim, eetest.Engine()), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(work, "p.yml"), []byte("- hosts: localhost\n  gather_facts: false\n  connection: local\n  tasks:\n    - ansible.builtin.ping:\n"), 0o644); err != nil {
@@ -413,14 +403,18 @@ func TestE2E_EE_SlowStartIsReported(t *testing.T) {
 		t.Errorf("the notice should say what it waits for:\n%s", got)
 	}
 	got = s.waitFor("to try the image on its own", 5*time.Second)
-	if !strings.Contains(got, "run --rm --userns=keep-id "+image+" true") {
+	tryUser := "--userns=keep-id"
+	if eetest.Engine() == "docker" {
+		tryUser = "--user=root"
+	}
+	if !strings.Contains(got, "run --rm "+tryUser+" "+image+" true") {
 		t.Errorf("the hint should be a bare command for the image:\n%s", got)
 	}
 	s.send("Escape")
 	s.waitFor("Playbook completed successfully", 60*time.Second) // it did start, after the delay
 
 	s.send("o")
-	view := s.waitFor("tangsible: running: podman run --rm -i --name tangsible-", 5*time.Second)
+	view := s.waitFor("tangsible: running: "+eetest.Engine()+" run --rm -i --name tangsible-", 5*time.Second)
 	// ansible-playbook itself, or (a capturing run) the launcher that starts it.
 	// The view wraps the long command line wherever the width falls, even inside
 	// the image name, so compare without whitespace.
@@ -437,15 +431,15 @@ func TestE2E_EE_SlowStartIsReported(t *testing.T) {
 // for the waiting row, then leaves by itself and the plain output is printed.
 func TestE2E_EE_SlowListTasksLeavesTheTUIAndPrints(t *testing.T) {
 	image := requireEE(t)
-	real, err := exec.LookPath("podman")
+	real, err := exec.LookPath(eetest.Engine())
 	if err != nil {
-		t.Skip("podman not found")
+		t.Skip(eetest.Engine() + " not found")
 	}
 	bin := buildE2EBinary(t)
 	work := t.TempDir()
 	shim := t.TempDir()
 	script := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = run ]; then sleep 4; fi\nexec %s \"$@\"\n", real)
-	if err := os.WriteFile(filepath.Join(shim, "podman"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(shim, eetest.Engine()), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(work, "p.yml"), []byte("- name: The only play\n  hosts: localhost\n  gather_facts: false\n  tasks:\n    - name: A listed task\n      ansible.builtin.ping:\n"), 0o644); err != nil {

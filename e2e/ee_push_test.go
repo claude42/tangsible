@@ -25,6 +25,7 @@
 package e2e
 
 import (
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -35,6 +36,7 @@ import (
 )
 
 func TestEEPush(t *testing.T) {
+	eetest.RequirePodman(t)
 	image, regImage := os.Getenv("TANGSIBLE_EE_IMAGE"), os.Getenv("TANGSIBLE_EE_REGISTRY_IMAGE")
 	if os.Getenv("TANGSIBLE_EE_PUSH") == "" || image == "" || regImage == "" {
 		t.Skip("set TANGSIBLE_EE_PUSH=1, TANGSIBLE_EE_IMAGE and TANGSIBLE_EE_REGISTRY_IMAGE (pulled images) to run")

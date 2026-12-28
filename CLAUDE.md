@@ -43,6 +43,8 @@ make test-ee                      # the tests that need a real EE image (podman)
                                   #   line first), else pulls one; also TestEEPush (a throw-away local
                                   #   registry:2) and ee verify/build (ansible-builder, network)
                                   #   (scripts/test-ee.sh); a few minutes more than the rest
+make test-ee ENGINE=docker        # the run/rerun/role/debug/lint tests with rootless docker (DOCKER_HOST);
+                                  #   the ee verbs, push and Molecule tests skip (eetest.RequirePodman)
 make test-ansible VERSION=2.20      # all of the above against another ansible-core
                                   #   (make test-ansible-all: the supported 2.19 - 2.22, ~6 min each)
                                   #   (scripts/test-ansible.sh: own venv, isolated HOME;

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"code.aw.net/claude/tangsible/internal/runner"
 )
 
@@ -105,10 +106,7 @@ func TestPlanDebugBuildsAnIdleSeededSessionAndCleansUp(t *testing.T) {
 // top bar names it. Needs podman and TANGSIBLE_EE_IMAGE=<a pulled image with
 // ansible-core 2.19+>.
 func TestPlanDebugRunsInAConfiguredImage(t *testing.T) {
-	image := os.Getenv("TANGSIBLE_EE_IMAGE")
-	if image == "" {
-		t.Skip("TANGSIBLE_EE_IMAGE not set")
-	}
+	engine, image := eetest.Require(t)
 	requireAnsiblePlaybook(t)
 	realData := os.Getenv("XDG_DATA_HOME")
 	if realData == "" {
@@ -120,7 +118,7 @@ func TestPlanDebugRunsInAConfiguredImage(t *testing.T) {
 	if err := os.MkdirAll(".tangsible", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := "[execution_environment]\nimage = \"" + image + "\"\npull_policy = \"never\"\n"
+	cfg := "[execution_environment]\nengine = \"" + engine + "\"\nimage = \"" + image + "\"\npull_policy = \"never\"\n"
 	if err := os.WriteFile(filepath.Join(".tangsible", "config.toml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}

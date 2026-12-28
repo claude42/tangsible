@@ -23,6 +23,7 @@
 package e2e
 
 import (
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1094,7 +1095,7 @@ func TestE2E_Debug_EE_VariablesAreMaskedWhereTheyShow(t *testing.T) {
 // eeImageHasOrigins reports whether the image's ansible-core is 2.19 or newer.
 func eeImageHasOrigins(t *testing.T, image string) bool {
 	t.Helper()
-	out, err := exec.Command("podman", "run", "--rm", "--pull=never", image, "ansible-playbook", "--version").Output()
+	out, err := exec.Command(eetest.Engine(), "run", "--rm", "--pull=never", image, "ansible-playbook", "--version").Output()
 	if err != nil {
 		t.Fatalf("ansible-playbook --version in %s: %v", image, err)
 	}

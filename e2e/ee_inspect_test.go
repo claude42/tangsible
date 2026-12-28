@@ -17,6 +17,7 @@
 package e2e
 
 import (
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -90,6 +91,7 @@ func startInspectSession(t *testing.T, args string) *tmuxSession {
 }
 
 func startInspectSessionEnv(t *testing.T, args, env string) *tmuxSession {
+	eetest.RequirePodman(t)
 	t.Helper()
 	bin := buildE2EBinary(t)
 	root := t.TempDir()

@@ -9,19 +9,15 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/eetest"
 )
 
-// TestPodmanSmoke runs a real playbook through a Build()-produced command
+// TestEngineSmoke runs a real playbook through a Build()-produced command
 // and reads the event stream back over the FIFO. Opt in with
-// TANGSIBLE_EE_IMAGE=<image> (needs rootless podman and the image).
-func TestPodmanSmoke(t *testing.T) {
-	image := os.Getenv("TANGSIBLE_EE_IMAGE")
-	if image == "" {
-		t.Skip("TANGSIBLE_EE_IMAGE not set")
-	}
-	if _, err := exec.LookPath("podman"); err != nil {
-		t.Skip("podman not installed")
-	}
+// TANGSIBLE_EE_IMAGE=<image> (needs rootless podman or docker, TANGSIBLE_EE_ENGINE, and the image).
+func TestEngineSmoke(t *testing.T) {
+	engine, image := eetest.Require(t)
 	repo, _ := filepath.Abs("../..")
 	events := t.TempDir()
 	fifo := filepath.Join(events, "events")
@@ -36,7 +32,7 @@ func TestPodmanSmoke(t *testing.T) {
 	defer rw.Close()
 
 	p, err := Build(Inputs{
-		Config:    Config{Image: image, ReadOnly: true},
+		Config:    Config{Image: image, Engine: engine, ReadOnly: true},
 		Cwd:       repo,
 		Playbook:  "testdata/outcomes.yml",
 		Args:      []string{"-i", "localhost,"},
@@ -52,7 +48,7 @@ func TestPodmanSmoke(t *testing.T) {
 	cmd := exec.Command(p.Engine, p.Argv...)
 	cmd.Env = append(os.Environ(), p.Env...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("podman run: %v\n%s", err, out)
+		t.Fatalf("%s run: %v\n%s", engine, err, out)
 	}
 
 	rw.SetReadDeadline(time.Now().Add(2 * time.Second))

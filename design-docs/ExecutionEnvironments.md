@@ -1072,7 +1072,14 @@ slirp4netns, overlay2; `DOCKER_HOST=unix:///run/user/1000/docker.sock`) against
 
 `engine = "docker"` (`ee.EngineDocker`) builds `docker run --rm -i --user=root`
 with no `--userns`, `--passwd-entry` or home tmpfs (`ee.RunsAsRoot`: root's own
-`/root` is the home, `USER`/`LOGNAME` carry the host user's name for ssh).
+`/root` is the home, `USER`/`LOGNAME` carry the host user's name for ssh). That
+name must also resolve: with only `USER` set, ansible makes its temporary
+directory under `~claude/.ansible/tmp`, which stays literal when the user is
+unknown to the container - a `~claude` directory appeared in the project (and
+a read-only project failed the first task). `ANSIBLE_REMOTE_USER` avoids it but
+would beat the project's `ansible.cfg`, so instead the command is run through
+`sh -c 'echo "$0:x:0:0::/root:/bin/sh" >>/etc/passwd; exec "$@"' USER cmd ...`
+(`ee.passwdShell`): the host user becomes a second name of root, home `/root`.
 `runner.checkEngine` runs once before the first container: `docker info` must
 answer and list `rootless` among its security options, else an error says to
 start a rootless daemon and set `DOCKER_HOST`; a rootful daemon is refused (it
@@ -1084,4 +1091,12 @@ the engine. No become hint is queued (the user is root). Checked live: `run
 Not done: `ee build/verify/push/inspect/init` (podman, some commands
 hard-coded; with `engine = "docker"` they refuse, `config.RefuseDockerEngine`), `test -j` (podman storage isolation), rootful docker, SELinux with
 docker, a `containers.conf`-like place for docker's network settings (none
-needed on this host, see above), e2e and `scripts/test-ee.sh` for docker.
+needed on this host, see above).
+
+Tests: the same ones run on both engines, chosen by `TANGSIBLE_EE_ENGINE`
+(`internal/eetest`; `make test-ee ENGINE=docker`, `scripts/test-ee.sh`): the
+smoke test, the debug-hooks tests, `planDebug`, the EE, capture, debug-in-EE and
+lint-in-an-image e2e tests all pass on rootless docker (docker.io 26.1.5) and
+on podman 5.4.2. The tests of what is podman's (ee init/inspect/verify/build/
+push, Molecule) skip under docker. The e2e panes get a global `config.toml`
+naming the engine (`XDG_CONFIG_HOME`) and `DOCKER_HOST`.

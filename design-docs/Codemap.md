@@ -405,6 +405,14 @@ existing image. Parsers, comparison and the tabs' text are pure.
 - **args.go**, **run.go** (`Run`, `collect`, `runProbe`), **tui.go**,
   **helptables.go** (`inspectHelp`, `inspectBar`).
 
+## internal/eetest
+
+Test helpers shared by the tests that start a container: `Engine`
+(`$TANGSIBLE_EE_ENGINE`, podman or docker), `Require`/`RequireEngine`/
+`RequirePodman` (skip unless the engine, the image or podman is there),
+`ConfigHome` (an `XDG_CONFIG_HOME` naming the engine, for the tmux panes of
+the e2e tests). Nothing but tests imports it.
+
 ## internal/eeverify
 
 `tangsible ee verify` (`design-docs/EEInit.md`, "Verifying a definition"):

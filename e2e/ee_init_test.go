@@ -22,6 +22,7 @@
 package e2e
 
 import (
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,6 +69,7 @@ type eeInitEnv struct {
 }
 
 func newEEInitEnv(t *testing.T, playbook string) *eeInitEnv {
+	eetest.RequirePodman(t)
 	t.Helper()
 	if _, err := exec.LookPath("ansible-doc"); err != nil {
 		t.Skip("ansible-doc not found on PATH - skipping ee init e2e test")

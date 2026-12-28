@@ -37,14 +37,15 @@ man: $(MANOUT)
 $(MANDIR)/%.1: $(MANDIR)/%.1.scd
 	scdoc < $< > $@
 
-# Run the tests that need a real execution-environment image (podman),
+# Run the tests that need a real execution-environment image (podman or docker),
 # including the push test (a local registry) and the ee verify/build tests
 # (ansible-builder, network): uses $(TANGSIBLE_EE_IMAGE), else a
 # community-ee-base image already in podman's store, else pulls one
-# (scripts/test-ee.sh).
+# (scripts/test-ee.sh). `make test-ee ENGINE=docker` runs the tests of run,
+# rerun, role and debug with rootless docker instead (DOCKER_HOST).
 .PHONY: test-ee
 test-ee:
-	scripts/test-ee.sh
+	TANGSIBLE_EE_ENGINE=$(or $(ENGINE),$(TANGSIBLE_EE_ENGINE)) scripts/test-ee.sh
 
 .PHONY: clean-venvs
 clean-venvs:

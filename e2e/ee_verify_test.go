@@ -28,6 +28,7 @@
 package e2e
 
 import (
+	"code.aw.net/claude/tangsible/internal/eetest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,6 +37,7 @@ import (
 )
 
 func requireEEVerify(t *testing.T) (image string) {
+	eetest.RequirePodman(t)
 	t.Helper()
 	if os.Getenv("TANGSIBLE_EE_VERIFY") == "" {
 		t.Skip("TANGSIBLE_EE_VERIFY not set - skipping the (slow) ee verify e2e test")
