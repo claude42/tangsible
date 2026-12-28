@@ -26,7 +26,7 @@ printf '[containers]\nnetns="host"\n' >"$work/containers.conf"
 export CONTAINERS_CONF="$work/containers.conf"
 
 if [ $# -gt 0 ]; then tapes=("$@"); else
-	tapes=(run stats hosts revisit template vault debug ee)
+	tapes=(run stats hosts revisit template vault debug role ee)
 fi
 
 failed=()
@@ -37,6 +37,12 @@ for t in "${tapes[@]}"; do
 	fi
 	echo "==> $t"
 	vhs "screenrecordings/$t.tape" || failed+=("$t")
+	if [ "$t" = role ]; then
+		# The tape destroys its container itself; a tape that failed halfway
+		# must not leave one behind, nor the role with the fix applied.
+		(cd screenrecordings/demo-project && tangsible test motd --step destroy --plain >/dev/null 2>&1)
+		git checkout -q -- screenrecordings/demo-project/roles/motd 2>/dev/null
+	fi
 done
 
 screenrecordings/posters.sh

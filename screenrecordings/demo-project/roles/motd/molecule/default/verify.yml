@@ -1,0 +1,25 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the motd
+      ansible.builtin.stat:
+        path: /etc/motd
+      register: motd
+
+    - name: Read the footer
+      ansible.builtin.stat:
+        path: /etc/motd.d/footer
+      register: footer
+
+    - name: The motd is readable by everyone
+      ansible.builtin.assert:
+        that: motd.stat.mode == "0644"
+        success_msg: /etc/motd is 0644
+        fail_msg: "/etc/motd is {{ motd.stat.mode }}, users cannot read it"
+
+    - name: The footer exists
+      ansible.builtin.assert:
+        that: footer.stat.exists
+        success_msg: the footer is there
