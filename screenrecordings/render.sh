@@ -37,6 +37,9 @@ for t in "${tapes[@]}"; do
 	fi
 	echo "==> $t"
 	vhs "screenrecordings/$t.tape" || failed+=("$t")
+	if [ -f "screenrecordings/$t.captions" ]; then
+		screenrecordings/captions.sh "screenrecordings/output/$t.gif" "screenrecordings/$t.captions" "screenrecordings/output/$t.captioned.gif"
+	fi
 	if [ "$t" = role ]; then
 		# The tape destroys its container itself; a tape that failed halfway
 		# must not leave one behind, nor the role with the fix applied.
