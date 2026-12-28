@@ -157,7 +157,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 	The base *tangsible ee init* builds its draft on (see *tangsible-ee*(1)).
 
 *engine*
-	*"podman"* (default) or *"docker"*. docker must be rootless, with *DOCKER_HOST* pointing at it if needed; the container runs as root. It covers running and all *ee* commands.
+	*"podman"* (default) or *"docker"*. With a rootless docker daemon (*DOCKER_HOST* points at it if needed) the container runs as root, which is you. With a rootful one it runs as your user. It covers running and all *ee* commands.
 
 *network*
 	*"host"* uses the host's network stack (for DNS or routing problems).
@@ -169,7 +169,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 	Mount the project read-only.
 
 *run_as_root*
-	Run the container as root, so *become* on the controller needs no sudo password; the default ssh user is then root.
+	Run the container as root, so *become* on the controller needs no sudo password; the default ssh user is then root. Not allowed with a rootful docker daemon.
 
 *ssh_agent*
 	Forward *$SSH_AUTH_SOCK* (default true).

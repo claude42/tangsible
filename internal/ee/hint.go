@@ -15,6 +15,19 @@ func BecomeFailure(output string) bool {
 		strings.Contains(output, "a password is required")
 }
 
+// NoUserFailure reports whether output holds ssh's complaint about a uid the
+// image's passwd does not know: what a rootful docker run, as the host's
+// uid, meets in an image whose passwd it could not extend.
+func NoUserFailure(output string) bool {
+	return strings.Contains(output, "No user exists for uid")
+}
+
+// NoUserHint is the message for it: ansible-builder images let the entrypoint
+// (and tangsible) add the user to /etc/passwd, others do not.
+const NoUserHint = "ssh found no user for your uid in the image: its /etc/passwd cannot be extended. " +
+	"With a rootful docker daemon the container runs as your uid; build the image with ansible-builder " +
+	"(tangsible ee build), which makes /etc/passwd writable for group root, or use rootless docker or podman"
+
 // BecomeHint is the message for a become failure in a container that runs as
 // the host user: that user has no sudo password there
 // (design-docs/ExecutionEnvironments.md, "The container user"). It cannot

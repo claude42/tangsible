@@ -3,8 +3,8 @@
 ## Status
 
 **Implemented** for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` verbs
-(and reruns started from `revisit`) with podman, or rootless docker (see the
-sections at the end), on Linux. Not supported: rootful docker, macOS, and the
+(and reruns started from `revisit`) with podman, or docker (see the
+sections at the end), on Linux. Not supported: macOS, and the
 standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
 (including what live testing changed), and, last, the original
@@ -1081,15 +1081,15 @@ a read-only project failed the first task). `ANSIBLE_REMOTE_USER` avoids it but
 would beat the project's `ansible.cfg`, so instead the command is run through
 `sh -c 'echo "$0:x:0:0::/root:/bin/sh" >>/etc/passwd; exec "$@"' USER cmd ...`
 (`ee.passwdShell`): the host user becomes a second name of root, home `/root`.
-`runner.checkEngine` runs once before the first container: `docker info` must
-answer and list `rootless` among its security options, else an error says to
-start a rootless daemon and set `DOCKER_HOST`; a rootful daemon is refused (it
-would give the container real root over the project). `imagePresent` uses
+`runner.CheckEngine` runs once before the first container: `docker info` must
+answer, else an error says to start the daemon (or a rootless one) and set
+`DOCKER_HOST`; a rootful daemon is handled as "Rootful docker" below says (this
+paragraph describes rootless). `imagePresent` uses
 `docker image inspect` and reads "No such image" as absent. The pull hints name
 the engine. No become hint is queued (the user is root). Checked live: `run
 --plain`, the TUI (quit leaves no container) against a rootless daemon.
 
-Not done: `test -j` (podman storage isolation), rootful docker, SELinux with
+Not done: `test -j` (podman storage isolation), SELinux with
 docker, a `containers.conf`-like place for docker's network settings (none
 needed on this host, see above).
 
@@ -1161,3 +1161,47 @@ against the rootless daemon and with e2e tests on both engines.
   `ParseImageInspect`/`InspectImage` unit tests on real docker output and by
   `TestE2E_EEInspect_RealImage` and `..._MissingImageStopsWithAHint`, which run
   on both engines. `TestEEVerify` runs on both.
+
+### Rootful docker (2026-12-28)
+
+A rootful daemon (`docker info`'s `SecurityOptions` has no `rootless`) is
+supported, so that docker needs no special setup. `runner.CheckEngine` learns
+the mode once (`DockerRootful`, from which `ee.Config.Rootful` is filled) and
+refuses two combinations: `userns-remap` (the project's files would not belong
+to the container's user) and `run_as_root` (the container's root is real root
+and would own what the run writes into the project). A host user that is root
+counts as rootless: container root is the same user.
+
+Root is out, so the container runs as the host's ids, as podman's keep-id
+does, which leaves the image's passwd without an entry for them (`ssh`: "No
+user exists for uid", `whoami`, `getpass`, `~user`). Compared with what
+ansible-runner does (`--user=<uid>` and nothing else: the image's entrypoint
+adds `<uid>:x:<uid>:0:container user:/runner`, the user's name is the number,
+the primary group is root, no `HOME`):
+
+- `--user=UID:GID --group-add=0`: your group stays the group of new files,
+  and the supplementary group root lets the entrypoint of an ansible-builder
+  image write `/etc/passwd`, which `ansible-builder` makes `g+w` (without
+  group root the entrypoint prints `EP_WARN ... not writable`; found in the
+  first spike, which left it out).
+- The entrypoint names the user after the number and sets `HOME` to the passwd
+  home, `/runner`, whatever `-e HOME` says. `passwdShellUser` therefore runs
+  after it: it replaces the image's line for the uid with `name:x:uid:gid::
+  /runner/home:/bin/sh` (a copy through a temporary file in the home, nothing
+  written when `grep` fails, nothing when the file is read-only) and exports
+  `HOME` again. `USER`/`LOGNAME` carry the name for `getpass`, as with rootless.
+- The home is a world-writable tmpfs of ours, as with podman, where `~/.ssh`
+  entries are mounted.
+- An image that cannot take the line (not built with ansible-builder, passwd
+  not group-writable) fails at ssh; the run's output with "No user exists for
+  uid" queues `ee.NoUserHint` (once, after the TUI exits). No mounted passwd
+  file: it would cost a container start per image to read the original.
+- `become` as the container user has no sudo password, as with podman's
+  default; the become hint applies.
+- Events (FIFO in a scratch directory), the ssh-agent socket and the project
+  mount work unchanged for the same uid. Not tested: SELinux with docker.
+
+Checked live against a rootful daemon: user name, uid, gid and `~name` right,
+the file the container wrote owned by the host user, no `~name` directory in
+the project, `run_as_root` refused; the engine-neutral e2e tests (EE, capture,
+lint in an image) pass on it.

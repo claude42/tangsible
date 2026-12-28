@@ -147,18 +147,27 @@ func imagePresent(engine, image string) (bool, error) {
 	return false, fmt.Errorf("couldn't check whether the image %s is available: %s", image, detail)
 }
 
-// rootlessChecked holds the one answer of CheckEngine for docker.
+// The one answer of CheckEngine for docker: why it cannot work, and whether
+// the daemon is rootful (and the host user not root, whose own container root
+// is no more than the user: that counts as rootless).
 var (
-	rootlessOnce sync.Once
-	rootlessErr  error
+	rootlessOnce   sync.Once
+	rootlessErr    error
+	dockerRootfulV atomic.Bool
 )
 
+// DockerRootful reports whether the docker daemon CheckEngine found is
+// rootful: the container then runs as the host's uid (ee.Config.Rootful).
+func DockerRootful() bool { return dockerRootfulV.Load() }
+
 // CheckEngine refuses an engine that cannot work, before any container
-// starts. For docker: the daemon must be reachable and rootless, the only
-// kind supported (a rootful daemon would run the container as root with
-// real root's rights over the project; see ExecutionEnvironments.md).
-// podman needs no check.
-func CheckEngine(engine string) error {
+// starts, and learns what the daemon is. For docker: it must be reachable;
+// rootless (container root is the host user) or rootful (the container runs
+// as the host's ids; see ExecutionEnvironments.md, "Rootful docker"), but not
+// rootful with user namespace remapping, and not rootful with run_as_root
+// (real root would own what the run writes into the project). podman needs
+// no check.
+func CheckEngine(engine string, runAsRoot bool) error {
 	if engine != ee.EngineDocker {
 		return nil
 	}
@@ -177,7 +186,7 @@ func CheckEngine(engine string) error {
 				rootlessErr = fmt.Errorf("couldn't run %s: %w", engine, err)
 				return
 			}
-			rootlessErr = fmt.Errorf("docker is not reachable: %s\nhint: start a rootless daemon and point DOCKER_HOST at it (unix://$XDG_RUNTIME_DIR/docker.sock)", strings.TrimSpace(stderr.String()))
+			rootlessErr = fmt.Errorf("docker is not reachable: %s\nhint: start the daemon (or a rootless one, and point DOCKER_HOST at it: unix://$XDG_RUNTIME_DIR/docker.sock)", strings.TrimSpace(stderr.String()))
 			return
 		}
 		// With no daemon, info still exits 0 and prints null for what only
@@ -187,13 +196,22 @@ func CheckEngine(engine string) error {
 			if detail == "" {
 				detail = "no answer from the daemon"
 			}
-			rootlessErr = fmt.Errorf("docker is not reachable: %s\nhint: start a rootless daemon and point DOCKER_HOST at it (unix://$XDG_RUNTIME_DIR/docker.sock)", detail)
+			rootlessErr = fmt.Errorf("docker is not reachable: %s\nhint: start the daemon (or a rootless one, and point DOCKER_HOST at it: unix://$XDG_RUNTIME_DIR/docker.sock)", detail)
 			return
 		}
-		if !strings.Contains(string(out), "rootless") {
-			rootlessErr = errors.New("this docker daemon is not rootless, which is the only kind supported for execution environments\nhint: set up rootless docker (dockerd-rootless-setuptool.sh install) and point DOCKER_HOST at it, or use engine = \"podman\"")
+		switch {
+		case strings.Contains(string(out), "rootless"):
+		case os.Getuid() == 0:
+			// Container root is the host's root user, as in rootless.
+		case strings.Contains(string(out), "userns"):
+			rootlessErr = errors.New("this docker daemon remaps user namespaces (userns-remap), which execution environments do not support: the project's files would not belong to the container's user\nhint: use rootless docker (dockerd-rootless-setuptool.sh install) and point DOCKER_HOST at it, or engine = \"podman\"")
+		default:
+			dockerRootfulV.Store(true)
 		}
 	})
+	if rootlessErr == nil && runAsRoot && DockerRootful() {
+		return errors.New("run_as_root = true cannot be used with a rootful docker daemon: the container's root would be real root, and own what the run writes into the project\nhint: remove run_as_root, or use rootless docker or podman")
+	}
 	return rootlessErr
 }
 
@@ -230,7 +248,7 @@ func EnsureImage(w io.Writer) error {
 	if s == nil {
 		return nil
 	}
-	if err := CheckEngine(s.Engine); err != nil {
+	if err := CheckEngine(s.Engine, s.RunAsRoot); err != nil {
 		return err
 	}
 	present, err := imagePresent(s.Engine, s.Image)
@@ -475,6 +493,9 @@ func baseEEInputs(s *config.EESettings) (ee.Inputs, error) {
 			SELinux:          ee.ResolveSELinux(s.SELinux, enforcing),
 			ReadOnly:         s.ReadOnly,
 			RunAsRoot:        s.RunAsRoot,
+			Rootful:          s.Engine == ee.EngineDocker && DockerRootful(),
+			UID:              os.Getuid(),
+			GID:              os.Getgid(),
 		},
 		Cwd:       cwd,
 		HostEnv:   os.Environ(),
@@ -619,15 +640,24 @@ var becomeHintOnce sync.Once
 // execution environment that runs as the host user (with run_as_root sudo is
 // not involved) and ansible's own become failure among its output.
 func wantsBecomeHint(s *config.EESettings, output string) bool {
-	return s != nil && !ee.RunsAsRoot(s.Engine, s.RunAsRoot) && ee.BecomeFailure(output)
+	return s != nil && !ee.RunsAsRoot(s.Engine, s.RunAsRoot, DockerRootful()) && ee.BecomeFailure(output)
 }
 
-// noteBecomeFailure queues the hint, printed after the TUI exits.
+// noUserHintOnce is becomeHintOnce's counterpart for ee.NoUserHint.
+var noUserHintOnce sync.Once
+
+// noteBecomeFailure queues the hints, printed after the TUI exits: the become
+// one, and with a rootful docker daemon the one for an image with no passwd
+// entry for the host's uid.
 func noteBecomeFailure(s *config.EESettings, log *OutputLog) {
-	if s == nil || ee.RunsAsRoot(s.Engine, s.RunAsRoot) {
+	if s == nil || ee.RunsAsRoot(s.Engine, s.RunAsRoot, DockerRootful()) {
 		return
 	}
-	if wantsBecomeHint(s, strings.Join(log.LinesFrom(0), "\n")) {
+	output := strings.Join(log.LinesFrom(0), "\n")
+	if wantsBecomeHint(s, output) {
 		becomeHintOnce.Do(func() { config.QueueWarning("tangsible: execution environment: " + ee.BecomeHint) })
+	}
+	if s.Engine == ee.EngineDocker && ee.NoUserFailure(output) {
+		noUserHintOnce.Do(func() { config.QueueWarning("tangsible: execution environment: " + ee.NoUserHint) })
 	}
 }

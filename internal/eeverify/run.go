@@ -52,7 +52,7 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 		return fail("%v", err)
 	}
 	// The checks run containers over the project: rootless docker only.
-	if err := runner.CheckEngine(settings.Engine); err != nil {
+	if err := runner.CheckEngine(settings.Engine, settings.RunAsRoot); err != nil {
 		return fail("%v", err)
 	}
 	playbook := opts.Playbook

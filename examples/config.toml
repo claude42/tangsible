@@ -56,7 +56,7 @@ color_scheme = "auto"                # "auto" (ask the terminal) | "dark" | "lig
 # [execution_environment]
 # image = "ghcr.io/ansible-community/community-ee-base:latest"
 # base_image = "ghcr.io/ansible-community/community-ee-base:2.21.6-1"   # base for `tangsible ee init` (never `image`)
-# engine = "podman"           # or "docker" (rootless only; the container runs as root); another value warns and uses podman
+# engine = "podman"           # or "docker"; another value warns and uses podman
 # network = "host"            # share the host's network stack - for DNS/routing problems
 # selinux = "auto"            # "auto" | "disable" | "z" | "Z" | "none"
 # read_only = false           # mount the project read-only

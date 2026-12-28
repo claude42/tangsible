@@ -37,9 +37,10 @@ const (
 	ContainerSystemKnownHosts = "/etc/ssh/ssh_known_hosts"
 )
 
-// The supported engines. Docker means rootless docker (see
-// design-docs/ExecutionEnvironments.md, "Docker spike"): the container runs
-// as root, which is the host user there, as with run_as_root on podman.
+// The supported engines. With rootless docker (see
+// design-docs/ExecutionEnvironments.md, "Docker spike") the container runs as
+// root, which is the host user there, as with run_as_root on podman; with a
+// rootful daemon it runs as the host's uid ("Rootful docker").
 const (
 	EnginePodman  = "podman"
 	EngineDocker  = "docker"
@@ -50,11 +51,12 @@ const (
 var Engines = []string{EnginePodman, EngineDocker}
 
 // RunsAsRoot reports whether the container runs as root: asked for with
-// run_as_root, or always with docker, which cannot map the host user into
+// run_as_root, or with rootless docker, which cannot map the host user into
 // the container (no keep-id: --user 1000 is a sub-uid that cannot write the
-// project).
-func RunsAsRoot(engine string, runAsRoot bool) bool {
-	return runAsRoot || engine == EngineDocker
+// project) but whose root is the host user. A rootful daemon's root is real
+// root: there the container runs as the host's uid instead.
+func RunsAsRoot(engine string, runAsRoot, rootful bool) bool {
+	return runAsRoot || (engine == EngineDocker && !rootful)
 }
 
 // Config is the user-facing [execution_environment] table.
@@ -74,12 +76,18 @@ type Config struct {
 	// RunAsRoot runs the container as root instead of the host user
 	// (keep-id); the home is then root's own.
 	RunAsRoot bool
+	// Rootful says the docker daemon is rootful (and the host user is not
+	// root): the container runs as UID:GID, with group root added so that
+	// the image's entrypoint can write /etc/passwd. Set by the runner from
+	// the daemon, never from config.
+	Rootful  bool
+	UID, GID int
 }
 
 // Home is the container user's home directory: tangsible's own tmpfs for
 // the host user, root's for root.
 func (c Config) Home() string {
-	if RunsAsRoot(c.Engine, c.RunAsRoot) {
+	if RunsAsRoot(c.Engine, c.RunAsRoot, c.Rootful) {
 		return ContainerRootHome
 	}
 	return ContainerHome
@@ -321,6 +329,7 @@ func Build(in Inputs) (*Plan, error) {
 			fixed = append(fixed, "USER="+u, "LOGNAME="+u)
 		}
 	}
+	rootful := engine == EngineDocker && in.Rootful
 	if in.PluginDir != "" {
 		fixed = append(fixed, "ANSIBLE_CALLBACK_PLUGINS="+ContainerPlugin)
 	}
@@ -352,9 +361,18 @@ func Build(in Inputs) (*Plan, error) {
 	// As root (run_as_root) none of that applies: podman gives root its own
 	// /root, writable, whatever is passed, and root in rootless podman is the
 	// host user for every file in a mount.
-	if RunsAsRoot(engine, in.RunAsRoot) {
+	switch {
+	case rootful:
+		// A rootful daemon: real root must not own what lands in the
+		// project, so run as the host's ids. The image's passwd has no entry
+		// for them; ansible-builder images let group root write it (the
+		// entrypoint adds "1000", the wrapper below the real name), hence
+		// the extra group.
+		argv = append(argv, fmt.Sprintf("--user=%d:%d", in.UID, in.GID), "--group-add=0",
+			"--tmpfs", ContainerHome+":rw,mode=1777")
+	case RunsAsRoot(engine, in.RunAsRoot, false):
 		argv = append(argv, "--user=root")
-	} else {
+	default:
 		argv = append(argv, "--userns=keep-id",
 			"--passwd-entry=$USERNAME:*:$UID:$GID:tangsible:"+ContainerHome+":/bin/sh",
 			"--tmpfs", ContainerHome+":rw,mode=1777")
@@ -387,7 +405,10 @@ func Build(in Inputs) (*Plan, error) {
 	}
 	argv = append(argv, in.ContainerOptions...)
 	argv = append(argv, in.Image)
-	if hostUser != "" {
+	switch {
+	case hostUser != "" && rootful:
+		argv = append(argv, "sh", "-c", passwdShellUser, hostUser, ContainerHome)
+	case hostUser != "":
 		argv = append(argv, "sh", "-c", passwdShell, hostUser)
 	}
 	argv = append(argv, command)
@@ -406,6 +427,19 @@ func Build(in Inputs) (*Plan, error) {
 // writable; the container is gone afterwards): it makes $0, the host user's
 // name, a second name of root with root's home, then becomes the command.
 const passwdShell = `echo "$0:x:0:0::/root:/bin/sh" >>/etc/passwd 2>/dev/null; exec "$@"`
+
+// passwdShellUser is the rootful docker counterpart: $0 is the host user's
+// name, $1 the home. It replaces the image's line for the current uid (the
+// entrypoint of an ansible-builder image has added one named after the
+// number, which getpwuid would find first) with the real name and home, if
+// /etc/passwd can be written (group root, the ansible-builder default), and
+// puts HOME back, which the entrypoint sets to the passwd home. Nothing is
+// touched when grep fails, so a broken image cannot lose its passwd.
+const passwdShellUser = `u=$(id -u); g=$(id -g); h=$1; shift; t="$h/.passwd.$$"
+if grep -v "^[^:]*:[^:]*:$u:" /etc/passwd >"$t" 2>/dev/null; then
+echo "$0:x:$u:$g::$h:/bin/sh" >>"$t"; cat "$t" >/etc/passwd 2>/dev/null
+fi
+rm -f "$t" 2>/dev/null; HOME=$h; export HOME; exec "$@"`
 
 // validUserName accepts what a passwd entry and a shell argument can carry
 // without surprises: letters, digits, "_", "-" and "." (not first).

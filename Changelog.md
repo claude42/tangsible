@@ -4,7 +4,7 @@
 
 ### Added
 
-- Execution environments now also work with rootless docker, including `ee build` and `ee push`.
+- Execution environments now also work with docker.
 - `tangsible role` now shows the directory tree and all files of the selected role. Files can be edited. From the role view, the role can be linted, tests can be initiated and the role can be run on any host.
 - `tangsible test` provides a interface to Molecule test. Supports both interactive testing a single role as well as all testing all available scenarios in parallel in a single run. Works with tests for single roles as well as collections. Output can be shown in the TUI, as plain text or in JUnit format.
 - Pressing `:` in a screen now opens a command line to switch to another verb, taking the options along, and `:q` quits

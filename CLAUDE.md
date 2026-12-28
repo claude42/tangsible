@@ -43,7 +43,7 @@ make test-ee                      # the tests that need a real EE image (podman)
                                   #   line first), else pulls one; also TestEEPush (a throw-away local
                                   #   registry:2) and ee verify/build (ansible-builder, network)
                                   #   (scripts/test-ee.sh); a few minutes more than the rest
-make test-ee ENGINE=docker        # the same with rootless docker (DOCKER_HOST); the Molecule tests and the
+make test-ee ENGINE=docker        # the same with docker (rootless or rootful, DOCKER_HOST); the Molecule tests and the
                                   #   stand-in-podman ee inspect tests skip (eetest.RequirePodman)
 make test-ansible VERSION=2.20      # all of the above against another ansible-core
                                   #   (make test-ansible-all: the supported 2.19 - 2.22, ~6 min each)
@@ -404,7 +404,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
 - **Capturing run** (`RunDebugConvergence.md`, "Capturing run"): `[general] capture_variables` (on by default, `false` turns it off; undocumented on purpose: leave it out of README, man pages, Changelog and `ConfigOptions.md`) runs `run`/`rerun`/`role` under debug's hook launcher (`runner.Capture`, `session/capture.go`) so the drill-down gets Variables/Resolved tabs for every task; an ansible-core or image that cannot be hooked runs plainly (a warning only if the key is set). It also lists each task's decrypted vault values (`registerLogSecrets`, `session/logmask.go`), which are masked in everything the generation saves under `.tangsible/runs` (`runner.SetLogMasks`; `Revisit.md`, "Secrets in saved runs"), so an export holds none.
 - **Variables** (`Variables.md`): the Variables tab of `host`/`hosts`/`inventory` (not offered before ansible-core 2.19, which has no data tags: `ansiblever.HostOrigins`) - where each variable of a host is defined, all definitions in ansible's order of precedence; Enter on a definition shows its file in the tab. `internal/varscrawl/loader.py` makes `VariableManager.get_vars`'s own calls one source at a time (so each layer keeps file and line) and also asks ansible for its merged answer; `varscrawl.merge` puts ansible's winner on top and flags a disagreement (`?`). Host side only; play-level variables are v2. Private ansible API: `AnsibleInternals.md` #21.
 - **Execution environments** (`ExecutionEnvironments.md`): `run`/`rerun`/
-  `role` (and a rerun from `revisit`) run in a podman (or rootless docker) container when
+  `role` (and a rerun from `revisit`) run in a podman (or docker) container when
   `[execution_environment]` or `--ee` names an image (`--no-ee` forces the
   host); `debug` too (top bar: `EE: image`; the image is held to the same ansible-core rules as the host (`debugImageAnsible`), its launcher's channels are FIFOs, `runner.NewEEHookRun`/`debugrun.SpawnHooksEE`/`ProbeHooksEE`; `ExecutionEnvironments.md`, "Debug mode in an EE"). `internal/ee.Build` is pure; `runner/ee.go`
   owns the active setting, the image pull (before any TUI) and the
@@ -521,11 +521,12 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
 - `strategy: free` is supported (`StrategyFree.md`), except in `debug`,
   which runs it as linear (`DebugMode.md`); a globally configured
   `free` isn't seen by the progress probe.
-- Execution environments (`ExecutionEnvironments.md`) are podman or rootless
-  docker (`engine`; docker runs the container as root, which is the host user
-  there; `runner.CheckEngine` refuses a rootful daemon) and Linux-only, for
-  `run`/`rerun`/`role`/`debug`/`lint` and the `ee` verbs (and a rerun from
-  `revisit`): no macOS, no rootful docker, `test -j` is podman's. No
+- Execution environments (`ExecutionEnvironments.md`) are podman or docker
+  (`engine`; rootless docker runs the container as root, which is the host
+  user there, a rootful daemon as the host's uid: `runner.CheckEngine` tells
+  them apart, refuses `userns-remap` and `run_as_root` on a rootful one) and
+  Linux-only, for `run`/`rerun`/`role`/`debug`/`lint` and the `ee` verbs (and a
+  rerun from `revisit`): no macOS, `test -j` is podman's. No
   ansible-runner. Only a subset of `ansible-playbook`'s CLI is surfaced.
 
 ## Writing user-facing text

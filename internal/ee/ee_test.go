@@ -1,6 +1,10 @@
 package ee
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -1230,12 +1234,116 @@ func TestBuildDocker(t *testing.T) {
 
 func TestRunsAsRoot(t *testing.T) {
 	for _, c := range []struct {
-		engine string
-		root   bool
-		want   bool
-	}{{"podman", false, false}, {"", false, false}, {"podman", true, true}, {"docker", false, true}, {"docker", true, true}} {
-		if got := RunsAsRoot(c.engine, c.root); got != c.want {
-			t.Errorf("RunsAsRoot(%q, %v) = %v", c.engine, c.root, got)
+		engine  string
+		root    bool
+		rootful bool
+		want    bool
+	}{{"podman", false, false, false}, {"", false, false, false}, {"podman", true, false, true},
+		{"docker", false, false, true}, {"docker", true, false, true},
+		{"docker", false, true, false}} {
+		if got := RunsAsRoot(c.engine, c.root, c.rootful); got != c.want {
+			t.Errorf("RunsAsRoot(%q, %v, %v) = %v", c.engine, c.root, c.rootful, got)
 		}
+	}
+}
+
+// Rootful docker: the host's ids, group root for the entrypoint's passwd
+// write, a tmpfs home, and the wrapper that names the user and keeps HOME.
+func TestBuildDockerRootful(t *testing.T) {
+	in := base()
+	in.Engine = "docker"
+	in.Rootful, in.UID, in.GID = true, 1000, 1001
+	in.Playbook = "site.yml"
+	in.Name = "tgs-1"
+	in.HostEnv = []string{"USER=klaus"}
+	p := build(t, in)
+	want := []string{"run", "--rm", "-i", "--name", "tgs-1", "--user=1000:1001", "--group-add=0",
+		"--tmpfs", "/runner/home:rw,mode=1777",
+		"-w", "/home/u/proj", "-v", "/home/u/proj:/home/u/proj",
+		"-e", "HOME=/runner/home", "-e", "USER=klaus", "-e", "LOGNAME=klaus",
+		"img:1", "sh", "-c", passwdShellUser, "klaus", "/runner/home", "ansible-playbook", "site.yml"}
+	if !reflect.DeepEqual(p.Argv, want) {
+		t.Errorf("argv = %q\nwant   %q", p.Argv, want)
+	}
+	for _, a := range p.Argv {
+		if strings.HasPrefix(a, "--userns") || strings.HasPrefix(a, "--passwd-entry") || a == "--user=root" {
+			t.Errorf("flag %q in a rootful docker command", a)
+		}
+	}
+	// ~/.ssh goes to the tmpfs home, as with podman.
+	in.SSHDir = "/home/u/.ssh"
+	if p = build(t, in); !hasPair(p.Argv, "-v", "/home/u/.ssh:/runner/home/.ssh:ro") {
+		t.Errorf("ssh dir not in the home: %q", p.Argv)
+	}
+	// No usable user name: no wrapper, the entrypoint's own entry stays.
+	in.HostEnv = nil
+	for _, a := range build(t, in).Argv {
+		if a == passwdShellUser || strings.HasPrefix(a, "USER=") {
+			t.Errorf("%q without a host user", a)
+		}
+	}
+	// Rootless is untouched by the flag being off.
+	in.Rootful = false
+	if p = build(t, in); !slices.Contains(p.Argv, "--user=root") {
+		t.Errorf("rootless: %q", p.Argv)
+	}
+}
+
+// The passwd wrapper, run for real in a scratch directory standing in for
+// /etc: it replaces the entrypoint's line for the uid, keeps the others,
+// leaves HOME right, and does nothing when it cannot write.
+func TestPasswdShellUser(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	dir := t.TempDir()
+	passwd := filepath.Join(dir, "passwd")
+	script := strings.ReplaceAll(passwdShellUser, "/etc/passwd", passwd)
+	uid := fmt.Sprint(os.Getuid())
+	orig := "root:x:0:0:root:/root:/bin/bash\n" + uid + ":x:" + uid + ":0:container user:/runner:/bin/bash\n"
+	if os.Getuid() == 0 {
+		t.Skip("the uid line would be root's own")
+	}
+	if err := os.WriteFile(passwd, []byte(orig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(dir, "home")
+	if err := os.Mkdir(home, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(sh, "-c", script, "klaus", home, "sh", "-c", `echo "$HOME"`).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if strings.TrimSpace(string(out)) != home {
+		t.Errorf("HOME = %q, want %q", out, home)
+	}
+	got, _ := os.ReadFile(passwd)
+	want := "root:x:0:0:root:/root:/bin/bash\nklaus:x:" + uid + ":" + fmt.Sprint(os.Getgid()) + "::" + home + ":/bin/sh\n"
+	if string(got) != want {
+		t.Errorf("passwd = %q\nwant     %q", got, want)
+	}
+	if left, _ := filepath.Glob(filepath.Join(home, ".passwd.*")); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+	// A passwd that cannot be written stays as it is.
+	if err := os.WriteFile(passwd, []byte(orig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(passwd, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(sh, "-c", script, "klaus", home, "true").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if got, _ := os.ReadFile(passwd); string(got) != orig {
+		t.Errorf("read-only passwd changed: %q", got)
+	}
+}
+
+func TestNoUserFailure(t *testing.T) {
+	if !NoUserFailure("No user exists for uid 1000\n") || NoUserFailure("Permission denied") {
+		t.Error("NoUserFailure")
 	}
 }

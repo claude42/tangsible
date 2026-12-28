@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Run the tests that need a real execution-environment image (podman, or
-# rootless docker).
+# docker).
 #
 #   scripts/test-ee.sh            # or: make test-ee
 #   TANGSIBLE_EE_IMAGE=<image> TANGSIBLE_EE_REGISTRY_IMAGE=<image> scripts/test-ee.sh
 #   TANGSIBLE_EE_ENGINE=docker scripts/test-ee.sh    # or: make test-ee ENGINE=docker
 #
-# With docker (a rootless daemon; DOCKER_HOST says where it is) the same tests
+# With docker (rootless or rootful; DOCKER_HOST says where it is) the same tests
 # run, except those of Molecule and the stand-in-podman tests of ee inspect,
 # which skip themselves.
 #
