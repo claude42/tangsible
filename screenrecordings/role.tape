@@ -50,31 +50,23 @@ Wait+Screen /Write the footer/
 Sleep 2s
 
 # 2. t lists what you can do with the role's instances. The list is open
-# long enough to read; Down picks "Create and prepare instances"
+# long enough to read; two Downs pick "Apply role to instances", which creates
+# the instance first. Its first seconds are shown, the rest of Molecule's own
+# tasks (a while) are not recorded
 Type "t"
 Sleep 2s
+Down
+Sleep 500ms
 Down
 Sleep 1500ms
-Enter
-# creating the container is a lot of Molecule's own tasks and takes a while:
-# not recorded
-Sleep 500ms
-Hide
-Wait+Screen /Test completed successfully/
-Show
-Sleep 2s
-
-# 3. "Apply role to instances", then "Verify role": the check fails
-Type "t"
-Sleep 2s
-Down
-Sleep 1000ms
 Enter
 Sleep 2s
 Hide
 Wait+Screen /✓ converge/
 Show
-Sleep 1500ms
+Sleep 2s
+
+# 3. "Verify role": the check fails
 Type "t"
 Sleep 2s
 Down 2
