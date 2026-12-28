@@ -24,6 +24,10 @@ func Run(args []string) int {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, Usage)
 		return 2
 	}
+	if err := config.RefuseDockerEngine("ee build"); err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		return 1
+	}
 	return build(opts, os.Stdout, os.Stderr)
 }
 

@@ -191,6 +191,9 @@ func RunEEVerb(args []string) int {
 }
 
 func runInit(opts Options, stdout, stderr io.Writer) error {
+	if err := config.RefuseDockerEngine("ee init"); err != nil {
+		return err
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err

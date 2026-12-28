@@ -1081,7 +1081,7 @@ would give the container real root over the project). `imagePresent` uses
 the engine. No become hint is queued (the user is root). Checked live: `run
 --plain`, the TUI (quit leaves no container) against a rootless daemon.
 
-Not done: `ee build/verify/push/inspect/init` (still podman, some commands
-hard-coded), `test -j` (podman storage isolation), rootful docker, SELinux with
+Not done: `ee build/verify/push/inspect/init` (podman, some commands
+hard-coded; with `engine = "docker"` they refuse, `config.RefuseDockerEngine`), `test -j` (podman storage isolation), rootful docker, SELinux with
 docker, a `containers.conf`-like place for docker's network settings (none
 needed on this host, see above), e2e and `scripts/test-ee.sh` for docker.

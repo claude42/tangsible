@@ -30,6 +30,10 @@ func Run(args []string) int {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, Usage)
 		return 2
 	}
+	if err := config.RefuseDockerEngine("ee verify"); err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		return 1
+	}
 	return verify(opts, os.Stdout, os.Stderr)
 }
 
