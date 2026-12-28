@@ -17,7 +17,9 @@ package eeinspect
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -545,5 +547,52 @@ func TestSystemInstallDatesAlignedAndOnlyWithoutBase(t *testing.T) {
 	res.Compare()
 	if out := RenderSystem(res); strings.Contains(out, "2025-") {
 		t.Errorf("dates with a base:\n%s", out)
+	}
+}
+
+// dockerInspectJSON is `docker image inspect` of a real image, trimmed: the id
+// has the "sha256:" prefix, there is no Digest, Labels or Annotations at the
+// top, only RepoDigests, and the labels are in Config.
+const dockerInspectJSON = `[{"Id":"sha256:a070b7e548da7288b1aecceca1ed39bb4227be5e04b4bd7207dd04e5e415ae1a","RepoTags":["localhost/tgs-derived:1"],"RepoDigests":["ghcr.io/x/y@sha256:abababababababababababababababababababababababababababababababab"],"Created":"2026-12-28T10:35:16.120541543Z","Config":{"User":"1000","Env":["PATH=/usr/local/bin:/usr/bin","container=oci"],"Entrypoint":["/opt/builder/bin/entrypoint","dumb-init"],"Cmd":["bash"],"WorkingDir":"/runner","Labels":{"ansible-execution-environment":"true","io.buildah.version":"1.42.1","org.opencontainers.image.licenses":"MIT","org.opencontainers.image.title":"fedora","org.opencontainers.image.url":"https://fedoraproject.org/","org.opencontainers.image.vendor":"Fedora Project","org.opencontainers.image.version":"44"}},"Architecture":"amd64","Os":"linux","Size":526684231,"RootFS":{"Type":"layers","Layers":["sha256:932086f9e2187ff213bdbedc7a885134d6cda3938849a16bdb5f35f677885922","sha256:fe2062406da73fea6c0405cced2b68c1a3d88f00a01aa6463a44d5aae12a4523","sha256:e5e3e0a97be7e8c48ab9dc43698ce53928da91a8dc34a3c88e0dac5029e8f375"]}}]`
+
+func TestParseImageInspectDocker(t *testing.T) {
+	info, err := ParseImageInspect([]byte(dockerInspectJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shortID(info.ID) != "a070b7e548da" {
+		t.Errorf("id = %q, short %q", info.ID, shortID(info.ID))
+	}
+	if info.Digest != "sha256:"+strings.Repeat("ab", 32) {
+		t.Errorf("digest from RepoDigests = %q", info.Digest)
+	}
+	if info.Labels["org.opencontainers.image.title"] != "fedora" || info.Meta(LabelVersion) != "44" {
+		t.Errorf("labels from Config: %v", info.Labels)
+	}
+	if len(info.Layers) != 3 || info.Size != 526684231 || info.Architecture != "amd64" || info.OS != "linux" ||
+		info.User != "1000" || info.WorkingDir != "/runner" || len(info.Entrypoint) != 2 || info.Created.IsZero() {
+		t.Errorf("info = %+v", info)
+	}
+}
+
+// A fake docker first on PATH: "No such image" is a missing image, any other
+// failure of `image inspect` (a daemon that is not there) is not.
+func TestInspectImageDockerFailures(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\ncase \"$1 $2\" in\n\"image inspect\") echo \"$FAKE_ERR\" >&2; exit 1 ;;\nesac\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	t.Setenv("FAKE_ERR", "Error response from daemon: No such image: x:1")
+	_, err := InspectImage("docker", "x:1")
+	if err == nil || !strings.Contains(err.Error(), "not present locally") || !strings.Contains(err.Error(), "docker pull x:1") {
+		t.Errorf("missing image: %v", err)
+	}
+	t.Setenv("FAKE_ERR", "Cannot connect to the Docker daemon at unix:///x.sock. Is the docker daemon running?")
+	_, err = InspectImage("docker", "x:1")
+	if err == nil || strings.Contains(err.Error(), "not present locally") || !strings.Contains(err.Error(), "Cannot connect to the Docker daemon") {
+		t.Errorf("unreachable daemon: %v", err)
 	}
 }

@@ -1,8 +1,6 @@
 package config
 
 import (
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -330,25 +328,5 @@ func TestEERunAsRoot(t *testing.T) {
 	mergeEE(&merged, project, global)
 	if got := EEFromSettings(merged); got.RunAsRoot {
 		t.Errorf("project false must win: %+v", got)
-	}
-}
-
-func TestRefuseDockerEngine(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Chdir(dir)
-	if err := RefuseDockerEngine("ee verify"); err != nil {
-		t.Errorf("default engine refused: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, ".tangsible"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	cfg := filepath.Join(dir, ".tangsible", "config.toml")
-	if err := os.WriteFile(cfg, []byte("[execution_environment]\nengine = \"docker\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	err := RefuseDockerEngine("ee verify")
-	if err == nil || !strings.Contains(err.Error(), "ee verify does not support engine") || !strings.Contains(err.Error(), "podman") {
-		t.Errorf("docker not refused clearly: %v", err)
 	}
 }

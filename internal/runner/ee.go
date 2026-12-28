@@ -147,18 +147,18 @@ func imagePresent(engine, image string) (bool, error) {
 	return false, fmt.Errorf("couldn't check whether the image %s is available: %s", image, detail)
 }
 
-// rootlessChecked holds the one answer of checkEngine for docker.
+// rootlessChecked holds the one answer of CheckEngine for docker.
 var (
 	rootlessOnce sync.Once
 	rootlessErr  error
 )
 
-// checkEngine refuses an engine that cannot work, before any container
+// CheckEngine refuses an engine that cannot work, before any container
 // starts. For docker: the daemon must be reachable and rootless, the only
 // kind supported (a rootful daemon would run the container as root with
 // real root's rights over the project; see ExecutionEnvironments.md).
 // podman needs no check.
-func checkEngine(engine string) error {
+func CheckEngine(engine string) error {
 	if engine != ee.EngineDocker {
 		return nil
 	}
@@ -230,7 +230,7 @@ func EnsureImage(w io.Writer) error {
 	if s == nil {
 		return nil
 	}
-	if err := checkEngine(s.Engine); err != nil {
+	if err := CheckEngine(s.Engine); err != nil {
 		return err
 	}
 	present, err := imagePresent(s.Engine, s.Image)

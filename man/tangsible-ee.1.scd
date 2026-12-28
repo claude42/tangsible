@@ -52,7 +52,7 @@ The draft contains:
   *--resolve-packages* found several packages for is no longer a *# TODO* once
   the file lists one of them.
 - The base image's package manager, Python and ansible-core, taken with
-  *podman*. The image is pulled if missing (see *pull_policy*).
+  the engine (*podman* or *docker*). The image is pulled if missing (see *pull_policy*).
 - A commented *tags* stanza (the project directory's name plus *-ee:latest*) to
   uncomment and adjust.
 - Packages that used modules and lookups need and their collections don't
@@ -122,7 +122,7 @@ not merged. A symlink or a directory at that name is an error.
 
 *ee verify* builds an *execution-environment.yml* (_file_, default
 *./execution-environment.yml*) into a throw-away image and checks it against
-what the playbook uses. It needs *podman* and *ansible-builder*. If
+what the playbook uses. It needs the engine (*podman* or *docker*) and *ansible-builder*. If
 _playbook.yml_ is omitted it is resolved as for *tangsible-run*(1); other
 arguments, such as *-i* or *-e*, go to *ansible-playbook* for the syntax check.
 *--ask-pass*, *--ask-become-pass* and *--ask-vault-pass* are not supported; use
@@ -137,10 +137,10 @@ a vault password file.
 - It checks with the image's *ansible-doc* that every module and lookup the
   playbook uses exists (all missing ones are listed), and that the binaries
   used by controller-side *command*/*shell* tasks exist.
-- It removes the image afterwards, unless *--keep* is given. podman's build
-  cache stays (see *--no-cache*). Containers and temporary images that a failed
-  or interrupted build leaves behind are removed too; do not run another
-  podman build at the same time.
+- It removes the image afterwards, unless *--keep* is given. The engine's build
+  cache stays (see *--no-cache*). With podman, containers and temporary images
+  that a failed or interrupted build leaves behind are removed too; do not run
+  another podman build at the same time.
 
 This catches missing collections, a broken build, a missing ansible-core or
 ansible-runner, and missing binaries, but not Python libraries a plugin imports
@@ -158,9 +158,9 @@ only when it runs.
 	terminal). The full output always goes to the log.
 
 *--no-cache*
-	Build without podman's build cache. By default the cache is used and kept
-	(untagged stage images take disk space; *podman image prune* removes
-	them). Use this to confirm the definition builds from scratch.
+	Build without the engine's build cache. By default the cache is used and kept
+	(untagged stage images take disk space; *podman image prune* or *docker
+	image prune* removes them). Use this to confirm the definition builds from scratch.
 
 # BUILD
 
@@ -267,7 +267,7 @@ tabs, */* searches, *n* and *N* step through matches, *y* copies the tab,
 	passed. *ee build*: the image was built. *ee push*: every name was pushed.
 
 *1*
-	*ee inspect*: the image is not present locally, is not an execution environment, *podman* is missing, or the playbook can't be read. *ee init*: no draft was written (the file is a symlink or a directory, *podman* is
+	*ee inspect*: the image is not present locally, is not an execution environment, the engine is missing, or the playbook can't be read. *ee init*: no draft was written (the file is a symlink or a directory, the engine is
 	missing, the base image couldn't be pulled or inspected, or the playbook
 	couldn't be read). *ee verify*: the build or a check failed, or it
 	couldn't start (a missing tool or file).

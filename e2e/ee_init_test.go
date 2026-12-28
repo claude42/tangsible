@@ -30,13 +30,14 @@ import (
 	"testing"
 )
 
-// fakePodman answers `image exists` with success and the probe (`run ...
+// fakePodman (the stand-in for the engine, podman or docker) answers `image exists` and `image inspect` with success and the probe (`run ...
 // probe <binaries>`) with a Fedora-like image that lacks every binary asked
 // about except `ls` (and, for a Python module, `json`); every call is appended to the log.
 const fakePodman = `#!/bin/sh
 echo "$*" >> "$FAKE_PODMAN_LOG"
 case "$1" in
 image) exit 0 ;;
+info) echo '["name=seccomp,profile=builtin","name=rootless"]' ;;
 run)
   echo "os=Fedora Linux 44"
   echo "pkg=/usr/bin/microdnf"
@@ -69,8 +70,8 @@ type eeInitEnv struct {
 }
 
 func newEEInitEnv(t *testing.T, playbook string) *eeInitEnv {
-	eetest.RequirePodman(t)
 	t.Helper()
+	engine := eetest.Engine()
 	if _, err := exec.LookPath("ansible-doc"); err != nil {
 		t.Skip("ansible-doc not found on PATH - skipping ee init e2e test")
 	}
@@ -79,7 +80,15 @@ func newEEInitEnv(t *testing.T, playbook string) *eeInitEnv {
 	if err := os.MkdirAll(fakeBin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(fakeBin, "podman"), []byte(fakePodman), 0o755); err != nil {
+	// The fake stands in for the engine under test, which the global config names.
+	if err := os.WriteFile(filepath.Join(fakeBin, engine), []byte(fakePodman), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgDir := filepath.Join(root, "home", "config", "tangsible")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte("[execution_environment]\nengine = \""+engine+"\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(root, "project")
@@ -164,8 +173,13 @@ func TestE2E_EEInit_WritesADraftFromTheFakeImage(t *testing.T) {
 	if strings.Contains(def, "built-in default") {
 		t.Errorf("an explicit --base is not the built-in default:\n%s", def)
 	}
-	if log := e.podmanLog(); !strings.Contains(log, "image exists fake.example/base:1") || !strings.Contains(log, "probe jq") {
-		t.Errorf("podman calls:\n%s", log)
+	// podman asks "image exists", docker has no such command and inspects.
+	present := "image exists fake.example/base:1"
+	if eetest.Engine() == "docker" {
+		present = "image inspect --format {{.Id}} fake.example/base:1"
+	}
+	if log := e.podmanLog(); !strings.Contains(log, present) || !strings.Contains(log, "probe jq") {
+		t.Errorf("engine calls (want %q):\n%s", present, log)
 	}
 }
 

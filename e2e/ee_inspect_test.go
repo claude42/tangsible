@@ -228,3 +228,41 @@ func TestE2E_EEInspect_PlaybookIsLookedUpUnlessTurnedOff(t *testing.T) {
 	}
 	s2.quitWithStatus(0)
 }
+
+// The real engine (podman or docker, TANGSIBLE_EE_ENGINE) and the real image
+// of TANGSIBLE_EE_IMAGE: the General tab and the Playbook tab, whose checks run
+// in a container of the image.
+func TestE2E_EEInspect_RealImage(t *testing.T) {
+	image := requireEE(t)
+	bin := buildE2EBinary(t)
+	dir := eeProject(t, "outcomes.yml", "site.yml")
+
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s ee inspect %s site.yml; echo \"exit=$?\"", shellQuote(dir), shellQuote(bin), shellQuote(image)), "Enter")
+	general := s.waitFor("Fit for tangsible", 90*time.Second)
+	for _, want := range []string{"Image: " + image, "Architecture", "linux/", "✔ ansible-core", "✔ python3"} {
+		if !strings.Contains(general, want) {
+			t.Errorf("General lacks %q:\n%s", want, general)
+		}
+	}
+	s.send("Tab", "Tab", "Tab", "Tab")
+	tab := s.waitFor("Syntax check", 60*time.Second)
+	for _, want := range []string{"Playbook site.yml", "Modules", "found in the image", "ansible-core"} {
+		if !strings.Contains(tab, want) {
+			t.Errorf("Playbook tab lacks %q:\n%s", want, tab)
+		}
+	}
+	s.quitWithStatus(0)
+}
+
+// An image that is nowhere: the pull policy says so before any screen opens.
+func TestE2E_EEInspect_MissingImageStopsWithAHint(t *testing.T) {
+	requireEE(t)
+	bin := buildE2EBinary(t)
+	s := startTmuxSession(t)
+	s.send(fmt.Sprintf("cd %s && %s ee inspect localhost/tangsible-e2e-no-such-image:1; echo \"exit=$?\"", shellQuote(t.TempDir()), shellQuote(bin)), "Enter")
+	out := s.waitFor("exit=1", 30*time.Second)
+	if !strings.Contains(out, "not available locally") {
+		t.Errorf("missing image:\n%s", out)
+	}
+}

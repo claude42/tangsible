@@ -51,11 +51,10 @@ func requireEEBuild(t *testing.T) (image string) {
 	return image
 }
 
-// requireEEVerify is requireEEBuild for ee verify, which is podman's (and
-// needs ansible-doc).
+// requireEEVerify is requireEEBuild for ee verify, which also runs ee init
+// on the host and so needs ansible-doc.
 func requireEEVerify(t *testing.T) (image string) {
 	t.Helper()
-	eetest.RequirePodman(t)
 	image = requireEEBuild(t)
 	if _, err := exec.LookPath("ansible-doc"); err != nil {
 		t.Skip("ansible-doc not found on PATH - skipping ee verify e2e test")
@@ -66,9 +65,9 @@ func requireEEVerify(t *testing.T) (image string) {
 // verifyImages lists the throw-away images ee verify may have left behind.
 func verifyImages(t *testing.T) []string {
 	t.Helper()
-	out, err := exec.Command("podman", "images", "--format", "{{.Repository}}:{{.Tag}}").Output()
+	out, err := exec.Command(eetest.Engine(), "images", "--format", "{{.Repository}}:{{.Tag}}").Output()
 	if err != nil {
-		t.Fatalf("podman images: %v", err)
+		t.Fatalf("%s images: %v", eetest.Engine(), err)
 	}
 	var left []string
 	for _, l := range strings.Fields(string(out)) {
@@ -108,7 +107,7 @@ func TestEEVerify(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(dir, ".tangsible"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte("[execution_environment]\nengine = \"podman\"\nnetwork = \"host\"\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte("[execution_environment]\nengine = \""+eetest.Engine()+"\"\nnetwork = \"host\"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return dir

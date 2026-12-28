@@ -30,10 +30,6 @@ func Run(args []string) int {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, Usage)
 		return 2
 	}
-	if err := config.RefuseDockerEngine("ee verify"); err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
-		return 1
-	}
 	return verify(opts, os.Stdout, os.Stderr)
 }
 
@@ -51,7 +47,12 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 	if err := eebuild.CheckFile(opts.File); err != nil {
 		return fail("%v", err)
 	}
-	if err := eebuild.CheckTools("podman"); err != nil {
+	settings := config.EEFromSettings(config.MergedSettingsConfig())
+	if err := eebuild.CheckTools(settings.Engine); err != nil {
+		return fail("%v", err)
+	}
+	// The checks run containers over the project: rootless docker only.
+	if err := runner.CheckEngine(settings.Engine); err != nil {
 		return fail("%v", err)
 	}
 	playbook := opts.Playbook
@@ -69,7 +70,6 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail("%v", err)
 	}
-	settings := config.EEFromSettings(config.MergedSettingsConfig())
 
 	// The build's log; the image is removed or kept below, whatever happens.
 	logPath, logf, err := eebuild.OpenLog(LogFile)
@@ -83,7 +83,7 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 
 	tag := NewTag()
 	res := Result{File: opts.File, LogPath: logPath, Tag: tag}
-	before := eebuild.TakeSnapshot("podman")
+	before := eebuild.TakeSnapshot(settings.Engine)
 	built, keep := false, false
 	defer func() {
 		before.Cleanup(tag, built, keep)
@@ -98,7 +98,7 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stderr, "tangsible: building %s into a throw-away image (this can take several minutes; output in %s) ...\n", opts.File, logPath)
 	var buildErr error
 	output, stopOutput := eebuild.Output(logf, stderr, opts.ShowOutput)
-	res.BuildDuration, buildErr = eebuild.Execute(ctx, eebuild.Spec{File: opts.File, Tags: []string{tag}, Network: settings.Network, NoCache: opts.NoCache}, output)
+	res.BuildDuration, buildErr = eebuild.Execute(ctx, eebuild.Spec{Engine: settings.Engine, File: opts.File, Tags: []string{tag}, Network: settings.Network, NoCache: opts.NoCache}, output)
 	stopOutput()
 	if ctx.Err() != nil {
 		res.Interrupted = true

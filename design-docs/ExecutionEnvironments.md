@@ -2,8 +2,9 @@
 
 ## Status
 
-**Implemented** for `run`, `rerun`, `role` and `debug` (and reruns started
-from `revisit`) with podman on Linux. Not supported: docker, macOS, and the
+**Implemented** for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` verbs
+(and reruns started from `revisit`) with podman, or rootless docker (see the
+sections at the end), on Linux. Not supported: rootful docker, macOS, and the
 standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
 (including what live testing changed), and, last, the original
@@ -1088,8 +1089,7 @@ would give the container real root over the project). `imagePresent` uses
 the engine. No become hint is queued (the user is root). Checked live: `run
 --plain`, the TUI (quit leaves no container) against a rootless daemon.
 
-Not done: `ee verify/inspect/init` (podman; with `engine = "docker"` they
-refuse, `config.RefuseDockerEngine`), `test -j` (podman storage isolation), rootful docker, SELinux with
+Not done: `test -j` (podman storage isolation), rootful docker, SELinux with
 docker, a `containers.conf`-like place for docker's network settings (none
 needed on this host, see above).
 
@@ -1128,3 +1128,36 @@ is mounted), only reachable (`eebuild.CheckEngine`: `docker version`).
   no registries.conf.
 - Tests: `TestEEBuild` and `TestEEPush` run on both engines
   (`make test-ee ENGINE=docker`), `TestEEVerify` on podman only.
+
+### ee init, ee inspect and ee verify with docker (2026-12-28)
+
+All three take the engine from `[execution_environment] engine`; nothing
+refuses docker any more (`config.RefuseDockerEngine` is gone). Verified live
+against the rootless daemon and with e2e tests on both engines.
+
+- **init:** the probe (`run --rm --network=none --entrypoint /bin/sh`) and the
+  package lookup (`run --user root`, network) are plain `run` commands that
+  docker takes as they are; only the `LookPath` named podman. Package lookup
+  with `--resolve-packages` ran microdnf in the image as root (rootless: the
+  host user).
+- **inspect:** `docker image inspect` has the same layer ids as podman's
+  (`IsBaseOf` works), but the id is `sha256:<hex>` (`shortID` strips it), there
+  is no `Digest` (the first `RepoDigests` entry stands in), no `Annotations`, and
+  the labels are only in `Config` (already read). A docker build records no
+  `org.opencontainers.image.base.*` label, so with docker an image's base is
+  found only through `--base`, `base_image` or the definition. `docker image
+  inspect` exits 1 for an absent image and for an unreachable daemon alike:
+  only "No such image" says missing. The probes run through
+  `runner.NewToolCommand`, so the rootless check (`runner.CheckEngine`, run by
+  `EnsureImage`) applies.
+- **verify:** the build is `ee build`'s (engine in `Spec`, empty `Snapshot`,
+  tag-only cleanup); the checks run in the image through the runner, so
+  `runner.CheckEngine` runs first (the project is mounted). A passing run
+  leaves no image behind.
+- **Tests:** the init e2e tests use a stand-in engine named after the engine
+  under test, which must answer `info` (rootless) as well as `image` and `run`.
+  The inspect tests with a stand-in speak podman's protocol (`image exists`,
+  exit 125 for a missing image) and stay podman-only; docker is covered by
+  `ParseImageInspect`/`InspectImage` unit tests on real docker output and by
+  `TestE2E_EEInspect_RealImage` and `..._MissingImageStopsWithAHint`, which run
+  on both engines. `TestEEVerify` runs on both.

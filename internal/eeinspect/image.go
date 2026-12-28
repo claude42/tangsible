@@ -26,7 +26,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/execerr"
 )
 
-// ImageInfo is what `podman image inspect` says about an image: stage 1 of
+// ImageInfo is what `podman image inspect` (or docker's) says about an image: stage 1 of
 // the inspection, no container is started for it.
 type ImageInfo struct {
 	ID, Digest   string
@@ -62,16 +62,18 @@ const (
 )
 
 type rawImage struct {
-	ID           string            `json:"Id"`
-	Digest       string            `json:"Digest"`
-	RepoTags     []string          `json:"RepoTags"`
-	Created      string            `json:"Created"`
-	Size         int64             `json:"Size"`
-	Architecture string            `json:"Architecture"`
-	OS           string            `json:"Os"`
-	Labels       map[string]string `json:"Labels"`
-	Annotations  map[string]string `json:"Annotations"`
-	Config       struct {
+	ID           string   `json:"Id"`
+	Digest       string   `json:"Digest"`
+	RepoTags     []string `json:"RepoTags"`
+	Created      string   `json:"Created"`
+	Size         int64    `json:"Size"`
+	Architecture string   `json:"Architecture"`
+	OS           string   `json:"Os"`
+	// RepoDigests is docker's only digest; podman has Digest as well.
+	RepoDigests []string          `json:"RepoDigests"`
+	Labels      map[string]string `json:"Labels"`
+	Annotations map[string]string `json:"Annotations"`
+	Config      struct {
 		User       string            `json:"User"`
 		Env        []string          `json:"Env"`
 		Entrypoint []string          `json:"Entrypoint"`
@@ -92,8 +94,8 @@ func (i *ImageInfo) Meta(key string) string {
 	return i.Annotations[key]
 }
 
-// ParseImageInspect reads `podman image inspect` output (a JSON array with
-// one object for one image).
+// ParseImageInspect reads `podman image inspect` or `docker image inspect`
+// output (a JSON array with one object for one image).
 func ParseImageInspect(out []byte) (*ImageInfo, error) {
 	var raw []rawImage
 	if err := json.Unmarshal(out, &raw); err != nil {
@@ -103,8 +105,14 @@ func ParseImageInspect(out []byte) (*ImageInfo, error) {
 		return nil, errors.New("image inspect returned nothing")
 	}
 	r := raw[0]
+	// docker writes no manifest digest, only the digests of the repositories
+	// the image came from (and "sha256:<hex>" as the id, which shortID strips).
+	digest := r.Digest
+	if digest == "" && len(r.RepoDigests) > 0 {
+		_, digest, _ = strings.Cut(r.RepoDigests[0], "@")
+	}
 	info := &ImageInfo{
-		ID: r.ID, Digest: r.Digest, Tags: r.RepoTags, Size: r.Size,
+		ID: r.ID, Digest: digest, Tags: r.RepoTags, Size: r.Size,
 		Architecture: r.Architecture, OS: r.OS,
 		Entrypoint: r.Config.Entrypoint, Cmd: r.Config.Cmd, User: r.Config.User,
 		WorkingDir: r.Config.WorkingDir, Env: r.Config.Env, Layers: r.RootFS.Layers,
@@ -165,6 +173,12 @@ func InspectImage(engine, image string) (*ImageInfo, error) {
 			return nil, errors.New(msg)
 		}
 		if _, ok := err.(*exec.ExitError); ok {
+			// docker exits 1 for a missing image and for a daemon it cannot
+			// reach alike; its message tells them apart (podman's exit
+			// codes are for something else too, but have always been "not here").
+			if engine == "docker" && !strings.Contains(stderr.String(), "No such image") {
+				return nil, fmt.Errorf("docker image inspect %s: %s", image, strings.TrimSpace(stderr.String()))
+			}
 			return nil, errors.New(missingImageMessage(engine, image, localTags(engine, image)))
 		}
 		return nil, fmt.Errorf("%s image inspect %s: %v: %s", engine, image, err, strings.TrimSpace(stderr.String()))

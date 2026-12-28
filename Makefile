@@ -41,8 +41,8 @@ $(MANDIR)/%.1: $(MANDIR)/%.1.scd
 # including the push test (a local registry) and the ee verify/build tests
 # (ansible-builder, network): uses $(TANGSIBLE_EE_IMAGE), else a
 # community-ee-base image already in podman's store, else pulls one
-# (scripts/test-ee.sh). `make test-ee ENGINE=docker` runs the tests of run,
-# rerun, role and debug with rootless docker instead (DOCKER_HOST).
+# (scripts/test-ee.sh). `make test-ee ENGINE=docker` runs them with rootless docker
+# instead (DOCKER_HOST); Molecule's tests skip.
 .PHONY: test-ee
 test-ee:
 	TANGSIBLE_EE_ENGINE=$(or $(ENGINE),$(TANGSIBLE_EE_ENGINE)) scripts/test-ee.sh

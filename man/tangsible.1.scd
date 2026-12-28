@@ -157,7 +157,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 	The base *tangsible ee init* builds its draft on (see *tangsible-ee*(1)).
 
 *engine*
-	*"podman"* (default) or *"docker"*. docker must be rootless, with *DOCKER_HOST* pointing at it if needed; the container runs as root. It covers running, *ee build* and *ee push*; the other *ee* commands need podman.
+	*"podman"* (default) or *"docker"*. docker must be rootless, with *DOCKER_HOST* pointing at it if needed; the container runs as root. It covers running and all *ee* commands.
 
 *network*
 	*"host"* uses the host's network stack (for DNS or routing problems).

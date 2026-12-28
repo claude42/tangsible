@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 )
 
@@ -251,14 +250,3 @@ func ResolveEE(cfg SettingsConfig, o EEOverride) *EESettings {
 // QueueWarning queues a message for PrintPendingWarnings - for code that
 // runs while the TUI owns the terminal and so can't print.
 func QueueWarning(msg string) { addPendingWarnings([]string{msg}) }
-
-// RefuseDockerEngine is the check at the start of the standalone ee verbs
-// (command names the verb, "ee verify"): the ones that run podman commands and
-// only podman, so a configured docker engine is refused up front instead of
-// the verb quietly using podman, whose images and storage are another's.
-func RefuseDockerEngine(command string) error {
-	if EEFromSettings(MergedSettingsConfig()).Engine != "docker" {
-		return nil
-	}
-	return fmt.Errorf("%s does not support engine = \"docker\" yet (only run, rerun, role, debug, ee build and ee push do)\nhint: it uses podman: set engine = \"podman\" (or remove the key) for this project, or run it from a directory with another config", command)
-}

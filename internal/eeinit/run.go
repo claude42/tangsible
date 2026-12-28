@@ -191,9 +191,6 @@ func RunEEVerb(args []string) int {
 }
 
 func runInit(opts Options, stdout, stderr io.Writer) error {
-	if err := config.RefuseDockerEngine("ee init"); err != nil {
-		return err
-	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -238,14 +235,13 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	if _, err := os.Stat(playbook); err != nil {
 		return fmt.Errorf("playbook %s: %w", playbook, errors.Unwrap(err))
 	}
-	if _, err := exec.LookPath("podman"); err != nil {
-		if msg := execerr.NotFoundMessage("podman", err); msg != "" {
+	settings := config.EEFromSettings(config.MergedSettingsConfig())
+	if _, err := exec.LookPath(settings.Engine); err != nil {
+		if msg := execerr.NotFoundMessage(settings.Engine, err); msg != "" {
 			return errors.New(msg)
 		}
 		return err
 	}
-
-	settings := config.EEFromSettings(config.MergedSettingsConfig())
 	base, isDefault := ResolveBase(opts.Base, settings.BaseImage)
 	var baseNote []string
 	if isDefault {
