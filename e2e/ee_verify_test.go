@@ -36,23 +36,29 @@ import (
 	"testing"
 )
 
-func requireEEVerify(t *testing.T) (image string) {
-	eetest.RequirePodman(t)
+// requireEEBuild skips unless the slow image-building tests are asked for
+// (TANGSIBLE_EE_VERIFY=1), the engine under test has TANGSIBLE_EE_IMAGE, and
+// ansible-builder is there; it returns the image, the base of what is built.
+func requireEEBuild(t *testing.T) (image string) {
 	t.Helper()
 	if os.Getenv("TANGSIBLE_EE_VERIFY") == "" {
-		t.Skip("TANGSIBLE_EE_VERIFY not set - skipping the (slow) ee verify e2e test")
+		t.Skip("TANGSIBLE_EE_VERIFY not set - skipping the (slow) ee verify/build e2e test")
 	}
-	image = os.Getenv("TANGSIBLE_EE_IMAGE")
-	if image == "" {
-		t.Skip("TANGSIBLE_EE_IMAGE not set - skipping ee verify e2e test")
+	_, image = eetest.Require(t)
+	if _, err := exec.LookPath("ansible-builder"); err != nil {
+		t.Skip("ansible-builder not found on PATH - skipping")
 	}
-	for _, tool := range []string{"podman", "ansible-builder", "ansible-doc"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("%s not found on PATH - skipping ee verify e2e test", tool)
-		}
-	}
-	if err := exec.Command("podman", "image", "exists", image).Run(); err != nil {
-		t.Skipf("image %s is not pulled locally - skipping", image)
+	return image
+}
+
+// requireEEVerify is requireEEBuild for ee verify, which is podman's (and
+// needs ansible-doc).
+func requireEEVerify(t *testing.T) (image string) {
+	t.Helper()
+	eetest.RequirePodman(t)
+	image = requireEEBuild(t)
+	if _, err := exec.LookPath("ansible-doc"); err != nil {
+		t.Skip("ansible-doc not found on PATH - skipping ee verify e2e test")
 	}
 	return image
 }
@@ -102,7 +108,7 @@ func TestEEVerify(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(dir, ".tangsible"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte("[execution_environment]\nnetwork = \"host\"\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte("[execution_environment]\nengine = \"podman\"\nnetwork = \"host\"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return dir
@@ -168,7 +174,8 @@ func TestEEVerify(t *testing.T) {
 }
 
 func TestEEBuild(t *testing.T) {
-	image := requireEEVerify(t)
+	image := requireEEBuild(t)
+	engine := eetest.Engine()
 	bin := buildE2EBinary(t)
 
 	dir := t.TempDir()
@@ -176,7 +183,7 @@ func TestEEBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the build may need DNS from the container
-	if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte("[execution_environment]\nnetwork = \"host\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte("[execution_environment]\nengine = \""+engine+"\"\nnetwork = \"host\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	def := "---\nversion: 3\nimages:\n  base_image:\n    name: " + image + "\n"
@@ -205,7 +212,7 @@ func TestEEBuild(t *testing.T) {
 	}
 
 	tag := "localhost/tangsible-ee-build-test:e2e"
-	t.Cleanup(func() { _ = exec.Command("podman", "rmi", "-f", tag).Run() })
+	t.Cleanup(func() { _ = exec.Command(engine, "rmi", "-f", tag).Run() })
 	out, code := run("ee", "build", "-t", tag)
 	if code != 0 {
 		t.Fatalf("ee build: exit %d\n%s", code, out)
@@ -213,7 +220,7 @@ func TestEEBuild(t *testing.T) {
 	if !strings.Contains(out, tag) || !strings.Contains(out, "image = ") {
 		t.Errorf("report lacks the tag or the config line:\n%s", out)
 	}
-	if err := exec.Command("podman", "image", "exists", tag).Run(); err != nil {
+	if !eetest.ImageExists(engine, tag) {
 		t.Errorf("image %s was not kept", tag)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "context")); err == nil {

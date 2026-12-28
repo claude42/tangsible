@@ -18,6 +18,8 @@ type Image struct {
 
 // Result is what the build did.
 type Result struct {
+	// Engine is the engine that built it; "" is podman.
+	Engine      string
 	LogPath     string
 	Duration    time.Duration
 	Interrupted bool
@@ -56,7 +58,7 @@ func Render(r Result) (string, int) {
 		b.WriteString("\n")
 	}
 	if replaced {
-		b.WriteString("A replaced image is untagged now; `podman image prune` removes it.\n")
+		fmt.Fprintf(&b, "A replaced image is untagged now; `%s image prune` removes it.\n", engineName(r.Engine))
 	}
 	if len(r.Images) > 0 {
 		fmt.Fprintf(&b, "To run in it: image = %q under [execution_environment].\n", r.Images[0].Tag)
@@ -74,4 +76,11 @@ func HumanSize(n int64) string {
 	default:
 		return fmt.Sprintf("%d KB", n>>10)
 	}
+}
+
+func engineName(e string) string {
+	if e == "" {
+		return "podman"
+	}
+	return e
 }

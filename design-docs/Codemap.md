@@ -364,10 +364,10 @@ the build step `ee verify` shares with it.
   build in a private temp context, in its own process group), `TailOfFile`.
 - **builder.go** - `BuildArgs` (the `ansible-builder build` line; several tags
   after one `-t`; `--layers=false` for `--no-cache`).
-- **podman.go** - `Snapshot`/`Cleanup`: podman's containers and images before
+- **engine.go** - `Snapshot`/`Cleanup` (empty for docker), `ImageOf`: podman's containers and images before
   the build; after a failed or killed build only what is new is removed
   (containers, `-tmp` images; never the build cache). `ImageOf`.
-- **progress.go** - the status line: `ParseStep`, `Tracker`/`Fraction`/`Format` (pure; the bar),
+- **progress.go** - the status line: `ParseStep`/`ParseDockerStep` (BuildKit's `#8 [base 4/5] ...`), `Tracker`/`Fraction`/`Format` (pure; the bar),
   `Progress` (the redrawing `io.Writer`), `Output` (status line, `--show-output`
   or nothing).
 - **args.go**, **definition.go** (`Tags`: the definition's `options.tags`),

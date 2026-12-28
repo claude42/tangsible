@@ -459,10 +459,10 @@ Tangsible pushes the image names listed in `options.tags` to their registries.
 
 Before pushing, Tangsible checks the image names and shows what it is about to upload. Confirm with `Proceed?`, or use `--yes` to skip the confirmation.
 
-Authentication is handled by Podman, not by Tangsible. Log in beforehand:
+Authentication is handled by the container engine, not by Tangsible. Log in beforehand:
 
 ```sh
-podman login registry.example.com
+podman login registry.example.com   # or: docker login registry.example.com
 ```
 
 ## Configuration

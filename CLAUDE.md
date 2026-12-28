@@ -464,17 +464,19 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   is an error - never ansible-builder's own `ansible-execution-env:latest`) and
   keeps it. The build step (`internal/eebuild`: `Execute`, `Snapshot`/`Cleanup`)
   is shared with `ee verify`, whose throw-away tag it takes as `Tags`; a failed
-  build removes only new containers and `-tmp` images. Never writes
-  `config.toml`. ansible-builder is run with `-v 3` (at its default it prints
+  build removes only new containers and `-tmp` images (docker: only the tag,
+  its builds leave nothing and a shared daemon's "new" containers are not ours;
+  `ParseDockerStep` reads BuildKit's markers). Takes `[execution_environment]
+  engine` (podman or docker, `Spec.Engine`). Never writes `config.toml`. ansible-builder is run with `-v 3` (at its default it prints
   nothing of the build); a status line (`eebuild.Progress`, stderr, only on a
   terminal) or `--show-output` shows it - not `-v`/`--verbose`, which `ee verify`
   passes to ansible-playbook.
 - **EE push** (`EEInit.md`, "Pushing an image"): `tangsible ee push` pushes the
-  names in the definition's `options.tags`, one `podman push` each, after
+  names in the definition's `options.tags`, one `podman push` or `docker push` each (docker has no `--digestfile`: the digest is read from its output), after
   checking them (names with no registry are local-only and left out, reported;
   none left is an error; an explicit `localhost/` name is one too; the image
   present) and a confirmation (`--yes`; no terminal without it is an
-  error). **Credentials are podman's** (`podman login`, `REGISTRY_AUTH_FILE`):
+  error). **Credentials are the engine's** (`podman login`, `REGISTRY_AUTH_FILE`; `docker login`, `DOCKER_CONFIG`):
   tangsible never reads, stores or passes one, and nothing goes into
   `config.toml`; the login hint matches only wording seen from a real registry
   (`eepush.AuthFailure`).

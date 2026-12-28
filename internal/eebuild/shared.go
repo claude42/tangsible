@@ -6,6 +6,7 @@
 package eebuild
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -35,13 +36,38 @@ func CheckFile(file string) error {
 	return nil
 }
 
-// CheckPodman fails when podman is not on PATH.
-func CheckPodman() error { return checkTool("podman") }
+// CheckEngine fails when the engine (podman if "") is not on PATH, and for
+// docker when its daemon does not answer (a docker command says nothing of
+// that until it needs the daemon, and ansible-builder buries it).
+func CheckEngine(engine string) error {
+	if engine == "" {
+		engine = "podman"
+	}
+	if err := checkTool(engine); err != nil {
+		return err
+	}
+	if engine == Docker {
+		var stderr bytes.Buffer
+		cmd := exec.Command(engine, "version", "--format", "{{.Server.Version}}")
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			detail := strings.TrimSpace(stderr.String())
+			if detail == "" {
+				detail = err.Error()
+			}
+			return fmt.Errorf("docker is not reachable: %s\nhint: is the daemon running, and DOCKER_HOST right?", detail)
+		}
+	}
+	return nil
+}
 
-// CheckTools fails naming the first of podman and ansible-builder that is not
-// on PATH.
-func CheckTools() error {
-	for _, tool := range []string{"podman", "ansible-builder"} {
+// CheckTools fails naming the first of the engine and ansible-builder that is
+// not usable.
+func CheckTools(engine string) error {
+	if err := CheckEngine(engine); err != nil {
+		return err
+	}
+	for _, tool := range []string{"ansible-builder"} {
 		if err := checkTool(tool); err != nil {
 			return err
 		}
@@ -73,6 +99,8 @@ func OpenLog(name string) (string, *os.File, error) {
 // Spec is one build.
 type Spec struct {
 	File string
+	// Engine is podman, or docker; "" is podman.
+	Engine string
 	// Tags replace the definition's own options.tags; none keeps them.
 	Tags    []string
 	Network string
@@ -82,7 +110,7 @@ type Spec struct {
 // Execute runs ansible-builder for s in a private temporary context (removed
 // afterwards, so nothing like context/ appears in the project), writing its
 // output to log, and returns how long it took. ctx cancels it: the build is
-// interrupted through its own process group, so the podman build it started
+// interrupted through its own process group, so the engine's build it started
 // stops too; the caller checks ctx.Err() to tell that from a failed build.
 func Execute(ctx context.Context, s Spec, log io.Writer) (time.Duration, error) {
 	ctxDir, err := os.MkdirTemp("", "tangsible-ee-build-")
@@ -91,7 +119,7 @@ func Execute(ctx context.Context, s Spec, log io.Writer) (time.Duration, error) 
 	}
 	defer os.RemoveAll(ctxDir)
 	start := time.Now()
-	build := exec.CommandContext(ctx, "ansible-builder", BuildArgs(s.File, ctxDir, s.Tags, s.Network, s.NoCache)...)
+	build := exec.CommandContext(ctx, "ansible-builder", BuildArgs(s.Engine, s.File, ctxDir, s.Tags, s.Network, s.NoCache)...)
 	build.Stdout, build.Stderr = log, log
 	build.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	build.Cancel = func() error { return syscall.Kill(-build.Process.Pid, syscall.SIGINT) }

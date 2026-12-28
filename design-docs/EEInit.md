@@ -823,6 +823,8 @@ promise a working EE.
 
 ## Building a definition (`ee build`, follow-up)
 
+(docker: see "ee build and ee push with docker" in `ExecutionEnvironments.md`.)
+
 **Implemented** (`internal/eebuild`; the build step moved out of `internal/eeverify`). `tangsible ee verify` builds into a throw-away tag, checks
 the result and removes it. `tangsible ee build` is the other half: build the
 definition into the image the definition names and keep it. It is a separate
@@ -1242,6 +1244,8 @@ no package, or several, for it.
 - Whether the summary should print the `diff` itself, not only the command.
 
 ## Pushing an image (`ee push`, follow-up)
+
+(docker: see "ee build and ee push with docker" in `ExecutionEnvironments.md`.)
 
 **Implemented** (`internal/eepush`; the facts found while building it are in the notes below). `tangsible ee push` uploads the image(s) a
 definition names to the registry in their names. It is a separate verb, not

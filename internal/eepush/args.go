@@ -12,7 +12,10 @@ const Usage = "usage: tangsible ee push [-f file] [-y | --yes]"
 
 // Options is the parsed command line of `tangsible ee push`.
 type Options struct {
-	File string
+	// Engine is podman, or docker; "" is podman. Not a flag: Run takes it
+	// from [execution_environment] engine.
+	Engine string
+	File   string
 	// Yes skips the confirmation.
 	Yes bool
 }

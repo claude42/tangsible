@@ -26,7 +26,10 @@ type Step struct {
 
 var (
 	stepMarker = regexp.MustCompile(`^(?:\[(\d+)/(\d+)\] )?STEP (\d+)/(\d+): ?(.*)$`)
-	ansiEscape = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
+	// dockerMarker is BuildKit's plain-progress line as a step starts:
+	// "#19 [final 8/9] RUN ...", or "#5 [2/3] COPY ..." for an unnamed stage.
+	dockerMarker = regexp.MustCompile(`^#\d+ \[(?:([^\s\]]+) )?(\d+)/(\d+)\] (.*)$`)
+	ansiEscape   = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 )
 
 // ParseStep reads a step marker from line (colours are ignored); text is what
@@ -44,19 +47,50 @@ func ParseStep(line string) (s Step, text string, ok bool) {
 	return s, m[5], true
 }
 
+// ParseDockerStep reads BuildKit's marker from line: the stage's name ("" for
+// an unnamed one), the step and the stage's number of steps, and what the step
+// does. Unlike podman's, the marker names the stage but not how many there are.
+func ParseDockerStep(line string) (stage string, step, steps int, text string, ok bool) {
+	m := dockerMarker.FindStringSubmatch(strings.TrimSpace(ansiEscape.ReplaceAllString(line, "")))
+	if m == nil {
+		return "", 0, 0, "", false
+	}
+	step, _ = strconv.Atoi(m[2])
+	steps, _ = strconv.Atoi(m[3])
+	if step == 0 || steps == 0 {
+		return "", 0, 0, "", false
+	}
+	return m[1], step, steps, m[4], true
+}
+
+// dockerStages is how many stages ansible-builder's Dockerfile has (base,
+// galaxy, builder, final): BuildKit does not say, and the last stage starts late.
+const dockerStages = 4
+
 // Tracker follows a build's output: how far each stage has come, from the
 // step markers; every other line is ignored.
 type Tracker struct {
 	hasStep bool
 	stages  int             // how many there are, from the markers
 	best    map[int]float64 // per stage: the most steps it was seen to have finished, as a fraction of its own
+	named   map[string]int  // docker: the stages seen, by name, numbered from 1
 }
 
 // Feed takes one line of output (without its line end).
 func (t *Tracker) Feed(line string) {
 	s, _, ok := ParseStep(line)
 	if !ok {
-		return
+		name, step, steps, _, dok := ParseDockerStep(line)
+		if !dok {
+			return
+		}
+		if t.named == nil {
+			t.named = map[string]int{}
+		}
+		if _, seen := t.named[name]; !seen {
+			t.named[name] = len(t.named) + 1
+		}
+		s = Step{Stage: t.named[name], Stages: max(len(t.named), dockerStages), Step: step, Steps: steps}
 	}
 	t.hasStep = true
 	t.stages = max(t.stages, s.Stages, 1)

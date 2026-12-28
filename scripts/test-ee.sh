@@ -6,9 +6,9 @@
 #   TANGSIBLE_EE_IMAGE=<image> TANGSIBLE_EE_REGISTRY_IMAGE=<image> scripts/test-ee.sh
 #   TANGSIBLE_EE_ENGINE=docker scripts/test-ee.sh    # or: make test-ee ENGINE=docker
 #
-# With docker (a rootless daemon; DOCKER_HOST says where it is) only the tests
-# of run, rerun, role and debug run: the ee verbs, push and Molecule are
-# podman's, and their tests skip themselves.
+# With docker (a rootless daemon; DOCKER_HOST says where it is) the tests of
+# run, rerun, role, debug, ee build and ee push run: the other ee verbs and
+# Molecule are podman's, and their tests skip themselves.
 #
 # The image is $TANGSIBLE_EE_IMAGE if set. Otherwise it is a community-ee-base
 # image that is already in the engine's store - the one of the same ansible-core
@@ -35,7 +35,7 @@ cd "$(dirname "$0")/.." || exit 1
 engine=${TANGSIBLE_EE_ENGINE:-podman}
 case $engine in
 podman) tools="podman ansible-builder ansible-doc" ;;
-docker) tools="docker" ;;
+docker) tools="docker ansible-builder" ;;
 *) echo "test-ee: TANGSIBLE_EE_ENGINE=$engine: want podman or docker" >&2; exit 1 ;;
 esac
 export TANGSIBLE_EE_ENGINE=$engine
@@ -69,25 +69,30 @@ fi
 export TANGSIBLE_EE_IMAGE=$image
 echo "==> execution-environment image: $image"
 
-if [ "$engine" = podman ]; then
-	registry=${TANGSIBLE_EE_REGISTRY_IMAGE:-}
-	if [ -z "$registry" ]; then
-		registry=$(podman images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)registry:2$' | head -1)
-	fi
-	if [ -z "$registry" ]; then
-		registry=docker.io/library/registry:2
-		echo "test-ee: no registry:2 image in podman's store, pulling $registry"
-		podman pull "$registry" || exit 1
-	fi
-	export TANGSIBLE_EE_REGISTRY_IMAGE=$registry TANGSIBLE_EE_PUSH=1 TANGSIBLE_EE_VERIFY=1
-	echo "==> registry image for the push test: $registry"
+registry=${TANGSIBLE_EE_REGISTRY_IMAGE:-}
+if [ -z "$registry" ]; then
+	registry=$("$engine" images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)registry:2$' | head -1)
 fi
+if [ -z "$registry" ] && [ "$engine" = docker ] && command -v podman >/dev/null; then
+	registry=$(podman images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)registry:2$' | head -1)
+	if [ -n "$registry" ]; then
+		echo "test-ee: copying $registry from podman's store to docker's"
+		podman save "$registry" | docker load >/dev/null || exit 1
+	fi
+fi
+if [ -z "$registry" ]; then
+	registry=docker.io/library/registry:2
+	echo "test-ee: no registry:2 image in $engine's store, pulling $registry"
+	"$engine" pull "$registry" || exit 1
+fi
+export TANGSIBLE_EE_REGISTRY_IMAGE=$registry TANGSIBLE_EE_PUSH=1 TANGSIBLE_EE_VERIFY=1
+echo "==> registry image for the push test: $registry"
 
 rc=0
 echo "==> unit and smoke tests"
 go test -count=1 -run 'EE|Smoke' ./internal/ee ./internal/session ./internal/debugrun || rc=1
 echo "==> e2e tests"
-# "EE" also matches TestEEPush, TestEEVerify and TestEEBuild (podman only: they skip
-# under docker)
+# "EE" also matches TestEEPush, TestEEVerify and TestEEBuild (the verify test and the other ee verbs: podman
+# only, they skip under docker)
 go test -count=1 -tags e2e -run 'EE|Capture' ./e2e || rc=1
 exit $rc

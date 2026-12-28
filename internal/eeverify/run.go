@@ -51,7 +51,7 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 	if err := eebuild.CheckFile(opts.File); err != nil {
 		return fail("%v", err)
 	}
-	if err := eebuild.CheckTools(); err != nil {
+	if err := eebuild.CheckTools("podman"); err != nil {
 		return fail("%v", err)
 	}
 	playbook := opts.Playbook
@@ -83,7 +83,7 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 
 	tag := NewTag()
 	res := Result{File: opts.File, LogPath: logPath, Tag: tag}
-	before := eebuild.TakeSnapshot()
+	before := eebuild.TakeSnapshot("podman")
 	built, keep := false, false
 	defer func() {
 		before.Cleanup(tag, built, keep)

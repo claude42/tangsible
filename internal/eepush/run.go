@@ -2,7 +2,6 @@ package eepush
 
 import (
 	"bufio"
-	"code.aw.net/claude/tangsible/internal/config"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/term"
 
+	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/eebuild"
 )
 
@@ -32,10 +33,7 @@ func Run(args []string) int {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, Usage)
 		return 2
 	}
-	if err := config.RefuseDockerEngine("ee push"); err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
-		return 1
-	}
+	opts.Engine = config.EEFromSettings(config.MergedSettingsConfig()).Engine
 	interactive := term.IsTerminal(int(os.Stdin.Fd()))
 	return push(opts, os.Stdin, interactive, os.Stdout, os.Stderr)
 }
@@ -82,7 +80,7 @@ func push(opts Options, stdin io.Reader, interactive bool, stdout, stderr io.Wri
 	if err := eebuild.CheckFile(opts.File); err != nil {
 		return fail("%v", err)
 	}
-	if err := eebuild.CheckPodman(); err != nil {
+	if err := eebuild.CheckEngine(opts.Engine); err != nil {
 		return fail("%v", err)
 	}
 	text, err := os.ReadFile(opts.File)
@@ -110,7 +108,7 @@ func push(opts Options, stdin io.Reader, interactive bool, stdout, stderr io.Wri
 			problems = append(problems, p)
 			continue
 		}
-		id, size, ok := eebuild.ImageOf(n)
+		id, size, ok := eebuild.ImageOf(opts.Engine, n)
 		if !ok {
 			problems = append(problems, fmt.Sprintf("%s: no such image here; build it with tangsible ee build", n))
 			continue
@@ -152,7 +150,7 @@ func push(opts Options, stdin io.Reader, interactive bool, stdout, stderr io.Wri
 	var done []string
 	for _, im := range images {
 		fmt.Fprintf(stderr, "tangsible: pushing %s ...\n", im.Name)
-		digest, out, err := pushOne(ctx, im.Name, stderr)
+		digest, out, err := pushOne(ctx, opts.Engine, im.Name, stderr)
 		switch {
 		case ctx.Err() != nil:
 			fmt.Fprintf(stderr, "tangsible: interrupted while pushing %s%s\n", im.Name, pushedList(done))
@@ -160,7 +158,7 @@ func push(opts Options, stdin io.Reader, interactive bool, stdout, stderr io.Wri
 		case err != nil:
 			fmt.Fprintf(stderr, "tangsible: pushing %s failed: %v\n", im.Name, err)
 			if AuthFailure(out) {
-				fmt.Fprintf(stderr, "tangsible: %s\n", LoginHint(Registry(im.Name)))
+				fmt.Fprintf(stderr, "tangsible: %s\n", LoginHint(opts.Engine, Registry(im.Name)))
 			}
 			if len(done) > 0 {
 				fmt.Fprintf(stderr, "tangsible:%s\n", pushedList(done))
@@ -184,27 +182,52 @@ func pushedList(done []string) string {
 	return " (already pushed: " + strings.Join(done, ", ") + ")"
 }
 
-// pushOne runs podman push for name, in its own process group so an interrupt
-// stops it. It returns the digest podman wrote (empty when it wrote none) and
-// the last lines of its output.
-func pushOne(ctx context.Context, name string, progress io.Writer) (digest, output string, err error) {
-	f, err := os.CreateTemp("", "tangsible-ee-push-")
-	if err != nil {
-		return "", "", err
+// pushOne runs "push" of the engine ("" is podman) for name, in its own
+// process group so an interrupt stops it. It returns the digest (empty when
+// there is none) and the last lines of its output. podman writes the digest
+// to a file; docker has no such option and says it in the last line of its
+// output ("1: digest: sha256:... size: 1234").
+func pushOne(ctx context.Context, engine, name string, progress io.Writer) (digest, output string, err error) {
+	if engine == "" {
+		engine = "podman"
 	}
-	digestFile := f.Name()
-	f.Close()
-	defer os.Remove(digestFile)
+	args := []string{"push", name}
+	digestFile := ""
+	if engine != eebuild.Docker {
+		f, err := os.CreateTemp("", "tangsible-ee-push-")
+		if err != nil {
+			return "", "", err
+		}
+		digestFile = f.Name()
+		f.Close()
+		defer os.Remove(digestFile)
+		args = []string{"push", "--digestfile", digestFile, name}
+	}
 
 	t := &tail{out: progress}
-	cmd := exec.CommandContext(ctx, "podman", "push", "--digestfile", digestFile, name)
+	cmd := exec.CommandContext(ctx, engine, args...)
 	cmd.Stdout, cmd.Stderr = t, t
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGINT) }
 	cmd.WaitDelay = 20 * time.Second
 	err = cmd.Run()
-	if b, rerr := os.ReadFile(digestFile); rerr == nil {
-		digest = strings.TrimSpace(string(b))
+	if digestFile != "" {
+		if b, rerr := os.ReadFile(digestFile); rerr == nil {
+			digest = strings.TrimSpace(string(b))
+		}
+	} else if err == nil {
+		digest = dockerDigest(t.text())
 	}
 	return digest, t.text(), err
+}
+
+var dockerDigestLine = regexp.MustCompile(`digest: (sha256:[0-9a-f]{64})`)
+
+// dockerDigest is the digest in docker push's output, "" when there is none.
+func dockerDigest(output string) string {
+	m := dockerDigestLine.FindAllStringSubmatch(output, -1)
+	if len(m) == 0 {
+		return ""
+	}
+	return m[len(m)-1][1]
 }

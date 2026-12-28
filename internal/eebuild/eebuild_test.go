@@ -8,26 +8,26 @@ import (
 )
 
 func TestBuildArgs(t *testing.T) {
-	got := BuildArgs("ee.yml", "/tmp/ctx", []string{"localhost/x:1"}, "", false)
+	got := BuildArgs("", "ee.yml", "/tmp/ctx", []string{"localhost/x:1"}, "", false)
 	want := []string{"build", "-f", "ee.yml", "-c", "/tmp/ctx", "-t", "localhost/x:1", "--container-runtime", "podman", "-v", "3"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
 	}
-	got = BuildArgs("ee.yml", "/tmp/ctx", []string{"localhost/x:1"}, "host", false)
+	got = BuildArgs("", "ee.yml", "/tmp/ctx", []string{"localhost/x:1"}, "host", false)
 	if got[len(got)-1] != "--extra-build-cli-args=--network=host" {
 		t.Errorf("network: %v", got)
 	}
-	got = BuildArgs("ee.yml", "/tmp/ctx", []string{"localhost/x:1"}, "host", true)
+	got = BuildArgs("", "ee.yml", "/tmp/ctx", []string{"localhost/x:1"}, "host", true)
 	if got[len(got)-1] != "--extra-build-cli-args=--layers=false --network=host" {
 		t.Errorf("no cache: %v", got)
 	}
 	// Several names follow one -t; none leaves the definition's own.
-	got = BuildArgs("ee.yml", "/tmp/ctx", []string{"a:1", "a:latest"}, "", false)
+	got = BuildArgs("", "ee.yml", "/tmp/ctx", []string{"a:1", "a:latest"}, "", false)
 	want = []string{"build", "-f", "ee.yml", "-c", "/tmp/ctx", "-t", "a:1", "a:latest", "--container-runtime", "podman", "-v", "3"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("two tags: %v", got)
 	}
-	got = BuildArgs("ee.yml", "/tmp/ctx", nil, "", false)
+	got = BuildArgs("", "ee.yml", "/tmp/ctx", nil, "", false)
 	want = []string{"build", "-f", "ee.yml", "-c", "/tmp/ctx", "--container-runtime", "podman", "-v", "3"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("no tags: %v", got)
@@ -158,5 +158,27 @@ func TestRender(t *testing.T) {
 
 	if out, code = Render(Result{Interrupted: true, BuildErr: "signal: interrupt"}); code != 130 || !strings.Contains(out, "Interrupted") {
 		t.Errorf("interrupted (code %d): %s", code, out)
+	}
+}
+
+func TestBuildArgsDocker(t *testing.T) {
+	got := BuildArgs("docker", "ee.yml", "/tmp/ctx", []string{"localhost/x:1"}, "", false)
+	want := []string{"build", "-f", "ee.yml", "-c", "/tmp/ctx", "-t", "localhost/x:1", "--container-runtime", "docker", "-v", "3"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v", got)
+	}
+	// docker's own spelling of "no cache"; podman's --layers=false does not exist there.
+	got = BuildArgs("docker", "ee.yml", "/tmp/ctx", []string{"localhost/x:1"}, "host", true)
+	if got[len(got)-1] != "--extra-build-cli-args=--no-cache --network=host" {
+		t.Errorf("no cache: %v", got)
+	}
+}
+
+// A docker build leaves nothing but its tag: no snapshot is taken (so no
+// engine is called, and a shared daemon's other containers are never touched).
+func TestDockerSnapshotIsEmpty(t *testing.T) {
+	s := TakeSnapshot("docker")
+	if s.Engine != "docker" || len(s.Containers) != 0 || len(s.Images) != 0 {
+		t.Errorf("snapshot = %+v", s)
 	}
 }

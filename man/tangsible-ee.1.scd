@@ -166,7 +166,7 @@ only when it runs.
 
 *ee build* builds an *execution-environment.yml* (_file_, default
 *./execution-environment.yml*) with *ansible-builder build* and keeps the image.
-It needs *podman* and *ansible-builder*, takes no playbook and runs no checks
+It needs the engine (*podman* or *docker*, see *engine*) and *ansible-builder*, takes no playbook and runs no checks
 (*ee verify* does). The image name is *-t* _tag_, else the definition's
 *options.tags*; with neither it stops. The *network* key under
 *[execution_environment]* applies; the output goes to *.tangsible/ee-build.log*,
@@ -174,7 +174,7 @@ and a failed build shows its end.
 
 On success it prints each tag with the image id and size, and the
 *image = "..."* line to use it (never written to *config.toml*). A failed or
-interrupted build leaves nothing behind except podman's build cache; an
+interrupted build leaves nothing behind except the engine's build cache; an
 existing tag is untouched.
 
 *-f* _file_, *--file* _file_
@@ -189,13 +189,13 @@ existing tag is untouched.
 	*ee verify*.
 
 *--no-cache*
-	Build without podman's build cache, as for *ee verify*.
+	Build without the engine's build cache, as for *ee verify*.
 
 # PUSH
 
 *ee push* uploads the image names listed in the definition's *options.tags*
-(_file_, default *./execution-environment.yml*) with *podman push*, one push per
-name. It needs *podman* only. The registry is part of the name
+(_file_, default *./execution-environment.yml*) with *podman push* or *docker push*, one push per
+name. It needs only the engine. The registry is part of the name
 (*registry.example.com/team/my-ee:1.0*). A name with no registry
 (*std-ee:latest*) is local-only: it is left out and listed as not pushed, and
 it is an error when no name has a registry.
@@ -205,9 +205,10 @@ will push, grouped by registry, and asks *Proceed? [y/N]*. Without a terminal
 it stops unless *--yes* is given. It stops at the first failed push and says
 which names were already pushed.
 
-Credentials are podman's: log in once with *podman login* _registry_.
-*tangsible* never reads or stores them. When a push fails for lack of a login,
-*tangsible* adds the line *not logged in? run: podman login* _registry_.
+Credentials are the engine's: log in once with *podman login* or *docker login*
+_registry_. *tangsible* never reads or stores them. When a push fails for lack of
+a login, *tangsible* adds the line *not logged in? run: podman login* _registry_
+(*docker login* with docker).
 
 *-f* _file_, *--file* _file_
 	The definition whose names are pushed, instead of
@@ -282,4 +283,4 @@ tabs, */* searches, *n* and *N* step through matches, *y* copies the tab,
 
 # SEE ALSO
 
-*tangsible*(1), *tangsible-run*(1), *ansible-builder*(1), *podman*(1), *podman-push*(1), *podman-login*(1)
+*tangsible*(1), *tangsible-run*(1), *ansible-builder*(1), *podman*(1), *podman-push*(1), *podman-login*(1), *docker-push*(1), *docker-login*(1)

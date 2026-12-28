@@ -206,3 +206,59 @@ func TestOutputShowOutputAndPlain(t *testing.T) {
 		t.Errorf("plain: log %q, stderr %q", log.String(), errOut.String())
 	}
 }
+
+func TestParseDockerStep(t *testing.T) {
+	for _, c := range []struct {
+		line, stage string
+		step, steps int
+		text        string
+		ok          bool
+	}{
+		{"#8 [base 4/5] RUN /usr/bin/dnf install python3 -y", "base", 4, 5, "RUN /usr/bin/dnf install python3 -y", true},
+		{"#19 [final 8/9] RUN echo spike-final-step", "final", 8, 9, "RUN echo spike-final-step", true},
+		{"#5 [2/3] COPY a b", "", 2, 3, "COPY a b", true},
+		{"\x1b[1m#7 [builder 3/6] COPY x /y\x1b[0m", "builder", 3, 6, "COPY x /y", true},
+		{"#1 [internal] load build definition from Dockerfile", "", 0, 0, "", false},
+		{"#8 0.130 Updating and loading repositories:", "", 0, 0, "", false},
+		{"#8 DONE 0.1s", "", 0, 0, "", false},
+		{"[2/4] STEP 11/13: RUN mkdir", "", 0, 0, "", false},
+		{"#5 [base 0/5] X", "", 0, 0, "", false},
+	} {
+		stage, step, steps, text, ok := ParseDockerStep(c.line)
+		if ok != c.ok || stage != c.stage || step != c.step || steps != c.steps || text != c.text {
+			t.Errorf("ParseDockerStep(%q) = %q %d/%d %q %v", c.line, stage, step, steps, text, ok)
+		}
+	}
+}
+
+// From a real `ansible-builder build --container-runtime docker -v 3`: the
+// stages are named, and their number is not given, so four are assumed
+// (ansible-builder's Dockerfile has base, galaxy, builder and final).
+func TestTrackerDocker(t *testing.T) {
+	var tr Tracker
+	if _, ok := tr.Fraction(); ok {
+		t.Error("a fraction before any marker")
+	}
+	for _, l := range []string{
+		"#1 [internal] load build definition from Dockerfile",
+		"#5 [base 1/5] FROM ghcr.io/ansible-community/community-ee-base:2.21.6-1",
+		"#8 [base 4/5] RUN /usr/bin/dnf install python3 -y",
+		"#8 0.130 Updating and loading repositories:",
+	} {
+		tr.Feed(l)
+	}
+	f, ok := tr.Fraction()
+	if !ok || f <= 0 || f >= 0.25 {
+		t.Errorf("only the base stage, 3 of 5 steps done: %v %v, want below a quarter", f, ok)
+	}
+	for _, l := range []string{
+		"#9 [base 5/5] RUN x", "#10 [galaxy 1/3] FROM base", "#11 [builder 1/4] FROM base",
+		"#12 [final 1/9] FROM base", "#18 [final 8/9] RUN y", "#20 [final 9/9] RUN rm -rf /output",
+	} {
+		tr.Feed(l)
+	}
+	g, _ := tr.Fraction()
+	if g <= f || g > 1 {
+		t.Errorf("the bar did not move forward: %v after %v", g, f)
+	}
+}

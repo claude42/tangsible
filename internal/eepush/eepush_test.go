@@ -128,6 +128,12 @@ func TestAuthFailure(t *testing.T) {
 	if !AuthFailure(real) {
 		t.Error("the real message is not recognised")
 	}
+	// docker, no login and wrong credentials.
+	for _, real := range []string{"no basic auth credentials", "unauthorized: authentication required"} {
+		if !AuthFailure(real) {
+			t.Errorf("docker's %q is not recognised", real)
+		}
+	}
 	for _, other := range []string{"", "Error: localhost:5099/x/y:1: image not known", "dial tcp: connection refused"} {
 		if AuthFailure(other) {
 			t.Errorf("%q taken for an authentication failure", other)
@@ -307,4 +313,23 @@ func TestPush(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestDockerDigest(t *testing.T) {
+	out := "The push refers to repository [localhost:5000/t/x]\n8f3a: Pushed\n1: digest: sha256:" + strings.Repeat("ab", 32) + " size: 1234\n"
+	if got := dockerDigest(out); got != "sha256:"+strings.Repeat("ab", 32) {
+		t.Errorf("digest = %q", got)
+	}
+	if got := dockerDigest("denied: requested access to the resource is denied"); got != "" {
+		t.Errorf("digest from an error: %q", got)
+	}
+}
+
+func TestLoginHintNamesTheEngine(t *testing.T) {
+	if got := LoginHint("", "r.io"); got != "not logged in? run: podman login r.io" {
+		t.Errorf("podman: %q", got)
+	}
+	if got := LoginHint("docker", "r.io"); got != "not logged in? run: docker login r.io" {
+		t.Errorf("docker: %q", got)
+	}
 }

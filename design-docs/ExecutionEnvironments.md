@@ -1088,8 +1088,8 @@ would give the container real root over the project). `imagePresent` uses
 the engine. No become hint is queued (the user is root). Checked live: `run
 --plain`, the TUI (quit leaves no container) against a rootless daemon.
 
-Not done: `ee build/verify/push/inspect/init` (podman, some commands
-hard-coded; with `engine = "docker"` they refuse, `config.RefuseDockerEngine`), `test -j` (podman storage isolation), rootful docker, SELinux with
+Not done: `ee verify/inspect/init` (podman; with `engine = "docker"` they
+refuse, `config.RefuseDockerEngine`), `test -j` (podman storage isolation), rootful docker, SELinux with
 docker, a `containers.conf`-like place for docker's network settings (none
 needed on this host, see above).
 
@@ -1100,3 +1100,31 @@ lint-in-an-image e2e tests all pass on rootless docker (docker.io 26.1.5) and
 on podman 5.4.2. The tests of what is podman's (ee init/inspect/verify/build/
 push, Molecule) skip under docker. The e2e panes get a global `config.toml`
 naming the engine (`XDG_CONFIG_HOME`) and `DOCKER_HOST`.
+
+### ee build and ee push with docker (2026-12-28)
+
+Both take the engine from `[execution_environment] engine` (`Options.Engine`,
+`Spec.Engine`); neither needs the daemon to be rootless (nothing of the project
+is mounted), only reachable (`eebuild.CheckEngine`: `docker version`).
+
+- **Build:** `ansible-builder build --container-runtime docker` drives BuildKit
+  (plain progress on a pipe): `#8 [base 4/5] RUN ...` markers instead of
+  podman's `[2/4] STEP 11/13`. `ParseDockerStep` reads them; the stages are
+  named and their number is not given, so the bar assumes ansible-builder's four
+  (base, galaxy, builder, final). `--no-cache` replaces `--layers=false`;
+  `--network` works as is (with rootless docker `host` is rootlesskit's
+  namespace). A build leaves no containers and no `-tmp` images, even
+  interrupted (checked: SIGINT, exit 130, nothing left), so docker's `Snapshot`
+  is empty and `Cleanup` only removes the tag: on a shared daemon, "containers
+  that are new" would be somebody else's. `ImageOf` strips docker's `sha256:`
+  from the id.
+- **Push:** no `--digestfile`; the digest is the `digest: sha256:...` of the
+  last line of `docker push`'s output (`dockerDigest`). No login says "no basic
+  auth credentials", wrong credentials "unauthorized: authentication required"
+  (both checked against registry:2 with htpasswd; `AuthFailure` knows both),
+  and the hint says `docker login`. A name with no registry stays "local only"
+  and is left out: docker would otherwise read it as Docker Hub's.
+  `127.0.0.0/8` registries are insecure by default there, so the e2e test needs
+  no registries.conf.
+- Tests: `TestEEBuild` and `TestEEPush` run on both engines
+  (`make test-ee ENGINE=docker`), `TestEEVerify` on podman only.

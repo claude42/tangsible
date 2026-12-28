@@ -24,10 +24,6 @@ func Run(args []string) int {
 		fmt.Fprintf(os.Stderr, "tangsible: %v\n%s\n", err, Usage)
 		return 2
 	}
-	if err := config.RefuseDockerEngine("ee build"); err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
-		return 1
-	}
 	return build(opts, os.Stdout, os.Stderr)
 }
 
@@ -40,7 +36,8 @@ func build(opts Options, stdout, stderr io.Writer) int {
 	if err := CheckFile(opts.File); err != nil {
 		return fail("%v", err)
 	}
-	if err := CheckTools(); err != nil {
+	settings := config.EEFromSettings(config.MergedSettingsConfig())
+	if err := CheckTools(settings.Engine); err != nil {
 		return fail("%v", err)
 	}
 	text, err := os.ReadFile(opts.File)
@@ -56,7 +53,6 @@ func build(opts Options, stdout, stderr io.Writer) int {
 	if len(tags) == 0 {
 		return fail("%s names no image: give one with -t, or set options.tags in the definition (tangsible ee init writes a commented tags stanza); ansible-builder would otherwise build ansible-execution-env:latest", opts.File)
 	}
-	settings := config.EEFromSettings(config.MergedSettingsConfig())
 
 	logPath, logf, err := OpenLog(LogFile)
 	if err != nil {
@@ -70,21 +66,21 @@ func build(opts Options, stdout, stderr io.Writer) int {
 	// What the names point at now, to report a replaced image.
 	previous := map[string]string{}
 	for _, t := range tags {
-		if id, _, ok := ImageOf(t); ok {
+		if id, _, ok := ImageOf(settings.Engine, t); ok {
 			previous[t] = id
 		}
 	}
-	before := TakeSnapshot()
+	before := TakeSnapshot(settings.Engine)
 	built := false
 	// A successful build removes nothing: the image is the point. A failed or
 	// interrupted one leaves containers and a "-tmp" image (Snapshot).
 	defer func() { before.Cleanup("", built, true) }()
 
 	fmt.Fprintf(stderr, "tangsible: building %s (this can take several minutes; output in %s) ...\n", opts.File, logPath)
-	res := Result{LogPath: logPath}
+	res := Result{Engine: settings.Engine, LogPath: logPath}
 	var buildErr error
 	output, stopOutput := Output(logf, stderr, opts.ShowOutput)
-	res.Duration, buildErr = Execute(ctx, Spec{File: opts.File, Tags: opts.Tags, Network: settings.Network, NoCache: opts.NoCache}, output)
+	res.Duration, buildErr = Execute(ctx, Spec{Engine: settings.Engine, File: opts.File, Tags: opts.Tags, Network: settings.Network, NoCache: opts.NoCache}, output)
 	stopOutput()
 	switch {
 	case ctx.Err() != nil:
@@ -96,7 +92,7 @@ func build(opts Options, stdout, stderr io.Writer) int {
 		built = true
 		for _, t := range tags {
 			im := Image{Tag: t}
-			if id, size, ok := ImageOf(t); ok {
+			if id, size, ok := ImageOf(settings.Engine, t); ok {
 				im.ID, im.Size = id, size
 				if prev := previous[t]; prev != "" && prev != id {
 					im.Replaced = prev
