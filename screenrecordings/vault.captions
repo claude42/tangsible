@@ -1,0 +1,9 @@
+# Captions for vault.gif: start and end in seconds of the finished video, then
+# the text. Read off the rendered video (a contact sheet with one frame per
+# second helps); they need checking again whenever vault.tape's timing changes.
+# render.sh writes output/vault.captioned.gif from this, vault.gif stays as it is.
+0.5 3.9 A vars file: plain values, comments and vaulted secrets
+6.0 9.9 tangsible vault opens it with every secret decrypted
+10.0 17.9 Change one secret, add a new one
+18.0 20.9 Saving re-encrypts only what changed
+21.0 24.0 git diff: only the touched values differ

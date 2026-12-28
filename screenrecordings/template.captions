@@ -1,0 +1,9 @@
+# Captions for template.gif: start and end in seconds of the finished video, then
+# the text. Read off the rendered video (a contact sheet with one frame per
+# second helps); they need checking again whenever template.tape's timing changes.
+# render.sh writes output/template.captioned.gif from this, template.gif stays as it is.
+2.0 8.9 One tab per host, plus the source
+10.0 14.9 e edits the template in your editor
+15.0 20.9 An undefined variable is shown as it is
+21.0 25.9 Edit again: give it a default
+26.0 32.5 Every tab is rendered again

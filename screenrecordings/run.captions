@@ -1,0 +1,10 @@
+# Captions for run.gif: start and end in seconds of the finished video, then
+# the text. Read off the rendered video (a contact sheet with one frame per
+# second helps); they need checking again whenever run.tape's timing changes.
+# render.sh writes output/run.captioned.gif from this, run.gif stays as it is.
+1.0 8.9 tangsible run: tasks appear as they happen
+9.5 12.0 A failed host: Enter opens its result
+12.5 17.9 N steps back to earlier tasks, each with its own tabs
+18.5 22.9 Click an Ansible keyword for its online help
+24.0 31.9 r re-runs, here only the failed host
+32.0 36.5 Only the failed host runs again
