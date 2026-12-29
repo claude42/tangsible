@@ -343,3 +343,133 @@ func TestGitPinsNoReleaseAdmitted(t *testing.T) {
 		t.Errorf("failed = %v", failed)
 	}
 }
+
+// --from-git pins from git, so it never asks Galaxy (which may be down).
+func TestGalaxyPinsSkippedWithFromGit(t *testing.T) {
+	in := Inputs{Needed: []Needed{{Collection: "community.docker"}}}
+	var out strings.Builder
+	got := galaxyPins(Options{FromGit: true, Latest: true}, in, "2.22.1", &out)
+	if got != nil || out.Len() != 0 {
+		t.Fatalf("galaxyPins asked Galaxy with --from-git: %v %q", got, out.String())
+	}
+}
+
+func TestConventionURLsDropsVersionSuffix(t *testing.T) {
+	got := ConventionURLs("community.library_inventory_filtering_v1")
+	want := []string{
+		"https://github.com/ansible-collections/community.library_inventory_filtering_v1.git",
+		"https://github.com/ansible-collections/community.library_inventory_filtering.git",
+	}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("got %v", got)
+	}
+	if len(ConventionURLs("community.docker")) != 1 {
+		t.Fatal("no suffix, one guess")
+	}
+}
+
+// community.library_inventory_filtering_v1 lives in a repository without the
+// _v1: the first guess does not exist, the second does.
+func TestGitPinsTriesTheRepositoryWithoutVersionSuffix(t *testing.T) {
+	fakeRepos(t, map[string]fakeRepo{
+		"https://github.com/ansible-collections/community.library_inventory_filtering.git": {files: map[string]map[string]string{
+			"1.1.5": release(">=2.17.0", "namespace: community\nname: library_inventory_filtering_v1\n"),
+		}},
+	})
+	in := Inputs{
+		Playbook: "site.yml", Base: "img:1", Facts: BaseFacts{PackageManager: "/usr/bin/microdnf", AnsibleCore: "2.22.1"},
+		Requirements: &Requirements{Collections: []ReqCollection{{Name: "community.library_inventory_filtering_v1", Plain: true, Node: withName("community.library_inventory_filtering_v1", nil)}}},
+	}
+	pins, failed, _ := GitPins(context.Background(), in, nil)
+	if len(failed) != 0 {
+		t.Fatalf("failed = %v", failed)
+	}
+	p := pins["community.library_inventory_filtering_v1"]
+	if !strings.HasSuffix(p.URL, "/community.library_inventory_filtering.git") || p.Tag != "1.1.5" {
+		t.Fatalf("pin = %+v", p)
+	}
+}
+
+func TestCollectionOfSource(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://github.com/ansible-collections/community.docker.git":  "community.docker",
+		"https://github.com/ansible-collections/community.docker":      "community.docker",
+		"https://github.com/ansible-collections/community.docker.git/": "community.docker",
+		"git@github.com:ansible-collections/ansible.posix.git":         "ansible.posix",
+		"community.docker": "", "https://example.org/some-repo.git": "",
+	} {
+		if got := CollectionOfSource(in); got != want {
+			t.Errorf("CollectionOfSource(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A requirements.yml that already holds git entries (named by URL, what
+// requirements --from-git writes) lists those collections: the draft does not
+// add them a second time as "detected".
+func TestDraftDoesNotDuplicateGitEntriesOfRequirements(t *testing.T) {
+	req, err := ParseRequirements([]byte("collections:\n" +
+		"  - name: https://github.com/ansible-collections/community.docker.git\n    type: git\n    version: ade613b433b4511d918141ad926b88b5c623a207\n" +
+		"  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git\n    type: git\n    version: 5f70dd8678885157cb186e8b64382a30cab3e12f\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Inputs{
+		Needed:       []Needed{{Collection: "community.docker"}},
+		Requirements: req, RequirementsPath: "requirements.yml",
+		FromGit: true,
+		GitDeps: []GitDep{{Name: "community.library_inventory_filtering_v1", Of: "community.docker"}},
+	}
+	got := mergeCollections(in, &Report{})
+	if len(got) != 2 {
+		var names []string
+		for _, m := range got {
+			names = append(names, nodeName(m))
+		}
+		t.Fatalf("want the two entries of requirements.yml, got %v", names)
+	}
+	if !strings.Contains(got[0].comment, "used by") {
+		t.Errorf("the docker entry should say what uses it: %q", got[0].comment)
+	}
+	if n := len(PinTargets(in, true)); n != 0 {
+		t.Errorf("PinTargets = %d, want none (all listed)", n)
+	}
+}
+
+// An entry that already is a git source stays as it is; its dependencies are
+// read from the galaxy.yml at its pinned commit and listed (the build runs
+// with --no-deps).
+func TestGitPinsReadsDependenciesOfExistingGitEntries(t *testing.T) {
+	const url = "https://github.com/ansible-collections/community.docker.git"
+	fakeRepos(t, map[string]fakeRepo{
+		url: {files: map[string]map[string]string{
+			"ade613b433b4511d918141ad926b88b5c623a207": {"galaxy.yml": "namespace: community\nname: docker\ndependencies: {community.library_inventory_filtering_v1: '>=1.0.0'}\n"},
+		}},
+		"https://github.com/ansible-collections/community.library_inventory_filtering.git": {files: map[string]map[string]string{
+			"1.1.5": release(">=2.17.0", "namespace: community\nname: library_inventory_filtering_v1\n"),
+		}},
+	})
+	req, err := ParseRequirements([]byte("collections:\n  - name: " + url + "\n    type: git\n    version: ade613b433b4511d918141ad926b88b5c623a207\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Inputs{
+		Playbook: "site.yml", Base: "img:1", Facts: BaseFacts{PackageManager: "/usr/bin/microdnf", AnsibleCore: "2.22.1"},
+		Needed: []Needed{{Collection: "community.docker"}}, Requirements: req, FromGit: true,
+	}
+	pins, failed, deps := GitPins(context.Background(), in, nil)
+	if len(failed) != 0 {
+		t.Fatalf("failed = %v", failed)
+	}
+	if len(pins) != 1 || pins["community.library_inventory_filtering_v1"].Tag != "1.1.5" {
+		t.Fatalf("pins = %v (the existing entry must not be pinned again)", pins)
+	}
+	if len(deps) != 1 || deps[0].Of != "community.docker" {
+		t.Fatalf("deps = %+v", deps)
+	}
+	in.Git, in.GitDeps = pins, deps
+	text, _ := Draft(in)
+	if strings.Count(text, "community.docker.git") != 1 || !strings.Contains(text, "community.library_inventory_filtering.git") {
+		t.Fatalf("draft:\n%s", text)
+	}
+}

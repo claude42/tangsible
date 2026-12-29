@@ -263,13 +263,31 @@ const maxTagsTried = 25
 var conventionNamespaces = map[string]bool{"ansible": true, "community": true}
 
 // ConventionURL is where a collection of a conventional namespace is
-// expected to live ("" for any other).
+// guessed to live (ConventionURLs' first).
 func ConventionURL(coll string) string {
+	if u := ConventionURLs(coll); len(u) > 0 {
+		return u[0]
+	}
+	return ""
+}
+
+var versionSuffix = regexp.MustCompile(`_v[0-9]+$`)
+
+// ConventionURLs are the repositories a collection of a conventional
+// namespace may live in, likeliest first: its own name, then without a
+// trailing _vN (community.library_inventory_filtering_v1 is published from
+// community.library_inventory_filtering).
+func ConventionURLs(coll string) []string {
 	ns, name, ok := strings.Cut(coll, ".")
 	if !ok || !conventionNamespaces[ns] {
-		return ""
+		return nil
 	}
-	return "https://github.com/ansible-collections/" + ns + "." + name + ".git"
+	base := "https://github.com/ansible-collections/" + ns + "."
+	urls := []string{base + name + ".git"}
+	if short := versionSuffix.ReplaceAllString(name, ""); short != name {
+		urls = append(urls, base+short+".git")
+	}
+	return urls
 }
 
 // collectionMeta is the part of a collection's galaxy.yml that is read.
@@ -289,7 +307,9 @@ func runtimeRequires(data []byte) string {
 	return rt.Requires
 }
 
-type want struct{ name, version string }
+// want is a collection to resolve; url and ref set mean an entry that is
+// already a git source (pinned to ref): only its dependencies are read.
+type want struct{ name, version, url, ref string }
 
 type gitResult struct {
 	src    GitSource
@@ -304,11 +324,12 @@ type gitResult struct {
 // trusted: its galaxy.yml must name this collection.
 func resolveGit(ctx context.Context, w want, info CollectionInfo, core string) gitResult {
 	url, guessed := GitURL(info.Repository), false
+	var candidates []string
 	if url == "" {
-		if url = ConventionURL(w.name); url == "" {
+		if candidates = ConventionURLs(w.name); len(candidates) == 0 {
 			return gitResult{reason: "the host's copy names no repository, and " + w.name + " is not in a namespace whose repository can be guessed"}
 		}
-		guessed = true
+		url, guessed = candidates[0], true
 	}
 	if w.version != "" && !guessed {
 		c, cancel := context.WithTimeout(ctx, gitTimeout)
@@ -332,6 +353,11 @@ func resolveGit(ctx context.Context, w want, info CollectionInfo, core string) g
 	c, cancel := context.WithTimeout(ctx, 5*gitTimeout)
 	defer cancel()
 	r, err := openRepo(c, url)
+	// A guessed repository that does not exist: try the other guesses.
+	for i := 1; err != nil && i < len(candidates); i++ {
+		url = candidates[i]
+		r, err = openRepo(c, url)
+	}
 	if err != nil {
 		return gitResult{reason: "git clone " + url + ": " + err.Error()}
 	}
@@ -384,17 +410,43 @@ func resolveGit(ctx context.Context, w want, info CollectionInfo, core string) g
 	return gitResult{reason: "none of the newest " + strconv.Itoa(min(len(tags), maxTagsTried)) + " releases in " + url + " admits ansible-core " + core}
 }
 
-// GitPins looks every collection the draft lists up in git, and what they
-// depend on (--no-deps makes the definition list those itself). A collection
-// with a version is looked up at that release; one without is the newest
-// release the image's ansible-core admits. The repository is the host's copy's
-// (MANIFEST.json) or, for the community and ansible namespaces, the
-// convention's. Waves of collections are looked up in parallel; one git
-// cannot place is in failed, with the reason, and stays a Galaxy entry.
+// fixedDeps reads the dependencies of an entry that already is a git source,
+// from the galaxy.yml at its pinned ref.
+func fixedDeps(ctx context.Context, w want) gitResult {
+	c, cancel := context.WithTimeout(ctx, 5*gitTimeout)
+	defer cancel()
+	r, err := openRepo(c, w.url)
+	if err != nil {
+		return gitResult{reason: "dependencies not read: git clone " + w.url + ": " + err.Error()}
+	}
+	defer r.Close()
+	gal, ok := r.File(w.ref, "galaxy.yml")
+	var meta collectionMeta
+	if !ok || yaml.Unmarshal(gal, &meta) != nil {
+		return gitResult{reason: "dependencies not read: no galaxy.yml at " + w.ref + " in " + w.url}
+	}
+	var deps []string
+	for d := range meta.Dependencies {
+		deps = append(deps, d)
+	}
+	sort.Strings(deps)
+	return gitResult{src: GitSource{URL: w.url, Ref: w.ref}, deps: deps}
+}
+
+// GitWant is a collection to look up in git: at Version, or, with none, the
+// newest release the ansible-core admits.
+type GitWant struct {
+	Name, Version string
+	// URL and Ref, set, say the entry already is a git source pinned to Ref
+	// (a commit or tag): it stays as it is, ResolveGit only lists the
+	// dependencies its galaxy.yml names.
+	URL, Ref string
+}
+
+// GitPins looks every collection the draft lists up in git (ResolveGit).
 func GitPins(ctx context.Context, in Inputs, infos map[string]CollectionInfo) (pins map[string]GitSource, failed map[string]string, deps []GitDep) {
-	pins, failed = map[string]GitSource{}, map[string]string{}
+	var wants []GitWant
 	seen := map[string]bool{}
-	var wave []want
 	for _, m := range mergeCollections(in, &Report{}) {
 		name := nodeName(m)
 		if seen[name] {
@@ -402,13 +454,38 @@ func GitPins(ctx context.Context, in Inputs, infos map[string]CollectionInfo) (p
 		}
 		if v, ok := plainVersion(m); ok {
 			seen[name] = true
-			wave = append(wave, want{name, v})
+			wants = append(wants, GitWant{Name: name, Version: v})
 		} else if len(m.node.Content) == 2 && collectionName.MatchString(name) {
 			seen[name] = true
-			wave = append(wave, want{name, ""})
+			wants = append(wants, GitWant{Name: name})
+		} else if url, ref, ok := GitSourceOf(m.node); ok {
+			// Already a git source (requirements.yml's, say): its
+			// dependencies are still ours to list (--no-deps).
+			seen[name] = true
+			wants = append(wants, GitWant{Name: collOf(url), URL: url, Ref: ref})
 		}
 	}
-	core := in.imageCore()
+	return ResolveGit(ctx, wants, in.Installed, infos, in.imageCore())
+}
+
+// ResolveGit looks collections up in git, and what they depend on
+// (--no-deps makes the definition list those itself). A collection with a
+// version is looked up at that release; one without is the newest release
+// core admits. The repository is the host's copy's (infos, from
+// MANIFEST.json) or, for the community and ansible namespaces, the
+// convention's. Waves of collections are looked up in parallel; one git
+// cannot place is in failed, with the reason, and stays a Galaxy entry.
+// installed gives a dependency its version when the host has it.
+func ResolveGit(ctx context.Context, wants []GitWant, installed map[string]string, infos map[string]CollectionInfo, core string) (pins map[string]GitSource, failed map[string]string, deps []GitDep) {
+	pins, failed = map[string]GitSource{}, map[string]string{}
+	seen := map[string]bool{}
+	var wave []want
+	for _, w := range wants {
+		if !seen[w.Name] {
+			seen[w.Name] = true
+			wave = append(wave, want{w.Name, w.Version, w.URL, w.Ref})
+		}
+	}
 	for len(wave) > 0 {
 		results := make([]gitResult, len(wave))
 		var wg sync.WaitGroup
@@ -419,6 +496,10 @@ func GitPins(ctx context.Context, in Inputs, infos map[string]CollectionInfo) (p
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
+				if w.ref != "" {
+					results[i] = fixedDeps(ctx, w)
+					return
+				}
 				results[i] = resolveGit(ctx, w, infos[w.name], core)
 			}()
 		}
@@ -430,15 +511,17 @@ func GitPins(ctx context.Context, in Inputs, infos map[string]CollectionInfo) (p
 				failed[w.name] = res.reason
 				continue
 			}
-			pins[w.name] = res.src
+			if w.ref == "" {
+				pins[w.name] = res.src
+			}
 			for _, d := range res.deps {
 				if seen[d] {
 					continue
 				}
 				seen[d] = true
-				v := in.Installed[d]
+				v := installed[d]
 				deps = append(deps, GitDep{Name: d, Version: v, Of: w.name})
-				next = append(next, want{d, v})
+				next = append(next, want{name: d, version: v})
 			}
 		}
 		wave = next
@@ -457,4 +540,34 @@ func GitInstallStep(packageManager string) string {
 		return "RUN apt-get update && apt-get install -y git"
 	}
 	return ""
+}
+
+// InstalledInfos is the versions of the collections installed on this host and
+// what their MANIFEST.json says about each (the repository, the
+// dependencies).
+func InstalledInfos() (versions map[string]string, infos map[string]CollectionInfo, err error) {
+	versions, dirs, err := installedCollections()
+	if err != nil {
+		return nil, nil, err
+	}
+	infos = map[string]CollectionInfo{}
+	for name, dir := range dirs {
+		if info, ok := ReadCollectionInfo(dir); ok {
+			infos[name] = info
+		}
+	}
+	return versions, infos, nil
+}
+
+// GitSourceOf is the URL and ref of an entry that is already a git source:
+// a name that is a URL, type git, a version (a commit or tag).
+func GitSourceOf(n *yaml.Node) (url, ref string, ok bool) {
+	name, typ, ver := value(n, "name"), value(n, "type"), value(n, "version")
+	if name == nil || typ == nil || ver == nil || typ.Value != "git" || ver.Value == "" {
+		return "", "", false
+	}
+	if collectionName.MatchString(name.Value) {
+		return "", "", false
+	}
+	return name.Value, ver.Value, true
 }

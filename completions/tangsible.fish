@@ -250,11 +250,12 @@ complete -c tangsible -n '__fish_seen_subcommand_from test' -s p -l platform-nam
 complete -c tangsible -n '__fish_seen_subcommand_from test' -s j -l jobs -x -d 'Scenarios to run at once'
 complete -c tangsible -n '__fish_seen_subcommand_from test' -l destroy -x -a 'always never' -d 'When to destroy the instances'
 
-# requirements: tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [<directory>]
+# requirements: tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [--from-git] [<directory>]
 complete -c tangsible -n '__fish_seen_subcommand_from requirements' -a '(__fish_complete_directories)' -d 'Directory to scan'
 complete -c tangsible -n '__fish_seen_subcommand_from requirements' -s o -l output -r -F -d 'Requirements file to add to (default requirements.yml)'
 complete -c tangsible -n '__fish_seen_subcommand_from requirements' -l stdout -d 'Print the resulting file instead of writing it'
 complete -c tangsible -n '__fish_seen_subcommand_from requirements' -l versions -d "Pin new entries to the versions installed on this host"
+complete -c tangsible -n '__fish_seen_subcommand_from requirements' -l from-git -d 'Write the collections as git sources, pinned to a release commit'
 
 # lint: tangsible lint [--ee <image> | --no-ee] [--here] [<file> ...] - any number of YAML files or directories
 complete -c tangsible -n '__fish_seen_subcommand_from lint' -a '(__fish_complete_suffix .yml .yaml)' -d 'File to lint'

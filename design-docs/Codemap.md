@@ -358,6 +358,9 @@ collections a project needs to a `requirements.yml`. Uses `eeinit`'s scan.
 - **merge.go** - `Merge`: the additive, textual merge into an existing file.
 - **run.go** - `Run`: the verb; the project's own collections (`owners`),
   resolution through `eeinit`, the summary.
+- **fromgit.go** - `--from-git`: `plainEntries`/`convert` (rewrite a name-only
+  entry in place as a git source), `planGit` (looks collections up through
+  `eeinit.ResolveGit`), `gitPlan.apply`/`report`.
 
 ## internal/eebuild
 

@@ -364,14 +364,14 @@ To run it in an execution environment instead, for a newer `ansible-lint` or the
 ### List the collections a project needs
 
 ```sh
-tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [<directory>]
+tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [--from-git] [<directory>]
 ```
 
 Scans the roles, playbooks and templates of the project, or of the directory you name, and adds the collections they need to `requirements.yml`. A collection counts when a module, lookup or filter of it is used, or when a file names one of its roles or lists it in a role's own `requirements.yml`. No screen is shown.
 
 In a collection (a directory with a `galaxy.yml`) the collections go into its `dependencies` instead; `molecule`, `tests` and `.github` are not scanned then. `-o requirements.yml` writes a requirements file there and scans everything.
 
-Collections already in the file stay as they are; new ones are appended with a comment naming where they are used, and the rest of the file is not touched. Running it again changes nothing. `--versions` gives each new entry the version installed on your host, `--stdout` prints the result instead of writing it, and `-o` names another file.
+Collections already in the file stay as they are; new ones are appended with a comment naming where they are used, and the rest of the file is not touched. Running it again changes nothing. `--from-git` writes the collections as git sources instead (and rewrites the plain entries the file already has), so the file can be installed while Galaxy is down; install it with `ansible-galaxy collection install -r requirements.yml --no-deps`. `--versions` gives each new entry the version installed on your host, `--stdout` prints the result instead of writing it, and `-o` names another file.
 
 A module named without its collection is found with `ansible-doc`, so its collection has to be installed on your host; the ones that can't be placed are listed.
 

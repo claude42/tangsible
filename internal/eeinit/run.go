@@ -421,7 +421,11 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		in.GitMissing = contains(facts.Missing, "git")
 		in.Git, in.GitFailed, in.GitDeps = GitPins(context.Background(), in, infos)
 		for _, name := range sortedKeys(in.GitFailed) {
-			fmt.Fprintf(stderr, "tangsible: %s stays a Galaxy entry: %s\n", name, in.GitFailed[name])
+			if why := in.GitFailed[name]; strings.HasPrefix(why, "dependencies not read") {
+				fmt.Fprintf(stderr, "tangsible: %s: %s\n", name, why)
+			} else {
+				fmt.Fprintf(stderr, "tangsible: %s stays a Galaxy entry: %s\n", name, why)
+			}
 		}
 	}
 	text, rep := Draft(in)
@@ -466,7 +470,9 @@ func chooseBase(ctx context.Context, opts Options) BaseChoice {
 // it could not do leaves the collection unpinned, with a note in the draft and
 // one warning here.
 func galaxyPins(opts Options, in Inputs, core string, stderr io.Writer) map[string]GalaxyInfo {
-	if opts.Offline {
+	// --from-git pins from the repositories' tags; asking Galaxy as well
+	// would only fail with it down (and it is the point of the flag).
+	if opts.Offline || opts.FromGit {
 		return nil
 	}
 	targets := PinTargets(in, opts.newest())
@@ -580,7 +586,7 @@ func neededNames(needed []Needed, req *Requirements) []string {
 	}
 	if req != nil {
 		for _, c := range req.Collections {
-			out = append(out, c.Name)
+			out = append(out, c.Coll)
 		}
 	}
 	return out

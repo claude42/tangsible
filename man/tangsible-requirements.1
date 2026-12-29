@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-requirements" "1" "2026-12-26" "Tangsible" "Tangsible Manual"
+.TH "tangsible-requirements" "1" "2026-12-29" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-requirements - write a requirements.\&yml naming the collections a pro
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible requirements\fR [--here] [-o \fIfile\fR] [--stdout] [--versions] [\fIdirectory\fR]
+\fBtangsible requirements\fR [--here] [-o \fIfile\fR] [--stdout] [--versions] [--from-git] [\fIdirectory\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -73,6 +73,21 @@ Print the file as it would be after the merge and write nothing.\& The summary g
 \fB--versions\fR
 .RS 4
 Give each new entry the version installed on this host (\fB>=version\fR in a \fBgalaxy.\&yml\fR).\& A version a role'\&s own \fBrequirements.\&yml\fR gives is used instead.\& Without the option, entries have no version, and a \fBgalaxy.\&yml\fR gets \fB"*"\fR.\&
+.PP
+.RE
+\fB--from-git\fR
+.RS 4
+Write the collections as git sources instead of Galaxy names, so the file
+can be installed while Galaxy is out of reach.\& Each entry, new or already
+in the file as a name (with or without a version), is rewritten in place
+as the repository the installed copy names, pinned to the commit of its
+release'\&s tag; a comment after the name stays.\& A collection with no
+version gets the newest release that admits this host'\&s ansible-core, and
+one you do not have, in the \fIcommunity\fR or \fIansible\fR namespace, has its
+repository guessed; both are said in the output.\& The collections'\&
+dependencies are listed too: install with \fBansible-galaxy collection
+install -r\fR \fIfile\fR \fB--no-deps\fR.\& Not for a collection'\&s \fBgalaxy.\&yml\fR, which
+cannot hold a git source: use \fB-o\fR.\&
 .PP
 .RE
 \fB--here\fR

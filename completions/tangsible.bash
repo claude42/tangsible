@@ -117,7 +117,7 @@ _tangsible_flags_for_verb()
 		echo "--plain --junit --step -j --jobs -s --scenario-name -d --driver-name -p --platform-name --destroy --report --no-report"
 		;;
 	requirements)
-		echo "-o --output --stdout --versions --here"
+		echo "-o --output --stdout --versions --from-git --here"
 		;;
 	vault)
 		echo "$_tangsible_vault_flags"
@@ -346,7 +346,7 @@ _tangsible()
 		COMPREPLY=($(compgen -W "$(_tangsible_roles)" -- "$cur"))
 		;;
 	requirements)
-		# tangsible requirements [--here] [-o file] [--stdout] [--versions] [directory]
+		# tangsible requirements [--here] [-o file] [--stdout] [--versions] [--from-git] [directory]
 		if [ "${COMP_WORDS[COMP_CWORD-1]}" = "-o" ] || [ "${COMP_WORDS[COMP_CWORD-1]}" = "--output" ]; then
 			_tangsible_ymlfiles "$cur"
 		else

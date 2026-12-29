@@ -2,12 +2,17 @@ package eeinit
 
 import (
 	"regexp"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
 // ReqCollection is one collection entry of a requirements.yml.
 type ReqCollection struct {
+	// Coll is the collection the entry stands for: Name, or for an entry
+	// named by a git URL (what --from-git writes) the repository's name
+	// (CollectionOfSource).
+	Coll string
 	// Name is the entry's name (a "namespace.collection", or whatever else
 	// the entry names, such as a git URL).
 	Name    string
@@ -66,7 +71,7 @@ func reqCollection(e *yaml.Node) (ReqCollection, bool) {
 			{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"},
 			{Kind: yaml.ScalarNode, Tag: "!!str", Value: e.Value},
 		}}
-		return ReqCollection{Name: e.Value, Plain: collectionName.MatchString(e.Value), Node: m}, true
+		return ReqCollection{Name: e.Value, Coll: collOf(e.Value), Plain: collectionName.MatchString(e.Value), Node: m}, true
 	}
 	if e.Kind != yaml.MappingNode {
 		return ReqCollection{}, false
@@ -75,7 +80,7 @@ func reqCollection(e *yaml.Node) (ReqCollection, bool) {
 	if name == nil || name.Kind != yaml.ScalarNode {
 		return ReqCollection{}, false
 	}
-	c := ReqCollection{Name: name.Value, Node: e, Plain: collectionName.MatchString(name.Value)}
+	c := ReqCollection{Name: name.Value, Coll: collOf(name.Value), Node: e, Plain: collectionName.MatchString(name.Value)}
 	if v := value(e, "version"); v != nil {
 		c.Version = v.Value
 	}
@@ -85,4 +90,30 @@ func reqCollection(e *yaml.Node) (ReqCollection, bool) {
 		}
 	}
 	return c, true
+}
+
+// CollectionOfSource is the collection an entry named by a git URL stands for,
+// by the convention that a repository is named after its collection
+// (".../community.docker.git"); "" for a name that is no such URL.
+func CollectionOfSource(name string) string {
+	if !strings.Contains(name, "://") && !strings.HasSuffix(name, ".git") {
+		return ""
+	}
+	last := name[strings.LastIndexAny(strings.TrimRight(name, "/"), "/:")+1:]
+	last = strings.TrimSuffix(strings.TrimRight(last, "/"), ".git")
+	if collectionName.MatchString(last) {
+		return last
+	}
+	return ""
+}
+
+// collOf is the collection an entry named name stands for.
+func collOf(name string) string {
+	if collectionName.MatchString(name) {
+		return name
+	}
+	if c := CollectionOfSource(name); c != "" {
+		return c
+	}
+	return name
 }

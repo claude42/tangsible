@@ -88,6 +88,15 @@ which everyone who installs the collection gets, so:
 `-o file` writes a requirements file instead, in a collection too, and scans
 everything: that is where a collection's development dependencies go.
 
+## Collections from git (`--from-git`)
+
+**Implemented** (`internal/requirements/fromgit.go`; the lookup is `eeinit.ResolveGit`, shared with `ee init --from-git`, `EEInit.md`, "Collections from git"). Galaxy being down (December 2026) made a file of Galaxy names uninstallable.
+
+- Each collection is written as `name: <repository url>`, `type: git`, `version: <commit of the release's tag>`. The version asked for is the file's (or `--versions`'s); none means the newest release that admits the host's ansible-core (`HostAnsibleCore`: there is no image here). A repository the host's copy does not name is guessed for the `community`/`ansible` namespaces, checked against the repository's `galaxy.yml`.
+- **Existing entries.** This flag alone breaks "everything already in the file stays as it is": an entry that is only a name (and a version) is rewritten in place (`convert`: its lines are replaced, a comment after the name stays with the tag appended; entries with a source or a type, and everything else, are not touched). Without that the flag would do nothing for the entries that matter. A second run changes nothing (the URL names are present).
+- **Dependencies** of the collections are listed too (from the host's copies, or the `galaxy.yml` read from git), because a requirements file cannot say `--no-deps` and `ansible-galaxy` asks Galaxy for a git collection's dependencies otherwise (`AnsibleInternals.md` #26); the summary prints the install command.
+- A collection git cannot place stays as it was and is said so. Not for a collection's `galaxy.yml` (`dependencies:` takes a name and a range only): refused, `-o` writes a requirements file.
+
 ## Merging
 
 The file is `./requirements.yml` or `-o`. `Merge` (pure) is additive and

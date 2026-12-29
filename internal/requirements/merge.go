@@ -21,6 +21,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"code.aw.net/claude/tangsible/internal/eeinit"
 )
 
 // Entry is a collection to add to a requirements file.
@@ -109,6 +111,9 @@ func Merge(existing []byte, want []Entry, found map[string]bool) (MergeResult, e
 			}
 			if name != "" {
 				listed[name] = true
+				if c := eeinit.CollectionOfSource(name); c != "" {
+					listed[c] = true // a git entry stands for its repository's collection
+				}
 				if collectionName.MatchString(name) && !found[name] {
 					res.Unused = append(res.Unused, name)
 				}

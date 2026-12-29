@@ -6,7 +6,7 @@ tangsible-requirements - write a requirements.yml naming the collections a proje
 
 # SYNOPSIS
 
-*tangsible requirements* [--here] [-o _file_] [--stdout] [--versions] [_directory_]
+*tangsible requirements* [--here] [-o _file_] [--stdout] [--versions] [--from-git] [_directory_]
 
 # DESCRIPTION
 
@@ -56,6 +56,19 @@ printed. Run again, the command changes nothing.
 
 *--versions*
 	Give each new entry the version installed on this host (*>=version* in a *galaxy.yml*). A version a role's own *requirements.yml* gives is used instead. Without the option, entries have no version, and a *galaxy.yml* gets *"\*"*.
+
+*--from-git*
+	Write the collections as git sources instead of Galaxy names, so the file
+	can be installed while Galaxy is out of reach. Each entry, new or already
+	in the file as a name (with or without a version), is rewritten in place
+	as the repository the installed copy names, pinned to the commit of its
+	release's tag; a comment after the name stays. A collection with no
+	version gets the newest release that admits this host's ansible-core, and
+	one you do not have, in the _community_ or _ansible_ namespace, has its
+	repository guessed; both are said in the output. The collections'
+	dependencies are listed too: install with *ansible-galaxy collection
+	install -r* _file_ *--no-deps*. Not for a collection's *galaxy.yml*, which
+	cannot hold a git source: use *-o*.
 
 *--here*
 	Stay in the current directory instead of the project directory.

@@ -393,8 +393,9 @@ func mergeCollections(in Inputs, rep *Report) []mergedCollection {
 	if in.Requirements != nil {
 		for _, rc := range in.Requirements.Collections {
 			listed[rc.Name] = true
+			listed[rc.Coll] = true
 			m := mergedCollection{node: rc.Node, comment: in.RequirementsPath}
-			if n, ok := needed[rc.Name]; ok {
+			if n, ok := needed[rc.Coll]; ok {
 				m.comment += "; used by " + describe(n)
 				m.hints = n.Hints
 			}
@@ -412,7 +413,7 @@ func mergeCollections(in Inputs, rep *Report) []mergedCollection {
 		out = append(out, mergedCollection{node: node, comment: "detected: " + describe(n), hints: n.Hints, notes: notes})
 	}
 	for _, d := range in.GitDeps {
-		if listed[d.Name] || hasCollection(out, d.Name) {
+		if listed[d.Name] || listed[versionSuffix.ReplaceAllString(d.Name, "")] || hasCollection(out, d.Name) {
 			continue
 		}
 		out = append(out, mergedCollection{
@@ -432,7 +433,14 @@ func mergeCollections(in Inputs, rep *Report) []mergedCollection {
 
 func hasCollection(list []mergedCollection, name string) bool {
 	for _, m := range list {
-		if nodeName(m) == name {
+		n := nodeName(m)
+		if n == name {
+			return true
+		}
+		// An entry named by a git URL stands for its repository's collection
+		// (community.library_inventory_filtering_v1 is published from a
+		// repository without the _v1).
+		if c := CollectionOfSource(n); c != "" && (c == name || c == versionSuffix.ReplaceAllString(name, "")) {
 			return true
 		}
 	}
@@ -546,6 +554,7 @@ func PinTargets(in Inputs, latest bool) []string {
 	if in.Requirements != nil {
 		for _, rc := range in.Requirements.Collections {
 			listed[rc.Name] = true
+			listed[rc.Coll] = true
 			if rc.Plain && rc.Version == "" {
 				names = append(names, rc.Name)
 			}

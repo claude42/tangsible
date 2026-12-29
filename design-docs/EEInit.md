@@ -860,6 +860,19 @@ instead:
   (`X.Y.Z`, else `vX.Y.Z`; an annotated tag's peeled commit) and the entry
   pins that commit, not the tag, which can be moved. The tag's name is in a
   comment. One `ls-remote` per collection, six at a time, 30 s each.
+- **Version suffix.** A name ending `_vN` is also tried without it
+  (`community.library_inventory_filtering_v1` is published from
+  `community.library_inventory_filtering`), when the first guess does not exist.
+- **Entries already from git.** A `requirements.yml` entry that is a git source
+  (named by its URL, as `requirements --from-git` writes it) stands for the
+  collection its repository is named after (`CollectionOfSource`), so the draft
+  neither lists the collection again as "detected" nor pins it again; it keeps
+  the entry as it is and reads the dependencies from the `galaxy.yml` at its
+  pinned commit (`fixedDeps`).
+- **No Galaxy lookup.** The pins come from the tags, so the Galaxy lookup
+  (`galaxyPins`) is skipped: with Galaxy down it would only fail, and its
+  answers (pins, deprecation notes) are not used. A collection git cannot place
+  stays a Galaxy entry, unpinned.
 - **Dependencies.** `ansible-galaxy` asks Galaxy for a git collection's
   dependencies (`AnsibleInternals.md` #26), so the draft sets
   `build_arg_defaults: ANSIBLE_GALAXY_CLI_COLLECTION_OPTS: "--no-deps"` and

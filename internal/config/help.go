@@ -47,7 +47,7 @@ var VerbHelpTable = []VerbInfo{
 	{VerbView, "tangsible view [--here] [--ee image | --no-ee] [ansible-playbook options ...] [playbook.yml]", "browse a playbook's plays and tasks without running anything"},
 	{VerbLint, "tangsible lint [--ee image | --no-ee] [--here] [file | directory ...]", "lint a project's YAML files with ansible-lint and browse the findings"},
 	{VerbTest, "tangsible test [--plain] [--junit file] [--step step] [-s scenario] [-p platform] [-j jobs] [molecule test options ...] [role ...]", "run a role's Molecule test and browse the results"},
-	{VerbRequirements, "tangsible requirements [--here] [-o file] [--stdout] [--versions] [directory]", "write a requirements.yml naming the collections a project needs"},
+	{VerbRequirements, "tangsible requirements [--here] [-o file] [--stdout] [--versions] [--from-git] [directory]", "write a requirements.yml naming the collections a project needs"},
 	{VerbVersion, "tangsible version", "print version information about tangsible and the components it uses"},
 	{VerbHelp, "tangsible help [verb]", "list all verbs, or show one verb's synopsis"},
 }
