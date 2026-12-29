@@ -24,13 +24,13 @@ func TestBuildViewTaskTab(t *testing.T) {
 		Name: "web : install", Path: "/p/roles/web/tasks/main.yml:3", Action: "ansible.builtin.package",
 		Hosts: "web:!db1", Tags: []string{"pkg", "web"}, When: []string{"a", "b"},
 	})
-	for _, want := range []string{"Role:", "web", "Task:", "install", "Action:", "ansible.builtin.package", "Hosts:", "web:!db1", "When:", "a and b", "Tags:", "pkg, web"} {
+	for _, want := range []string{"Role:", "web", "Task:", "install", "Module:", "ansible.builtin.package", "Hosts:", "web:!db1", "When:", "a and b", "Tags:", "pkg, web"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Task tab lacks %q:\n%s", want, got)
 		}
 	}
 	minimal := BuildViewTaskTab(ViewTask{Name: "plain", Hosts: "all"})
-	if strings.Contains(minimal, "When:") || strings.Contains(minimal, "Tags:") || strings.Contains(minimal, "Action:") {
+	if strings.Contains(minimal, "When:") || strings.Contains(minimal, "Tags:") || strings.Contains(minimal, "Module:") {
 		t.Errorf("empty fields must be left out:\n%s", minimal)
 	}
 }

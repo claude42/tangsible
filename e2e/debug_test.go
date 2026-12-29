@@ -1064,7 +1064,7 @@ func TestE2E_Debug_OpenDrilldownShowsTheResultOfTheLastTask(t *testing.T) {
 	s.send("F11")
 	s.waitFor("not run yet", 20*time.Second)
 	s.send("F10") // the drill-down stays open
-	got := s.waitFor("Status: Changed", 20*time.Second)
+	got := s.waitForFieldValue("Status:", "Changed", 20*time.Second)
 	if strings.Contains(got, "not run yet") {
 		t.Errorf("the drill-down still shows the task as not run:\n%s", got)
 	}

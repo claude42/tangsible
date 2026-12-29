@@ -174,10 +174,8 @@ func HighlightYAMLKeys(raw string) string {
 // digits/spaces (so a multi-word label like "SSH public key" still
 // matches), a colon, then the rest of the line. Deliberately not scoped
 // to any specific known label set: the drill-down's own Output section
-// mixes free-form module stdout/msg text with a handful of genuinely
-// label-shaped lines this app generates itself (AdditionalOutputLines'
-// own Filename:/Command:/User:/SSH public key: lines) - this matches the
-// latter and leaves ordinary prose alone, on the same "good enough, not
+// mixes free-form module stdout/msg text with label-shaped lines - this
+// matches the latter and leaves ordinary prose alone, on the same "good enough, not
 // guaranteed to avoid every false positive" terms as every other
 // highlighter in this file.
 var KeyValueLine = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9 ]*):(\s.*|)$`)

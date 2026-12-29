@@ -240,7 +240,7 @@ of them.
 | `host`/`hosts`: Summary's live Unreachable heading | maroon | `uikit.OutcomeUnreachableColor` (same constant as "Unreachable outcome") | Yes |
 | `host`/`hosts`: Summary's live Failed heading | red | `uikit.SummaryFailedColor` | Yes |
 | `host`/`hosts`: Summary's "Host unavailable." skip note | maroon | `uikit.OutcomeUnreachableColor` (same constant as "Unreachable outcome") | Yes |
-| Drill-down: Task/Details tabs' own "Label: value" keys (Role/Task/Action/Host/Status, Output's own "Label: value" lines) | green | `uikit.KeyHighlightColor` (same constant as `host`/`hosts` - shared implementation) | Yes |
+| Drill-down: Task/Details tabs' own "Label: value" keys (Role/Task/Module/Host/Status, Output's own "Label: value" lines) | green | `uikit.KeyHighlightColor` (same constant as `host`/`hosts` - shared implementation) | Yes |
 | Drill-down: same tabs' own values (incl. Output's own "Label: value" lines) | lightsteelblue | `uikit.ValueHighlightColor` (same constant as `host`/`hosts`) | No |
 | Drill-down: Output section and loop item headings; recap's own "Summary" heading; error-output heading; host.go's own section headings; `?` help dialog's section titles | green | `uikit.HeadingColor` (same constant as `host`/`hosts` - shared implementation) | Yes |
 | Chrome color's own plain tag-name equivalent: live/revisit/check | navy / purple / olive | `uikit.ChromeLiveColor` / `ChromeRevisitColor` / `ChromeCheckColor` | Yes |

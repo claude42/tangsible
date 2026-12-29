@@ -77,7 +77,7 @@ particular task actually has something for it (matching
 `formatHostOutput`'s own existing "omit rather than show empty" rule
 throughout, just applied to tabs instead of stacked sections):
 
-1. **Task** - the existing summary block (Name/Action/Role/Host/Status).
+1. **Task** - the existing summary block (Role/Task/Module, then the module's own Filename/Command/User lines, Host/Status).
    Always present.
 2. **Output** - merges the current Output/Items/Warnings/Error sections
    into one tab; present whenever *any* of those four has content, absent

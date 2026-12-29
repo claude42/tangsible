@@ -205,8 +205,10 @@ func FilenameField(decoded map[string]interface{}) string {
 // AdditionalOutputLines implements design-docs/Drilldown, Task List.md's
 // per-module special cases beyond debug (which already gets what it asks
 // for as a side effect of primaryOutputField's plain msg fallback - no
-// special-casing needed there): copy/file/stat/template/assemble/git get
-// a "Filename: <dest-or-path>" line; command/shell get a "Command: <cmd>"
+// special-casing needed there; the lines show on the Task tab, see
+// AdditionalFields, and here in the tree's host line): copy/file/stat/template/assemble/git get
+// a "Filename: <dest-or-path>" line (every module with a File tab, apart from
+// command/shell/apt_repository below, which have their own); command/shell get a "Command: <cmd>"
 // line (a command task's own "cmd" is a JSON array of parsed argv tokens,
 // a shell task's is a single raw string - confirmed empirically for both -
 // joinedStringList handles either shape); apt_repository gets a
@@ -224,28 +226,42 @@ func FilenameField(decoded map[string]interface{}) string {
 // primary output summary. Shared by both, the same sharing relationship
 // primaryOutputField already has with both.
 func AdditionalOutputLines(decoded map[string]interface{}) []string {
+	var lines []string
+	for _, f := range AdditionalFields(decoded) {
+		lines = append(lines, f[0]+": "+f[1])
+	}
+	return lines
+}
+
+// AdditionalFields is AdditionalOutputLines' own data as {label, value}
+// pairs, the form the Task tab (BuildTaskTab) lays out below its Module:
+// line. The Output tab no longer repeats them.
+func AdditionalFields(decoded map[string]interface{}) [][2]string {
 	switch ModuleShortName(decoded) {
-	case "copy", "file", "stat", "template", "assemble", "git":
+	case "copy", "file", "stat", "template", "assemble", "git", "replace",
+		"lineinfile", "blockinfile", "get_url", "fetch", "ini_file",
+		"uri", "patch", "archive", "htpasswd", "known_hosts", "authorized_key",
+		"openssh_cert", "openssh_keypair", "deb822_repository":
 		if fn := FilenameField(decoded); fn != "" {
-			return []string{"Filename: " + fn}
+			return [][2]string{{"Filename", fn}}
 		}
 	case "command", "shell":
 		if cmd := JoinedStringList(decoded["cmd"], " "); cmd != "" {
-			return []string{"Command: " + cmd}
+			return [][2]string{{"Command", cmd}}
 		}
 	case "apt_repository":
 		if fn := JoinedStringList(decoded["sources_added"], ", "); fn != "" {
-			return []string{"Filename: " + fn}
+			return [][2]string{{"Filename", fn}}
 		}
 	case "user":
-		var lines []string
+		var fields [][2]string
 		if name, ok := decoded["name"].(string); ok && name != "" {
-			lines = append(lines, "User: "+name)
+			fields = append(fields, [2]string{"User", name})
 		}
 		if key, ok := decoded["ssh_public_key"].(string); ok && key != "" {
-			lines = append(lines, "SSH public key: "+key)
+			fields = append(fields, [2]string{"SSH public key", key})
 		}
-		return lines
+		return fields
 	}
 	return nil
 }
@@ -1152,7 +1168,7 @@ func buildPendingTabs(task *playbook.TaskNode, host string, sourceIndex map[stri
 }
 
 // BuildTaskTab renders the Task tab's own summary block
-// (Role/Task/Action/Host/Status/Duration), keys green and values lightsteelblue
+// (Role/Task/Module/Host/Status/Duration), keys green and values lightsteelblue
 // (design-docs/Colors.md), values aligned to a shared column the same way
 // internal/host/host.go's own formatCharacteristics already does.
 //
@@ -1192,7 +1208,12 @@ func BuildTaskTab(task *playbook.TaskNode, host string, decoded map[string]inter
 	}
 	fields = append(fields, field{"Task", taskName})
 	if action, ok := decoded["action"].(string); ok && action != "" {
-		fields = append(fields, field{"Action", action})
+		fields = append(fields, field{"Module", action})
+		// Filename:/Command:/User:/SSH public key: describe what the
+		// module was asked to do, so they sit right below it.
+		for _, f := range AdditionalFields(decoded) {
+			fields = append(fields, field{f[0], f[1]})
+		}
 	}
 	fields = append(fields, field{"Host", host})
 
@@ -1212,7 +1233,9 @@ func BuildTaskTab(task *playbook.TaskNode, host string, decoded map[string]inter
 	var b strings.Builder
 	for _, f := range fields {
 		label := f.label + ":"
-		fmt.Fprintf(&b, "[%s]%s[-]%s[%s]%s[-]\n", KeyHighlightColor, label, strings.Repeat(" ", width-len(label)+1), ValueHighlightColor, tview.Escape(f.value))
+		// a multi-line value (a shell script) continues under its own column
+		value := strings.ReplaceAll(tview.Escape(f.value), "\n", "\n"+strings.Repeat(" ", width+1))
+		fmt.Fprintf(&b, "[%s]%s[-]%s[%s]%s[-]\n", KeyHighlightColor, label, strings.Repeat(" ", width-len(label)+1), ValueHighlightColor, value)
 	}
 
 	status := o.String()
@@ -1253,10 +1276,8 @@ func hiddenFailure(task *playbook.TaskNode, host string, o playbook.Outcome) str
 // design-docs/Colors.md: Output's and Items' own headings are green now
 // (Warnings/Error keep their own, separate colors - WarningColor/red,
 // unchanged, still distinct from an outcome or from these two). Output's
-// own text additionally gets HighlightKeyValueLines - AdditionalOutputLines
-// (Filename:/Command:/User:/SSH public key:) is genuinely "Label: value"
-// shaped, and free-form module stdout/msg that happens to share that
-// shape gets the same treatment; text that doesn't match stays the
+// own text additionally gets HighlightKeyValueLines - free-form module
+// stdout/msg that is "Label: value" shaped gets the usual key colors; text that doesn't match stays the
 // ordinary white it already was. Items' own bullets are lightsteelblue;
 // each item's own secondary reason line (below its bullet) stays
 // unstyled, since that's free-form text, not "the item" itself. Warnings/
@@ -1308,20 +1329,6 @@ func buildOutputTab(decoded map[string]interface{}, o playbook.Outcome) (string,
 		outputText = SkipOutputText(decoded)
 	} else {
 		_, outputText = PrimaryOutputField(decoded)
-		// additionalOutputLines' own line(s) (Filename:/Command:/User:/SSH
-		// public key:, see design-docs/Drilldown, Task List.md) are
-		// appended after whatever's already here, one per line, per its
-		// own "in addition to anything that might have gone to stdout
-		// already" wording - not shown for Skipped, which has its own,
-		// unrelated Output content above.
-		if extra := AdditionalOutputLines(decoded); len(extra) > 0 {
-			joined := strings.Join(extra, "\n")
-			if outputText != "" {
-				outputText += "\n" + joined
-			} else {
-				outputText = joined
-			}
-		}
 	}
 	writeTextSection(HeadingColor, "Output", outputText, true)
 
