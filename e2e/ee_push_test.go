@@ -44,11 +44,11 @@ func TestEEPush(t *testing.T) {
 	bin := buildE2EBinary(t)
 
 	const container = "tangsible-ee-push-test-registry"
-	_ = exec.Command(engine, "rm", "-f", container).Run()
+	_ = exec.Command(engine, "rm", "-f", "-v", container).Run()
 	if out, err := exec.Command(engine, "run", "-d", "--name", container, "-p", "127.0.0.1::5000", regImage).CombinedOutput(); err != nil {
 		t.Fatalf("starting the registry: %v\n%s", err, out)
 	}
-	t.Cleanup(func() { _ = exec.Command(engine, "rm", "-f", container).Run() })
+	t.Cleanup(func() { _ = exec.Command(engine, "rm", "-f", "-v", container).Run() })
 	port, err := exec.Command(engine, "port", container, "5000/tcp").Output()
 	if err != nil {
 		t.Fatal(err)
