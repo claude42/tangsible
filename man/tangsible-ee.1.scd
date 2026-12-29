@@ -7,7 +7,7 @@ tangsible-ee - draft an execution-environment.yml from a playbook, check it, bui
 # SYNOPSIS
 
 *tangsible ee* <init | verify | build | push | inspect> [_options_ ...] [_playbook.yml_ | _image_]++
-*tangsible ee init* [-f _file_] [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core _version_] [--python-requirements _file_] [-t _tag_ ...] [_playbook.yml_]++
+*tangsible ee init* [-f _file_] [--base _image_] [--resolve-packages] [--no-backup] [--offline] [--latest] [--from-git] [--ansible-core _version_] [--python-requirements _file_] [-t _tag_ ...] [_playbook.yml_]++
 *tangsible ee verify* [-f _file_] [--keep] [--no-cache] [--show-output] [_ansible-playbook options_ ...] [_playbook.yml_]++
 *tangsible ee build* [-f _file_] [-t _tag_ ...] [--no-cache] [--show-output]++
 *tangsible ee push* [-f _file_] [-y | --yes]++
@@ -100,6 +100,18 @@ not merged. A symlink or a directory at that name is an error.
 	every collection instead of the host's. A *requirements.yml* version or an
 	explicit base image still wins. Contradicts *--offline* and
 	*--ansible-core*.
+
+*--from-git*
+	Write the collections as git sources instead of Galaxy names, so the
+	image builds when Galaxy is out of reach. Each collection comes from the
+	repository its installed copy names, pinned to the commit of its
+	release's tag. A collection the host lacks and no version is known for
+	gets the newest release that admits the image's ansible-core; the
+	repository of one in the _ansible_ or _community_ namespace is then
+	guessed, and marked TODO. One that cannot be placed stays a Galaxy
+	entry, marked TODO. The collections' own dependencies are listed too, and
+	the build installs git. Needs network access to the repositories.
+	Contradicts *--offline*.
 
 *--ansible-core* _version_
 	Give the image this ansible-core: a series (_X.Y_, its newest release) or an

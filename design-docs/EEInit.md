@@ -52,7 +52,7 @@ tangsible ee init [playbook] [--base <image>] [--resolve-packages] [--no-backup]
 Lookup order: `--base <image>` flag -> `[execution_environment].base_image`
 (new key, cascaded like the rest) -> the community base image matching the host's
 ansible-core (see "Matching the host's ansible-core") -> built-in default
-`ghcr.io/ansible-community/community-ee-base:2.21.6-1`.
+`ghcr.io/ansible-community/community-ee-base:2.22.1-1`.
 
 **`[execution_environment].image` is deliberately never consulted.** It is
 what tangsible *runs*: either a stock image (no better than the built-in
@@ -63,8 +63,8 @@ recursively. `base_image` names the upstream explicitly.
 
 **Built-in default:** one constant in the code, so `ee init` works with no
 flags and no config. Its tag is pinned (community-ee-base tags are
-`<ansible-core version>-<n>`; `2.21.6-1` was what `latest` pointed to on
-2026-11-17), because a moving tag would make the inspected facts and the
+`<ansible-core version>-<n>`; `2.22.1-1` was what `latest` pointed to on
+2026-12-29), because a moving tag would make the inspected facts and the
 draft's pins change between runs. It is a maintenance item: bump it
 occasionally, and check it still has Python and pip, which ansible-builder
 needs. When the default is used, the draft's header comment says so
@@ -174,7 +174,7 @@ version: 3
 
 images:
   base_image:
-    name: ghcr.io/ansible-community/community-ee-base:2.21.6-1
+    name: ghcr.io/ansible-community/community-ee-base:2.22.1-1
 
 dependencies:
   # The base image has Python 3.14.10 (/usr/bin/python3) and ansible-core 2.21.6.
@@ -820,6 +820,62 @@ promise a working EE.
 - The syntax check could default to `-i localhost,` when the user gave no
   inventory, to drop the no-inventory warnings; it would also hide an
   `ansible.cfg` inventory.
+
+## Collections from git (`--from-git`, follow-up)
+
+**Implemented** (`internal/eeinit/fromgit.go`). Galaxy was out for weeks in
+December 2026; a definition that names collections only by Galaxy name could
+not be built. `ee init --from-git` writes each collection as a git source
+instead:
+
+```yaml
+      - name: https://github.com/ansible-collections/community.general.git
+        type: git
+        version: cc761228a823927e5e9e85a6d8b0683aa0269ddd   # the commit of tag 14.1.0
+```
+
+- **Which collections, which version.** The same ones and the same versions as
+  without the flag (requirements.yml, the host's, Galaxy's); the flag only
+  changes where they come from. An entry of requirements.yml with its own
+  `source` or `type` is kept as written.
+- **Where from.** The repository named by the installed copy's
+  `MANIFEST.json` (`collection_info.repository`), `.git` appended for GitHub and
+  GitLab. For a collection the host lacks, in the `ansible` or `community`
+  namespace only, the convention `github.com/ansible-collections/<ns>.<name>`
+  (`ConventionURL`): marked as a guess with a TODO, and never trusted - the
+  repository's `galaxy.yml` at the tag must name the collection, else it is
+  refused. Any other collection without a repository stays a Galaxy entry with
+  a TODO saying why.
+- **Which release, when none is known** (a bare name in requirements.yml that
+  the host lacks and Galaxy could not pin). The newest release tag (`X.Y.Z`,
+  `vX.Y.Z`; no pre-release, at most 25 tried) whose `meta/runtime.yml`
+  `requires_ansible` admits the image's ansible-core (`Admits`; a tag without
+  one admits). The repository is opened as a blobless clone
+  (`--filter=blob:none --no-checkout`: all tags and trees, no file contents), and
+  `git show <tag>:<file>` fetches only the files read. It is what the author
+  declared, not what was tested: Python versions and the versions of the
+  dependencies are not checked (`ee verify` is). The draft says the release was
+  chosen by tangsible.
+- **Pinned to a commit.** `git ls-remote --tags` finds the tag of the version
+  (`X.Y.Z`, else `vX.Y.Z`; an annotated tag's peeled commit) and the entry
+  pins that commit, not the tag, which can be moved. The tag's name is in a
+  comment. One `ls-remote` per collection, six at a time, 30 s each.
+- **Dependencies.** `ansible-galaxy` asks Galaxy for a git collection's
+  dependencies (`AnsibleInternals.md` #26), so the draft sets
+  `build_arg_defaults: ANSIBLE_GALAXY_CLI_COLLECTION_OPTS: "--no-deps"` and
+  lists the dependencies itself: those the host's copies name, or, for a
+  release read from git, its `galaxy.yml` (transitively), at the host's version
+  or else the newest compatible one, each from git too, commented
+  "dependency of ...". The version ranges the dependencies declare are not
+  checked.
+- **git in the image.** The base probe asks for `git`; if it is missing the draft
+  adds `additional_build_steps: prepend_galaxy` with the install command of the
+  image's package manager (`GitInstallStep`; a TODO for one it does not know).
+- **Not with `--offline`** (it asks git). Needs `git` on the host.
+- **Not done:** collections from a private repository or SSH (the clone URL is
+  the repository field as is); `--from-git` for `requirements`; a convention for
+  namespaces other than `ansible` and `community` (`containers.podman` lives
+  elsewhere).
 
 ## Building a definition (`ee build`, follow-up)
 

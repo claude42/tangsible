@@ -119,7 +119,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from vault' -s y -l yes -d 'Wit
 complete -c tangsible -n '__fish_seen_subcommand_from vault; and __fish_is_nth_token 2' \
 	-a '(__fish_complete_suffix .yml .yaml)' -d 'Vars file'
 
-# ee: tangsible ee init [<playbook>] [-f <file>] [--base <image>] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core <version>] [--python-requirements <file>] [-t <tag> ...]
+# ee: tangsible ee init [<playbook>] [-f <file>] [--base <image>] [--resolve-packages] [--no-backup] [--offline] [--latest] [--from-git] [--ansible-core <version>] [--python-requirements <file>] [-t <tag> ...]
 #     tangsible ee verify [<playbook>] [-f <file>] [--keep] [--no-cache] [--show-output] [ansible-playbook args...]
 #     tangsible ee build [-f <file>] [-t <tag> ...] [--no-cache] [--show-output]
 #     tangsible ee push [-f <file>] [-y | --yes]
@@ -141,6 +141,7 @@ complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcom
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l no-backup -d 'Replace an existing file without keeping a backup'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l offline -d 'Use no network: built-in base image, no Galaxy lookups'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l latest -d 'Newest base image and newest compatible Galaxy version for every collection'
+complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l from-git -d 'Take the collections from their git repositories instead of Galaxy'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l ansible-core -x -d 'Install this ansible-core (2.22 or 2.22.1) on top of the base image'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -l python-requirements -r -d 'Pip requirements file for dependencies.python'
 complete -c tangsible -n '__fish_seen_subcommand_from ee; and __fish_seen_subcommand_from init' -s t -l tag -x -d 'Image name for options.tags (repeatable)'

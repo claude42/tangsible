@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -39,6 +40,9 @@ type Options struct {
 	// collection, preferring its answer to the host's version.
 	Offline bool
 	Latest  bool
+	// FromGit (--from-git) writes the collections as git sources (pinned to
+	// the commit of the release's tag) instead of Galaxy names.
+	FromGit bool
 	// AnsibleCore (--ansible-core) is the ansible-core version the image
 	// shall have, installed on top of the base image's.
 	AnsibleCore string
@@ -111,6 +115,8 @@ func ParseArgs(args []string) (Options, error) {
 			o.Offline = true
 		case a == "--latest":
 			o.Latest = true
+		case a == "--from-git":
+			o.FromGit = true
 		case a == "--ansible-core":
 			if i+1 >= len(args) {
 				return o, errors.New("--ansible-core needs a version")
@@ -141,6 +147,9 @@ func ParseArgs(args []string) (Options, error) {
 	}
 	if o.Offline && o.AnsibleCore != "" {
 		return o, errors.New("--offline and --ansible-core contradict each other: --ansible-core is what asks the registry and Galaxy")
+	}
+	if o.Offline && o.FromGit {
+		return o, errors.New("--offline and --from-git contradict each other: --from-git is what asks the collections' git repositories")
 	}
 	if o.Latest && o.AnsibleCore != "" {
 		return o, errors.New("--latest and --ansible-core contradict each other: --ansible-core picks the base image and the collections for that ansible-core, --latest the newest of both")
@@ -173,7 +182,7 @@ func containsBaseFlag(args []string) bool {
 }
 
 // Usage is the synopsis printed with a usage error.
-const Usage = "usage: tangsible ee init [-f file] [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core version] [--python-requirements file] [-t tag ...] [playbook.yml]"
+const Usage = "usage: tangsible ee init [-f file] [--base image] [--resolve-packages] [--no-backup] [--offline] [--latest] [--from-git] [--ansible-core version] [--python-requirements file] [-t tag ...] [playbook.yml]"
 
 // RunEEVerb is `tangsible ee init ...`; it returns the exit code. (ee verify
 // is internal/eeverify's.)
@@ -319,6 +328,9 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 			names = append(names, n)
 		}
 	}
+	if opts.FromGit && !contains(names, "git") {
+		names = append(names, "git")
+	}
 	facts, err := ProbeBase(settings.Engine, base, names)
 	if err != nil {
 		return err
@@ -364,7 +376,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	}
 	galaxy := galaxyPins(opts, Inputs{Needed: needed, Requirements: req, Installed: installed}, core, stderr)
 
-	text, rep := Draft(Inputs{
+	in := Inputs{
 		Playbook:         displayPath(abs, cwd),
 		Base:             base,
 		BaseIsDefault:    isDefault,
@@ -393,7 +405,26 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 
 		Implied:          ImpliedPackages(plugins, facts),
 		TemplatedLookups: templatedLookups,
-	})
+	}
+	if opts.FromGit {
+		if _, err := exec.LookPath("git"); err != nil {
+			return errors.New("--from-git needs git on this host to look the tags up")
+		}
+		fmt.Fprintln(stderr, "tangsible: looking the collections up in git ...")
+		infos := map[string]CollectionInfo{}
+		for name, dir := range installedDirs {
+			if info, ok := ReadCollectionInfo(dir); ok {
+				infos[name] = info
+			}
+		}
+		in.FromGit = true
+		in.GitMissing = contains(facts.Missing, "git")
+		in.Git, in.GitFailed, in.GitDeps = GitPins(context.Background(), in, infos)
+		for _, name := range sortedKeys(in.GitFailed) {
+			fmt.Fprintf(stderr, "tangsible: %s stays a Galaxy entry: %s\n", name, in.GitFailed[name])
+		}
+	}
+	text, rep := Draft(in)
 	// The file operations come last, after all the slow work: an interrupt
 	// before this point touches nothing.
 	res, err := WriteDraft(out, []byte(text), !opts.NoBackup)
@@ -510,6 +541,9 @@ func SummaryFor(name string, res WriteResult, rep Report, noBackup bool) string 
 		if rep.FromGalaxy > 0 {
 			from = append(from, fmt.Sprintf("%d from Galaxy", rep.FromGalaxy))
 		}
+		if rep.FromGit > 0 {
+			from = append(from, fmt.Sprintf("%d from git", rep.FromGit))
+		}
 		line := fmt.Sprintf("%d collection(s)", rep.Collections)
 		if len(from) > 0 {
 			line += " (" + strings.Join(from, ", ") + ")"
@@ -549,5 +583,14 @@ func neededNames(needed []Needed, req *Requirements) []string {
 			out = append(out, c.Name)
 		}
 	}
+	return out
+}
+
+func sortedKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
 	return out
 }
