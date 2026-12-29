@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 ### Added
 
 - `tangsible role` now shows the directory tree and all files of the selected role. Files can be edited. From the role view, the role can be linted, tests can be initiated and the role can be run on any host.
