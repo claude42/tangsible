@@ -135,7 +135,7 @@ instead.\& The top bar names the project.\&
 2.\&19 or newer; older releases mostly work, but the Variables tab is not offered
 before 2.\&19, and \fBdebug\fR needs 2.\&16 and shows no variables before 2.\&19.\&
 .PP
-\fBpodman\fR or \fBdocker\fR is needed for execution environments (\fB[execution_environment]\fR,
+\fBpodman\fR or \fBdocker\fR (Linux), or Apple'\&s \fBcontainer\fR (macOS), is needed for execution environments (\fB[execution_environment]\fR,
 \fB--ee\fR, \fBtangsible-ee\fR(1)), and \fBansible-builder\fR for \fBee verify\fR and \fBee build\fR.\&
 .PP
 \fBansible-lint\fR is needed for \fBlint\fR, and \fBmolecule\fR for \fBtest\fR.\&
@@ -199,7 +199,7 @@ instead of on the host.\&
 .PP
 \fB[execution_environment]\fR runs \fBrun\fR, \fBrerun\fR and \fBrole\fR inside a container
 image built for Ansible (an execution environment) instead of with the host'\&s
-ansible-core.\& It needs \fBpodman\fR or \fBdocker\fR (Linux only).\& \fB--ee\fR and \fB--no-ee\fR override the
+ansible-core.\& It needs \fBpodman\fR or \fBdocker\fR on Linux, Apple'\&s \fBcontainer\fR on macOS.\& \fB--ee\fR and \fB--no-ee\fR override the
 image per invocation; see \fBtangsible-run\fR(1).\& Keys:
 .PP
 \fBimage\fR
@@ -214,12 +214,17 @@ The base \fBtangsible ee init\fR builds its draft on (see \fBtangsible-ee\fR(1))
 .RE
 \fBengine\fR
 .RS 4
-\fB"podman"\fR (default) or \fB"docker"\fR.\& With a rootless docker daemon (\fBDOCKER_HOST\fR points at it if needed) the container runs as root, which is you.\& With a rootful one it runs as your user.\& It covers running and all \fBee\fR commands.\&
+\fB"podman"\fR (default), \fB"docker"\fR or \fB"container"\fR (Apple'\&s container, the default on macOS when installed).\& With a rootless docker daemon (\fBDOCKER_HOST\fR points at it if needed) the container runs as root, which is you.\& With a rootful one it runs as your user.\& It covers running and all \fBee\fR commands; \fB"container"\fR covers \fBrun\fR, \fBrerun\fR, \fBrole\fR, \fBdebug\fR, \fBlint\fR and the \fBee\fR commands except \fBee push\fR only, ignores \fBselinux\fR and the \fBz\fR and \fBZ\fR mount options, and does not accept \fBnetwork = "host"\fR or the \fBO\fR option.\&
 .PP
 .RE
 \fBnetwork\fR
 .RS 4
 \fB"host"\fR uses the host'\&s network stack (for DNS or routing problems).\&
+.PP
+.RE
+\fBmac_container_wait_for_ipv6\fR
+.RS 4
+Only for Apple'\&s container on macOS: wait for the container'\&s IPv6 address before Ansible starts.\& Set it when hosts are reachable only over IPv6.\& Each run then takes about 5 seconds longer.\&
 .PP
 .RE
 \fBselinux\fR
@@ -274,7 +279,7 @@ Extra arguments for the pull.\&
 .RE
 \fBcontainer_options\fR
 .RS 4
-Extra flags for \fBpodman run\fR or \fBdocker run\fR.\& Flags tangsible sets itself are refused at startup.\&
+Extra flags for \fBpodman run\fR, \fBdocker run\fR or \fBcontainer run\fR.\& Flags tangsible sets itself are refused at startup.\&
 .PP
 .RE
 \fBextra_mounts\fR
@@ -334,7 +339,7 @@ Tangsible was ended by \fBSIGHUP\fR or \fBSIGTERM\fR while running \fBrun\fR, \f
 .IP \(bu 4
 Interactive playbook elements (e.\&g.\& a bare \fBpause\fR task or \fB--step\fR) are not supported
 .IP \(bu 4
-Execution environments (podman or docker) apply to \fBrun\fR, \fBrerun\fR, \fBrole\fR and \fBdebug\fR; the standalone verbs run on the host (\fBlint\fR can run in one, see \fBtangsible-lint\fR(1))
+Execution environments apply to \fBrun\fR, \fBrerun\fR, \fBrole\fR and \fBdebug\fR; the standalone verbs run on the host (\fBlint\fR can run in one, see \fBtangsible-lint\fR(1))
 .IP \(bu 4
 Tangsible is developed and tested against inventories on the order of ten hosts, not fleet scale.\&
 .PD

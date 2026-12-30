@@ -69,7 +69,7 @@ directory, in its order, before the detected ones.\& A binary that
 the file lists one of them.\&
 .IP \(bu 4
 The base image'\&s package manager, Python and ansible-core, taken with
-the engine (\fBpodman\fR or \fBdocker\fR).\& The image is pulled if missing (see \fBpull_policy\fR).\&
+the engine (\fBpodman\fR, \fBdocker\fR or Apple'\&s \fBcontainer\fR).\& The image is pulled if missing (see \fBpull_policy\fR).\&
 .IP \(bu 4
 A commented \fBtags\fR stanza (the project directory'\&s name plus \fB-ee:latest\fR) to
 uncomment and adjust.\&
@@ -173,7 +173,7 @@ commented suggestion, so \fBee build\fR needs no \fB-t\fR.\&
 .PP
 \fBee verify\fR builds an \fBexecution-environment.\&yml\fR (\fIfile\fR, default
 \fB.\&/execution-environment.\&yml\fR) into a throw-away image and checks it against
-what the playbook uses.\& It needs the engine (\fBpodman\fR or \fBdocker\fR) and \fBansible-builder\fR.\& If
+what the playbook uses.\& It needs the engine (\fBpodman\fR, \fBdocker\fR or Apple'\&s \fBcontainer\fR) and \fBansible-builder\fR.\& If
 \fIplaybook.\&yml\fR is omitted it is resolved as for \fBtangsible-run\fR(1); other
 arguments, such as \fB-i\fR or \fB-e\fR, go to \fBansible-playbook\fR for the syntax check.\&
 \fB--ask-pass\fR, \fB--ask-become-pass\fR and \fB--ask-vault-pass\fR are not supported; use
@@ -181,9 +181,9 @@ a vault password file.\&
 .PP
 .PD 0
 .IP \(bu 4
-The image is built with \fBansible-builder build\fR under a private tag, so an
+The image is built with \fBansible-builder\fR under a private tag, so an
 image you named is never created or overwritten.\& The \fBnetwork\fR key under
-\fB[execution_environment]\fR applies.\& The output goes to
+\fB[execution_environment]\fR applies, except with Apple'\&s container.\& The output goes to
 \fB.\&tangsible/ee-verify.\&log\fR, and a failed build shows its end.\&
 .IP \(bu 4
 In the image it runs \fBansible-playbook --syntax-check\fR.\&
@@ -231,12 +231,16 @@ image prune\fR removes them).\& Use this to confirm the definition builds from s
 .SH BUILD
 .PP
 \fBee build\fR builds an \fBexecution-environment.\&yml\fR (\fIfile\fR, default
-\fB.\&/execution-environment.\&yml\fR) with \fBansible-builder build\fR and keeps the image.\&
-It needs the engine (\fBpodman\fR or \fBdocker\fR, see \fBengine\fR) and \fBansible-builder\fR, takes no playbook and runs no checks
+\fB.\&/execution-environment.\&yml\fR) with \fBansible-builder\fR and keeps the image.\&
+It needs the engine (\fBpodman\fR, \fBdocker\fR or Apple'\&s \fBcontainer\fR, see \fBengine\fR) and \fBansible-builder\fR, takes no playbook and runs no checks
 (\fBee verify\fR does).\& The image name is \fB-t\fR \fItag\fR, else the definition'\&s
 \fBoptions.\&tags\fR; with neither it stops.\& The \fBnetwork\fR key under
-\fB[execution_environment]\fR applies; the output goes to \fB.\&tangsible/ee-build.\&log\fR,
+\fB[execution_environment]\fR applies, except with Apple'\&s container; the output goes to \fB.\&tangsible/ee-build.\&log\fR,
 and a failed build shows its end.\&
+.PP
+With Apple'\&s container the image is built for this Mac'\&s architecture when the
+base image has it, and otherwise for amd64, as for the community images.\& Such
+an image runs under Rosetta on the Mac.\&
 .PP
 On success it prints each tag with the image id and size, and the
 \fBimage = ".\&.\&.\&"\fR line to use it (never written to \fBconfig.\&toml\fR).\& A failed or
@@ -269,7 +273,8 @@ Build without the engine'\&s build cache, as for \fBee verify\fR.\&
 .PP
 \fBee push\fR uploads the image names listed in the definition'\&s \fBoptions.\&tags\fR
 (\fIfile\fR, default \fB.\&/execution-environment.\&yml\fR) with \fBpodman push\fR or \fBdocker push\fR, one push per
-name.\& It needs only the engine.\& The registry is part of the name
+name.\& It needs only the engine; Apple'\&s \fBcontainer\fR is not supported yet,
+because its push cannot read the registry login (a bug in \fBcontainer\fR).\& The registry is part of the name
 (\fBregistry.\&example.\&com/team/my-ee:1.\&0\fR).\& A name with no registry
 (\fBstd-ee:latest\fR) is local-only: it is left out and listed as not pushed, and
 it is an error when no name has a registry.\&
