@@ -94,8 +94,8 @@ instead. The top bar names the project.
 2.19 or newer; older releases mostly work, but the Variables tab is not offered
 before 2.19, and *debug* needs 2.16 and shows no variables before 2.19.
 
-*podman* is needed for execution environments (*[execution_environment]*, *--ee*,
-*tangsible-ee*(1)), and *ansible-builder* for *ee verify* and *ee build*.
+*podman* or *docker* is needed for execution environments (*[execution_environment]*,
+*--ee*, *tangsible-ee*(1)), and *ansible-builder* for *ee verify* and *ee build*.
 
 *ansible-lint* is needed for *lint*, and *molecule* for *test*.
 
@@ -149,7 +149,7 @@ instead of on the host.
 
 *[execution_environment]* runs *run*, *rerun* and *role* inside a container
 image built for Ansible (an execution environment) instead of with the host's
-ansible-core. It needs *podman* (Linux only). *--ee* and *--no-ee* override the
+ansible-core. It needs *podman* or *docker* (Linux only). *--ee* and *--no-ee* override the
 image per invocation; see *tangsible-run*(1). Keys:
 
 *image*
@@ -195,7 +195,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 	Extra arguments for the pull.
 
 *container_options*
-	Extra flags for *podman run*. Flags tangsible sets itself are refused at startup.
+	Extra flags for *podman run* or *docker run*. Flags tangsible sets itself are refused at startup.
 
 *extra_mounts*
 	A list of *SOURCE:DESTINATION[:OPTIONS]* (OPTIONS from *ro*, *rw*, *z*, *Z*, *O*, comma-separated). *~* and *$VAR* are expanded and the source must exist.
@@ -237,7 +237,7 @@ It works in *run*, *rerun*, *role*, *test*, *debug*, *view*, *revisit*, *templat
 # LIMITATIONS
 
 - Interactive playbook elements (e.g. a bare *pause* task or *--step*) are not supported
-- Execution environments (podman only) apply to *run*, *rerun*, *role* and *debug*; the standalone verbs run on the host (*lint* can run in one, see *tangsible-lint*(1))
+- Execution environments (podman or docker) apply to *run*, *rerun*, *role* and *debug*; the standalone verbs run on the host (*lint* can run in one, see *tangsible-lint*(1))
 - Tangsible is developed and tested against inventories on the order of ten hosts, not fleet scale.
 
 # SEE ALSO
