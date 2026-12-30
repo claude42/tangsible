@@ -54,7 +54,7 @@ Don'\&t show the TUI: print ansible-playbook'\&s own output as it arrives.\& The
 .RE
 \fB--ee\fR \fIimage\fR
 .RS 4
-Run ansible-playbook inside this execution environment image, instead of on the host; overrides the \fBimage\fR in the \fB[execution_environment]\fR table of \fBconfig.\&toml\fR (\fBtangsible\fR(1)).\& The project directory and the SSH agent are made available inside the container.\&
+Run ansible-playbook inside this execution environment image, instead of on the host; overrides the \fBimage\fR in the \fB[execution_environment]\fR table of \fBconfig.\&toml\fR (\fBtangsible\fR(1)).\& The project directory and the SSH agent are made available inside the container.\& Ansible need not be installed on the host.\&
 .PP
 .RE
 \fB--no-ee\fR

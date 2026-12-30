@@ -132,7 +132,7 @@ For system-wide installation, `install.sh --prefix /usr/local` installs Tangsibl
 
 ## Requirements
 
-- Ansible Core 2.19 or newer. Older versions may not support all functionality.
+- Ansible Core 2.19 or newer. Older versions may not support all functionality. Not required on the host for `run`, `rerun`, `role`, `debug`, `view` and `revisit` when they use an execution environment.
 - Podman or Docker (Linux), or Apple's `container` (macOS) - only required for running playbooks inside execution environments.
 - Ansible Builder - only required for creating new execution environments.
 - ansible-lint - only required for `tangsible lint`.
@@ -412,6 +412,18 @@ tangsible run -i hosts --ee ghcr.io/ansible-community/community-ee-base:latest [
 ```
 
 The same EE support is available for `tangsible role` and `tangsible debug`.
+
+### Without Ansible on the host
+
+`run`, `rerun`, `role`, `debug`, `view` and `revisit` need no local Ansible installation when an execution environment is set. Without one, they stop and say so. The other commands still need Ansible on the host.
+
+A few conveniences are not available without it:
+
+- The re-run dialog does not suggest group names for "Limit hosts to".
+- Options typed on the `:` line are not checked.
+- `:eval` needs a host: `:eval @host <expression>`.
+- Settings from `ansible.cfg` for the fact cache, the log file, `roles_path` and `collections_paths` are not read; Ansible's defaults apply.
+- The Task definition tab is missing for tasks from roles and collections that exist only in the image.
 
 ### Generate an EE definition
 

@@ -5,8 +5,9 @@
 **Implemented** for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` verbs
 (and reruns started from `revisit`) with podman, or docker (see the
 sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug`, `lint` and the `ee` commands except `ee push` with
-Apple's container ("Apple container", last section). Not supported: the
-standalone verbs (`host`, `template`, ...). The sections after this
+Apple's container ("Apple container", last section). `run`, `rerun`, `role`, `debug`, `view` and
+`revisit` also work with no Ansible on the host ("Without Ansible on the host"
+below). Not supported: the standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
 (including what live testing changed), and, last, the original
 investigation, which predates the implementation and is partly superseded
@@ -1483,3 +1484,44 @@ the host). `debug`: the `TestE2E_Debug_EE_*` tests with
 `TestE2E_Run_Capture*` tests with `TANGSIBLE_EE_ENGINE=container`; the
 Resolved and Variables tabs by hand; a closing terminal (interactive shell)
 during a captured run leaves nothing.
+
+## Without Ansible on the host (2026-12-30)
+
+`run`, `rerun`, `role`, `debug`, `view` and `revisit` work with an image and no
+ansible-playbook on `PATH`. In an EE every probe that matters already goes
+through `runner.NewToolCommand` (the `--list-tasks` probe, `ansible-doc`, the
+File/Resolved tabs, capture, `view`'s loader, the debug launcher), so the
+change is small.
+
+With no image and no host ansible-playbook, `activateExecutionEnvironment`
+(`internal/session/ee.go`) fails at startup with `execerr.NoAnsibleMessage`,
+before a verb fails in its own words (`view`: a Python traceback, `debug`:
+"listed no tasks", `rerun`: the dialog first). A rerun whose image field was
+cleared on such a host gets the same message from `runner/process.go`. There is
+no default image. `revisit` does not go through the activation: a history entry
+recorded without an image fails at the re-run, with the same message.
+
+Host calls on this path that stay on the host, fail silently without ansible
+and are not replaced (decided case by case):
+
+| Call | Without it |
+|---|---|
+| `ansible-config dump` (`ansibleconfig`) | Ansible's defaults: a fact cache or log file outside the project is not mounted (no kept facts, no log file); `roles_path`/`collections_paths` are the built-in ones. Reading `ansible.cfg` in Go is the way out if it is missed |
+| `ansible-inventory --list` (re-run dialog, `revisit`) | No group suggestions in "Limit hosts to"; hosts come from the run |
+| `switchcmd.checkAnsibleOptions` | A bad option on the `:` line shows when the run starts |
+| `:eval` without a host | `livesession_eval.go` asks for `@host`; the evaluation itself runs in the EE |
+
+Open, to be handled separately: the Task definition tab reads the task's file
+from the host, so a task from a role or collection that exists only in the image
+has none (the same on a host without that collection). Reading the file out of
+the image on demand would fix it, and `roles_path` entries inside the image too.
+
+Not in scope: the standalone verbs (`host`, `template`, `ee init`, ...), which
+call ansible on the host directly.
+
+Checked with an image holding ansible-core 2.20 and shims that log every ansible
+call: run, drill-down, re-run, `view`, `debug` (F5), `role` (run), `revisit`
+(open, drill-down, re-run). The image needs only `python3` and ansible-core
+(`FROM python:3.12-slim`, `pip install ansible-core`, a group-writable
+`/runner`); the first start of a fresh image took about 10 s, later ones about
+0.5 s per helper container. `:eval` needs 2.22 and was not run.

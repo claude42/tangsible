@@ -38,7 +38,7 @@ Options may also come before the playbook, as in *tangsible run --ee* _image_ *s
 	Don't show the TUI: print ansible-playbook's own output as it arrives. The exit status is ansible-playbook's. Used also when stdout is not a terminal. Can't be combined with *--dialog*.
 
 *--ee* _image_
-	Run ansible-playbook inside this execution environment image, instead of on the host; overrides the *image* in the *[execution_environment]* table of *config.toml* (*tangsible*(1)). The project directory and the SSH agent are made available inside the container.
+	Run ansible-playbook inside this execution environment image, instead of on the host; overrides the *image* in the *[execution_environment]* table of *config.toml* (*tangsible*(1)). The project directory and the SSH agent are made available inside the container. Ansible need not be installed on the host.
 
 *--no-ee*
 	Run on the host even if *config.toml* names an execution environment image.

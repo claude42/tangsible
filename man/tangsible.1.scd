@@ -90,7 +90,8 @@ instead. The top bar names the project.
 # REQUIREMENTS
 
 *tangsible* requires *ansible-playbook*, *ansible-inventory*, *ansible-doc* and
-*ansible-config* on *PATH*. It is developed and tested against ansible-core
+*ansible-config* on *PATH*. *run*, *rerun*, *role*, *debug*, *view* and *revisit* do not
+when they use an execution environment. It is developed and tested against ansible-core
 2.19 or newer; older releases mostly work, but the Variables tab is not offered
 before 2.19, and *debug* needs 2.16 and shows no variables before 2.19.
 
