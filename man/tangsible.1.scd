@@ -179,11 +179,8 @@ image per invocation; see *tangsible-run*(1). Keys:
 *ssh_agent*
 	Forward *$SSH_AUTH_SOCK* (default true).
 
-*ssh_known_hosts*
-	Mount *~/.ssh/known_hosts* and */etc/ssh/ssh_known_hosts* read-only (default true).
-
-*ssh_dir*
-	Mount all of *~/.ssh* read-only (default false: it exposes private keys to the image).
+*ssh_mount*
+	What the container sees of your SSH files: *"dir_writable"* (default) mounts *~/.ssh* read-write, *"dir"* read-only, *"known_hosts"* only *~/.ssh/known_hosts* read-only, *"off"* nothing. Every value but *"off"* also mounts */etc/ssh/ssh_known_hosts* read-only. The directory modes expose your private keys to the image; a task that adds to *known_hosts* needs *"dir_writable"*.
 
 *pass_env*
 	Host environment variables to pass in: names, or prefixes ending in an asterisk. A variable holding a path also needs an *extra_mounts* entry.

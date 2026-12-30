@@ -102,6 +102,9 @@ package reads.
 - **settingswarn.go** - warnings for unknown `config.toml` keys and invalid
   fixed-choice `[general]` values, collected per file and printed after
   exit (`ConfigOptions.md`, "Mistakes in config.toml").
+- **sshmount.go** - `ssh_mount` values (`SSHMounts`) and the start-up
+  errors for the removed `ssh_dir`/`ssh_known_hosts` keys or an invalid
+  value (`StartupErrors`, checked by `session.Main`; `ConfigOptions.md`).
 - **help.go** - `VerbInfo`/`VerbHelpTable`: every verb's synopsis and
   one-line summary, behind `help` and all "usage:" errors; a test checks
   them against the man pages.

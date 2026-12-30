@@ -45,12 +45,12 @@ func TestImageSettings(t *testing.T) {
 	cfg.ExecutionEnvironment.Image = "run-image"
 	cfg.ExecutionEnvironment.Network = "host"
 	on := true
-	cfg.ExecutionEnvironment.SSHDir, cfg.ExecutionEnvironment.ReadOnly = &on, &on
+	cfg.ExecutionEnvironment.SSHMount, cfg.ExecutionEnvironment.ReadOnly = "dir", &on
 	s := ImageSettings(cfg, "lint-image")
 	if s.Image != "lint-image" || s.Network != "host" {
 		t.Errorf("image and the other keys: %+v", s)
 	}
-	if s.SSHAgent || s.SSHDir || s.SSHKnownHosts || s.ReadOnly {
+	if s.SSHAgent || s.SSHMount != "off" || s.ReadOnly {
 		t.Errorf("no ssh, no read-only copy: %+v", s)
 	}
 }

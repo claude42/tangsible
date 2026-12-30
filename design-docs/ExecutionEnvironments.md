@@ -25,7 +25,7 @@ happens to be on the developer's host.
 
 - **Selecting it:** `[execution_environment]` in `config.toml` (`image`,
   `engine`, `network`, `selinux`, `read_only`, `run_as_root`, `ssh_agent`,
-  `ssh_known_hosts`, `ssh_dir`, `extra_mounts`; `ConfigOptions.md`),
+  `ssh_mount`, `extra_mounts`; `ConfigOptions.md`),
   `--ee <image>` / `--no-ee` per invocation, the re-run dialog's
   "Execution environment" field per re-run. What a run used is recorded in
   history; `rerun` and reruns from `revisit` default to it (flag >
@@ -42,8 +42,9 @@ happens to be on the developer's host.
   in a mounted scratch directory (`TANGSIBLE_EVENT_FILE`); an inherited fd
   can't cross a container boundary. stdout stays the user's own callback
   output.
-- **Credentials:** the SSH agent socket is forwarded and `known_hosts`
-  mounted read-only; private keys stay out unless `ssh_dir = true`.
+- **Credentials:** the SSH agent socket is forwarded and the SSH files are
+  mounted according to `ssh_mount` (default: all of `~/.ssh`, read-write,
+  so the image sees the private keys; see "Editing known_hosts").
 - **Everything that runs ansible for display** (probe, `ansible-doc`,
   Docs/File/Resolved stubs, the condition resolver) goes through
   `runner.NewToolCommand`, so it uses the same ansible and collections as
@@ -88,7 +89,8 @@ happens to be on the developer's host.
   ssh agent authentication, `become`, from three control hosts: the Debian
   VM, Fedora and Ubuntu); other connection types (password prompts,
   `ansible_connection=winrm`, jump hosts via `~/.ssh/config`, which the
-  container does not see unless `ssh_dir = true`) were not tried.
+  container does not see unless `ssh_mount` is `"dir"` or `"dir_writable"`)
+  were not tried.
 - Findings that depend on the machine (default-network DNS failing behind
   WireGuard policy routing, `network = "host"`) are in the real-host notes
   below.
@@ -255,6 +257,55 @@ controller" rather than asserting it.
 `--security-opt`/entrypoint trick would modify the user's image behavior);
 detecting `become` statically in the draft (`ee init` could note
 `become: true` on controller-side tasks - later, with the lookup rules).
+
+### Editing known_hosts: `ssh_mount` (2026-12-30)
+
+`ansible.builtin.known_hosts` does not edit its file in place: it writes a
+temporary file next to it and renames it over the target. In an EE that
+failed whenever the task had something to write (the host key was not in
+the file yet; a key already present makes the module do nothing, which is
+why it went unnoticed):
+
+- the single-file bind mount of `~/.ssh/known_hosts` (the old
+  `ssh_known_hosts`) cannot be the target of a rename: `Errno 16 Device or
+  resource busy`, read-only or not (plain podman, no tangsible, behaves the
+  same);
+- the directory around it is not writable for the container user (in the
+  keep-id mode root's: `Errno 13`), and with the old `ssh_dir` it was
+  read-only.
+
+Reproduced with a playbook of `ssh-keygen -F` plus a `known_hosts` task for
+a host not in the file, `--ee localhost/my-ee-22`, keep-id on podman 5.4.2.
+
+The fix is a read-write mount of `~/.ssh`, which is what ansible-runner
+does unconditionally (`cli_mounts()` in its `utils`: `$HOME/.ssh/` to
+`/home/runner/.ssh/` and `/root/.ssh/`, plain `-v src:dest`, no `ro` and no
+label; `/etc/ssh/ssh_known_hosts` becomes a mount of the whole `/etc/ssh/`).
+ansible-navigator's FAQ describes the same two directory mounts. Verified
+with the reproduction: `changed=1`, the key in the host's real
+`~/.ssh/known_hosts`.
+
+**Decision:** one setting replaces the old `ssh_known_hosts` (bool, default
+true) and `ssh_dir` (bool, default false): `ssh_mount` = `"dir_writable"`
+(default) | `"dir"` | `"known_hosts"` | `"off"` (`config.SSHMounts`,
+`EESettings.SSHMount`, `runner.baseEEInputs`). The default is the most
+open one on purpose: a playbook that runs in ansible-navigator must run
+here without changing the configuration. The image can then read and change
+the private keys; `"known_hosts"` is the old default. `/etc/ssh/ssh_known_hosts`
+is mounted in every mode but `"off"`, as it was with `ssh_known_hosts`.
+
+A hard break, no grace period (`config/sshmount.go`): a config file with
+`ssh_dir` or `ssh_known_hosts`, or an `ssh_mount` that is no listed value,
+makes `session.Main` print the message (it names the replacement:
+`ssh_dir = true` -> `"dir"`, `ssh_known_hosts = false` -> `"off"`, else
+`"known_hosts"`) and exit with 2, before anything runs. Ignoring the old key
+would have given the new default: `ssh_known_hosts = false` (nothing
+mounted) would have exposed all of `~/.ssh`, and a typo in the value is
+treated alike. Listed as a breaking change in the Changelog.
+
+Not done: a private directory holding only `known_hosts`, synced back after
+the run (keeps the keys out, needs write-back code); a container-local copy
+(the task succeeds, the host file never learns the key).
 
 ### Phasing (all phases done)
 

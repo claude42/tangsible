@@ -145,9 +145,11 @@ type Inputs struct {
 	// SSHAuthSock, SSHDir and SSHKnownHosts are mounted when non-empty
 	// (the last two read-only). SSHKnownHosts is a single file, only
 	// the public host keys, and is left out when SSHDir covers it.
-	SSHAuthSock   string
-	SSHDir        string
-	SSHKnownHosts string
+	SSHAuthSock string
+	SSHDir      string
+	// SSHDirWritable mounts SSHDir read-write instead of read-only.
+	SSHDirWritable bool
+	SSHKnownHosts  string
 	// SSHSystemKnownHosts is the host's /etc/ssh/ssh_known_hosts, mounted
 	// read-only at the same place in the container: ssh reads it as well as
 	// the user's file, so a host whose key is only recorded there verifies on
@@ -296,7 +298,7 @@ func Build(in Inputs) (*Plan, error) {
 		p.Mounts = append(p.Mounts, Mount{Host: in.LauncherFile, Container: ContainerLauncher, ReadOnly: true})
 	}
 	if in.SSHDir != "" {
-		p.Mounts = append(p.Mounts, Mount{Host: in.SSHDir, Container: in.Home() + "/.ssh", ReadOnly: true})
+		p.Mounts = append(p.Mounts, Mount{Host: in.SSHDir, Container: in.Home() + "/.ssh", ReadOnly: !in.SSHDirWritable})
 	}
 	if in.SSHKnownHosts != "" && in.SSHDir == "" {
 		p.Mounts = append(p.Mounts, Mount{Host: in.SSHKnownHosts, Container: in.Home() + "/.ssh/known_hosts", ReadOnly: true})

@@ -44,7 +44,8 @@ var ErrNoLintInImage = errors.New("ansible-lint is not in the image")
 func ImageSettings(cfg config.SettingsConfig, image string) config.EESettings {
 	s := config.EEFromSettings(cfg)
 	s.Image = image
-	s.SSHAgent, s.SSHDir, s.SSHKnownHosts, s.ReadOnly = false, false, false, false
+	s.SSHAgent, s.ReadOnly = false, false
+	s.SSHMount = config.SSHMountOff
 	return s
 }
 

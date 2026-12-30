@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Breaking changes
+
+- `ssh_dir` and `ssh_known_hosts` are replaced by `ssh_mount`, and tangsible refuses to start while a config file still has either.
+- Execution environments now mount `~/.ssh` read-write by default, private keys included, like ansible-navigator does.
+
 ### Added
 
 - Execution environments now work on macOS with Apple's container for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` commands except `ee push`.
@@ -9,6 +14,7 @@
 
 ### Fixed
 
+- A task that adds a host key to `~/.ssh/known_hosts` now works in an execution environment.
 - With rootless docker, SSH now connects to the hosts as your user instead of root.
 - Closing the terminal during `tangsible debug` in an execution environment no longer leaves temporary files behind.
 

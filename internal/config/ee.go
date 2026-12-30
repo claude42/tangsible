@@ -23,10 +23,13 @@ type EESettings struct {
 	// the controller then needs no password, but the default ssh user is root.
 	RunAsRoot bool
 	SSHAgent  bool
-	SSHDir    bool
-	// SSHKnownHosts mounts just ~/.ssh/known_hosts (public host keys) so
-	// host-key checking works without exposing private keys.
-	SSHKnownHosts bool
+	// SSHMount is what of the host's SSH files the container sees, one of
+	// SSHMounts: "off" (nothing), "known_hosts" (the public host key files,
+	// read-only), "dir" (~/.ssh read-only, private keys included) or
+	// "dir_writable" (~/.ssh read-write: a task that edits known_hosts
+	// replaces the file by a rename, which needs the directory). Every value
+	// but "off" also mounts /etc/ssh/ssh_known_hosts read-only.
+	SSHMount string
 	// MacContainerWaitForIPv6 makes a container of Apple's container wait
 	// for its IPv6 address before ansible starts (ee.Config.WaitForIPv6);
 	// ignored, with a warning, by the other engines.
@@ -85,8 +88,7 @@ func mergeEE(merged *SettingsConfig, tiers ...SettingsConfig) {
 		m.ReadOnly = firstNonNil(m.ReadOnly, e.ReadOnly)
 		m.RunAsRoot = firstNonNil(m.RunAsRoot, e.RunAsRoot)
 		m.SSHAgent = firstNonNil(m.SSHAgent, e.SSHAgent)
-		m.SSHDir = firstNonNil(m.SSHDir, e.SSHDir)
-		m.SSHKnownHosts = firstNonNil(m.SSHKnownHosts, e.SSHKnownHosts)
+		m.SSHMount = firstNonEmpty(m.SSHMount, e.SSHMount)
 		m.MacContainerWaitForIPv6 = firstNonNil(m.MacContainerWaitForIPv6, e.MacContainerWaitForIPv6)
 		if len(m.ExtraMounts) == 0 {
 			m.ExtraMounts = e.ExtraMounts
@@ -120,8 +122,10 @@ func mergeEE(merged *SettingsConfig, tiers ...SettingsConfig) {
 
 // EEFromSettings reads cfg's [execution_environment] with defaults
 // applied: podman (or DefaultEngine), auto SELinux, project mounted read-write, ssh agent
-// forwarded (but not ~/.ssh: that would expose private keys to the image). An invalid engine or selinux value falls back to its
-// default (settingswarn.go reports it).
+// forwarded and ~/.ssh mounted read-write (SSHMountDirWritable: the image can read and
+// change the private keys). An invalid engine or selinux value falls back to its
+// default (settingswarn.go reports it); an invalid ssh_mount stops the start
+// (sshmount.go).
 func EEFromSettings(cfg SettingsConfig) EESettings {
 	e := cfg.ExecutionEnvironment
 	s := EESettings{
@@ -132,8 +136,7 @@ func EEFromSettings(cfg SettingsConfig) EESettings {
 		ReadOnly:                e.ReadOnly != nil && *e.ReadOnly,
 		RunAsRoot:               e.RunAsRoot != nil && *e.RunAsRoot,
 		SSHAgent:                e.SSHAgent == nil || *e.SSHAgent,
-		SSHDir:                  e.SSHDir != nil && *e.SSHDir,
-		SSHKnownHosts:           e.SSHKnownHosts == nil || *e.SSHKnownHosts,
+		SSHMount:                SSHMountDirWritable,
 		MacContainerWaitForIPv6: e.MacContainerWaitForIPv6 != nil && *e.MacContainerWaitForIPv6,
 		ExtraMounts:             e.ExtraMounts,
 		ContainerOptions:        e.ContainerOptions,
@@ -147,6 +150,9 @@ func EEFromSettings(cfg SettingsConfig) EESettings {
 	}
 	if eng := strings.ToLower(e.Engine); containsString(eeEngines, eng) {
 		s.Engine = eng
+	}
+	if m := strings.ToLower(strings.TrimSpace(e.SSHMount)); containsString(SSHMounts, m) {
+		s.SSHMount = m
 	}
 	if containsString(eeSELinuxModes, e.SELinux) && e.SELinux != "auto" {
 		s.SELinux = e.SELinux

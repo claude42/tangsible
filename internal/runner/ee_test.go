@@ -108,8 +108,8 @@ func TestBaseEEInputsSystemKnownHosts(t *testing.T) {
 	dir := t.TempDir()
 	systemKnownHostsPath = filepath.Join(dir, "ssh_known_hosts")
 
-	on := &config.EESettings{Image: "img", Engine: "podman", SSHKnownHosts: true}
-	off := &config.EESettings{Image: "img", Engine: "podman", SSHKnownHosts: false}
+	on := &config.EESettings{Image: "img", Engine: "podman", SSHMount: "known_hosts"}
+	off := &config.EESettings{Image: "img", Engine: "podman", SSHMount: "off"}
 
 	in, err := baseEEInputs(on)
 	if err != nil || in.SSHSystemKnownHosts != "" {
@@ -123,6 +123,11 @@ func TestBaseEEInputsSystemKnownHosts(t *testing.T) {
 	}
 	if in, _ = baseEEInputs(off); in.SSHSystemKnownHosts != "" {
 		t.Errorf("ssh_known_hosts off must not mount it: %q", in.SSHSystemKnownHosts)
+	}
+	for _, m := range []string{"known_hosts", "dir", "dir_writable"} {
+		if in, _ = baseEEInputs(&config.EESettings{Image: "img", Engine: "podman", SSHMount: m}); in.SSHSystemKnownHosts != systemKnownHostsPath {
+			t.Errorf("ssh_mount %q must mount the system file: %q", m, in.SSHSystemKnownHosts)
+		}
 	}
 	// A directory of that name is not the file ssh reads.
 	systemKnownHostsPath = dir
@@ -387,6 +392,49 @@ func TestPullCommand(t *testing.T) {
 	} {
 		if got := pullCommand(engine); !reflect.DeepEqual(got, want) {
 			t.Errorf("pullCommand(%s) = %q, want %q", engine, got, want)
+		}
+	}
+}
+
+// ssh_mount decides what of the host's SSH files is mounted; the default is
+// the whole ~/.ssh, read-write. A missing file or directory is not mounted.
+func TestBaseEEInputsSSHMount(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, ".ssh")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	kh := filepath.Join(dir, "known_hosts")
+	if err := os.WriteFile(kh, []byte("h ssh-ed25519 AAAA\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		mode      string
+		dir, file string
+		rw        bool
+	}{
+		{"", dir, "", true},
+		{"off", "", "", false},
+		{"known_hosts", "", kh, false},
+		{"dir", dir, "", false},
+		{"dir_writable", dir, "", true},
+	} {
+		in, err := baseEEInputs(&config.EESettings{Image: "img", Engine: "podman", SSHMount: c.mode})
+		if err != nil {
+			t.Fatalf("%q: %v", c.mode, err)
+		}
+		if in.SSHDir != c.dir || in.SSHKnownHosts != c.file || in.SSHDirWritable != c.rw {
+			t.Errorf("%q: dir %q file %q writable %v", c.mode, in.SSHDir, in.SSHKnownHosts, in.SSHDirWritable)
+		}
+	}
+	// No ~/.ssh at all: nothing to mount, in any mode.
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range config.SSHMounts {
+		if in, _ := baseEEInputs(&config.EESettings{Image: "img", Engine: "podman", SSHMount: m}); in.SSHDir != "" || in.SSHKnownHosts != "" {
+			t.Errorf("%q with no ~/.ssh: dir %q file %q", m, in.SSHDir, in.SSHKnownHosts)
 		}
 	}
 }

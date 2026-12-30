@@ -179,16 +179,19 @@ type SettingsConfig struct {
 	// (design-docs/ExecutionEnvironments.md); see EESettings for the
 	// defaults each key gets.
 	ExecutionEnvironment struct {
-		Image         string `toml:"image"`
-		BaseImage     string `toml:"base_image"`
-		Engine        string `toml:"engine"`
-		Network       string `toml:"network"`
-		SELinux       string `toml:"selinux"`
-		ReadOnly      *bool  `toml:"read_only"`
-		RunAsRoot     *bool  `toml:"run_as_root"`
-		SSHAgent      *bool  `toml:"ssh_agent"`
-		SSHDir        *bool  `toml:"ssh_dir"`
-		SSHKnownHosts *bool  `toml:"ssh_known_hosts"`
+		Image     string `toml:"image"`
+		BaseImage string `toml:"base_image"`
+		Engine    string `toml:"engine"`
+		Network   string `toml:"network"`
+		SELinux   string `toml:"selinux"`
+		ReadOnly  *bool  `toml:"read_only"`
+		RunAsRoot *bool  `toml:"run_as_root"`
+		SSHAgent  *bool  `toml:"ssh_agent"`
+		// SSHMount: see EESettings. The two removed keys are read only to
+		// tell the user what replaces them (sshmount.go).
+		SSHMount      string `toml:"ssh_mount"`
+		LegacySSHDir  *bool  `toml:"ssh_dir"`
+		LegacySSHHost *bool  `toml:"ssh_known_hosts"`
 		// MacContainerWaitForIPv6: see EESettings.
 		MacContainerWaitForIPv6 *bool             `toml:"mac_container_wait_for_ipv6"`
 		ExtraMounts             []string          `toml:"extra_mounts"`
@@ -591,6 +594,7 @@ func ReadSettingsConfig(path string) SettingsConfig {
 		return SettingsConfig{}
 	}
 	addPendingWarnings(settingsWarnings(path, v, md.Undecoded()))
+	addStartupErrors(sshMountErrors(path, v))
 	return v
 }
 

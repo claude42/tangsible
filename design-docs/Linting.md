@@ -306,7 +306,7 @@ community images have no ansible-lint: the user builds one
   `[lint] image` in place of `image`, so `engine`, `network`, `selinux`,
   `run_as_root`, `pull_policy`, `pull_arguments`, `extra_mounts`, `pass_env`,
   `set_env` and `container_options` work as there. Not applied: `ssh_agent`,
-  `ssh_known_hosts` and `ssh_dir` (lint never connects to a host, so the
+  `ssh_mount` (always `"off"`: lint never connects to a host, so the
   container gets no agent or keys) and `read_only` (the copy is written by the
   fix run).
 * With Apple's container (`engine = "container"`, macOS) the same:

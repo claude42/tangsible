@@ -552,21 +552,27 @@ func baseEEInputs(s *config.EESettings) (ee.Inputs, error) {
 			}
 		}
 	}
-	if s.SSHDir {
-		if home, err := os.UserHomeDir(); err == nil {
-			d := filepath.Join(home, ".ssh")
-			if fi, err := os.Stat(d); err == nil && fi.IsDir() {
-				in.SSHDir = d
-			}
-		}
+	// ssh_mount (config.SSHMounts): "off" mounts nothing; every other value
+	// also mounts the system-wide host keys, which ssh reads next to the
+	// user's own.
+	mode := s.SSHMount
+	if mode == "" {
+		mode = config.SSHMountDirWritable
 	}
-	if s.SSHKnownHosts {
+	if mode != config.SSHMountOff {
 		if fi, err := os.Stat(systemKnownHostsPath); err == nil && fi.Mode().IsRegular() {
 			in.SSHSystemKnownHosts = systemKnownHostsPath
 		}
 	}
-	if s.SSHKnownHosts && in.SSHDir == "" {
-		if home, err := os.UserHomeDir(); err == nil {
+	if home, err := os.UserHomeDir(); err == nil {
+		switch mode {
+		case config.SSHMountDir, config.SSHMountDirWritable:
+			d := filepath.Join(home, ".ssh")
+			if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+				in.SSHDir = d
+				in.SSHDirWritable = mode == config.SSHMountDirWritable
+			}
+		case config.SSHMountKnownHosts:
 			f := filepath.Join(home, ".ssh", "known_hosts")
 			if fi, err := os.Stat(f); err == nil && fi.Mode().IsRegular() {
 				in.SSHKnownHosts = f

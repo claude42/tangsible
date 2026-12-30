@@ -1458,3 +1458,20 @@ func TestNoUserFailure(t *testing.T) {
 		t.Error("NoUserFailure")
 	}
 }
+
+func TestSSHDirWritableMount(t *testing.T) {
+	in := base()
+	in.SSHDir = "/home/u/.ssh"
+	p := build(t, in)
+	if !hasPair(p.Argv, "-v", "/home/u/.ssh:/runner/home/.ssh:ro") {
+		t.Errorf("default must stay read-only: %q", p.Argv)
+	}
+	in.SSHDirWritable = true
+	p = build(t, in)
+	if !hasPair(p.Argv, "-v", "/home/u/.ssh:/runner/home/.ssh") {
+		t.Errorf("writable mount missing: %q", p.Argv)
+	}
+	if hasPair(p.Argv, "-v", "/home/u/.ssh:/runner/home/.ssh:ro") {
+		t.Errorf("writable mount must not also be read-only: %q", p.Argv)
+	}
+}

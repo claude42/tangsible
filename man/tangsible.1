@@ -247,14 +247,9 @@ Run the container as root, so \fBbecome\fR on the controller needs no sudo passw
 Forward \fB$SSH_AUTH_SOCK\fR (default true).\&
 .PP
 .RE
-\fBssh_known_hosts\fR
+\fBssh_mount\fR
 .RS 4
-Mount \fB~/.\&ssh/known_hosts\fR and \fB/etc/ssh/ssh_known_hosts\fR read-only (default true).\&
-.PP
-.RE
-\fBssh_dir\fR
-.RS 4
-Mount all of \fB~/.\&ssh\fR read-only (default false: it exposes private keys to the image).\&
+What the container sees of your SSH files: \fB"dir_writable"\fR (default) mounts \fB~/.\&ssh\fR read-write, \fB"dir"\fR read-only, \fB"known_hosts"\fR only \fB~/.\&ssh/known_hosts\fR read-only, \fB"off"\fR nothing.\& Every value but \fB"off"\fR also mounts \fB/etc/ssh/ssh_known_hosts\fR read-only.\& The directory modes expose your private keys to the image; a task that adds to \fBknown_hosts\fR needs \fB"dir_writable"\fR.\&
 .PP
 .RE
 \fBpass_env\fR

@@ -224,6 +224,15 @@ func Main(build BuildInfo) {
 	// ...) applies immediately, so a late reply can never be read as part
 	// of the password.
 	startupSettings := config.MergedSettingsConfig()
+	// A config file with a removed key or an invalid ssh_mount value stops
+	// the start (config/sshmount.go): ignoring it would mount more of ~/.ssh
+	// than the user asked for.
+	if errs := config.StartupErrors(); len(errs) > 0 {
+		for _, e := range errs {
+			fmt.Fprintln(os.Stderr, e)
+		}
+		os.Exit(2)
+	}
 	var bgQuery *termbg.Query
 	if config.ColorSchemeAuto(startupSettings) && v != config.VerbVault && v != config.VerbEE && v != config.VerbRequirements {
 		bgQuery = termbg.Start()
