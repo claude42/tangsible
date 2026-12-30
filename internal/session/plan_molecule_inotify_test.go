@@ -101,3 +101,27 @@ func TestDockerScenario(t *testing.T) {
 		}
 	}
 }
+
+// A test with no molecule or no ansible-playbook on PATH stops before the
+// plan looks at anything else, so the inotify question is never asked.
+func TestPlanMoleculeStopsFirstWithoutTheTools(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	_, serr := planMolecule(nil, nil)
+	if serr == nil || serr.code != 1 || serr.msg != "molecule not found: tangsible requires molecule to be installed and on your PATH" {
+		t.Errorf("no molecule: %+v", serr)
+	}
+	// molecule alone is not enough: every stage runs an ansible-playbook.
+	if err := os.WriteFile(filepath.Join(bin, "molecule"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if msg := missingMoleculeTool(); msg != "ansible-playbook not found: tangsible requires ansible-playbook to be installed and on your PATH" {
+		t.Errorf("no ansible-playbook: %q", msg)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "ansible-playbook"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if msg := missingMoleculeTool(); msg != "" {
+		t.Errorf("both present: %q", msg)
+	}
+}

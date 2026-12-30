@@ -19,11 +19,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -41,6 +43,11 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 	if a.Step != "" && !molecule.IsStep(a.Step) {
 		return sessionPlan{}, startFailure(2, "%s\nunknown step %q (one of: %s)", config.UsageLine(config.VerbTest), a.Step, strings.Join(molecule.Steps, ", "))
+	}
+	// Before anything that asks or warns: a run that cannot start at all
+	// must not first ask whether to start anyway.
+	if msg := missingMoleculeTool(); msg != "" {
+		return sessionPlan{}, startFailure(1, "%s", msg)
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -178,6 +185,23 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 	plan.pending = pending
 	return plan, nil
+}
+
+// missingMoleculeTool is the message for the first of the programs a test
+// runs on the host (molecule, and the ansible-playbook it starts for every
+// stage) that is not on PATH, "" if both are. runner.SpawnMolecule finds
+// the same two later; asking first keeps the inotify question from coming
+// before an error that makes it pointless.
+func missingMoleculeTool() string {
+	for _, tool := range []string{"molecule", "ansible-playbook"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			if msg := execerr.NotFoundMessage(tool, err); msg != "" {
+				return msg
+			}
+			return err.Error()
+		}
+	}
+	return ""
 }
 
 func contains(list []string, s string) bool {
