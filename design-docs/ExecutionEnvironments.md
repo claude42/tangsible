@@ -1233,6 +1233,7 @@ Each container is a lightweight VM of its own. Measured:
 | `--ssh` (agent) | only root can use the forwarded socket (`/var/host-services/ssh-auth.sock`; `--uid 501`: "Permission denied") |
 | `--network host` | "network host not found" |
 | `-e NAME`, `--dns-search`, `--tmpfs`, `--name`, `container kill` | as with podman |
+| the container's `resolv.conf` | only its own `nameserver 192.168.64.1`: **no search domain** of the host's, so a short host name (`shunya`) does not resolve; `--dns-search aw.net` adds `search aw.net` and it does |
 | amd64-only images (all `community-ee-base`/`-minimal` tags are) | need Rosetta (`softwareupdate --install-rosetta`; without it: VZErrorDomain "Rosetta is not installed") |
 
 What `ee.Build` does differently for it:
@@ -1314,6 +1315,14 @@ unchanged (checked with an image `container build` made on
 `community-ansible-dev-tools`). Local tags: `container image ls --format
 json`. The probe and the Playbook tab are `NewToolCommand` runs and needed
 nothing.
+
+**Search domains:** the host's are passed as `--dns-search`, all of them
+(`ee.HostSearch`: the last `search` line, else the `domain` line), not just
+the `domain` line podman drops (`hostDNSSearch` picks by engine). macOS's
+`/etc/resolv.conf` is generated and carries the search domains `scutil --dns`
+shows. Found with an inventory naming `shunya`: "Could not resolve
+hostname shunya" in the container; with the change the run reached the
+host (it then failed at authentication, as plain `ssh shunya` did there).
 
 **Not yet:** the other `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
 `ee build`/`verify` could use `ansible-builder create` plus `container build`.

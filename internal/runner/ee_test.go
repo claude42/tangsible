@@ -81,20 +81,24 @@ func TestHostDNSSearch(t *testing.T) {
 	defer func() { resolvConfPath = old }()
 
 	resolvConfPath = filepath.Join(t.TempDir(), "resolv.conf")
-	if got := hostDNSSearch(); got != nil {
+	if got := hostDNSSearch(ee.EnginePodman); got != nil {
 		t.Errorf("missing file: %q, want nil", got)
 	}
-	if err := os.WriteFile(resolvConfPath, []byte("domain aw.net\nnameserver 127.0.0.1\n"), 0o644); err != nil {
+	if err := os.WriteFile(resolvConfPath, []byte("domain example.com\nnameserver 127.0.0.1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := hostDNSSearch(); !reflect.DeepEqual(got, []string{"aw.net"}) {
-		t.Errorf("domain file: %q, want [aw.net]", got)
+	if got := hostDNSSearch(ee.EnginePodman); !reflect.DeepEqual(got, []string{"example.com"}) {
+		t.Errorf("domain file: %q, want [example.com]", got)
 	}
-	if err := os.WriteFile(resolvConfPath, []byte("search aw.net\nnameserver 127.0.0.1\n"), 0o644); err != nil {
+	if err := os.WriteFile(resolvConfPath, []byte("search example.com\nnameserver 127.0.0.1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := hostDNSSearch(); got != nil {
+	if got := hostDNSSearch(ee.EnginePodman); got != nil {
 		t.Errorf("search file: %q, want nil (the engine copies a search line)", got)
+	}
+	// Apple's container copies no search domain at all.
+	if got := hostDNSSearch(ee.EngineContainer); !reflect.DeepEqual(got, []string{"example.com"}) {
+		t.Errorf("search file, Apple's container: %q, want [example.com]", got)
 	}
 }
 

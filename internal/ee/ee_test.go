@@ -604,23 +604,45 @@ func TestSSHAgentSkippedUnderRelabelModes(t *testing.T) {
 	}
 }
 
+func TestHostSearch(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"search (macOS)", "search example.com\nnameserver 192.168.1.1\n", []string{"example.com"}},
+		{"several search domains", "search example.com corp.example\n", []string{"example.com", "corp.example"}},
+		{"the last search line counts", "search old.example\nsearch example.com\n", []string{"example.com"}},
+		{"search wins over domain", "domain other.example\nsearch example.com\n", []string{"example.com"}},
+		{"domain only", "domain example.com\n", []string{"example.com"}},
+		{"flag-shaped values are dropped", "search --privileged example.com\n", []string{"example.com"}},
+		{"comments", "# search nope.example\n", nil},
+		{"empty file", "", nil},
+	}
+	for _, c := range cases {
+		if got := HostSearch(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: HostSearch(%q) = %q, want %q", c.name, c.in, got, c.want)
+		}
+	}
+}
+
 func TestDomainOnlySearch(t *testing.T) {
 	cases := []struct {
 		name string
 		in   string
 		want []string
 	}{
-		{"domain only (the dropped case)", "domain aw.net\nnameserver 127.0.0.1\n", []string{"aw.net"}},
-		{"search is left to the engine", "search aw.net corp.example\nnameserver 10.0.0.1\n", nil},
-		{"search wins when both exist", "domain aw.net\nsearch other.example\n", nil},
-		{"search wins even when it comes first", "search other.example\ndomain aw.net\n", nil},
+		{"domain only (the dropped case)", "domain example.com\nnameserver 127.0.0.1\n", []string{"example.com"}},
+		{"search is left to the engine", "search example.com corp.example\nnameserver 10.0.0.1\n", nil},
+		{"search wins when both exist", "domain example.com\nsearch other.example\n", nil},
+		{"search wins even when it comes first", "search other.example\ndomain example.com\n", nil},
 		{"neither directive", "nameserver 127.0.0.53\noptions edns0\n", nil},
-		{"the last domain counts", "domain first.example\ndomain aw.net\n", []string{"aw.net"}},
-		{"comments and blank lines", "# domain nope.example\n; domain nope2.example\n\n  domain  aw.net  \n", []string{"aw.net"}},
-		{"tabs", "domain\taw.net\n", []string{"aw.net"}},
+		{"the last domain counts", "domain first.example\ndomain example.com\n", []string{"example.com"}},
+		{"comments and blank lines", "# domain nope.example\n; domain nope2.example\n\n  domain  example.com  \n", []string{"example.com"}},
+		{"tabs", "domain\texample.com\n", []string{"example.com"}},
 		{"domain without a value", "domain\nnameserver 1.1.1.1\n", nil},
 		{"a flag-shaped value is ignored", "domain --privileged\n", nil},
-		{"a value with a space-separated extra is cut to the first word", "domain aw.net extra\n", []string{"aw.net"}},
+		{"a value with a space-separated extra is cut to the first word", "domain example.com extra\n", []string{"example.com"}},
 		{"empty file", "", nil},
 	}
 	for _, c := range cases {
@@ -635,9 +657,9 @@ func TestDNSSearchFlags(t *testing.T) {
 	if joined := strings.Join(build(t, in).Argv, " "); strings.Contains(joined, "--dns-search") {
 		t.Errorf("no search domain given, yet: %q", joined)
 	}
-	in.DNSSearch = []string{"aw.net", "corp.example"}
+	in.DNSSearch = []string{"example.com", "corp.example"}
 	argv := build(t, in).Argv
-	for _, want := range []string{"--dns-search=aw.net", "--dns-search=corp.example"} {
+	for _, want := range []string{"--dns-search=example.com", "--dns-search=corp.example"} {
 		found := false
 		for _, a := range argv {
 			if a == want {
@@ -650,7 +672,7 @@ func TestDNSSearchFlags(t *testing.T) {
 	}
 	// With the host network as well: the engine drops "domain" there too.
 	in.Network = "host"
-	if !strings.Contains(strings.Join(build(t, in).Argv, " "), "--network=host --dns-search=aw.net") {
+	if !strings.Contains(strings.Join(build(t, in).Argv, " "), "--network=host --dns-search=example.com") {
 		t.Errorf("host network: %q", build(t, in).Argv)
 	}
 }

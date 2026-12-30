@@ -52,13 +52,17 @@ var systemKnownHostsPath = "/etc/ssh/ssh_known_hosts"
 // test can point it elsewhere).
 var resolvConfPath = "/etc/resolv.conf"
 
-// hostDNSSearch is the host's "domain" search domain that the engine would
-// drop from the container's resolv.conf (ee.DomainOnlySearch); nil when the
-// file can't be read or has nothing to add.
-func hostDNSSearch() []string {
+// hostDNSSearch is what the engine would leave out of the container's
+// resolv.conf: podman and docker drop only a "domain" line
+// (ee.DomainOnlySearch), Apple's container every search domain
+// (ee.HostSearch); nil when the file can't be read or has nothing to add.
+func hostDNSSearch(engine string) []string {
 	b, err := os.ReadFile(resolvConfPath)
 	if err != nil {
 		return nil
+	}
+	if engine == ee.EngineContainer {
+		return ee.HostSearch(string(b))
 	}
 	return ee.DomainOnlySearch(string(b))
 }
@@ -524,7 +528,7 @@ func baseEEInputs(s *config.EESettings) (ee.Inputs, error) {
 		},
 		Cwd:       cwd,
 		HostEnv:   os.Environ(),
-		DNSSearch: hostDNSSearch(),
+		DNSSearch: hostDNSSearch(s.Engine),
 		PassEnv:   s.PassEnv,
 		SetEnv:    s.SetEnv,
 	}

@@ -732,6 +732,42 @@ func DomainOnlySearch(resolvConf string) []string {
 	return []string{domain}
 }
 
+// HostSearch is every search domain of a resolv.conf: the last "search"
+// line's domains, else the last "domain" line's. Apple's container copies
+// none of them into the container (it writes only its own nameserver), so
+// for that engine tangsible passes them all as --dns-search. Values that do
+// not look like a hostname are dropped, since they go onto a command line.
+func HostSearch(resolvConf string) []string {
+	var search []string
+	domain := ""
+	for _, line := range strings.Split(resolvConf, "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 || strings.HasPrefix(f[0], "#") || strings.HasPrefix(f[0], ";") {
+			continue
+		}
+		switch f[0] {
+		case "search":
+			search = search[:0]
+			for _, d := range f[1:] {
+				if domainRe.MatchString(d) {
+					search = append(search, d)
+				}
+			}
+		case "domain":
+			if len(f) >= 2 {
+				domain = f[1]
+			}
+		}
+	}
+	if len(search) > 0 {
+		return search
+	}
+	if domain == "" || !domainRe.MatchString(domain) {
+		return nil
+	}
+	return []string{domain}
+}
+
 // SELinuxEnforcing reports whether the host's SELinux is in enforcing mode,
 // reading enforcePath (normally /sys/fs/selinux/enforce).
 func SELinuxEnforcing(enforcePath string) bool {

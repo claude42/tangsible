@@ -179,7 +179,8 @@ the container's `resolv.conf` from the host's but drops a `domain` line (it
 copies `search`), so short host names would stop resolving. When the host's
 file has a `domain` line and no `search` line, tangsible passes that domain
 as `--dns-search` (both with the default network and with `network =
-"host"`); nothing to configure.
+"host"`). Apple's `container` copies none of the host's search domains, so
+with it tangsible passes all of them. Nothing to configure.
 
 **Credentials that live in a file.** A variable like `KUBECONFIG`,
 `AWS_SHARED_CREDENTIALS_FILE` or `GOOGLE_APPLICATION_CREDENTIALS` holds a host
