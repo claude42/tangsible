@@ -24,6 +24,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/eetest"
 )
 
 // The [general] capture_variables key (on by default) (design-docs/
@@ -133,6 +135,7 @@ func TestE2E_Run_CaptureVariablesOnTheHost(t *testing.T) {
 }
 
 func TestE2E_Run_CaptureVariablesInAnEE(t *testing.T) {
+	eetest.SkipAppleContainer(t, "capture_variables")
 	image := requireEE(t)
 	if !eeImageHasOrigins(t, image) {
 		t.Skip("the image's ansible-core is older than 2.19")
@@ -171,6 +174,7 @@ func TestE2E_Run_CaptureVariablesForARoleTask(t *testing.T) {
 
 // An image whose ansible-core cannot show variables safely runs plainly.
 func TestE2E_Run_CaptureVariablesFallsBackOnAnOldImage(t *testing.T) {
+	eetest.SkipAppleContainer(t, "capture_variables")
 	image := requireEE(t)
 	if eeImageHasOrigins(t, image) {
 		t.Skip("the image's ansible-core is 2.19 or newer")

@@ -4,7 +4,8 @@
 
 **Implemented** for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` verbs
 (and reruns started from `revisit`) with podman, or docker (see the
-sections at the end), on Linux. Not supported: macOS, and the
+sections at the end), on Linux; on macOS `run`, `rerun` and `role` with
+Apple's container ("Apple container", last section). Not supported: the
 standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
 (including what live testing changed), and, last, the original
@@ -1205,3 +1206,70 @@ Checked live against a rootful daemon: user name, uid, gid and `~name` right,
 the file the container wrote owned by the host user, no `~name` directory in
 the project, `run_as_root` refused; the engine-neutral e2e tests (EE, capture,
 lint in an image) pass on it.
+
+## Apple container (2026-12-30)
+
+`engine = "container"`: Apple's `container` CLI (Homebrew `container`; Apple
+silicon, macOS 26+; `container system start` once, it installs a kernel). The
+default on macOS when it is on `PATH` (`runner.HostDefaultEngine`, set by
+`session.Main` through `config.SetDefaultEngine`); podman stays the default
+everywhere else. Spike with container 1.8.0 on macOS 26.7.5.
+
+Each container is a lightweight VM of its own. Measured:
+
+| | |
+|---|---|
+| bind mounts at the host path | work, also single files, `:ro` |
+| owner of files the container writes into a mount | the host user, whatever the container's uid |
+| FIFO in a mount | **does not connect** the two kernels: the writer blocks |
+| unix socket in a mount, listened on by the host | `connect`: "Operation not supported" |
+| `--publish-socket host:ctr` (container listens) | works, no delay; a host `connect` before the container listens hangs silently; host path limited by `sun_path` |
+| regular file appended in the container, read on the host | about 0.45 s late (guest write cache); **immediate with `fsync`** |
+| regular file appended on the host, read in the container | 0.6 to 1.1 s late, also with `fsync` (guest attribute cache) |
+| SIGINT to the `container run -i` client | reaches the process; its exit status comes back |
+| start of a container | about 0.5 s |
+| `--ssh` (agent) | only root can use the forwarded socket (`/var/host-services/ssh-auth.sock`; `--uid 501`: "Permission denied") |
+| `--network host` | "network host not found" |
+| `-e NAME`, `--dns-search`, `--tmpfs`, `--name`, `container kill` | as with podman |
+| amd64-only images (all `community-ee-base`/`-minimal` tags are) | need Rosetta (`softwareupdate --install-rosetta`; without it: VZErrorDomain "Rosetta is not installed") |
+
+What `ee.Build` does differently for it:
+
+- `--user=root` (`RunsAsRoot`): the agent needs it, and file ownership is no
+  reason against it. `USER`/`LOGNAME` and `passwdShell` name the host user, as
+  for rootless docker.
+- **The ssh user.** ansible passes no user unless `remote_user`/`ansible_user`
+  names one ("ESTABLISH SSH CONNECTION FOR USER: None"), and ssh then takes
+  getpwuid's name, `root` - `USER` does not count (`ssh -G` says `user root`).
+  `passwdShell` therefore also appends `Host *` / `User <name>` to
+  `/etc/ssh/ssh_config`: read after a mounted `~/.ssh/config`, whose entries
+  win, and below ansible's `-o User=`. This fixed rootless docker too, which
+  connected as root.
+- `--ssh` instead of mounting `SSH_AUTH_SOCK` (it sets `SSH_AUTH_SOCK` itself).
+- `--rosetta` when the image has no variant for the Mac's architecture
+  (`ee.NeedsRosetta` on `container image inspect`, once per image,
+  `runner.imageNeedsRosetta`).
+- `--progress none`: its progress lines would land in the `o` view (the
+  image was pulled before, with progress).
+- `selinux` and the `z`/`Z` mount options are ignored with a warning (a
+  project's config may be shared with Linux hosts); `network = "host"`, the
+  `O` (overlay) option and the debug launcher are refused.
+
+**Events:** a regular file `events` in the scratch directory instead of the
+FIFO (`runner.newEventFile`); the callback plugin `fsync`s after every event
+when its sink is a regular file, and `runner.fileTail` polls it every 25 ms
+until the engine's stderr ends (`eeRun.finish`), then reads to the end.
+
+**Not yet:** the capturing run (`captureUnavailable` says why, silently unless
+`capture_variables` is set): it stops on every task and host and waits for a
+command, which would travel host to container through a file, a second late.
+The way back is `--publish-socket` with a handshake (the plugin side listens;
+tangsible reconnects when no greeting arrives), which `debug` needs as well.
+`debug`, `lint --ee` and the `ee` verbs refuse the engine
+(`ee.NotWithAppleContainer`); `ee build`/`verify` could use `ansible-builder
+create` plus `container build`.
+
+Checked live: `testdata/outcomes.yml` and `multihost.yml` in the TUI with
+`community-ee-base` (Rosetta) - tree, recap, `o` view with host paths; the ssh
+user and the agent from inside a run; Ctrl-C (container gone, same exit as on
+the host).

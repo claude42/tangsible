@@ -130,6 +130,7 @@ func startInspectSessionEnv(t *testing.T, args, env string) *tmuxSession {
 }
 
 func TestE2E_EEInspect_ShowsTheTabsAndComparesWithTheBase(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee inspect")
 	s := startInspectSession(t, "--base base:1 img:1")
 	general := s.waitFor("Fit for tangsible", 15*time.Second)
 	for _, want := range []string{"My EE", "Fedora Test 44", "1000", "Base image", "base:1"} {
@@ -150,6 +151,7 @@ func TestE2E_EEInspect_ShowsTheTabsAndComparesWithTheBase(t *testing.T) {
 }
 
 func TestE2E_EEInspect_PullsAMissingBaseNamedByBase(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee inspect")
 	s := startInspectSessionEnv(t, "--base base:1 img:1", "FAKE_BASE_MISSING=1")
 	general := s.waitFor("Fit for tangsible", 15*time.Second)
 	if !strings.Contains(general, "base:1") {
@@ -164,6 +166,7 @@ func TestE2E_EEInspect_PullsAMissingBaseNamedByBase(t *testing.T) {
 }
 
 func TestE2E_EEInspect_NoBaseIsSaidAndMissingImageStopsEarly(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee inspect")
 	s := startInspectSession(t, "img:1")
 	general := s.waitFor("No base image to compare with", 15*time.Second)
 	if !strings.Contains(general, "--base") {
@@ -182,6 +185,7 @@ func TestE2E_EEInspect_NoBaseIsSaidAndMissingImageStopsEarly(t *testing.T) {
 }
 
 func TestE2E_EEInspect_PlaybookTabRunsTheVerifyChecksInTheImage(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee inspect")
 	s := startInspectSession(t, "--base base:1 img:1 site.yml")
 	s.waitFor("Fit for tangsible", 15*time.Second)
 	s.send("Tab", "Tab", "Tab", "Tab")
@@ -195,6 +199,7 @@ func TestE2E_EEInspect_PlaybookTabRunsTheVerifyChecksInTheImage(t *testing.T) {
 }
 
 func TestE2E_EEInspect_PlaybookTabShowsASyntaxError(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee inspect")
 	s := startInspectSessionEnv(t, "site.yml img:1", "FAKE_SYNTAX_FAIL=1")
 	s.waitFor("Fit for tangsible", 15*time.Second)
 	s.send("Tab", "Tab", "Tab", "Tab")
@@ -206,6 +211,7 @@ func TestE2E_EEInspect_PlaybookTabShowsASyntaxError(t *testing.T) {
 }
 
 func TestE2E_EEInspect_MissingPlaybookStopsBeforeTheScreen(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee inspect")
 	s := startInspectSession(t, "img:1 nope.yml")
 	if out := s.waitFor("exit=1", 15*time.Second); !strings.Contains(out, "nope.yml") {
 		t.Errorf("output:\n%s", out)
@@ -214,6 +220,7 @@ func TestE2E_EEInspect_MissingPlaybookStopsBeforeTheScreen(t *testing.T) {
 
 // The project holds a site.yml: the normal lookup finds it, --no-playbook turns it off.
 func TestE2E_EEInspect_PlaybookIsLookedUpUnlessTurnedOff(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee inspect")
 	s := startInspectSession(t, "img:1")
 	s.waitFor("Fit for tangsible", 15*time.Second)
 	s.send("Tab", "Tab", "Tab", "Tab")
@@ -233,6 +240,7 @@ func TestE2E_EEInspect_PlaybookIsLookedUpUnlessTurnedOff(t *testing.T) {
 // of TANGSIBLE_EE_IMAGE: the General tab and the Playbook tab, whose checks run
 // in a container of the image.
 func TestE2E_EEInspect_RealImage(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee inspect")
 	image := requireEE(t)
 	bin := buildE2EBinary(t)
 	dir := eeProject(t, "outcomes.yml", "site.yml")
@@ -257,6 +265,7 @@ func TestE2E_EEInspect_RealImage(t *testing.T) {
 
 // An image that is nowhere: the pull policy says so before any screen opens.
 func TestE2E_EEInspect_MissingImageStopsWithAHint(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee inspect")
 	requireEE(t)
 	bin := buildE2EBinary(t)
 	s := startTmuxSession(t)

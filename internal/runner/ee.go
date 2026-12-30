@@ -119,6 +119,9 @@ func wasRefreshed(image string) bool {
 // for an absent image ("No such image") and for a daemon it cannot reach, so
 // here the message tells them apart.
 func imagePresent(engine, image string) (bool, error) {
+	if engine == ee.EngineContainer {
+		return appleImagePresent(image)
+	}
 	cmd := exec.Command(engine, "image", "exists", image)
 	docker := engine == ee.EngineDocker
 	if docker {
@@ -168,6 +171,9 @@ func DockerRootful() bool { return dockerRootfulV.Load() }
 // (real root would own what the run writes into the project). podman needs
 // no check.
 func CheckEngine(engine string, runAsRoot bool) error {
+	if engine == ee.EngineContainer {
+		return checkAppleContainer()
+	}
 	if engine != ee.EngineDocker {
 		return nil
 	}
@@ -279,20 +285,28 @@ func EnsureImage(w io.Writer) error {
 }
 
 // eeRun is one container invocation's host-side plumbing: the scratch
-// directory holding the event FIFO and the two ends we keep open on it.
+// directory holding the event FIFO and the two ends we keep open on it - or,
+// with Apple's container, the event file and the tail that follows it.
 type eeRun struct {
 	cmd    *exec.Cmd
-	events *os.File // read end, handed to ScanEvents
-	holder *os.File // write end that keeps events from seeing EOF early
+	events io.ReadCloser // read end, handed to ScanEvents
+	holder *os.File      // write end that keeps events from seeing EOF early
+	tail   *fileTail     // Apple's container: events, until stopped
 	dir    string
 	name   string
 }
 
 // finish is called once the engine process is gone: closing our own write
-// end lets events reach EOF as soon as the FIFO's buffered data is drained,
-// and the scratch directory goes away.
+// end lets events reach EOF as soon as the FIFO's buffered data is drained
+// (the tail: once the file is read to its end), and the scratch directory
+// goes away (an open file stays readable).
 func (r *eeRun) finish() {
-	r.holder.Close()
+	if r.holder != nil {
+		r.holder.Close()
+	}
+	if r.tail != nil {
+		r.tail.stop()
+	}
 	os.RemoveAll(r.dir)
 }
 
@@ -375,12 +389,21 @@ func newEERun(s *config.EESettings, playbook string, args []string) (*eeRun, err
 	if err != nil {
 		return nil, err
 	}
-	dir, reader, holder, err := newEventFIFO()
-	if err != nil {
-		return nil, err
+	run := &eeRun{name: fmt.Sprintf("tangsible-%d-%d", os.Getpid(), containerSeq.Add(1))}
+	if s.Engine == ee.EngineContainer {
+		dir, tail, err := newEventFile()
+		if err != nil {
+			return nil, err
+		}
+		run.dir, run.events, run.tail = dir, tail, tail
+	} else {
+		dir, reader, holder, err := newEventFIFO()
+		if err != nil {
+			return nil, err
+		}
+		run.dir, run.events, run.holder = dir, reader, holder
 	}
-	run := &eeRun{events: reader, holder: holder, dir: dir,
-		name: fmt.Sprintf("tangsible-%d-%d", os.Getpid(), containerSeq.Add(1))}
+	dir := run.dir
 
 	in, err := baseEEInputs(s)
 	if err != nil {
@@ -494,6 +517,7 @@ func baseEEInputs(s *config.EESettings) (ee.Inputs, error) {
 			ReadOnly:         s.ReadOnly,
 			RunAsRoot:        s.RunAsRoot,
 			Rootful:          s.Engine == ee.EngineDocker && DockerRootful(),
+			Rosetta:          s.Engine == ee.EngineContainer && imageNeedsRosetta(s.Image),
 			UID:              os.Getuid(),
 			GID:              os.Getgid(),
 		},

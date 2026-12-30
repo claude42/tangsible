@@ -77,6 +77,9 @@ func UseImage(ctx context.Context, cfg config.SettingsConfig, image string, w *o
 		return true, nil
 	}
 	s := ImageSettings(cfg, image)
+	if err := ee.NotWithAppleContainer(s.Engine, "tangsible lint --ee"); err != nil {
+		return false, err
+	}
 	runner.SetExecutionEnvironment(&s)
 	warnings, err := runner.ValidateExecutionEnvironment()
 	if err != nil {

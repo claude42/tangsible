@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/eebuild"
 	"code.aw.net/claude/tangsible/internal/eeinit"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -48,6 +49,9 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 		return fail("%v", err)
 	}
 	settings := config.EEFromSettings(config.MergedSettingsConfig())
+	if err := ee.NotWithAppleContainer(settings.Engine, "tangsible ee verify"); err != nil {
+		return fail("%v", err)
+	}
 	if err := eebuild.CheckTools(settings.Engine); err != nil {
 		return fail("%v", err)
 	}

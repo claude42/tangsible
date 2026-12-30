@@ -40,6 +40,7 @@ import (
 // (TANGSIBLE_EE_VERIFY=1), the engine under test has TANGSIBLE_EE_IMAGE, and
 // ansible-builder is there; it returns the image, the base of what is built.
 func requireEEBuild(t *testing.T) (image string) {
+	eetest.SkipAppleContainer(t, "ee build/verify")
 	t.Helper()
 	if os.Getenv("TANGSIBLE_EE_VERIFY") == "" {
 		t.Skip("TANGSIBLE_EE_VERIFY not set - skipping the (slow) ee verify/build e2e test")
@@ -54,6 +55,7 @@ func requireEEBuild(t *testing.T) (image string) {
 // requireEEVerify is requireEEBuild for ee verify, which also runs ee init
 // on the host and so needs ansible-doc.
 func requireEEVerify(t *testing.T) (image string) {
+	eetest.SkipAppleContainer(t, "ee build/verify")
 	t.Helper()
 	image = requireEEBuild(t)
 	if _, err := exec.LookPath("ansible-doc"); err != nil {

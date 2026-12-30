@@ -96,7 +96,7 @@ func CommandLine(cmd *exec.Cmd) string {
 // nothing else, to tell a slow image from a problem in tangsible's own setup.
 func tryLine(engine, image string) string {
 	user := "--userns=keep-id"
-	if engine == "docker" {
+	if engine == "docker" || engine == "container" {
 		user = "--user=root"
 	}
 	return quoteArg(engine) + " run --rm " + user + " " + quoteArg(image) + " true"

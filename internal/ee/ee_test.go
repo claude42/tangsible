@@ -1232,6 +1232,66 @@ func TestBuildDocker(t *testing.T) {
 	}
 }
 
+// Apple's container: root with the host user's name, the agent forwarded by
+// --ssh instead of a mounted socket, --rosetta when the image needs it, no
+// podman flags.
+func TestBuildAppleContainer(t *testing.T) {
+	in := base()
+	in.Engine = "container"
+	in.Playbook = "site.yml"
+	in.Name = "tgs-1"
+	in.HostEnv = []string{"USER=klaus", "LOGNAME=klaus", "SSH_AUTH_SOCK=/tmp/agent.sock"}
+	in.SSHAuthSock = "/tmp/agent.sock"
+	in.Rosetta = true
+	p := build(t, in)
+	want := []string{"run", "--rm", "-i", "--name", "tgs-1", "--user=root", "--ssh", "--rosetta", "--progress", "none",
+		"-w", "/home/u/proj", "-v", "/home/u/proj:/home/u/proj",
+		"-e", "HOME=/root", "-e", "USER=klaus", "-e", "LOGNAME=klaus",
+		"img:1", "sh", "-c", passwdShell, "klaus", "ansible-playbook", "site.yml"}
+	if !reflect.DeepEqual(p.Argv, want) {
+		t.Errorf("argv = %q\nwant   %q", p.Argv, want)
+	}
+	for _, e := range p.Env {
+		if strings.HasPrefix(e, "SSH_AUTH_SOCK=") {
+			t.Errorf("the host's agent socket is passed: %q", e)
+		}
+	}
+	// No agent, an image of the host's architecture: neither flag.
+	in.SSHAuthSock, in.Rosetta = "", false
+	for _, a := range build(t, in).Argv {
+		if a == "--ssh" || a == "--rosetta" {
+			t.Errorf("%s without a reason", a)
+		}
+	}
+	// SELinux is ignored (said so), the host network and mount options
+	// refused, the debug launcher too.
+	in.SELinux = "disable"
+	p = build(t, in)
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "selinux") || slices.Contains(p.Argv, "--security-opt") {
+		t.Errorf("selinux: warnings %q, argv %q", p.Warnings, p.Argv)
+	}
+	in.SELinux = ""
+	in.Exists = existsIn("/home/u/data")
+	for want, mod := range map[string]func(*Inputs){
+		`network = "host"`: func(i *Inputs) { i.Network = "host" },
+		"option O":         func(i *Inputs) { i.ExtraMounts = []string{"/home/u/data:/data:O"} },
+		"debug launcher": func(i *Inputs) {
+			i.LauncherFile, i.EventDir, i.HookCmdFile, i.HookEventFile = "/x/l.py", "/x/ev", "c", "e"
+		},
+	} {
+		c := in
+		mod(&c)
+		if _, err := Build(c); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %v", want, err)
+		}
+	}
+	in.ExtraMounts = []string{"/home/u/data:/data:ro,z"}
+	p = build(t, in)
+	if !hasPair(p.Argv, "-v", "/home/u/data:/data:ro") || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "option z is ignored") {
+		t.Errorf("ro,z: argv %q, warnings %q", p.Argv, p.Warnings)
+	}
+}
+
 func TestRunsAsRoot(t *testing.T) {
 	for _, c := range []struct {
 		engine  string
@@ -1240,7 +1300,7 @@ func TestRunsAsRoot(t *testing.T) {
 		want    bool
 	}{{"podman", false, false, false}, {"", false, false, false}, {"podman", true, false, true},
 		{"docker", false, false, true}, {"docker", true, false, true},
-		{"docker", false, true, false}} {
+		{"docker", false, true, false}, {"container", false, false, true}} {
 		if got := RunsAsRoot(c.engine, c.root, c.rootful); got != c.want {
 			t.Errorf("RunsAsRoot(%q, %v, %v) = %v", c.engine, c.root, c.rootful, got)
 		}

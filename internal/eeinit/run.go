@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/runner"
 )
@@ -245,6 +246,9 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		return fmt.Errorf("playbook %s: %w", playbook, errors.Unwrap(err))
 	}
 	settings := config.EEFromSettings(config.MergedSettingsConfig())
+	if err := ee.NotWithAppleContainer(settings.Engine, "tangsible ee init"); err != nil {
+		return err
+	}
 	if _, err := exec.LookPath(settings.Engine); err != nil {
 		if msg := execerr.NotFoundMessage(settings.Engine, err); msg != "" {
 			return errors.New(msg)

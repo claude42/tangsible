@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/ee"
 )
 
 // LogFile is where the build's output goes, under the project's .tangsible
@@ -37,6 +38,9 @@ func build(opts Options, stdout, stderr io.Writer) int {
 		return fail("%v", err)
 	}
 	settings := config.EEFromSettings(config.MergedSettingsConfig())
+	if err := ee.NotWithAppleContainer(settings.Engine, "tangsible ee build"); err != nil {
+		return fail("%v", err)
+	}
 	if err := CheckTools(settings.Engine); err != nil {
 		return fail("%v", err)
 	}

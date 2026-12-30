@@ -463,6 +463,9 @@ Execution-environment command builder (`design-docs/ExecutionEnvironments.md`)
   `ResolveSELinux`.
 - **hint.go** - `BecomeFailure`/`BecomeHint`: ansible's sudo-password
   failure in a container run as the host user, and the message for it.
+- **apple.go** - Apple's container: `NeedsRosetta` (from `container image
+  inspect`), `NotWithAppleContainer` (the error of a verb that does not
+  support it yet).
 - **args.go** - `rewriteArgs`: finds the host paths in known
   ansible-playbook flags so they get mounted (at their own path; the
   arguments themselves are unchanged).
@@ -647,6 +650,9 @@ run/rerun/role session and by revisit's own rerun.
   FIFO and engine command (`newEERun`, built by `internal/ee`),
   `NewToolCommand` (every one-shot ansible tool run, host or EE),
   `KillActiveContainer`.
+- **ee_apple.go** - Apple's container: `HostDefaultEngine`, its engine and
+  image checks, the Rosetta decision per image, and the event file with
+  `fileTail`, which follows it (no FIFO crosses its VM).
 - **molecule.go** - `SpawnMolecule`/`StartMoleculeGeneration`: `molecule test`
   as a generation (wrapper on `PATH`, event FIFO), with `StartFirstGeneration`'s
   first-event wait.

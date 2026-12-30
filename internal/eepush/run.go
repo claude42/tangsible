@@ -18,6 +18,7 @@ import (
 	"golang.org/x/term"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/eebuild"
 )
 
@@ -34,6 +35,10 @@ func Run(args []string) int {
 		return 2
 	}
 	opts.Engine = config.EEFromSettings(config.MergedSettingsConfig()).Engine
+	if err := ee.NotWithAppleContainer(opts.Engine, "tangsible ee push"); err != nil {
+		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		return 1
+	}
 	interactive := term.IsTerminal(int(os.Stdin.Fd()))
 	return push(opts, os.Stdin, interactive, os.Stdout, os.Stderr)
 }

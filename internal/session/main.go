@@ -92,6 +92,10 @@ func Main(build BuildInfo) {
 		os.Exit(0)
 	}
 
+	// An unset [execution_environment] engine means Apple's container on a
+	// Mac that has it (design-docs/ExecutionEnvironments.md, "Apple container").
+	config.SetDefaultEngine(runner.HostDefaultEngine())
+
 	// --here / TANGSIBLE_HERE: stay in this directory (design-docs/ProjectRoot.md).
 	here := config.HereFromEnv()
 	if rest, saw := config.ExtractHereFlag(args); saw {

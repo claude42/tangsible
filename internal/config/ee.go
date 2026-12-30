@@ -49,9 +49,25 @@ var EEPullPolicies = []string{"always", "missing", "never", "tag"}
 // eeEngines and eeSELinuxModes are the accepted values of the two
 // fixed-choice keys; "" (unset) is always fine.
 var (
-	eeEngines      = []string{"podman", "docker"}
+	eeEngines      = []string{"podman", "docker", "container"}
 	eeSELinuxModes = []string{"auto", "disable", "z", "Z", "none"}
 )
+
+// defaultEngine is the engine when the configuration names none: podman,
+// unless SetDefaultEngine chose another for this host.
+var defaultEngine = "podman"
+
+// SetDefaultEngine makes engine the default for an unset engine key (session.Main:
+// Apple's container on macOS when it is installed). An unsupported value is
+// ignored.
+func SetDefaultEngine(engine string) {
+	if containsString(eeEngines, engine) {
+		defaultEngine = engine
+	}
+}
+
+// DefaultEngine is the engine an unset engine key means.
+func DefaultEngine() string { return defaultEngine }
 
 func mergeEE(merged *SettingsConfig, tiers ...SettingsConfig) {
 	m := &merged.ExecutionEnvironment
@@ -98,7 +114,7 @@ func mergeEE(merged *SettingsConfig, tiers ...SettingsConfig) {
 }
 
 // EEFromSettings reads cfg's [execution_environment] with defaults
-// applied: podman, auto SELinux, project mounted read-write, ssh agent
+// applied: podman (or DefaultEngine), auto SELinux, project mounted read-write, ssh agent
 // forwarded (but not ~/.ssh: that would expose private keys to the image). An invalid engine or selinux value falls back to its
 // default (settingswarn.go reports it).
 func EEFromSettings(cfg SettingsConfig) EESettings {
@@ -106,7 +122,7 @@ func EEFromSettings(cfg SettingsConfig) EESettings {
 	s := EESettings{
 		Image:            strings.TrimSpace(e.Image),
 		BaseImage:        strings.TrimSpace(e.BaseImage),
-		Engine:           "podman",
+		Engine:           defaultEngine,
 		Network:          e.Network,
 		ReadOnly:         e.ReadOnly != nil && *e.ReadOnly,
 		RunAsRoot:        e.RunAsRoot != nil && *e.RunAsRoot,

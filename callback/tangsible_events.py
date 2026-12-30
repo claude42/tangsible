@@ -26,7 +26,8 @@ description:
     environment variable when it is set, else to the path named by
     C(TANGSIBLE_EVENT_FILE) (opened for writing, so a FIFO works - the way to
     reach a consumer across a container boundary, where an inherited file
-    descriptor cannot), otherwise to normal display output.
+    descriptor cannot; a regular file is synced after every event),
+    otherwise to normal display output.
   - The document layout follows the C(ansible.posix.jsonl) stdout callback;
     the differences are listed in the notes.
 options:
@@ -77,6 +78,7 @@ import datetime
 import json
 import os
 import re
+import stat
 import sys
 from collections.abc import Mapping, Set
 
@@ -446,6 +448,16 @@ class CallbackModule(CallbackBase):
         elif path:
             # A FIFO blocks here until the consumer has its read end open.
             self._sink = open(path, "w")
+        # A regular file is synced after every event: in a container that is
+        # a virtual machine of its own (Apple's container), the consumer on
+        # the host sees appended data only once it is synced (else after
+        # about half a second). Pipes and FIFOs need no sync.
+        self._sync = False
+        if self._sink is not None:
+            try:
+                self._sync = stat.S_ISREG(os.fstat(self._sink.fileno()).st_mode)
+            except OSError:
+                pass
         # Console text per event (design-docs/OutputPerTask.md).
         self._console = None
         if self._sink is not None:
@@ -475,6 +487,11 @@ class CallbackModule(CallbackBase):
             return
         self._sink.write(document + "\n")
         self._sink.flush()
+        if self._sync:
+            try:
+                os.fsync(self._sink.fileno())
+            except OSError:
+                self._sync = False
 
     def _hook_display(self):
         """Report ansible's own warnings, which never reach a result.

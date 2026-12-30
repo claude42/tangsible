@@ -1,5 +1,6 @@
 // Package eetest is what the tests that start a real container share: which
-// engine to use ($TANGSIBLE_EE_ENGINE, "podman" unless set to "docker"), the
+// engine to use ($TANGSIBLE_EE_ENGINE, "podman" unless set to "docker" or
+// "container", Apple's), the
 // image ($TANGSIBLE_EE_IMAGE), and skipping when either is missing. Test
 // helpers only; nothing else imports it.
 package eetest
@@ -17,17 +18,20 @@ func Engine() string {
 	switch e := os.Getenv("TANGSIBLE_EE_ENGINE"); e {
 	case "", "podman":
 		return "podman"
-	case "docker":
-		return "docker"
+	case "docker", "container":
+		return e
 	default:
-		panic(fmt.Sprintf("TANGSIBLE_EE_ENGINE=%q: want podman or docker", e))
+		panic(fmt.Sprintf("TANGSIBLE_EE_ENGINE=%q: want podman, docker or container", e))
 	}
 }
 
 // ImageExists reports whether image is in the engine's local storage.
 func ImageExists(engine, image string) bool {
-	if engine == "docker" {
+	switch engine {
+	case "docker":
 		return exec.Command(engine, "image", "inspect", "--format", "{{.Id}}", image).Run() == nil
+	case "container":
+		return exec.Command(engine, "image", "inspect", image).Run() == nil
 	}
 	return exec.Command(engine, "image", "exists", image).Run() == nil
 }
@@ -67,6 +71,15 @@ func RequirePodman(t testing.TB) {
 		t.Skipf("podman only (TANGSIBLE_EE_ENGINE=%s)", e)
 	}
 	RequireEngine(t)
+}
+
+// SkipAppleContainer skips t when the engine under test is Apple's container,
+// which what (a verb or feature) does not support yet.
+func SkipAppleContainer(t testing.TB, what string) {
+	t.Helper()
+	if Engine() == "container" {
+		t.Skipf("%s: not with Apple's container yet", what)
+	}
 }
 
 // ConfigHome returns a directory to use as XDG_CONFIG_HOME whose global

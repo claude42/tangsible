@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Execution environments now work on macOS with Apple's container for `run`, `rerun` and `role`.
+
 ### Fixed
 
 - With rootless docker, SSH now connects to the hosts as your user instead of root.

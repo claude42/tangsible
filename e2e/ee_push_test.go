@@ -36,6 +36,7 @@ import (
 )
 
 func TestEEPush(t *testing.T) {
+	eetest.SkipAppleContainer(t, "ee push")
 	engine := eetest.RequireEngine(t)
 	image, regImage := os.Getenv("TANGSIBLE_EE_IMAGE"), os.Getenv("TANGSIBLE_EE_REGISTRY_IMAGE")
 	if os.Getenv("TANGSIBLE_EE_PUSH") == "" || image == "" || regImage == "" {

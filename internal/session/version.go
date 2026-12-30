@@ -132,12 +132,15 @@ func printAnsibleEnv() {
 // tangsible version: a missing one is a note, not a problem.
 // args are what makes it print its version (default --version); env is
 // added to its environment.
+// goos limits a tool to one operating system.
 var optionalTools = []struct {
 	name, needed string
 	args, env    []string
+	goos         string
 }{
 	{name: "podman", needed: "only needed to run in execution environments"},
 	{name: "docker", needed: "only needed to run in execution environments"},
+	{name: "container", needed: "Apple's container, only needed to run in execution environments", goos: "darwin"},
 	{name: "ansible-builder", needed: "only needed to build execution environment images"},
 	// --offline: no check for a newer release on PyPI; NO_COLOR: it colors
 	// its version line even when stdout is no terminal.
@@ -152,6 +155,9 @@ var optionalTools = []struct {
 func toolLines() []string {
 	var lines []string
 	for _, t := range optionalTools {
+		if t.goos != "" && t.goos != runtime.GOOS {
+			continue
+		}
 		path, err := exec.LookPath(t.name)
 		if err != nil {
 			lines = append(lines, fmt.Sprintf("%s: not found on PATH (optional: %s)", t.name, t.needed))

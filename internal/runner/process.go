@@ -219,7 +219,7 @@ func SpawnGeneration(playbook string, args []string, procH *ProcHandle, outLog *
 	// an execution-environment run (ee.go) a FIFO in a bind-mounted
 	// scratch directory, since an fd can't cross a container boundary.
 	var (
-		eventR *os.File
+		eventR io.ReadCloser
 		eventW *os.File // host mode only: our copy of the child's write end
 		// eeFinish and eeAbort are set for a container run: what to do once
 		// the engine is gone, and how to undo a failed start.

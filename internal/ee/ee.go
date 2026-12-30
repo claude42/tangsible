@@ -40,23 +40,29 @@ const (
 // The supported engines. With rootless docker (see
 // design-docs/ExecutionEnvironments.md, "Docker spike") the container runs as
 // root, which is the host user there, as with run_as_root on podman; with a
-// rootful daemon it runs as the host's uid ("Rootful docker").
+// rootful daemon it runs as the host's uid ("Rootful docker"). Apple's
+// container (macOS, "Apple container") runs each container in its own VM; it
+// runs as root there, and files it writes into a mount belong to the host
+// user whatever the container's user.
 const (
-	EnginePodman  = "podman"
-	EngineDocker  = "docker"
-	DefaultEngine = EnginePodman
+	EnginePodman    = "podman"
+	EngineDocker    = "docker"
+	EngineContainer = "container"
+	DefaultEngine   = EnginePodman
 )
 
 // Engines lists the supported engines.
-var Engines = []string{EnginePodman, EngineDocker}
+var Engines = []string{EnginePodman, EngineDocker, EngineContainer}
 
 // RunsAsRoot reports whether the container runs as root: asked for with
 // run_as_root, or with rootless docker, which cannot map the host user into
 // the container (no keep-id: --user 1000 is a sub-uid that cannot write the
 // project) but whose root is the host user. A rootful daemon's root is real
-// root: there the container runs as the host's uid instead.
+// root: there the container runs as the host's uid instead. Apple's container
+// always runs as root: only root can use the SSH agent it forwards (--ssh),
+// and its mounts give the host user every file the container writes.
 func RunsAsRoot(engine string, runAsRoot, rootful bool) bool {
-	return runAsRoot || (engine == EngineDocker && !rootful)
+	return runAsRoot || engine == EngineContainer || (engine == EngineDocker && !rootful)
 }
 
 // Config is the user-facing [execution_environment] table.
@@ -82,6 +88,10 @@ type Config struct {
 	// the daemon, never from config.
 	Rootful  bool
 	UID, GID int
+	// Rosetta runs an image that has no variant for the host's architecture
+	// under Rosetta (Apple's container only; set by the runner from the
+	// image, never from config).
+	Rosetta bool
 }
 
 // Home is the container user's home directory: tangsible's own tmpfs for
@@ -196,6 +206,22 @@ func Build(in Inputs) (*Plan, error) {
 	default:
 		return nil, fmt.Errorf("unknown selinux setting %q (want disable, z, Z or none)", in.SELinux)
 	}
+	var appleWarnings []string
+	if engine == EngineContainer {
+		// A VM of its own per container: no SELinux labels, no host network,
+		// and a FIFO or socket in a mount does not reach the other side (so
+		// the debug launcher's channels, FIFOs, cannot work).
+		if in.SELinux != "" && in.SELinux != "none" {
+			appleWarnings = append(appleWarnings, `selinux = "`+in.SELinux+`" is ignored with engine = "container"`)
+			in.SELinux = "none"
+		}
+		if in.Network == "host" {
+			return nil, fmt.Errorf(`network = "host" is not available with engine = "container": each container has its own virtual machine; leave network unset`)
+		}
+		if in.LauncherFile != "" {
+			return nil, fmt.Errorf(`execution environment: engine = "container" cannot run the debug launcher yet`)
+		}
+	}
 	exists := in.Exists
 	if exists == nil {
 		exists = func(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -230,7 +256,7 @@ func Build(in Inputs) (*Plan, error) {
 		return nil, fmt.Errorf("execution environment: the project directory %s lies inside %s, which the image needs for itself; run from elsewhere", root, d)
 	}
 
-	p := &Plan{Engine: engine}
+	p := &Plan{Engine: engine, Warnings: appleWarnings}
 	if w := broadRoot(root, in.HomeDir); w != "" {
 		p.Warnings = append(p.Warnings, w)
 	}
@@ -278,6 +304,13 @@ func Build(in Inputs) (*Plan, error) {
 	// it would be pointless - and :z/:Z would relabel the user's live agent
 	// socket for nothing.
 	sock := in.SSHAuthSock
+	// Apple's container forwards the agent itself (--ssh, which sets
+	// SSH_AUTH_SOCK in the container): a socket in a mount cannot be
+	// connected to across its VM.
+	appleSSH := engine == EngineContainer && sock != ""
+	if appleSSH {
+		sock = ""
+	}
 	if sock != "" && (in.SELinux == "z" || in.SELinux == "Z") {
 		p.Warnings = append(p.Warnings, `the SSH agent is not forwarded: with selinux = "`+in.SELinux+`" SELinux stops the container from reaching it (selinux = "disable" allows it)`)
 		sock = ""
@@ -297,6 +330,20 @@ func Build(in Inputs) (*Plan, error) {
 	extra, err := parseExtraMounts(in.ExtraMounts, extraMountEnv{cwd: in.Cwd, home: in.HomeDir, env: hostEnv, exists: exists})
 	if err != nil {
 		return nil, err
+	}
+	if engine == EngineContainer {
+		// z/Z are SELinux labels, ignored like the selinux key (a project's
+		// config may be shared with Linux hosts); an overlay (O) would change
+		// what the container may write, so it is refused.
+		for i, x := range extra {
+			if slices.Contains(x.Opts, "O") {
+				return nil, fmt.Errorf("extra_mounts: %s: option O is not available with engine = \"container\"", x.Host)
+			}
+			if len(x.Opts) > 0 {
+				p.Warnings = append(p.Warnings, "extra_mounts: "+x.Host+": option "+strings.Join(x.Opts, ",")+` is ignored with engine = "container"`)
+				extra[i].Opts = nil
+			}
+		}
 	}
 	for _, x := range extra {
 		dup := false
@@ -323,7 +370,7 @@ func Build(in Inputs) (*Plan, error) {
 	// its temporary directory stays literal and a "~user" directory appears
 	// in the project: passwdShell adds the user, as another name of root.
 	hostUser := ""
-	if engine == EngineDocker && !in.RunAsRoot {
+	if (engine == EngineDocker || engine == EngineContainer) && !in.RunAsRoot {
 		if u := firstNonEmpty(hostEnv["USER"], hostEnv["LOGNAME"]); validUserName(u) {
 			hostUser = u
 			fixed = append(fixed, "USER="+u, "LOGNAME="+u)
@@ -380,6 +427,17 @@ func Build(in Inputs) (*Plan, error) {
 	if in.Network != "" {
 		argv = append(argv, "--network="+in.Network)
 	}
+	if appleSSH {
+		argv = append(argv, "--ssh")
+	}
+	if engine == EngineContainer && in.Rosetta {
+		argv = append(argv, "--rosetta")
+	}
+	if engine == EngineContainer {
+		// Its own progress lines ("[6/6] Starting container") would land in
+		// the raw output; the image is pulled before, with progress.
+		argv = append(argv, "--progress", "none")
+	}
 	for _, d := range in.DNSSearch {
 		argv = append(argv, "--dns-search="+d)
 	}
@@ -423,10 +481,11 @@ func Build(in Inputs) (*Plan, error) {
 	return p, nil
 }
 
-// passwdShell runs first in a docker container (root, so /etc/passwd is
-// writable; the container is gone afterwards): it makes $0, the host user's
-// name, a second name of root with root's home, and the default user of ssh,
-// then becomes the command. The ssh part matters: unless remote_user or
+// passwdShell runs first in a container that runs as root for the host user
+// (rootless docker, Apple's container; root, so /etc/passwd is writable, and
+// the container is gone afterwards): it makes $0, the host user's name, a
+// second name of root with root's home, and the default user of ssh, then
+// becomes the command. The ssh part matters: unless remote_user or
 // ansible_user names one, ansible passes no user and ssh takes its own,
 // getpwuid's "root" - not USER. Appended to the system-wide ssh_config, it
 // comes after the user's own ~/.ssh/config (if mounted), whose entries win,

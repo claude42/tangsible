@@ -67,6 +67,20 @@ func eeProject(t *testing.T, src, playbookName string) string {
 // known to the engine under test (running or not); --rm means none should survive a run.
 func tangsibleContainers(t *testing.T) []string {
 	t.Helper()
+	if eetest.Engine() == "container" {
+		// Apple's container: the name is the id; no name filter.
+		out, err := exec.Command("container", "ls", "-a", "-q").Output()
+		if err != nil {
+			t.Fatalf("container ls: %v", err)
+		}
+		var ours []string
+		for _, id := range strings.Fields(string(out)) {
+			if strings.HasPrefix(id, "tangsible-") {
+				ours = append(ours, id)
+			}
+		}
+		return ours
+	}
 	out, err := exec.Command(eetest.Engine(), "ps", "-a", "--filter", "name=tangsible-", "--format", "{{.Names}}").Output()
 	if err != nil {
 		t.Fatalf("%s ps: %v", eetest.Engine(), err)
@@ -404,7 +418,7 @@ func TestE2E_EE_SlowStartIsReported(t *testing.T) {
 	}
 	got = s.waitFor("to try the image on its own", 5*time.Second)
 	tryUser := "--userns=keep-id"
-	if eetest.Engine() == "docker" {
+	if eetest.Engine() == "docker" || eetest.Engine() == "container" {
 		tryUser = "--user=root"
 	}
 	if !strings.Contains(got, "run --rm "+tryUser+" "+image+" true") {
@@ -554,7 +568,8 @@ func TestE2E_EE_PassEnvAndSetEnvReachTheContainer(t *testing.T) {
 	waitNoContainers(t, 10*time.Second)
 }
 
-// container_options reach `podman run`: a --hostname is visible to the playbook.
+// container_options reach `podman run`: a --hostname is visible to the playbook
+// (Apple's container has none: a DNS option, in its resolv.conf).
 func TestE2E_EE_ContainerOptionsReachTheEngine(t *testing.T) {
 	image := requireEE(t)
 	bin := buildE2EBinary(t)
@@ -562,13 +577,17 @@ func TestE2E_EE_ContainerOptionsReachTheEngine(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(work, ".tangsible"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := fmt.Sprintf("[execution_environment]\nimage = %q\ncontainer_options = [\"--hostname=e2e-box\"]\n", image)
+	option, content, want := "--hostname=e2e-box", "{{ lookup('env', 'HOSTNAME') }}", "e2e-box"
+	if eetest.Engine() == "container" {
+		option, content, want = "--dns-option=ndots:7", "{{ lookup('file', '/etc/resolv.conf') | regex_search('ndots:[0-9]+') }}", "ndots:7"
+	}
+	cfg := fmt.Sprintf("[execution_environment]\nimage = %q\ncontainer_options = [%q]\n", image, option)
 	if err := os.WriteFile(filepath.Join(work, ".tangsible", "config.toml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	play := "- hosts: localhost\n  gather_facts: false\n  connection: local\n  tasks:\n" +
 		"    - ansible.builtin.copy:\n" +
-		"        content: \"{{ lookup('env', 'HOSTNAME') }}\\n\"\n" +
+		"        content: \"" + content + "\\n\"\n" +
 		"        dest: \"{{ playbook_dir }}/out.txt\"\n"
 	if err := os.WriteFile(filepath.Join(work, "p.yml"), []byte(play), 0o644); err != nil {
 		t.Fatal(err)
@@ -577,8 +596,8 @@ func TestE2E_EE_ContainerOptionsReachTheEngine(t *testing.T) {
 	s.send(fmt.Sprintf("cd %s && %s %s run p.yml -i localhost,", shellQuote(work), e2eCallbackEnv(t), shellQuote(bin)), "Enter")
 	s.waitFor("Completed", 60*time.Second)
 	got, err := os.ReadFile(filepath.Join(work, "out.txt"))
-	if err != nil || strings.TrimSpace(string(got)) != "e2e-box" {
-		t.Errorf("the container's hostname = %q (err %v), want e2e-box", got, err)
+	if err != nil || strings.TrimSpace(string(got)) != want {
+		t.Errorf("the option's effect = %q (err %v), want %s", got, err, want)
 	}
 	s.send("q")
 	waitNoContainers(t, 10*time.Second)
