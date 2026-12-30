@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/execerr"
 )
 
@@ -105,6 +106,9 @@ type Spec struct {
 	Tags    []string
 	Network string
 	NoCache bool
+	// Arches are the architectures to build for (Apple's container only:
+	// AppleArches); none is the engine's default.
+	Arches []string
 }
 
 // Execute runs ansible-builder for s in a private temporary context (removed
@@ -113,6 +117,9 @@ type Spec struct {
 // interrupted through its own process group, so the engine's build it started
 // stops too; the caller checks ctx.Err() to tell that from a failed build.
 func Execute(ctx context.Context, s Spec, log io.Writer) (time.Duration, error) {
+	if s.Engine == ee.EngineContainer {
+		return executeApple(ctx, s, log)
+	}
 	ctxDir, err := os.MkdirTemp("", "tangsible-ee-build-")
 	if err != nil {
 		return 0, err

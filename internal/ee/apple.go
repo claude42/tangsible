@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 )
 
 // NeedsRosetta reads `container image inspect` output (Apple's container) and
@@ -38,6 +39,60 @@ func NeedsRosetta(inspect []byte, hostArch string) (bool, error) {
 		}
 	}
 	return amd64 && hostArch == "arm64", nil
+}
+
+// AppleImage is what `ee build` needs of `container image inspect` output:
+// the image's id (the engine's own digest, 12 hex characters), the size of
+// the variant for hostArch (else the first), and the Linux architectures it
+// has variants for, in their order.
+func AppleImage(inspect []byte, hostArch string) (id string, size int64, arches []string, err error) {
+	var images []struct {
+		ID       string `json:"id"`
+		Variants []struct {
+			Size     int64 `json:"size"`
+			Platform struct {
+				Architecture string `json:"architecture"`
+				OS           string `json:"os"`
+			} `json:"platform"`
+		} `json:"variants"`
+	}
+	if err := json.Unmarshal(inspect, &images); err != nil {
+		return "", 0, nil, fmt.Errorf("couldn't read the image's description: %w", err)
+	}
+	if len(images) == 0 {
+		return "", 0, nil, fmt.Errorf("the image's description is empty")
+	}
+	im := images[0]
+	id = strings.TrimPrefix(im.ID, "sha256:")
+	if len(id) > 12 {
+		id = id[:12]
+	}
+	for i, v := range im.Variants {
+		if v.Platform.OS != "" && v.Platform.OS != "linux" {
+			continue
+		}
+		arches = append(arches, v.Platform.Architecture)
+		if i == 0 || v.Platform.Architecture == hostArch {
+			size = v.Size
+		}
+	}
+	return id, size, arches, nil
+}
+
+// BuildArches are the architectures an image built on a base with the
+// architectures base gets: the host's own if the base has it (native, no
+// Rosetta), else amd64 if it has that (the community EE images: amd64
+// only), else none - the engine's default, which then fails as the base
+// itself would.
+func BuildArches(base []string, hostArch string) []string {
+	for _, a := range []string{hostArch, "amd64"} {
+		for _, b := range base {
+			if a == b {
+				return []string{a}
+			}
+		}
+	}
+	return nil
 }
 
 // waitIPv6Shell runs first in a container of Apple's container when

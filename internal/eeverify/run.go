@@ -49,9 +49,6 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 		return fail("%v", err)
 	}
 	settings := config.EEFromSettings(config.MergedSettingsConfig())
-	if err := ee.NotWithAppleContainer(settings.Engine, "tangsible ee verify"); err != nil {
-		return fail("%v", err)
-	}
 	if err := eebuild.CheckTools(settings.Engine); err != nil {
 		return fail("%v", err)
 	}
@@ -99,10 +96,14 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 	}
 
 	// 1. Build.
+	var arches []string
+	if settings.Engine == ee.EngineContainer {
+		arches = eebuild.ArchesFor(opts.File, logf, stderr)
+	}
 	fmt.Fprintf(stderr, "tangsible: building %s into a throw-away image (this can take several minutes; output in %s) ...\n", opts.File, logPath)
 	var buildErr error
 	output, stopOutput := eebuild.Output(logf, stderr, opts.ShowOutput)
-	res.BuildDuration, buildErr = eebuild.Execute(ctx, eebuild.Spec{Engine: settings.Engine, File: opts.File, Tags: []string{tag}, Network: settings.Network, NoCache: opts.NoCache}, output)
+	res.BuildDuration, buildErr = eebuild.Execute(ctx, eebuild.Spec{Engine: settings.Engine, File: opts.File, Tags: []string{tag}, Network: settings.Network, NoCache: opts.NoCache, Arches: arches}, output)
 	stopOutput()
 	if ctx.Err() != nil {
 		res.Interrupted = true

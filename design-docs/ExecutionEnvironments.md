@@ -4,7 +4,7 @@
 
 **Implemented** for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` verbs
 (and reruns started from `revisit`) with podman, or docker (see the
-sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug`, `lint`, `ee inspect` and `ee init` with
+sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug`, `lint` and the `ee` commands except `ee push` with
 Apple's container ("Apple container", last section). Not supported: the
 standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
@@ -1374,9 +1374,37 @@ does not have (`unknown command 'pull'`): `pullCommand` gives `image pull`.
 It was never hit before because every image in the tests was already local;
 it is the pull of `run`, `ee inspect` and `ee init` alike.
 
-**Not yet:** `ee build`, `ee verify` and `ee push` refuse the engine
-(`ee.NotWithAppleContainer`); `ee build`/`verify` could use `ansible-builder
-create` plus `container build`.
+**ee build / ee verify:** ansible-builder's `--container-runtime` is podman
+or docker only, so `eebuild.executeApple` runs `ansible-builder create`
+(Containerfile and `_build` in a private context) and then `container build
+--progress plain` with every tag. Findings (`container` 1.8.0):
+
+- The builder is BuildKit in a VM of its own (`buildkit`, 2 CPUs, 2 GB),
+  started by the first build and left running. Its cache survives `container
+  builder stop`: a second build of the same context took 6.7 s with 24 steps
+  `CACHED` (the first 55 s). So a build stops the builder when it was not
+  running before.
+- Without `--arch` the build is for the Mac (arm64), and an amd64-only base
+  fails at once (`unsupported: "platform linux/arm64"`). `AppleArches` reads
+  the base image's variants (pulling it first) and `ee.BuildArches` picks the
+  Mac's architecture if the base has it, else amd64 - the community images,
+  whose builds then run under Rosetta and whose images run under it too. Both
+  in one image works (`--arch arm64 --arch amd64`, one variant each, checked
+  with an Alpine test image), but nothing asks for it yet.
+- The step markers are BuildKit's with the platform first (`#6
+  [linux/amd64 base 1/4] COPY ...`); `ParseDockerStep` keeps the platform with
+  the stage, so the stages of two platforms count apart.
+- `container build` has no `--network`: the `network` key does not apply.
+  Like docker's, a build leaves no working containers or `-tmp` images, so
+  `Cleanup` only removes the tag (`container image rm`).
+- Checked: a build of `community-ee-base:2.22.1-1` plus `jq` (55 s fresh,
+  8 s cached; the image has `jq` and is `x86_64`); `ee verify` on it (syntax,
+  module, binary found; no throw-away image left); a missing package (the
+  package manager's error in the report, nothing left); Ctrl-C during a
+  fresh build ("Interrupted.", 130, builder stopped). `TestEEVerify` and
+  `TestEEBuild` pass with `TANGSIBLE_EE_ENGINE=container`.
+
+**Not yet:** `ee push` refuses the engine (`ee.NotWithAppleContainer`).
 
 Checked live: `testdata/outcomes.yml` and `multihost.yml` in the TUI with
 `community-ee-base` (Rosetta) - tree, recap, `o` view with host paths; the ssh

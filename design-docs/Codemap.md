@@ -393,6 +393,10 @@ the build step `ee verify` shares with it.
 - **progress.go** - the status line: `ParseStep`/`ParseDockerStep` (BuildKit's `#8 [base 4/5] ...`), `Tracker`/`Fraction`/`Format` (pure; the bar),
   `Progress` (the redrawing `io.Writer`), `Output` (status line, `--show-output`
   or nothing).
+- **apple.go** - Apple's container: `executeApple` (`ansible-builder create`,
+  then `container build`; stops the builder it started), `AppleBuildArgs`,
+  `BaseImage`, `AppleArches`/`ArchesFor` (the architectures from the base
+  image's variants), `appleImageOf`.
 - **args.go**, **definition.go** (`Tags`: the definition's `options.tags`),
   **report.go** (`Render`), **run.go** (`Run`: the verb).
 

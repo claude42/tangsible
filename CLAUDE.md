@@ -470,7 +470,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   build removes only new containers and `-tmp` images (docker: only the tag,
   its builds leave nothing and a shared daemon's "new" containers are not ours;
   `ParseDockerStep` reads BuildKit's markers). Takes `[execution_environment]
-  engine` (podman or docker, `Spec.Engine`). Never writes `config.toml`. ansible-builder is run with `-v 3` (at its default it prints
+  engine` (podman, docker or Apple's container, `Spec.Engine`; ansible-builder cannot drive Apple's, so there it is `ansible-builder create` plus `container build`, for the architecture `eebuild.AppleArches` takes from the base image - the community images are amd64 only, so Rosetta - and the builder VM is stopped after a build that started it). Never writes `config.toml`. ansible-builder is run with `-v 3` (at its default it prints
   nothing of the build); a status line (`eebuild.Progress`, stderr, only on a
   terminal) or `--show-output` shows it - not `-v`/`--verbose`, which `ee verify`
   passes to ansible-playbook.
@@ -531,7 +531,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   Linux, for `run`/`rerun`/`role`/`debug`/`lint` and the `ee` verbs (and a
   rerun from `revisit`), `test -j` is podman's; on macOS Apple's container
   (`engine = "container"`, the default there) for `run`/`rerun`/`role`/`debug`/
-  `lint`/`ee inspect`/`ee init` only - its VM per container passes no FIFO, so events go through a synced
+  `lint`/`ee` (not `ee push`) only - its VM per container passes no FIFO, so events go through a synced
   file and the hook launcher (`debug`, a capturing run) listens on a
   published socket; IPv6 comes about 5 s after a container's start, so
 `mac_container_wait_for_ipv6` (off by default) waits for it; its client runs in a process group of its own, since it

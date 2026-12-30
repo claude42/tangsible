@@ -28,6 +28,9 @@ type Result struct {
 	BuildErr  string
 	BuildTail []string
 	Images    []Image
+	// Arches are the architectures it was built for, when chosen (Apple's
+	// container: AppleArches); none says nothing.
+	Arches []string
 }
 
 // Render is the report and the exit code: 0 built, 1 failed, 130 interrupted.
@@ -47,7 +50,11 @@ func Render(r Result) (string, int) {
 		}
 		return b.String(), 1
 	}
-	fmt.Fprintf(&b, "Built in %s:\n", r.Duration.Round(time.Second))
+	if len(r.Arches) > 0 {
+		fmt.Fprintf(&b, "Built in %s for linux/%s:\n", r.Duration.Round(time.Second), strings.Join(r.Arches, ", linux/"))
+	} else {
+		fmt.Fprintf(&b, "Built in %s:\n", r.Duration.Round(time.Second))
+	}
 	replaced := false
 	for _, im := range r.Images {
 		fmt.Fprintf(&b, "  %s  %s  %s", im.Tag, im.ID, HumanSize(im.Size))

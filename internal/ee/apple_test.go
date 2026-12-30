@@ -1,6 +1,7 @@
 package ee
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -46,5 +47,44 @@ func TestAppleFileMounts(t *testing.T) {
 		{Host: "/e", Container: "/runner/events"}, {Host: "/e/l.txt", Container: "/runner/l.txt"},
 	}, isDir); err == nil || !strings.Contains(err.Error(), "/e/l.txt") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestAppleImage(t *testing.T) {
+	const multi = `[{"id":"sha256:0123456789abcdef0123","variants":[` +
+		`{"size":100,"platform":{"architecture":"amd64","os":"linux"}},` +
+		`{"size":90,"platform":{"architecture":"arm64","os":"linux"}},` +
+		`{"size":1,"platform":{"architecture":"unknown","os":"unknown"}}]}]`
+	id, size, arches, err := AppleImage([]byte(multi), "arm64")
+	if err != nil || id != "0123456789ab" || size != 90 || !reflect.DeepEqual(arches, []string{"amd64", "arm64"}) {
+		t.Errorf("multi: %q %d %q %v", id, size, arches, err)
+	}
+	// No variant for the host: the first one's size.
+	const amd = `[{"id":"0123456789abcdef","variants":[{"size":100,"platform":{"architecture":"amd64","os":"linux"}}]}]`
+	if id, size, arches, err := AppleImage([]byte(amd), "arm64"); err != nil || id != "0123456789ab" || size != 100 || !reflect.DeepEqual(arches, []string{"amd64"}) {
+		t.Errorf("amd64 only: %q %d %q %v", id, size, arches, err)
+	}
+	for _, bad := range []string{"", "[]", "{"} {
+		if _, _, _, err := AppleImage([]byte(bad), "arm64"); err == nil {
+			t.Errorf("AppleImage(%q): no error", bad)
+		}
+	}
+}
+
+func TestBuildArches(t *testing.T) {
+	for _, c := range []struct {
+		base []string
+		host string
+		want []string
+	}{
+		{[]string{"amd64"}, "arm64", []string{"amd64"}},          // the community images: Rosetta
+		{[]string{"amd64", "arm64"}, "arm64", []string{"arm64"}}, // native when it can
+		{[]string{"arm64"}, "arm64", []string{"arm64"}},
+		{[]string{"s390x"}, "arm64", nil}, // the engine's default, which fails as the base does
+		{nil, "arm64", nil},
+	} {
+		if got := BuildArches(c.base, c.host); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("BuildArches(%q, %s) = %q, want %q", c.base, c.host, got, c.want)
+		}
 	}
 }

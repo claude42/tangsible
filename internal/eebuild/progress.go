@@ -28,7 +28,10 @@ var (
 	stepMarker = regexp.MustCompile(`^(?:\[(\d+)/(\d+)\] )?STEP (\d+)/(\d+): ?(.*)$`)
 	// dockerMarker is BuildKit's plain-progress line as a step starts:
 	// "#19 [final 8/9] RUN ...", or "#5 [2/3] COPY ..." for an unnamed stage.
-	dockerMarker = regexp.MustCompile(`^#\d+ \[(?:([^\s\]]+) )?(\d+)/(\d+)\] (.*)$`)
+	// The stage may follow a platform (Apple's container: "[linux/amd64
+	// base 1/4]"); it is kept with the stage, so each platform's stages
+	// count separately.
+	dockerMarker = regexp.MustCompile(`^#\d+ \[((?:[a-z0-9]+/[a-z0-9]+(?:/[a-z0-9]+)? )?[^\s\]]+ )?(\d+)/(\d+)\] (.*)$`)
 	ansiEscape   = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 )
 
@@ -60,7 +63,7 @@ func ParseDockerStep(line string) (stage string, step, steps int, text string, o
 	if step == 0 || steps == 0 {
 		return "", 0, 0, "", false
 	}
-	return m[1], step, steps, m[4], true
+	return strings.TrimSpace(m[1]), step, steps, m[4], true
 }
 
 // dockerStages is how many stages ansible-builder's Dockerfile has (base,

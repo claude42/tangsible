@@ -892,6 +892,8 @@ instead:
 
 ## Building a definition (`ee build`, follow-up)
 
+(Apple's container: "ee build / ee verify" in `ExecutionEnvironments.md`, section "Apple container".)
+
 (docker: see "ee build and ee push with docker" in `ExecutionEnvironments.md`.)
 
 **Implemented** (`internal/eebuild`; the build step moved out of `internal/eeverify`). `tangsible ee verify` builds into a throw-away tag, checks

@@ -40,7 +40,6 @@ import (
 // (TANGSIBLE_EE_VERIFY=1), the engine under test has TANGSIBLE_EE_IMAGE, and
 // ansible-builder is there; it returns the image, the base of what is built.
 func requireEEBuild(t *testing.T) (image string) {
-	eetest.SkipAppleContainer(t, "ee build/verify")
 	t.Helper()
 	if os.Getenv("TANGSIBLE_EE_VERIFY") == "" {
 		t.Skip("TANGSIBLE_EE_VERIFY not set - skipping the (slow) ee verify/build e2e test")
@@ -55,7 +54,6 @@ func requireEEBuild(t *testing.T) (image string) {
 // requireEEVerify is requireEEBuild for ee verify, which also runs ee init
 // on the host and so needs ansible-doc.
 func requireEEVerify(t *testing.T) (image string) {
-	eetest.SkipAppleContainer(t, "ee build/verify")
 	t.Helper()
 	image = requireEEBuild(t)
 	if _, err := exec.LookPath("ansible-doc"); err != nil {
@@ -64,15 +62,26 @@ func requireEEVerify(t *testing.T) (image string) {
 	return image
 }
 
+// buildConfig is the test project's config.toml for engine: the host's
+// network, as the build may need DNS from the container - except with Apple's
+// container, which has no host network (its containers resolve through the
+// Mac) and whose build takes no network option.
+func buildConfig(engine string) string {
+	if engine == "container" {
+		return "[execution_environment]\nengine = \"container\"\n"
+	}
+	return "[execution_environment]\nengine = \"" + engine + "\"\nnetwork = \"host\"\n"
+}
+
 // verifyImages lists the throw-away images ee verify may have left behind.
 func verifyImages(t *testing.T) []string {
 	t.Helper()
-	out, err := exec.Command(eetest.Engine(), "images", "--format", "{{.Repository}}:{{.Tag}}").Output()
+	names, err := eetest.ImageNames(eetest.Engine())
 	if err != nil {
 		t.Fatalf("%s images: %v", eetest.Engine(), err)
 	}
 	var left []string
-	for _, l := range strings.Fields(string(out)) {
+	for _, l := range names {
 		if strings.HasPrefix(l, "localhost/tangsible-ee-verify:") {
 			left = append(left, l)
 		}
@@ -109,7 +118,7 @@ func TestEEVerify(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(dir, ".tangsible"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte("[execution_environment]\nengine = \""+eetest.Engine()+"\"\nnetwork = \"host\"\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte(buildConfig(eetest.Engine())), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return dir
@@ -184,7 +193,7 @@ func TestEEBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the build may need DNS from the container
-	if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte("[execution_environment]\nengine = \""+engine+"\"\nnetwork = \"host\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".tangsible", "config.toml"), []byte(buildConfig(engine)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	def := "---\nversion: 3\nimages:\n  base_image:\n    name: " + image + "\n"
@@ -213,7 +222,7 @@ func TestEEBuild(t *testing.T) {
 	}
 
 	tag := "localhost/tangsible-ee-build-test:e2e"
-	t.Cleanup(func() { _ = exec.Command(engine, "rmi", "-f", tag).Run() })
+	t.Cleanup(func() { eetest.RemoveImage(engine, tag) })
 	out, code := run("ee", "build", "-t", tag)
 	if code != 0 {
 		t.Fatalf("ee build: exit %d\n%s", code, out)

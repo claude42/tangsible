@@ -38,9 +38,6 @@ func build(opts Options, stdout, stderr io.Writer) int {
 		return fail("%v", err)
 	}
 	settings := config.EEFromSettings(config.MergedSettingsConfig())
-	if err := ee.NotWithAppleContainer(settings.Engine, "tangsible ee build"); err != nil {
-		return fail("%v", err)
-	}
 	if err := CheckTools(settings.Engine); err != nil {
 		return fail("%v", err)
 	}
@@ -80,11 +77,14 @@ func build(opts Options, stdout, stderr io.Writer) int {
 	// interrupted one leaves containers and a "-tmp" image (Snapshot).
 	defer func() { before.Cleanup("", built, true) }()
 
-	fmt.Fprintf(stderr, "tangsible: building %s (this can take several minutes; output in %s) ...\n", opts.File, logPath)
 	res := Result{Engine: settings.Engine, LogPath: logPath}
+	if settings.Engine == ee.EngineContainer {
+		res.Arches = ArchesFor(opts.File, logf, stderr)
+	}
+	fmt.Fprintf(stderr, "tangsible: building %s (this can take several minutes; output in %s) ...\n", opts.File, logPath)
 	var buildErr error
 	output, stopOutput := Output(logf, stderr, opts.ShowOutput)
-	res.Duration, buildErr = Execute(ctx, Spec{Engine: settings.Engine, File: opts.File, Tags: opts.Tags, Network: settings.Network, NoCache: opts.NoCache}, output)
+	res.Duration, buildErr = Execute(ctx, Spec{Engine: settings.Engine, File: opts.File, Tags: opts.Tags, Network: settings.Network, NoCache: opts.NoCache, Arches: res.Arches}, output)
 	stopOutput()
 	switch {
 	case ctx.Err() != nil:

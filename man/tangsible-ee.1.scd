@@ -52,7 +52,7 @@ The draft contains:
   *--resolve-packages* found several packages for is no longer a *# TODO* once
   the file lists one of them.
 - The base image's package manager, Python and ansible-core, taken with
-  the engine (*podman* or *docker*). The image is pulled if missing (see *pull_policy*).
+  the engine (*podman*, *docker* or Apple's *container*). The image is pulled if missing (see *pull_policy*).
 - A commented *tags* stanza (the project directory's name plus *-ee:latest*) to
   uncomment and adjust.
 - Packages that used modules and lookups need and their collections don't
@@ -134,15 +134,15 @@ not merged. A symlink or a directory at that name is an error.
 
 *ee verify* builds an *execution-environment.yml* (_file_, default
 *./execution-environment.yml*) into a throw-away image and checks it against
-what the playbook uses. It needs the engine (*podman* or *docker*) and *ansible-builder*. If
+what the playbook uses. It needs the engine (*podman*, *docker* or Apple's *container*) and *ansible-builder*. If
 _playbook.yml_ is omitted it is resolved as for *tangsible-run*(1); other
 arguments, such as *-i* or *-e*, go to *ansible-playbook* for the syntax check.
 *--ask-pass*, *--ask-become-pass* and *--ask-vault-pass* are not supported; use
 a vault password file.
 
-- The image is built with *ansible-builder build* under a private tag, so an
+- The image is built with *ansible-builder* under a private tag, so an
   image you named is never created or overwritten. The *network* key under
-  *[execution_environment]* applies. The output goes to
+  *[execution_environment]* applies, except with Apple's container. The output goes to
   *.tangsible/ee-verify.log*, and a failed build shows its end.
 - In the image it runs *ansible-playbook --syntax-check*.
 - It reports the image's ansible-core version next to the host's.
@@ -177,12 +177,16 @@ only when it runs.
 # BUILD
 
 *ee build* builds an *execution-environment.yml* (_file_, default
-*./execution-environment.yml*) with *ansible-builder build* and keeps the image.
-It needs the engine (*podman* or *docker*, see *engine*) and *ansible-builder*, takes no playbook and runs no checks
+*./execution-environment.yml*) with *ansible-builder* and keeps the image.
+It needs the engine (*podman*, *docker* or Apple's *container*, see *engine*) and *ansible-builder*, takes no playbook and runs no checks
 (*ee verify* does). The image name is *-t* _tag_, else the definition's
 *options.tags*; with neither it stops. The *network* key under
-*[execution_environment]* applies; the output goes to *.tangsible/ee-build.log*,
+*[execution_environment]* applies, except with Apple's container; the output goes to *.tangsible/ee-build.log*,
 and a failed build shows its end.
+
+With Apple's container the image is built for this Mac's architecture when the
+base image has it, and otherwise for amd64, as for the community images. Such
+an image runs under Rosetta on the Mac.
 
 On success it prints each tag with the image id and size, and the
 *image = "..."* line to use it (never written to *config.toml*). A failed or

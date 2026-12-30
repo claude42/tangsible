@@ -2,6 +2,8 @@ package eebuild
 
 import (
 	"os/exec"
+
+	"code.aw.net/claude/tangsible/internal/ee"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,7 +38,7 @@ type Snapshot struct {
 // read is simply absent (a later Cleanup then removes less, never more).
 func TakeSnapshot(engine string) Snapshot {
 	s := Snapshot{Engine: engine, Containers: map[string]bool{}, Images: map[string]string{}}
-	if engine == Docker {
+	if engine == Docker || engine == ee.EngineContainer {
 		return s
 	}
 	for _, id := range podmanLines("ps", "-a", "--external", "-q") {
@@ -94,6 +96,13 @@ func (before Snapshot) Cleanup(tag string, buildOK, keepTag bool) {
 		}
 		return
 	}
+	// Apple's container: BuildKit as well (apple.go).
+	if before.Engine == ee.EngineContainer {
+		if !keepTag && tag != "" {
+			_ = exec.Command(ee.EngineContainer, "image", "rm", tag).Run()
+		}
+		return
+	}
 	if !buildOK {
 		after := TakeSnapshot(before.Engine)
 		if ids := NewSince(before.Containers, after.Containers); len(ids) > 0 {
@@ -115,6 +124,9 @@ func (before Snapshot) Cleanup(tag string, buildOK, keepTag bool) {
 func ImageOf(engine, tag string) (id string, size int64, ok bool) {
 	if engine == "" {
 		engine = "podman"
+	}
+	if engine == ee.EngineContainer {
+		return appleImageOf(tag)
 	}
 	out, err := exec.Command(engine, "image", "inspect", "--format", "{{.Id}} {{.Size}}", tag).Output()
 	if err != nil {

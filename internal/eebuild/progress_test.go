@@ -223,6 +223,10 @@ func TestParseDockerStep(t *testing.T) {
 		{"#8 DONE 0.1s", "", 0, 0, "", false},
 		{"[2/4] STEP 11/13: RUN mkdir", "", 0, 0, "", false},
 		{"#5 [base 0/5] X", "", 0, 0, "", false},
+		// Apple's container: the platform comes first and stays with the stage.
+		{"#6 [linux/amd64 base 1/4] COPY _build/scripts/ /output/scripts/", "linux/amd64 base", 1, 4, "COPY _build/scripts/ /output/scripts/", true},
+		{"#9 [linux/arm64/v8 builder 1/6] WORKDIR /build", "linux/arm64/v8 builder", 1, 6, "WORKDIR /build", true},
+		{"#1 [resolver] fetching image...ghcr.io/x/y:1", "", 0, 0, "", false},
 	} {
 		stage, step, steps, text, ok := ParseDockerStep(c.line)
 		if ok != c.ok || stage != c.stage || step != c.step || steps != c.steps || text != c.text {

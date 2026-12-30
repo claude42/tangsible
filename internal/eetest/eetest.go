@@ -6,10 +6,12 @@
 package eetest
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -34,6 +36,43 @@ func ImageExists(engine, image string) bool {
 		return exec.Command(engine, "image", "inspect", image).Run() == nil
 	}
 	return exec.Command(engine, "image", "exists", image).Run() == nil
+}
+
+// RemoveImage removes image from the engine's storage, best effort.
+func RemoveImage(engine, image string) {
+	if engine == "container" {
+		_ = exec.Command(engine, "image", "rm", image).Run()
+		return
+	}
+	_ = exec.Command(engine, "rmi", "-f", image).Run()
+}
+
+// ImageNames are the names (repository:tag) of the engine's local images.
+func ImageNames(engine string) ([]string, error) {
+	if engine == "container" {
+		out, err := exec.Command(engine, "image", "ls", "--format", "json").Output()
+		if err != nil {
+			return nil, err
+		}
+		var images []struct {
+			Configuration struct {
+				Name string `json:"name"`
+			} `json:"configuration"`
+		}
+		if err := json.Unmarshal(out, &images); err != nil {
+			return nil, err
+		}
+		var names []string
+		for _, im := range images {
+			names = append(names, im.Configuration.Name)
+		}
+		return names, nil
+	}
+	out, err := exec.Command(engine, "images", "--format", "{{.Repository}}:{{.Tag}}").Output()
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(out)), nil
 }
 
 // RequireEngine skips t unless the engine's binary is on PATH, and returns
