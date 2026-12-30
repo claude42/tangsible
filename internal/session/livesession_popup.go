@@ -100,6 +100,7 @@ func (s *liveSession) closePopup() {
 // the application's after-draw func.
 func (s *liveSession) drawPopup(screen tcell.Screen) {
 	s.popup.Draw(screen)
+	s.eval.Draw(screen)
 	s.sw.line.Draw(screen)
 }
 

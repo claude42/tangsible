@@ -47,6 +47,7 @@ var templateHelp = uikit.HelpScreen{
 			{Keys: "? / F1", Desc: "This help"},
 			{Keys: "Esc", Desc: "Clear an active search (otherwise does nothing here, so it can't quit by accident)"},
 			{Keys: ":", Desc: "Switch to another verb (run, debug, view, host, ...): type its name; Tab takes the options of this screen along"},
+			{Keys: ":eval [@host] <expression>", Desc: "Evaluate a Jinja expression for the open host with ansible; the result pops up (y copies it, Esc closes)"},
 			{Keys: "q / Ctrl-C", Desc: "Quit"},
 		}},
 		{Title: "Mouse", Entries: []uikit.HelpEntry{

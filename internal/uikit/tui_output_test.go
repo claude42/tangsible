@@ -108,11 +108,68 @@ func TestBuildTaskTab_NoRole(t *testing.T) {
 	}
 }
 
+// TestBuildTaskTab_ModuleFields: what a module was asked to do (Filename:,
+// Command:, User:, SSH public key:) sits right below Module: in the Task
+// tab and is no longer repeated in the Output tab.
+func TestBuildTaskTab_ModuleFields(t *testing.T) {
+	task := &playbook.TaskNode{Name: "make user", Hosts: map[string]playbook.Outcome{"h": playbook.OutcomeOK}}
+	decoded := map[string]interface{}{
+		"action": "ansible.builtin.user", "name": "bob", "ssh_public_key": "ssh-ed25519 AAAA",
+		"stdout": "created",
+	}
+	got := BuildTaskTab(task, "h", decoded, playbook.OutcomeOK)
+	order := []string{"Module:", "User:", "SSH public key:", "Host:"}
+	last := -1
+	for _, w := range order {
+		i := strings.Index(got, w)
+		if i < 0 || i < last {
+			t.Fatalf("BuildTaskTab() want %v in this order, got:\n%s", order, got)
+		}
+		last = i
+	}
+	cmd := BuildTaskTab(task, "h", map[string]interface{}{"action": "ansible.builtin.shell", "cmd": "echo a\necho b"}, playbook.OutcomeOK)
+	if !strings.Contains(cmd, "Command:") || !strings.Contains(cmd, "echo a\n") || strings.Contains(cmd, "echo a\necho b") {
+		t.Errorf("a multi-line command must continue under the value column:\n%s", cmd)
+	}
+	out := BuildOutputTab(decoded, playbook.OutcomeOK)
+	if strings.Contains(out, "User:") || strings.Contains(out, "SSH public key:") || !strings.Contains(out, "created") {
+		t.Errorf("BuildOutputTab() must show the output only:\n%s", out)
+	}
+}
+
+// TestBuildTaskTab_FileModulesFilename: the file-editing modules report
+// their file only under invocation.module_args (replace, lineinfile,
+// blockinfile) or at the top level (get_url, fetch, ini_file), which
+// FilenameField reads either way.
+func TestBuildTaskTab_FileModulesFilename(t *testing.T) {
+	task := &playbook.TaskNode{Name: "edit", Hosts: map[string]playbook.Outcome{"h": playbook.OutcomeOK}}
+	for _, module := range []string{"replace", "lineinfile", "blockinfile"} {
+		decoded := map[string]interface{}{
+			"action":     "ansible.builtin." + module,
+			"invocation": map[string]interface{}{"module_args": map[string]interface{}{"path": "/etc/motd"}},
+		}
+		if got := BuildTaskTab(task, "h", decoded, playbook.OutcomeOK); !strings.Contains(got, "Filename:") || !strings.Contains(got, "/etc/motd") {
+			t.Errorf("BuildTaskTab() lacks the Filename: line for %s:\n%s", module, got)
+		}
+	}
+	for _, c := range []struct{ module, field string }{
+		{"ansible.builtin.get_url", "dest"}, {"ansible.builtin.fetch", "dest"}, {"community.general.ini_file", "path"},
+		{"ansible.builtin.uri", "path"}, {"ansible.posix.patch", "dest"}, {"community.general.archive", "dest"},
+		{"community.general.htpasswd", "path"}, {"ansible.builtin.known_hosts", "path"}, {"ansible.posix.authorized_key", "path"},
+		{"community.crypto.openssh_cert", "filename"}, {"community.crypto.openssh_keypair", "filename"}, {"ansible.builtin.deb822_repository", "dest"},
+	} {
+		decoded := map[string]interface{}{"action": c.module, c.field: "/tmp/x.conf"}
+		if got := BuildTaskTab(task, "h", decoded, playbook.OutcomeOK); !strings.Contains(got, "Filename:") || !strings.Contains(got, "/tmp/x.conf") {
+			t.Errorf("BuildTaskTab() lacks the Filename: line for %s:\n%s", c.module, got)
+		}
+	}
+}
+
 // TestBuildOutputTab_Coloring confirms design-docs/Colors.md's own
 // Output-tab restyling: the Output heading is green (Warnings/
 // Error keep their own separate colors, untouched); "Label: value"
-// shaped lines under Output (AdditionalOutputLines' own Filename: line
-// here) get the usual green-key/lightsteelblue-value treatment, while
+// shaped lines under Output (here a plain Filename: line of the module's
+// own msg) get the usual green-key/lightsteelblue-value treatment, while
 // ordinary stdout text stays plain.
 func TestBuildOutputTab_Coloring(t *testing.T) {
 	decoded := map[string]interface{}{

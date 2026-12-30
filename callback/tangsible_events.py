@@ -77,6 +77,7 @@ import datetime
 import json
 import os
 import re
+import sys
 from collections.abc import Mapping, Set
 
 from ansible.plugins.callback import CallbackBase
@@ -375,6 +376,50 @@ def tangsible_variables(task_vars, stub_path=None):
 _LOCKSTEP_STRATEGIES = frozenset({"linear", "debug"})
 
 
+class _Tee:
+    """sys.stdout / sys.stderr, remembering what is written to it."""
+
+    def __init__(self, inner, name, console):
+        self._inner = inner
+        self._name = name
+        self._console = console
+
+    def write(self, text):
+        written = self._inner.write(text)
+        self._console.record(self._name, text)
+        return written
+
+    def __getattr__(self, attr):
+        return getattr(self._inner, attr)
+
+
+class _Console:
+    """What ansible-playbook prints, in order, until the plugin takes it.
+
+    Only the main process records: the workers hand their messages to it.
+    """
+
+    def __init__(self, pid):
+        self._pid = pid
+        self._chunks = []
+
+    def install(self):
+        sys.stdout = _Tee(sys.stdout, "stdout", self)
+        sys.stderr = _Tee(sys.stderr, "stderr", self)
+
+    def record(self, stream, text):
+        if os.getpid() != self._pid or not isinstance(text, str) or not text:
+            return
+        if self._chunks and self._chunks[-1][0] == stream:
+            self._chunks[-1][1].append(text)
+        else:
+            self._chunks.append((stream, [text]))
+
+    def take(self):
+        chunks, self._chunks = self._chunks, []
+        return [(stream, "".join(parts)) for stream, parts in chunks]
+
+
 class CallbackModule(CallbackBase):
     CALLBACK_VERSION = 2.0
     CALLBACK_TYPE = "aggregate"
@@ -401,6 +446,11 @@ class CallbackModule(CallbackBase):
         elif path:
             # A FIFO blocks here until the consumer has its read end open.
             self._sink = open(path, "w")
+        # Console text per event (design-docs/OutputPerTask.md).
+        self._console = None
+        if self._sink is not None:
+            self._console = _Console(self._main_pid)
+            self._console.install()
         self._hook_display()
 
     # -- helpers ---------------------------------------------------------
@@ -504,6 +554,42 @@ class CallbackModule(CallbackBase):
             task=self._describe(task, started, ended),
         )
 
+    # -- console text -----------------------------------------------------
+
+    def _mark(self, args):
+        """Send what the console showed since the last event, as this event's.
+
+        ansible runs the stdout callback before every other one, so all the
+        text its callback printed for this event is already out: what was
+        written since the previous event belongs to the task (and host) the
+        arguments name.
+        """
+        if self._console is None or os.getpid() != self._main_pid:
+            return
+        try:
+            chunks = self._console.take()
+            if not chunks:
+                return
+            task, host = None, ""
+            for arg in args:
+                entity = getattr(arg, "_task", arg)
+                if type(entity).__name__ in ("Task", "Handler", "TaskInclude",
+                                             "HandlerTaskInclude"):
+                    task = {"id": str(entity._uuid)}
+                peer = getattr(arg, "_host", arg)
+                if type(peer).__name__ == "Host":
+                    host = peer.name
+                # An include names the hosts it is for: a line for one host
+                # is that host's, one for several is the task's.
+                hosts = getattr(arg, "_hosts", None)
+                if type(arg).__name__ == "IncludedFile" and hosts and len(hosts) == 1:
+                    host = hosts[0].name
+            for stream, text in chunks:
+                self._emit("tangsible_console", task=task, host=host,
+                           stream=stream, text=text)
+        except Exception:  # pylint: disable=broad-except
+            pass
+
     # -- play and task lifecycle ----------------------------------------
 
     def v2_playbook_on_play_start(self, play):
@@ -513,16 +599,19 @@ class CallbackModule(CallbackBase):
             play=self._describe(play, _stamp()),
             tasks=[],
         )
+        self._mark((play,))
 
     def v2_playbook_on_task_start(self, task, is_conditional):
         if self._lockstep:
             self._announce_task("v2_playbook_on_task_start", task)
+        self._mark((task,))
 
     def v2_playbook_on_handler_task_start(self, task):
         # Per-host strategies announce a handler through v2_runner_on_start.
         if self._lockstep:
             self._announce_task("v2_playbook_on_handler_task_start", task,
                                 task_extra={"is_handler": True})
+        self._mark((task,))
 
     def v2_runner_on_start(self, host, task):
         if self._lockstep:
@@ -533,6 +622,7 @@ class CallbackModule(CallbackBase):
                        host=host.name)
         else:
             self._announce_task("v2_runner_on_start", task, host)
+        self._mark((host, task))
 
     def v2_playbook_on_notify(self, handler, host):
         self._emit(
@@ -540,21 +630,26 @@ class CallbackModule(CallbackBase):
             handler={"id": str(handler._uuid), "name": handler.get_name()},
             host=host.name,
         )
+        self._mark((handler, host))
 
     # -- results --------------------------------------------------------
 
     def v2_runner_on_ok(self, result, **kwargs):
         self._report("v2_runner_on_ok", result)
+        self._mark((result,))
 
     def v2_runner_on_failed(self, result, ignore_errors=False, **kwargs):
         self._report("v2_runner_on_failed", result, failed=True,
                      ignore_errors=bool(ignore_errors))
+        self._mark((result,))
 
     def v2_runner_on_skipped(self, result, **kwargs):
         self._report("v2_runner_on_skipped", result, skipped=True)
+        self._mark((result,))
 
     def v2_runner_on_unreachable(self, result, **kwargs):
         self._report("v2_runner_on_unreachable", result, unreachable=True)
+        self._mark((result,))
 
     # -- summary --------------------------------------------------------
 
@@ -572,3 +667,25 @@ class CallbackModule(CallbackBase):
             custom_stats=custom,
             global_custom_stats=global_custom,
         )
+        # No console text after it: the recap is no task's, and the stats
+        # stay the last event.
+
+
+def _marking(name):
+    def method(self, *args, **kwargs):
+        self._mark(args)
+    method.__name__ = name
+    return method
+
+
+# Events the plugin has no other use for, which still end some console text
+# (a loop item's line, a retry, a diff, an include). One method each:
+# v2_on_any is deprecated, and ansible warns whenever a plugin has it.
+for _name in (
+        "v2_runner_item_on_ok", "v2_runner_item_on_failed",
+        "v2_runner_item_on_skipped", "v2_runner_retry", "v2_on_file_diff",
+        "v2_playbook_on_include", "v2_playbook_on_no_hosts_matched",
+        "v2_playbook_on_no_hosts_remaining",
+        "v2_playbook_on_cleanup_task_start", "v2_runner_on_async_poll",
+        "v2_runner_on_async_ok", "v2_runner_on_async_failed"):
+    setattr(CallbackModule, _name, _marking(_name))

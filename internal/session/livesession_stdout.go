@@ -98,7 +98,7 @@ func (s *liveSession) openStdoutView() {
 // closeStdoutView returns to the tree. The view's own content is kept, so
 // reopening it doesn't re-render everything from scratch.
 func (s *liveSession) closeStdoutView() {
-	s.stdout.search.clear()
+	s.stdout.search.Clear()
 	s.viewingStdout = false
 	s.switchPage("main")
 	s.app.SetFocus(s.list)
@@ -112,12 +112,12 @@ func (s *liveSession) closeStdoutView() {
 func (s *liveSession) syncStdoutView() {
 	log := s.outLog.Load()
 	if log != s.stdout.shownLog {
-		s.stdout.search.clear()
+		s.stdout.search.Clear()
 		s.stdout.view.Clear()
 		s.stdout.shownLog = log
 		s.stdout.shown, s.stdout.rendered = 0, 0
 	}
-	if log == nil || s.stdout.search.active != nil {
+	if log == nil || s.stdout.search.HasActive() {
 		return
 	}
 	lines := log.LinesFrom(s.stdout.shown)
@@ -169,7 +169,7 @@ func (s *liveSession) stdoutTopBarPlainText() string {
 	log := s.outLog.Load()
 	switch {
 	case log == nil:
-	case s.stdout.search.active != nil:
+	case s.stdout.search.HasActive():
 		if held := log.Len() - s.stdout.shown; held > 0 {
 			text += fmt.Sprintf("   +%d new lines (shown once the search is cleared)", held)
 		}
@@ -200,8 +200,8 @@ func (s *liveSession) handleStdoutViewKey(event *tcell.EventKey) *tcell.EventKey
 		s.stdout.saveInput.InputHandler()(event, func(p tview.Primitive) { s.app.SetFocus(p) })
 		return nil
 	}
-	if s.stdout.search.composing {
-		s.stdout.search.handleComposingKey(event)
+	if s.stdout.search.IsComposing() {
+		s.stdout.search.HandleComposingKey(event)
 		return nil
 	}
 	switch {
@@ -211,28 +211,28 @@ func (s *liveSession) handleStdoutViewKey(event *tcell.EventKey) *tcell.EventKey
 	case event.Key() == tcell.KeyRune && event.Rune() == 'A':
 		s.toggleStdoutScope()
 		return nil
-	case event.Key() == tcell.KeyEscape && s.stdout.search.active != nil:
-		s.stdout.search.clear()
+	case event.Key() == tcell.KeyEscape && s.stdout.search.HasActive():
+		s.stdout.search.Clear()
 		return nil
 	case event.Key() == tcell.KeyEscape,
 		event.Key() == tcell.KeyRune && (event.Rune() == 'o' || event.Rune() == 'q'):
 		s.closeStdoutView()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'F':
-		s.stdout.search.clear() // following and a held-back search don't mix
+		s.stdout.search.Clear() // following and a held-back search don't mix
 		s.stdout.following = true
 		s.syncStdoutView()
 		s.stdout.view.ScrollToEnd()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == '/':
 		s.stdout.following = false
-		s.stdout.search.open()
+		s.stdout.search.Open()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'n':
-		s.stdout.search.next()
+		s.stdout.search.Next()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'N':
-		s.stdout.search.prev()
+		s.stdout.search.Prev()
 		return nil
 	case uikit.IsHelpKey(event):
 		s.help.Open(stdoutHelp, nil)
@@ -272,8 +272,8 @@ func (s *liveSession) handleStdoutViewMouse(event *tcell.EventMouse, action tvie
 		}
 		return event, action
 	}
-	if s.stdout.search.composing {
-		if uikit.InRect(x, y, s.stdout.search.input) {
+	if s.stdout.search.IsComposing() {
+		if uikit.InRect(x, y, s.stdout.search.Input()) {
 			return event, action
 		}
 		return nil, action

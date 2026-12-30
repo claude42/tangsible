@@ -15,12 +15,9 @@
 package host
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
-	"strings"
 
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -136,25 +133,13 @@ func FetchHostPing(stubPath, hostname string, rest []string) bool {
 	cmd.Env = append(os.Environ(), pluginEnv...)
 	out, _ := cmd.Output()
 
-	scanner := bufio.NewScanner(bytes.NewReader(out))
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
+	ok := false
+	playbook.ScanEvents(out, func(ev playbook.RawEvent) {
+		if _, here := ev.Hosts[hostname]; ev.Event == "v2_runner_on_ok" && here {
+			ok = true
 		}
-		var ev playbook.RawEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			continue
-		}
-		if ev.Event != "v2_runner_on_ok" {
-			continue
-		}
-		if _, ok := ev.Hosts[hostname]; ok {
-			return true
-		}
-	}
-	return false
+	})
+	return ok
 }
 
 // withoutInventoryVars removes the host's inventory-level variables from

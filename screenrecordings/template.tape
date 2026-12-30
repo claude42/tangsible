@@ -42,7 +42,8 @@ Sleep 3s
 Tab
 Sleep 1s
 
-# 3. Edit it: use a variable that does not exist (every tab is re-rendered)
+# 3. Edit it: use a variable that does not exist (every tab is re-rendered; the
+# variable shows up as itself)
 Type "e"
 Sleep 2s
 Type "7Go"
@@ -52,7 +53,8 @@ Escape
 Type ":wq"
 Sleep 500ms
 Enter
-Wait+Screen /is undefined/
+Sleep 1500ms
+Wait+Screen /client_max_body_size \{\{ nginx_max_body_size \}\}/
 Sleep 3s
 Tab
 Sleep 2s

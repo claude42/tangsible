@@ -44,6 +44,15 @@ type Inputs struct {
 	// version wins over the host's.
 	Galaxy map[string]GalaxyInfo
 	Latest bool
+	// FromGit (--from-git) writes the collections as git sources. Git holds
+	// the ones GitPins placed, GitFailed says why the others stay Galaxy
+	// entries, GitDeps are the dependencies --no-deps makes the definition
+	// list itself, and GitMissing says the base image has no git.
+	FromGit    bool
+	Git        map[string]GitSource
+	GitFailed  map[string]string
+	GitDeps    []GitDep
+	GitMissing bool
 	// Requires is requires_ansible of the host's installed collections
 	// (InstalledRequires), by collection: what pin checks a host version
 	// against the image's ansible-core with.
@@ -89,6 +98,7 @@ type Report struct {
 	Collections int
 	Pinned      int // from the host (the rest came from requirements.yml, Galaxy or are unpinned)
 	FromGalaxy  int // pinned to a version Galaxy named
+	FromGit     int // written as a git source
 	Deprecated  int // flagged deprecated on Galaxy
 	Todos       int
 	Binaries    int // controller-side binaries missing from the base image
@@ -311,6 +321,26 @@ func draft(in Inputs) (string, Report) {
 	w("dependencies:")
 	b.WriteString(deps.String())
 
+	if rep.FromGit > 0 {
+		w("")
+		w("# ansible-galaxy clones the collections above with git, which the Galaxy stage of")
+		w("# the build needs, and without --no-deps it would still ask Galaxy for each")
+		w("# collection's dependencies; the ones the host has are listed above instead.")
+		if in.GitMissing {
+			w("additional_build_steps:")
+			w("  prepend_galaxy:")
+			if step := GitInstallStep(f.PackageManager); step != "" {
+				w("    - %s", step)
+			} else {
+				rep.Todos++
+				w("    # TODO: the base image has no git and its package manager is not known: install it here")
+				w("    - RUN true")
+			}
+		}
+		w("build_arg_defaults:")
+		w("  ANSIBLE_GALAXY_CLI_COLLECTION_OPTS: \"--no-deps\"")
+	}
+
 	// options
 	w("")
 	w("options:")
@@ -363,8 +393,9 @@ func mergeCollections(in Inputs, rep *Report) []mergedCollection {
 	if in.Requirements != nil {
 		for _, rc := range in.Requirements.Collections {
 			listed[rc.Name] = true
+			listed[rc.Coll] = true
 			m := mergedCollection{node: rc.Node, comment: in.RequirementsPath}
-			if n, ok := needed[rc.Name]; ok {
+			if n, ok := needed[rc.Coll]; ok {
 				m.comment += "; used by " + describe(n)
 				m.hints = n.Hints
 			}
@@ -381,8 +412,90 @@ func mergeCollections(in Inputs, rep *Report) []mergedCollection {
 		node, notes := pin(n.Collection, in, rep)
 		out = append(out, mergedCollection{node: node, comment: "detected: " + describe(n), hints: n.Hints, notes: notes})
 	}
+	for _, d := range in.GitDeps {
+		if listed[d.Name] || listed[versionSuffix.ReplaceAllString(d.Name, "")] || hasCollection(out, d.Name) {
+			continue
+		}
+		out = append(out, mergedCollection{
+			node:    depNode(d),
+			comment: "dependency of " + d.Of,
+			notes:   []string{"listed here because --from-git installs without dependencies"},
+		})
+	}
+	if in.FromGit {
+		for i := range out {
+			gitEntry(&out[i], in, rep)
+		}
+	}
 	rep.Collections = len(out)
 	return out
+}
+
+func hasCollection(list []mergedCollection, name string) bool {
+	for _, m := range list {
+		n := nodeName(m)
+		if n == name {
+			return true
+		}
+		// An entry named by a git URL stands for its repository's collection
+		// (community.library_inventory_filtering_v1 is published from a
+		// repository without the _v1).
+		if c := CollectionOfSource(n); c != "" && (c == name || c == versionSuffix.ReplaceAllString(name, "")) {
+			return true
+		}
+	}
+	return false
+}
+
+func depNode(d GitDep) *yaml.Node {
+	n := withName(d.Name, nil)
+	if d.Version != "" {
+		n.Content = append(n.Content, str("version"), str(d.Version))
+	}
+	return n
+}
+
+// gitEntry turns a plain name-and-version entry, or a bare name, into a git
+// source, or says why it stays a Galaxy entry.
+func gitEntry(m *mergedCollection, in Inputs, rep *Report) {
+	name := nodeName(*m)
+	version, plain := plainVersion(*m)
+	if !plain && !(len(m.node.Content) == 2 && collectionName.MatchString(name)) {
+		return
+	}
+	src, ok := in.Git[name]
+	if !ok {
+		why := in.GitFailed[name]
+		if why == "" && !plain {
+			why = "no version is known for it: the host does not have it"
+		}
+		if why != "" {
+			rep.Todos++
+			m.notes = append(m.notes, "TODO: not from git ("+why+"): this one is fetched from Galaxy, so the build needs Galaxy")
+		}
+		return
+	}
+	rep.FromGit++
+	m.node = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{
+		str("name"), str(src.URL), str("type"), str("git"), str("version"), str(src.Ref),
+	}}
+	if plain {
+		version = src.Version
+	}
+	switch {
+	case src.Chosen:
+		note := name + " " + src.Version + ": chosen by tangsible, the newest release (tag " + src.Tag + ")"
+		if src.Core != "" {
+			note += " that admits ansible-core " + src.Core
+		}
+		m.notes = append(m.notes, note)
+	default:
+		m.notes = append(m.notes, name+" "+version+": the commit of tag "+src.Tag)
+	}
+	if src.Guessed {
+		rep.Todos++
+		m.notes = append(m.notes, "TODO: the repository is a guess (the convention for the "+strings.SplitN(name, ".", 2)[0]+" namespace; its galaxy.yml names "+name+"): check it is the one you trust")
+	}
 }
 
 // imageCore is the ansible-core version the built image will have: the one
@@ -441,6 +554,7 @@ func PinTargets(in Inputs, latest bool) []string {
 	if in.Requirements != nil {
 		for _, rc := range in.Requirements.Collections {
 			listed[rc.Name] = true
+			listed[rc.Coll] = true
 			if rc.Plain && rc.Version == "" {
 				names = append(names, rc.Name)
 			}

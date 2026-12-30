@@ -288,6 +288,21 @@ func run(opts Options, stdout, stderr io.Writer) error {
 		want = append(want, e)
 	}
 
+	if opts.FromGit && asGalaxy {
+		return errors.New("--from-git: a collection's galaxy.yml can only list dependencies by name and version; use -o to write a requirements file")
+	}
+	var plan *gitPlan
+	if opts.FromGit {
+		fmt.Fprintln(stderr, "tangsible: looking the collections up in git ...")
+		if plan, err = planGit(want, existing); err != nil {
+			return err
+		}
+		var text []byte
+		text, want = plan.apply(existing, want)
+		if len(plan.converted) > 0 {
+			existing = text
+		}
+	}
 	merge := Merge
 	if asGalaxy {
 		merge = MergeGalaxy
@@ -307,12 +322,15 @@ func run(opts Options, stdout, stderr io.Writer) error {
 	if opts.Stdout {
 		_, _ = stdout.Write(res.Text)
 		stdout = stderr // the summary must not mix into the file text
-	} else if len(res.Added) > 0 {
+	} else if len(res.Added) > 0 || (plan != nil && len(plan.converted) > 0) {
 		if err := writeFile(out, res.Text); err != nil {
 			return err
 		}
 	}
 	summary(stdout, name, opts, existing != nil, res, len(want), unresolved, proj.Todos, unpinned, conflicts)
+	if plan != nil {
+		plan.report(stdout, name)
+	}
 	if len(noSource) > 0 {
 		fmt.Fprintf(stdout, "galaxy.yml has no source for a dependency, so these are taken from Galaxy: %s\n", strings.Join(noSource, ", "))
 	}

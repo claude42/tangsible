@@ -1,0 +1,17 @@
+# Captions for debug.gif: start and end in seconds of the finished video, then
+# the text. Read off the rendered video (a contact sheet with one frame per
+# second helps); they need checking again whenever debug.tape's timing changes.
+# render.sh writes output/debug.captioned.gif from this, debug.gif stays as it is.
+1.0 3.9 tangsible debug: the whole task tree before anything runs
+4.0 7.4 F9 sets a breakpoint on a task
+8.0 11.4 F5 runs to the first breakpoint
+12.0 13.9 Paused before the task: it has not run yet
+14.0 19.4 Click a variable for its value and where it is defined
+20.0 25.9 Resolved: the task with every variable filled in
+26.5 29.4 F11 steps: the task runs and its result is shown
+30.0 31.9 v watches a variable
+32.0 35.4 Set a new value for it: domain = staging.example.org
+36.0 37.9 F12 redoes the task with the new value
+38.0 41.4 The Diff tab shows what changed
+42.0 45.4 F5 runs on to the next breakpoint
+46.0 49.0 Then the playbook finishes

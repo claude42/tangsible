@@ -1,0 +1,11 @@
+# Captions for stats.gif: start and end in seconds of the finished video, then
+# the text. Read off the rendered video (a contact sheet with one frame per
+# second helps); they need checking again whenever stats.tape's timing changes.
+# render.sh writes output/stats.captioned.gif from this, stats.gif stays as it is.
+2.0 3.9 s opens the statistics once a run has ended
+4.0 6.9 Slowest hosts first
+7.0 8.9 Slowest plays
+9.0 11.9 The plays in the order they ran, on a timeline
+12.0 13.9 Every task, longest first
+14.0 23.9 One play's tasks on a timeline; p picks the play
+24.0 26.9 ? lists what each tab shows

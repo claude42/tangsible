@@ -192,7 +192,7 @@ func (s *liveSession) showViewTask(task *playbook.TaskNode) {
 		}
 	}
 	s.renderViewTabs(task)
-	s.search.hint = viewOutputBar
+	s.search.SetHint(viewOutputBar)
 	s.outputBottomBar.SetText(viewOutputBar + s.view.notice)
 	s.viewingOutput = true
 	s.viewingOutputFromRecap = false
@@ -203,7 +203,7 @@ func (s *liveSession) showViewTask(task *playbook.TaskNode) {
 
 // renderViewTabs (re)builds the drill-down's tabs for task.
 func (s *liveSession) renderViewTabs(task *playbook.TaskNode) {
-	s.search.clear()
+	s.search.Clear()
 	info := s.viewTaskInfo(task)
 	names, contents := uikit.BuildViewTabs(info, s.sourceIndex, s.docsCache[info.Action])
 	s.setOutputTabs(names, contents)
@@ -391,6 +391,6 @@ func (s *liveSession) viewRefreshBars() {
 func (s *liveSession) endView() {
 	s.view.data = nil
 	s.view.notice = ""
-	s.search.hint = outputBar
+	s.search.SetHint(outputBar)
 	s.outputBottomBar.SetText(outputBar)
 }

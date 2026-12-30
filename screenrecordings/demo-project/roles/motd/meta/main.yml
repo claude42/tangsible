@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  author: demo
+  namespace: demo
+  role_name: motd
+  description: The message of the day
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions: [all]
+  galaxy_tags: []
+dependencies: []

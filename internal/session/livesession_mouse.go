@@ -47,6 +47,12 @@ func (s *liveSession) handleMouse(event *tcell.EventMouse, action tview.MouseAct
 	if result, resultAction, handled := s.handleTabSearchComposingMouse(event, action); handled {
 		return result, resultAction
 	}
+	if result, resultAction, handled := s.handleCopyChoiceMouse(event, action); handled {
+		return result, resultAction
+	}
+	if s.eval.HandleMouse(event, action) {
+		return nil, action
+	}
 	if result, resultAction, handled := s.handleStepDialogMouse(event, action); handled {
 		return result, resultAction
 	}
@@ -91,17 +97,17 @@ func (s *liveSession) handleMouse(event *tcell.EventMouse, action tview.MouseAct
 // sits under the cursor, and that primitive's own MouseHandler can call
 // the setFocus callback on nothing more than a hover. Left unguarded, a
 // stray MouseMove landing on s.outputTabs' own content (the tab body, not
-// the footer) silently steals focus back from s.search.input moments
-// after s.search.open() sets it - caught live: typed characters and
+// the footer) silently steals focus back from s.search.Input() moments
+// after s.search.Open() sets it - caught live: typed characters and
 // Enter/Esc stopped reaching the field at all, with no visible error,
 // because keyboard input was still correctly being forwarded, just to the
-// wrong primitive. A click inside s.search.input's own rect is let
+// wrong primitive. A click inside s.search.Input()'s own rect is let
 // through (native click-to-position-cursor); everything else swallowed.
 func (s *liveSession) handleTabSearchComposingMouse(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction, bool) {
-	if !s.search.composing {
+	if !s.search.IsComposing() {
 		return nil, action, false
 	}
-	if x, y := event.Position(); uikit.InRect(x, y, s.search.input) {
+	if x, y := event.Position(); uikit.InRect(x, y, s.search.Input()) {
 		return event, action, true
 	}
 	return nil, action, true

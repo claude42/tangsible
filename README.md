@@ -135,6 +135,8 @@ For system-wide installation, `install.sh --prefix /usr/local` installs Tangsibl
 - Ansible Core 2.19 or newer. Older versions may not support all functionality.
 - Podman - only required for running playbooks inside execution environments.
 - Ansible Builder - only required for creating new execution environments.
+- ansible-lint - only required for `tangsible lint`.
+- Molecule - only required for `tangsible test`.
 - A real terminal (TTY). Tangsible opens a full-screen interface and cannot run in a piped or headless shell.
 - Go 1.24+ to build from source.
 
@@ -260,6 +262,8 @@ tangsible revisit exported-run.txt
 
 Press `:` in a screen to switch to another verb, for example from `view` to `run` or `debug`, or from `template` to `host`. Type the verb, press Tab to take along the playbook and options of the current screen, and Enter to go.
 
+`:eval [@host] <expression>` evaluates a Jinja expression with ansible and shows the result in a pop-up; `y` copies it. It needs ansible-core 2.22 or newer. In a task's drill-down it uses the task's host and the variables the task had, in `host`, `hosts`, `inventory`, `template` and `role` the host shown. Vaulted values show as `<vaulted>`; a vaulted value changed by a filter (`| upper`) may show in clear outside a drill-down.
+
 ## Explore hosts and inventories
 
 Inspect one host:
@@ -364,14 +368,14 @@ To run it in an execution environment instead, for a newer `ansible-lint` or the
 ### List the collections a project needs
 
 ```sh
-tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [<directory>]
+tangsible requirements [--here] [-o <file>] [--stdout] [--versions] [--from-git] [<directory>]
 ```
 
 Scans the roles, playbooks and templates of the project, or of the directory you name, and adds the collections they need to `requirements.yml`. A collection counts when a module, lookup or filter of it is used, or when a file names one of its roles or lists it in a role's own `requirements.yml`. No screen is shown.
 
 In a collection (a directory with a `galaxy.yml`) the collections go into its `dependencies` instead; `molecule`, `tests` and `.github` are not scanned then. `-o requirements.yml` writes a requirements file there and scans everything.
 
-Collections already in the file stay as they are; new ones are appended with a comment naming where they are used, and the rest of the file is not touched. Running it again changes nothing. `--versions` gives each new entry the version installed on your host, `--stdout` prints the result instead of writing it, and `-o` names another file.
+Collections already in the file stay as they are; new ones are appended with a comment naming where they are used, and the rest of the file is not touched. Running it again changes nothing. `--from-git` writes the collections as git sources instead (and rewrites the plain entries the file already has), so the file can be installed while Galaxy is down; install it with `ansible-galaxy collection install -r requirements.yml --no-deps`. `--versions` gives each new entry the version installed on your host, `--stdout` prints the result instead of writing it, and `-o` names another file.
 
 A module named without its collection is found with `ansible-doc`, so its collection has to be installed on your host; the ones that can't be placed are listed.
 
@@ -397,7 +401,7 @@ Encrypts the vaulted values (at any depth) and whole-file vaults again with a ne
 
 Execution environments let you run Ansible with a defined Ansible Core version and set of collections, rather than relying on whatever happens to be installed on the host. This is useful when checking that a playbook or role works with the environment used by CI or AWX.
 
-Tangsible uses Podman on Linux to run EEs. Docker and macOS are not supported at this point. It does not require `ansible-runner`.
+Tangsible uses Podman or Docker (`engine = "docker"`) on Linux to run EEs. macOS is not supported at this point. It does not require `ansible-runner`.
 
 ### Run in an existing EE
 
@@ -414,12 +418,14 @@ The same EE support is available for `tangsible role` and `tangsible debug`.
 Stock EE images generally contain few collections. `tangsible ee init` creates a starting `execution-environment.yml` based on the modules and dependencies used by a playbook and its roles:
 
 ```sh
-tangsible ee init [-f <file>] [--base <image>] [--resolve-packages] [--offline] [--latest] [--ansible-core <version>] [--python-requirements <file>] [-t <tag> ...] [playbook.yml]
+tangsible ee init [-f <file>] [--base <image>] [--resolve-packages] [--offline] [--latest] [--from-git] [--ansible-core <version>] [--python-requirements <file>] [-t <tag> ...] [playbook.yml]
 ```
 
 The draft is written to `./execution-environment.yml`, or to the file named with `-f` (for a project with several definitions, e.g. `-f ee/prod.yml`; the directory must exist).
 
 Without `--base` (or `base_image` in the config), `ee init` looks up the community base image whose ansible-core matches your host's (the newest release of the same series if there is no exact match) and pins collections to the versions installed on your host, asking Galaxy only for those you lack. `--latest` takes the newest base image and the newest compatible collection versions instead. If the registry or Galaxy cannot be reached, the built-in default image and unpinned collections are used; `--offline` skips the lookups. `--ansible-core 2.22` (or `2.22.1`) installs that ansible-core on top of the base image and takes each collection's newest version that admits it (not the host's), for when no base image has it yet. It contradicts `--latest` and `--offline`. `--python-requirements <file>` copies the entries of a pip requirements file into the draft, for tools such as `ansible-lint` that the image should contain.
+
+`--from-git` writes the collections as git sources instead of Galaxy names, pinned to the commit of each release, so the image can be built while Galaxy is down. It uses the repository each installed collection names; for a collection you do not have, in the `community` or `ansible` namespace, it guesses the repository, picks the newest release your image supports, and marks the entry for you to check.
 
 The generated file is a draft, not a guarantee that every dependency can be inferred. Anything that cannot be determined statically is left as a `# TODO` for you to review.
 
@@ -496,7 +502,7 @@ network = "host"
 
 Tangsible focuses on interactive workflows rather than complete `ansible-playbook` feature parity.
 
-- **Execution environments:** Supported on Linux with Podman for `run`, `rerun`, `role` and `debug`. Docker and macOS are not supported for EE execution. `ansible-runner` is not required or supported.
+- **Execution environments:** Supported on Linux with Podman or Docker for `run`, `rerun`, `role`, `debug` and the `ee` commands. macOS is not supported for EE execution. `ansible-runner` is not required or supported.
 - **Interactive input:** Interactive input after the TUI starts is not supported in `run`, `rerun` or `role`. For example, a bare `pause` task will not wait for input, and `--step` will not work. Use `tangsible debug` for the interactive debugging workflow.\
   Timed pauses work normally. `--ask-become-pass`, `--ask-vault-pass` and `--ask-pass` are supported: Tangsible prompts before opening the TUI and supplies Ansible with temporary password files, which are removed on exit.
 - **Scale:** Tangsible is developed and tested primarily with relatively small development inventories. It is not intended as a fleet-management interface.

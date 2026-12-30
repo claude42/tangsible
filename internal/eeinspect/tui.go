@@ -115,48 +115,13 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 	})
 
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyCtrlC {
-			searchBar.CloseComposing()
-			app.Stop()
-			return nil
-		}
-		if help.HandleKey(event) {
-			return nil
-		}
-		if page.HandleComposing(event) {
-			return nil
-		}
-		if translated, ok := uikit.TranslateNavAlias(event); ok {
-			return translated
-		}
-		switch {
-		case uikit.IsHelpKey(event):
-			help.Open(inspectHelp, nil)
-			return nil
-		case page.HandleKey(event): // Esc with a search, Tab, /, n/N, y
-			return nil
-		case event.Rune() == 'q':
-			app.Stop()
-			return nil
+		if ev, done := page.HandleStandalone(event, help, func() { help.Open(inspectHelp, nil) }); done {
+			return ev
 		}
 		return event
 	})
 	app.SetMouseCapture(func(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
-		if event == nil {
-			return nil, action
-		}
-		if ev, act, handled := help.HandleMouse(event, action); handled {
-			return ev, act
-		}
-		if x, y := event.Position(); uikit.InRect(x, y, header) || uikit.InRect(x, y, searchBar.Primitive()) {
-			return nil, action
-		}
-		if action == tview.MouseLeftClick {
-			if x, y := event.Position(); tabs.HandleClick(x, y) {
-				return nil, action
-			}
-		}
-		return event, action
+		return page.HandleMouse(help, event, action)
 	})
 
 	app.SetRoot(pages, true).SetFocus(tabs.Primitive())

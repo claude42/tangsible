@@ -15,6 +15,7 @@
 package session
 
 import (
+	"code.aw.net/claude/tangsible/internal/jinjawrap"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -81,8 +82,8 @@ func TestJinjaStringLiteral(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := jinjaStringLiteral(c.in); got != c.want {
-				t.Errorf("jinjaStringLiteral(%q) = %q, want %q", c.in, got, c.want)
+			if got := jinjawrap.StringLiteral(c.in); got != c.want {
+				t.Errorf("jinjawrap.StringLiteral(%q) = %q, want %q", c.in, got, c.want)
 			}
 		})
 	}

@@ -25,6 +25,8 @@ Generic tree/row/tab rendering toolkit - knows how to render a
 `PlaybookState` into styled rows/tabs, nothing about verbs or
 subprocesses.
 
+- **evalpopup.go** - `EvalPopup`: the bottom box `:eval` shows its result in,
+  drawn from the after-draw hook like `CommandLine` (`design-docs/Eval.md`).
 - **treelist.go** - `TreeList`, a hand-rolled `tview.Primitive`
   replacing `tview.List` (needed for unbounded mouse-wheel panning and
   custom per-row coloring `tview.List` couldn't do).
@@ -47,6 +49,8 @@ subprocesses.
   after-draw hook like `InfoPopup`.
 - **tabs.go** - `TabbedPane`, the shared tab-bar widget (drill-down
   view, template page).
+- **copypiece.go** - `CopyPiece`, the part of a tab `y` copies on its own
+  (`TabbedPane.SetCopyPieces`).
 - **dividerdrag.go** - `DividerDrag`: mouse-draggable divider of the
   two-pane layouts (`run` family, `hosts`, `inventory`).
 - **tui_style.go** - palette/style constants (colors, indents,
@@ -173,12 +177,24 @@ pure apart from the lookups it is given.
   lookups prefetched in the background.
 - **perform.go** - `Request`/`Requested`, `Perform`: undo what the screen
   registered (`AtSwitch`) and `exec` tangsible again.
+- **eval.go** - `EvalExpr`, `WithEval`: `eval` is a command of the line, not a verb.
 
 ## internal/switchline
 
 - **switchline.go** - `Line`: the command line wired to a screen of the
-  standalone verbs (`template`, `host`, `hosts`, `inventory`, revisit's list).
-  The live session has its own wiring in `session/livesession_switch.go`.
+  standalone verbs (`template`, `host`, `hosts`, `inventory`, revisit's list),
+  with `:eval` (`Config.Eval`) and its pop-up. The live session has its own
+  wiring in `session/livesession_switch.go`.
+
+## internal/jinjaeval
+
+- **jinjaeval.go** - the pure half of `:eval` (`design-docs/Eval.md`): the
+  expression's template, ansible's one-line error, a value as text, masking
+  with the `debug` overlay (`MaskedText`).
+- **fresh.go** - the fresh-play route: a stub play with two tasks (`template`
+  and `debug` of the expression), the fact cache (the user's, else a private
+  one, `Prefetch`), `ForScreen` (what a standalone screen hands its command
+  line).
 
 ## internal/rolepath
 
@@ -327,6 +343,10 @@ execution-environment.yml. The drafting is pure; host/probe/run do the I/O.
 - **galaxy.go** - Galaxy versions for collections the host lacks: `Admits`/
   `Newest` (pure), `GalaxyClient` (`Lookup`/`LookupAll`, deprecated flag),
   `GalaxyServersConfigured`; `PinTargets` and `pin` (draft.go) apply the order.
+- **fromgit.go** - `ee init --from-git`: `GitPins` (repository from the host's
+  MANIFEST.json, commit from `git ls-remote --tags`, `ParseLsRemote`,
+  dependencies of the host's copies), `GitInstallStep`; `gitEntry` (draft.go)
+  writes the entries.
 - **registry.go** - the default base image matching the host: `RegistryClient`
   (`ListTags`, ghcr.io anonymous token + paging), `PickBaseTag` (pure),
   `HostAnsibleCore`, `ChooseDefaultBase` (falls back to `DefaultBaseImage`).
@@ -354,6 +374,9 @@ collections a project needs to a `requirements.yml`. Uses `eeinit`'s scan.
 - **merge.go** - `Merge`: the additive, textual merge into an existing file.
 - **run.go** - `Run`: the verb; the project's own collections (`owners`),
   resolution through `eeinit`, the summary.
+- **fromgit.go** - `--from-git`: `plainEntries`/`convert` (rewrite a name-only
+  entry in place as a git source), `planGit` (looks collections up through
+  `eeinit.ResolveGit`), `gitPlan.apply`/`report`.
 
 ## internal/eebuild
 
@@ -822,6 +845,11 @@ thin constructor/wiring shell.
     stay as `liveSession` methods in this same file (not part of the
     dedicated type) since they reach into the rest of the shared state
     pool on a rerun.
+  - **livesession_eval.go**, **eval.go** - `:eval` (`design-docs/Eval.md`)
+    in the live session: where the cursor is (task and host, role), the
+    snapshot route (`evalExpression`) and the start of the fresh-play route.
+  - **livesession_copy.go** - the drill-down's `y`: copies a tab's one
+    `uikit.CopyPiece` at once, or opens the chooser when it has several.
   - **livesession_output.go** - the output drill-down: `renderOutputTabs`,
     `showOutputWithOrigin` (+ its three async resolve/docs/file fetch
     goroutines), `navigateOutputTask`/`navigateOutputHost`, `closeOutput`.

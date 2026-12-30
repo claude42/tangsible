@@ -1,7 +1,7 @@
 package eeinit
 
 import (
-	"path/filepath"
+	"code.aw.net/claude/tangsible/internal/source"
 	"regexp"
 	"sort"
 	"strings"
@@ -33,7 +33,7 @@ func ScanBinaries(cmds []Command, projectDir string) (uses []BinaryUse, template
 			templated++
 		}
 		for _, n := range names {
-			if strings.HasPrefix(n, "/") && projectDir != "" && isUnder(n, projectDir) {
+			if strings.HasPrefix(n, "/") && projectDir != "" && source.IsUnder(n, projectDir) {
 				continue
 			}
 			if !contains(locs[n], c.Loc) {
@@ -46,11 +46,6 @@ func ScanBinaries(cmds []Command, projectDir string) (uses []BinaryUse, template
 	}
 	sort.Slice(uses, func(i, j int) bool { return uses[i].Name < uses[j].Name })
 	return uses, templated
-}
-
-func isUnder(path, dir string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // commandBinaries returns the binaries one command runs, and whether some

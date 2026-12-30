@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `tangsible version` now also shows the versions of ansible-lint, Molecule and docker.
+- `:eval` now needs ansible-core 2.22 or newer, because older releases show vaulted values in clear.
+
+## [0.8.0] - 2026-12-29
+
 ### Added
 
 - Execution environments now also work with docker.
@@ -12,9 +19,12 @@
 - `tangsible requirements` adds the collections that the roles and playbooks of a project use to a `requirements.yml` (or `galaxy.yml` in case of a collection).
 - `tangsible run` and `tangsible rerun` print the playbook output instead of showing the TUI with `--plain`, or when stdout is not a terminal. The run can still be revisited later on with `tangsible revisit`
 - `host`, `hosts` and `inventory` show the host's installed packages and services in two new tabs
+- `:eval <expression>` evaluates a Jinja expression with ansible in the context of the selected task, host or role
+- The drill-down has a new Console tab with the console output of the selected task and host
 
 ### Changed
 
+- The `:` command line now also opens while a playbook is running
 - Most verbs can now be started in a project's subdirectory and will correctly determine the project root, playbook, inventory or config files, depending on the verb, on the current role (`role`, `test`) or directory (`lint`)
 - `tangsible revisit`: Vaulted values are now masked in saved runs and their exports
 - `tangsible revisit` now stops with an error on options it does not use, such as `-i`
@@ -24,6 +34,9 @@
 - `tangsible lint` no longer reports an error when a fix removes every finding of a file
 - Tabs that are too wide for the screen now scroll
 - The re-run dialog's "Limit hosts to" field now suggests the inventory's hosts before the first run
+- `y` in the drill-down no longer copies the Output tab's headlines or the Task definition's path, and the Output tab asks which part to copy
+- A looped task with no output in any item no longer has an Output tab
+- A failed task whose result `no_log` hides now shows ansible's error message as its reason
 - `tangsible ee init` now keeps the lines of `execution-environment.yml` below 160 characters
 - Shell completion of role names, tags and hosts now works from any directory in a project
 

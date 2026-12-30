@@ -348,7 +348,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 		SetDirection(tview.FlexRow).
 		AddItem(s.stdout.topBar, 1, 0, false).
 		AddItem(s.stdout.view, 0, 1, true).
-		AddItem(s.stdout.search.footer, 1, 0, false)
+		AddItem(s.stdout.search.Primitive(), 1, 0, false)
 
 	// The statistics screen ('s', livesession_stats.go): own page and bars,
 	// a tab pane over one TextView per statistic.
@@ -385,7 +385,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 		AddItem(s.outputTopBar, 1, 0, false).
 		AddItem(s.outputTabs.Primitive(), 0, 1, true).
 		AddItem(s.watch.flex, 0, 0, false).
-		AddItem(s.search.footer, 1, 0, false)
+		AddItem(s.search.Primitive(), 1, 0, false)
 
 	// s.splitHeader replaces s.topBar/s.outputTopBar entirely for the duration
 	// of a split session (s.splitFlex's own construction, further down): a
@@ -722,7 +722,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.outputBody = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(s.outputTabs.Primitive(), 0, 1, true).
 		AddItem(s.watch.flex, 0, 0, false).
-		AddItem(s.search.footer, 1, 0, false)
+		AddItem(s.search.Primitive(), 1, 0, false)
 
 	// s.splitBody is the two-pane row itself - s.treeBody alongside
 	// outputBody, with s.splitDivider between them - everything s.splitFlex
@@ -795,8 +795,8 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// closure capturing s.app by reference and reading it fresh at call
 	// time (what the pre-refactor code did here, safely, by accident) -
 	// this fixes it up now that a real one exists.
-	s.search.app = s.app
-	s.stdout.search.app = s.app
+	s.search.SetApp(s.app)
+	s.stdout.search.SetApp(s.app)
 	s.help = uikit.NewHelpOverlay(s.app, s.pages)
 	if c.RoleDir != "" {
 		s.roleInit(c.RoleDir, c.PlaybookName, c.RoleNote)

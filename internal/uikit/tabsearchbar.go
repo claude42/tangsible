@@ -21,15 +21,11 @@ import (
 	"github.com/rivo/tview"
 )
 
-// TabSearchBar is the shared "search whichever tab is active" footer
-// apparatus design-docs/Search.md describes, for surfaces whose tabs are
-// long-lived TextViews populated in place via SetText rather than rebuilt
-// wholesale via TabbedPane.SetTabs on every navigation (host.go's detail
-// view, template.go). tui.go's and diff.go's own drill-downs rebuild
-// every tab fresh on each navigation instead, and wire this same pattern
-// inline rather than through this type - see their own comments for why
-// that difference in shape made a shared abstraction less of a clean fit
-// there.
+// TabSearchBar is the shared "search the active text" footer apparatus
+// design-docs/Search.md describes: the host, template and lint detail pages,
+// the live session's drill-down and raw-output view, and diff mode all use it.
+// The session and diff hand it a footer bar they own (TextSearchOptions.Bar);
+// the others let it make its own.
 //
 // A caller embeds Primitive() in its own footer's Flex slot in place of a
 // plain TextView, wires '/' to Open and n/N/Esc to the small methods
@@ -38,9 +34,15 @@ import (
 // search can never silently go stale against text it no longer describes.
 type TabSearchBar struct {
 	app   *tview.Application
-	tabs  *TabbedPane
 	hint  string
 	focus tview.Primitive // regains keyboard focus once the prompt closes
+
+	// target resolves the TextView a search runs against (the active tab).
+	target func() (*tview.TextView, bool)
+	// keysHint ends the "match N of M" status; statusLabel starts it.
+	keysHint, statusLabel string
+	// normalStyle is the footer's style when no search shows (BarStyle when nil).
+	normalStyle func() tcell.Style
 
 	footer *tview.TextView
 	input  *tview.InputField
@@ -56,10 +58,52 @@ type TabSearchBar struct {
 // focus is what should regain keyboard focus once the search prompt
 // closes.
 func NewTabSearchBar(app *tview.Application, tabs *TabbedPane, hint string, focus tview.Primitive) *TabSearchBar {
-	b := &TabSearchBar{app: app, tabs: tabs, hint: hint, focus: focus}
+	b := NewTextSearchBar(app, TextSearchOptions{
+		Target: tabs.ActiveTextView, Hint: hint, KeysHint: "tab/shift-tab: switch tab", StatusLabel: "/",
+	}, focus)
 
-	b.footer = tview.NewTextView().SetText(hint)
-	b.footer.SetTextStyle(BarStyle)
+	// Switching tabs makes an active search irrelevant - it only ever
+	// describes the tab that was active when it started, and highlights
+	// would otherwise keep pointing at text the user has since navigated
+	// away from. TabbedPane.SetChangedFunc fires for every way the active
+	// tab can change (Next/Prev, and - the gap live use actually caught -
+	// a mouse click on the tab bar too), so this one registration covers
+	// all of them.
+	tabs.SetChangedFunc(b.Clear)
+
+	return b
+}
+
+// TextSearchOptions configures NewTextSearchBar.
+type TextSearchOptions struct {
+	// Target resolves the TextView a search runs against.
+	Target func() (*tview.TextView, bool)
+	// Hint is the footer's normal text; SetHint changes it.
+	Hint string
+	// KeysHint is a key reminder that ends the "match N of M" status.
+	KeysHint string
+	// StatusLabel starts the status text before the query ("/" or "Search: ").
+	StatusLabel string
+	// Bar is a footer owned by the caller (shared with other chrome); nil
+	// makes the bar its own.
+	Bar *tview.TextView
+	// NormalStyle gives the footer's style when no search shows, resolved
+	// on every call; nil means BarStyle.
+	NormalStyle func() tcell.Style
+}
+
+// NewTextSearchBar builds a search bar over any TextView (NewTabSearchBar is
+// the one over a TabbedPane's active tab). The caller wires the tab or view
+// changes that must call Clear.
+func NewTextSearchBar(app *tview.Application, o TextSearchOptions, focus tview.Primitive) *TabSearchBar {
+	b := &TabSearchBar{app: app, hint: o.Hint, focus: focus, target: o.Target,
+		keysHint: o.KeysHint, statusLabel: o.StatusLabel, normalStyle: o.NormalStyle}
+
+	b.footer = o.Bar
+	if b.footer == nil {
+		b.footer = tview.NewTextView().SetText(o.Hint)
+		b.footer.SetTextStyle(BarStyle)
+	}
 
 	b.input = tview.NewInputField().SetLabel(" Search: ")
 	// SetLabelColor alone only sets the label's own foreground - see
@@ -74,17 +118,24 @@ func NewTabSearchBar(app *tview.Application, tabs *TabbedPane, hint string, focu
 	b.pages = tview.NewPages().
 		AddPage("hint", b.footer, true, true).
 		AddPage("search", b.input, true, false)
-
-	// Switching tabs makes an active search irrelevant - it only ever
-	// describes the tab that was active when it started, and highlights
-	// would otherwise keep pointing at text the user has since navigated
-	// away from. TabbedPane.SetChangedFunc fires for every way the active
-	// tab can change (Next/Prev, and - the gap live use actually caught -
-	// a mouse click on the tab bar too), so this one registration covers
-	// all of them.
-	tabs.SetChangedFunc(b.Clear)
-
 	return b
+}
+
+// SetApp sets the application when it did not exist yet at construction.
+func (b *TabSearchBar) SetApp(app *tview.Application) { b.app = app }
+
+// SetHint changes the footer's normal text (shown again by Clear).
+func (b *TabSearchBar) SetHint(hint string) { b.hint = hint }
+
+// Input is the search prompt's input field.
+func (b *TabSearchBar) Input() *tview.InputField { return b.input }
+
+// barStyle is the footer's style when no search shows.
+func (b *TabSearchBar) barStyle() tcell.Style {
+	if b.normalStyle != nil {
+		return b.normalStyle()
+	}
+	return BarStyle
 }
 
 // Primitive is what the caller embeds in its own footer's Flex slot.
@@ -96,6 +147,10 @@ func (b *TabSearchBar) IsComposing() bool { return b.compo }
 // HasActive reports whether a search is currently showing results (as
 // opposed to being composed, or not started at all).
 func (b *TabSearchBar) HasActive() bool { return b.search != nil }
+
+// HasMatches reports whether a search shows at least one match (an
+// active-but-empty search must not strand n/N).
+func (b *TabSearchBar) HasMatches() bool { return b.search != nil && b.search.HasMatches() }
 
 // HandleComposingKey forwards event directly to the input field's own
 // InputHandler, bypassing tview's normal focus-driven dispatch - see
@@ -145,7 +200,7 @@ func (b *TabSearchBar) done(key tcell.Key) {
 	query := b.input.GetText()
 	if query == "" {
 		b.Clear()
-	} else if tv, ok := b.tabs.ActiveTextView(); ok {
+	} else if tv, ok := b.target(); ok {
 		b.search = StartTextSearch(tv, query)
 		b.view = tv
 		b.footer.SetTextStyle(SearchBarStyle)
@@ -160,7 +215,7 @@ func (b *TabSearchBar) statusText() string {
 	if b.search.HasMatches() {
 		status = fmt.Sprintf("match %d of %d", b.search.CurrentMatch(), b.search.MatchCount())
 	}
-	return fmt.Sprintf(" /%s - %s   n/N: next/prev match  Esc: clear  tab/shift-tab: switch tab ", b.search.Query(), status)
+	return fmt.Sprintf(" %s%s - %s   n/N: next/prev match  Esc: clear  %s ", b.statusLabel, b.search.Query(), status, b.keysHint)
 }
 
 // Clear drops the active search, if any, and always restores the footer
@@ -171,7 +226,7 @@ func (b *TabSearchBar) statusText() string {
 // SetChangedFunc below, or an explicit Esc) - ShowMessage itself has no
 // separate lifecycle of its own to manage.
 func (b *TabSearchBar) Clear() {
-	b.footer.SetTextStyle(BarStyle)
+	b.footer.SetTextStyle(b.barStyle())
 	b.footer.SetText(b.hint)
 	b.pages.SwitchToPage("hint")
 	if b.search == nil {
@@ -192,7 +247,7 @@ func (b *TabSearchBar) Clear() {
 // starting all restore it via Clear/done above, so a stale "copied"
 // message can't outlive the moment it stops describing anything current.
 func (b *TabSearchBar) ShowMessage(text string) {
-	b.footer.SetTextStyle(BarStyle)
+	b.footer.SetTextStyle(b.barStyle())
 	b.footer.SetText(text)
 	b.pages.SwitchToPage("hint")
 }

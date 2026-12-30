@@ -43,45 +43,45 @@ func newTestTabSearchPanel(t *testing.T) (p *tabSearchPanel, tabs *uikit.TabbedP
 // typeQuery feeds each rune of s into p's composing input via
 // handleComposingKey, then submits with Enter - the same "type it, press
 // Enter" shape TabSearchBar's own tests use, exercised through this panel's
-// public entry point rather than by calling p.input.SetText directly, so a
+// public entry point rather than by calling p.Input().SetText directly, so a
 // real key-injection bug (like the one handleComposingKey's own doc comment
 // documents) would show up here too.
 func typeQuery(p *tabSearchPanel, s string) {
 	for _, r := range s {
-		p.handleComposingKey(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
+		p.HandleComposingKey(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
 	}
-	p.handleComposingKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
+	p.HandleComposingKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
 }
 
 func TestTabSearchPanelOpenComposeAndSubmit(t *testing.T) {
 	p, _, _, _ := newTestTabSearchPanel(t)
 
-	if p.composing || p.active != nil {
+	if p.IsComposing() || p.HasActive() {
 		t.Fatal("fresh panel should be neither composing nor active")
 	}
 
-	p.open()
-	if !p.composing {
+	p.Open()
+	if !p.IsComposing() {
 		t.Fatal("open() should set composing")
 	}
 
 	typeQuery(p, "two")
 
-	if p.composing {
+	if p.IsComposing() {
 		t.Error("submitting with Enter should end composing")
 	}
-	if p.active == nil {
+	if !p.HasActive() {
 		t.Fatal("submitting a non-empty query should activate a search")
 	}
 }
 
 func TestTabSearchPanelDone_EmptyQueryClears(t *testing.T) {
 	p, _, _, bottomBar := newTestTabSearchPanel(t)
-	p.open()
+	p.Open()
 	// No typing - submit an empty query directly.
-	p.handleComposingKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
+	p.HandleComposingKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
 
-	if p.active != nil {
+	if p.HasActive() {
 		t.Error("submitting an empty query should never activate a search")
 	}
 	if got := bottomBar.GetText(true); got != outputBar {
@@ -91,70 +91,70 @@ func TestTabSearchPanelDone_EmptyQueryClears(t *testing.T) {
 
 func TestTabSearchPanelDone_NonEnterCancels(t *testing.T) {
 	p, _, _, _ := newTestTabSearchPanel(t)
-	p.open()
-	p.handleComposingKey(tcell.NewEventKey(tcell.KeyRune, 'x', tcell.ModNone))
-	p.handleComposingKey(tcell.NewEventKey(tcell.KeyEscape, 0, tcell.ModNone))
+	p.Open()
+	p.HandleComposingKey(tcell.NewEventKey(tcell.KeyRune, 'x', tcell.ModNone))
+	p.HandleComposingKey(tcell.NewEventKey(tcell.KeyEscape, 0, tcell.ModNone))
 
-	if p.composing {
+	if p.IsComposing() {
 		t.Error("Escape should end composing")
 	}
-	if p.active != nil {
+	if p.HasActive() {
 		t.Error("canceling composition should never activate a search")
 	}
 }
 
 func TestTabSearchPanelCloseComposing(t *testing.T) {
 	p, _, _, _ := newTestTabSearchPanel(t)
-	p.open()
-	p.closeComposing()
-	if p.composing {
+	p.Open()
+	p.CloseComposing()
+	if p.IsComposing() {
 		t.Error("closeComposing should end composing")
 	}
 }
 
 func TestTabSearchPanelCloseComposing_NoOpWhenNotComposing(t *testing.T) {
 	p, _, _, _ := newTestTabSearchPanel(t)
-	p.closeComposing() // must not panic
-	if p.composing {
+	p.CloseComposing() // must not panic
+	if p.IsComposing() {
 		t.Error("closeComposing on a fresh panel should leave composing false")
 	}
 }
 
 func TestTabSearchPanelReopenPrefillsPreviousQuery(t *testing.T) {
 	p, _, _, _ := newTestTabSearchPanel(t)
-	p.open()
+	p.Open()
 	typeQuery(p, "two")
 
-	p.open() // reopen while a search is already active
-	if got := p.input.GetText(); got != "two" {
+	p.Open() // reopen while a search is already active
+	if got := p.Input().GetText(); got != "two" {
 		t.Errorf("reopening the prompt = %q, want it pre-filled with the previous query %q", got, "two")
 	}
 }
 
 func TestTabSearchPanelNextPrevAndClear(t *testing.T) {
 	p, _, tv, bottomBar := newTestTabSearchPanel(t)
-	p.open()
+	p.Open()
 	typeQuery(p, "two")
 
 	if got := bottomBar.GetText(true); !strings.Contains(got, "match 1 of 2") {
 		t.Errorf("bottomBar after search = %q, want it to mention \"match 1 of 2\"", got)
 	}
-	if !p.hasMatches() {
+	if !p.HasMatches() {
 		t.Fatal("hasMatches should be true right after a matching search")
 	}
 
-	p.next()
+	p.Next()
 	if got := bottomBar.GetText(true); !strings.Contains(got, "match 2 of 2") {
 		t.Errorf("bottomBar after next() = %q, want it to mention \"match 2 of 2\"", got)
 	}
-	p.prev()
+	p.Prev()
 	if got := bottomBar.GetText(true); !strings.Contains(got, "match 1 of 2") {
 		t.Errorf("bottomBar after prev() = %q, want it back to \"match 1 of 2\"", got)
 	}
 
 	beforeClear := tv.GetText(false)
-	p.clear()
-	if p.active != nil {
+	p.Clear()
+	if p.HasActive() {
 		t.Error("clear() should end the active search")
 	}
 	if got := bottomBar.GetText(true); got != outputBar {
@@ -170,9 +170,9 @@ func TestTabSearchPanelNextPrevAndClear(t *testing.T) {
 
 func TestTabSearchPanelNextPrevNoOpWithoutActiveSearch(t *testing.T) {
 	p, _, _, _ := newTestTabSearchPanel(t)
-	p.next() // must not panic
-	p.prev()
-	if p.active != nil {
+	p.Next() // must not panic
+	p.Prev()
+	if p.HasActive() {
 		t.Error("next/prev must never themselves activate a search")
 	}
 }
@@ -185,7 +185,7 @@ func TestTabSearchPanelClearAlwaysResetsBottomBar(t *testing.T) {
 	p, _, _, bottomBar := newTestTabSearchPanel(t)
 	bottomBar.SetText(" copied \"Only\" tab to clipboard (5 bytes) ")
 
-	p.clear()
+	p.Clear()
 	if got := bottomBar.GetText(true); got != outputBar {
 		t.Errorf("bottomBar after clear() with no active search = %q, want the hint text back even though nothing was searching", got)
 	}
@@ -196,14 +196,14 @@ func TestTabSearchPanelChangingActiveTabClearsSearch(t *testing.T) {
 	other := tview.NewTextView().SetDynamicColors(true)
 	other.SetText(tview.Escape("second tab"))
 	tabs.SetTabs([]string{"Only", "Other"}, []tview.Primitive{tv, other})
-	p.open()
+	p.Open()
 	typeQuery(p, "two")
-	if p.active == nil {
+	if !p.HasActive() {
 		t.Fatal("expected an active search before switching tabs")
 	}
 
 	tabs.Next() // newTabSearchPanel wires tabs.SetChangedFunc(p.clear)
-	if p.active != nil {
+	if p.HasActive() {
 		t.Error("switching the active tab should clear the search - it only ever describes the tab that was active when it started")
 	}
 }

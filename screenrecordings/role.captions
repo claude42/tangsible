@@ -1,0 +1,11 @@
+# Captions for role.gif: start and end in seconds of the finished video, then
+# the text. Read off the rendered video (a contact sheet with one frame per
+# second helps); they need checking again whenever role.tape's timing changes.
+# render.sh writes output/role.captioned.gif from this, role.gif stays as it is.
+1.0 3.0 The role's files in one view. t lists the test steps
+3.0 8.0 Apply role: creates the instance first, then applies the role
+13.0 16.0 Verify fails
+17.2 22.9 e opens the file in your editor
+24.5 37.5 Apply and verify again on the same instance
+37.6 39.9 c logs in to the instance
+40.8 43.3 Quitting offers to destroy the instances

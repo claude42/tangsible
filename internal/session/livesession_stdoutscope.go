@@ -82,10 +82,10 @@ func (s *liveSession) scenarioAtCursor() *playbook.ScenarioNode {
 // log.
 func (s *liveSession) setStdoutScope(c stdoutScope) {
 	s.stdout.scope = c
-	s.stdout.search.clear()
+	s.stdout.search.Clear()
 	s.stdout.view.Clear()
 	s.stdout.shown, s.stdout.rendered = 0, 0
-	s.stdout.search.hint = s.stdoutBarText()
+	s.stdout.search.SetHint(s.stdoutBarText())
 	s.stdout.bottomBar.SetText(s.stdoutBarText())
 }
 

@@ -1,0 +1,12 @@
+# Captions for hosts.gif: start and end in seconds of the finished video, then
+# the text. Read off the rendered video (a contact sheet with one frame per
+# second helps); they need checking again whenever hosts.tape's timing changes.
+# render.sh writes output/hosts.captioned.gif from this, hosts.gif stays as it is.
+1.0 5.9 tangsible inventory: groups and hosts as a tree
+6.0 11.9 Enter opens a host: its summary and every fact
+12.0 14.9 / searches the facts
+15.0 23.9 Variables: every definition, in the order Ansible ranks them
+24.0 27.9 Enter on a definition shows its file
+28.0 31.9 Packages and services
+33.0 39.9 tangsible hosts: the same view from a flat list
+40.5 44.0 tangsible host db01: straight to one host

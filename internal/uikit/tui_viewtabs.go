@@ -64,7 +64,7 @@ func BuildViewTaskTab(t ViewTask) string {
 	}
 	fields = append(fields, field{"Task", taskName})
 	if t.Action != "" {
-		fields = append(fields, field{"Action", t.Action})
+		fields = append(fields, field{"Module", t.Action})
 	}
 	fields = append(fields, field{"Hosts", t.Hosts})
 	if len(t.When) > 0 {

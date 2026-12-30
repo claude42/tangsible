@@ -138,3 +138,15 @@ func SplitOptions(args []string) (options [][]string, positionals []string) {
 	}
 	return options, positionals
 }
+
+// SplitTwoPositionalsAmongOptions takes the first two positional arguments
+// (`host <hostname> [<playbook>]`, `template <path> [<hosts>]`) with the
+// others as rest. ok is false when there is no first one.
+func SplitTwoPositionalsAmongOptions(args []string) (first, second string, rest []string, ok bool) {
+	first, rest, ok = SplitPlaybookArgsAmongOptions(args)
+	if !ok {
+		return "", "", nil, false
+	}
+	second, rest, _ = SplitPlaybookArgsAmongOptions(rest)
+	return first, second, rest, true
+}

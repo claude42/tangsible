@@ -54,7 +54,7 @@ func TestE2E_View_BrowsesTasksWithoutRunningAndRunsOnR(t *testing.T) {
 	// Enter on the role's task (play row, "pre one", then it).
 	s.send("Down", "Down", "Enter")
 	task := s.waitFor("Hosts:", 5*time.Second)
-	for _, want := range []string{"Role:   web", "Task:   role task", "Action: ansible.builtin.debug", "Hosts:  web:!db1", "Task definition"} {
+	for _, want := range []string{"Role:   web", "Task:   role task", "Module: ansible.builtin.debug", "Hosts:  web:!db1", "Task definition"} {
 		if !strings.Contains(task, want) {
 			t.Errorf("Task tab lacks %q:\n%s", want, task)
 		}

@@ -160,6 +160,22 @@ type GenerationOutcome struct {
 	ChildStderr []string
 }
 
+// PrintChildStderr prints what each generation's tool (the name labels each
+// line) wrote to stderr, oldest first, once the TUI is gone (never while it runs). A run the
+// user interrupted (exit 99) is skipped: nothing there is an error report.
+// FilterRedundantWarnings' warnings are left out: the generation's events are
+// in a saved run log that `revisit` shows.
+func PrintChildStderr(tool string, outcomes []GenerationOutcome) {
+	for _, o := range outcomes {
+		if o.ExitCode == AnsibleUserInterruptedExitCode {
+			continue
+		}
+		for _, l := range FilterRedundantWarnings(o.ChildStderr) {
+			fmt.Fprintln(os.Stderr, "["+tool+" stderr]", l)
+		}
+	}
+}
+
 // SpawnGeneration starts one ansible-playbook invocation for playbook+args,
 // wiring up its event stream/stderr exactly as every generation needs (see
 // ScanEvents/StreamStderr) and pointing procH at the new child so Ctrl-C/q

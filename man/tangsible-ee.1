@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-ee" "1" "2026-12-13" "Tangsible" "Tangsible Manual"
+.TH "tangsible-ee" "1" "2026-12-29" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -15,7 +15,7 @@ tangsible-ee - draft an execution-environment.\&yml from a playbook, check it, b
 .PP
 \fBtangsible ee\fR <init | verify | build | push | inspect> [\fIoptions\fR .\&.\&.\&] [\fIplaybook.\&yml\fR | \fIimage\fR]
 .br
-\fBtangsible ee init\fR [-f \fIfile\fR] [--base \fIimage\fR] [--resolve-packages] [--no-backup] [--offline] [--latest] [--ansible-core \fIversion\fR] [--python-requirements \fIfile\fR] [-t \fItag\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible ee init\fR [-f \fIfile\fR] [--base \fIimage\fR] [--resolve-packages] [--no-backup] [--offline] [--latest] [--from-git] [--ansible-core \fIversion\fR] [--python-requirements \fIfile\fR] [-t \fItag\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .br
 \fBtangsible ee verify\fR [-f \fIfile\fR] [--keep] [--no-cache] [--show-output] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .br
@@ -130,6 +130,20 @@ Use the newest community base image and the newest compatible version of
 every collection instead of the host'\&s.\& A \fBrequirements.\&yml\fR version or an
 explicit base image still wins.\& Contradicts \fB--offline\fR and
 \fB--ansible-core\fR.\&
+.PP
+.RE
+\fB--from-git\fR
+.RS 4
+Write the collections as git sources instead of Galaxy names, so the
+image builds when Galaxy is out of reach.\& Each collection comes from the
+repository its installed copy names, pinned to the commit of its
+release'\&s tag.\& A collection the host lacks and no version is known for
+gets the newest release that admits the image'\&s ansible-core; the
+repository of one in the \fIansible\fR or \fIcommunity\fR namespace is then
+guessed, and marked TODO.\& One that cannot be placed stays a Galaxy
+entry, marked TODO.\& The collections'\& own dependencies are listed too, and
+the build installs git.\& Needs network access to the repositories.\&
+Contradicts \fB--offline\fR.\&
 .PP
 .RE
 \fB--ansible-core\fR \fIversion\fR

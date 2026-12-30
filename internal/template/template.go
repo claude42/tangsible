@@ -42,6 +42,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/jinjawrap"
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/rolepath"
@@ -69,12 +70,7 @@ var ProjectNote string
 // comma-unsplit - SplitHostTokens (below) does that, keeping this
 // function's own job purely about syntax-level positional/flag splitting.
 func ParseTemplateArgs(args []string) (templatePath, hostSpec string, rest []string, ok bool) {
-	templatePath, remaining, found := config.SplitPlaybookArgsAmongOptions(args)
-	if !found {
-		return "", "", nil, false
-	}
-	hostSpec, remaining, _ = config.SplitPlaybookArgsAmongOptions(remaining)
-	return templatePath, hostSpec, remaining, true
+	return config.SplitTwoPositionalsAmongOptions(args)
 }
 
 // SplitHostTokens splits spec (ParseTemplateArgs' own positional
@@ -358,25 +354,7 @@ func RenderTemplate(ctx context.Context, stubPath, outputPath, hostname string, 
 	cmd.Stderr = &stderr
 	out, runErr := cmd.Output()
 
-	var raw json.RawMessage
-	scanner := bufio.NewScanner(bytes.NewReader(out))
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var ev playbook.RawEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			continue
-		}
-		switch ev.Event {
-		case "v2_runner_on_ok", "v2_runner_on_failed", "v2_runner_on_unreachable":
-			if hostRaw, ok := ev.Hosts[hostname]; ok {
-				raw = hostRaw
-			}
-		}
-	}
+	raw := playbook.LastHostResult(out, hostname)
 
 	if raw == nil {
 		msg := strings.TrimSpace(stderr.String())
@@ -1040,12 +1018,32 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 							AddItem(tview.NewBox(), 1, 0, false), 1, 0, false).
 		AddItem(tview.NewBox(), 1, 0, false) // bottom margin
 
+	// ":eval": the host of the open tab (its tab is named after it), with the
+	// role variables the template itself gets.
+	evalFn, prefetch := jinjaeval.ForScreen(func() string {
+		name := tabs.ActiveName()
+		for _, h := range hosts {
+			if h == name {
+				return h
+			}
+		}
+		return ""
+	}, rest, jinjaeval.ProjectDir(""), func() func(b *strings.Builder) {
+		if dir, _ := RoleDir(templatePath); dir == "" {
+			return nil
+		}
+		return func(b *strings.Builder) { WriteRoleContext(b, templatePath) }
+	})
 	sl := switchline.New(switchline.Config{
-		Prev:    func() switchcmd.Command { return switchcmd.Started },
-		Allowed: func() bool { return !hostDialogOpen && !searchBar.IsComposing() },
-		Stop:    app.Stop,
+		Prev:     func() switchcmd.Command { return switchcmd.Started },
+		Allowed:  func() bool { return !hostDialogOpen && !searchBar.IsComposing() },
+		Stop:     app.Stop,
+		Eval:     evalFn,
+		Queue:    func(f func()) { app.QueueUpdateDraw(f) },
+		Prefetch: prefetch,
 	})
 	app.SetAfterDrawFunc(sl.Draw)
+	page.SwitchKey, page.SwitchMouse = sl.HandleKey, sl.HandleMouse
 
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if hostDialogOpen {
@@ -1060,48 +1058,10 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 			}
 			return event
 		}
-		// design-docs/Search.md, same reasoning as tui.go's identically-
-		// shaped branch: bypasses normal focus-driven dispatch (unlike
-		// hostDialogOpen's own plain "return event" above, which is
-		// shallow enough - a direct sibling page of the root Pages - not
-		// to need it; searchBar's own prompt sits one Flex layer deeper).
-		if help.HandleKey(event) {
-			return nil
-		}
-		if sl.HandleKey(event) { // ":" - switch to another verb
-			return nil
-		}
-		if page.HandleComposing(event) {
-			return nil
-		}
-		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G
-			return translated
+		if ev, done := page.HandleStandalone(event, help, func() { help.Open(templateHelp, nil) }); done {
+			return ev
 		}
 		switch {
-		case uikit.IsHelpKey(event):
-			help.Open(templateHelp, nil)
-			return nil
-		// Esc clears an active search first (design-docs/Search.md);
-		// otherwise deliberately still no KeyEscape case here (unlike
-		// Ctrl-C) - Esc used to quit identically to q/Ctrl-C, but that's
-		// an easy accidental hit while just browsing the rendered/source
-		// tabs; only q and Ctrl-C quit now. Falls through to `return
-		// event` at the bottom, which tview.TextView (sourceView/
-		// renderedView) with no SetDoneFunc of its own just no-ops on -
-		// not a dead binding, just genuinely inert.
-		case event.Key() == tcell.KeyCtrlC:
-			searchBar.CloseComposing()
-			app.Stop()
-			return nil
-		case event.Rune() == 'q':
-			app.Stop()
-			return nil
-		case page.HandleKey(event):
-			// Esc with a search, Tab/Shift-Tab (tview.TextView's own "done
-			// keys", which would otherwise back out of this view: they are
-			// this view's tab-switching gesture, design-docs/Tabbed UI.md),
-			// /, n/N while a search is active, y.
-			return nil
 		case event.Rune() == 'e':
 			// Suspend hands the real terminal to the editor as a normal
 			// foreground process (tview.Application.Suspend already does
@@ -1136,6 +1096,9 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		if ev, act, handled := help.HandleMouse(event, action); handled {
 			return ev, act
 		}
+		if sl.HandleMouse(event, action) {
+			return nil, action
+		}
 		if hostDialogOpen {
 			// hostFlex has its own bare tview.NewBox() top margin (see its
 			// own construction above) - Box.MouseHandler only ever consumes
@@ -1168,22 +1131,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 				return event, action
 			}
 		}
-		// header/footer are plain, non-interactive TextViews - swallow a
-		// click there before it can reach TextView's own default
-		// MouseLeftDown handling, which would otherwise silently move
-		// keyboard focus onto a one-line status bar (same focus-steal
-		// issue as tui.go's topBar/bottomBar/outputTopBar/
-		// outputBottomBar - confirmed live there that Escape/Enter/arrow
-		// navigation then silently stop reaching the real content).
-		if x, y := event.Position(); uikit.InRect(x, y, header) || uikit.InRect(x, y, searchBar.Primitive()) {
-			return nil, action
-		}
-		if action == tview.MouseLeftClick {
-			if x, y := event.Position(); tabs.HandleClick(x, y) {
-				return nil, action
-			}
-		}
-		return event, action
+		return page.HandleMouse(help, event, action)
 	})
 
 	app.SetRoot(pages, true).SetFocus(tabs.Primitive())

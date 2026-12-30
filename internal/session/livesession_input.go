@@ -65,6 +65,12 @@ func (s *liveSession) handleKey(event *tcell.EventKey) *tcell.EventKey {
 	if result, handled := s.handleTabSearchComposingKey(event); handled {
 		return result
 	}
+	if result, handled := s.handleCopyChoiceKey(event); handled {
+		return result
+	}
+	if s.eval.HandleKey(event) { // before the command line opens: ":" is left to it
+		return nil
+	}
 	if result, handled := s.handleRerunDialogKey(event); handled {
 		return result
 	}
@@ -150,9 +156,10 @@ func (s *liveSession) handleCtrlC(event *tcell.EventKey) (*tcell.EventKey, bool)
 		s.roleQuit()
 		return nil, true
 	}
+	s.eval.Close()
 	s.closeDialogs()          // harmless no-op if neither dialog is open
-	s.search.closeComposing() // ditto if the tab-search prompt isn't open
-	s.stdout.search.closeComposing()
+	s.search.CloseComposing() // ditto if the tab-search prompt isn't open
+	s.stdout.search.CloseComposing()
 	if s.processDone.Load() {
 		s.quitting.Store(true) // before Stop() - see main.go's race note
 		s.app.Stop()
@@ -197,16 +204,16 @@ func (s *liveSession) handleSearchDialogKey(event *tcell.EventKey) (*tcell.Event
 // above, for the in-tab search prompt (design-docs/Search.md) instead of
 // the tree's own row-filter search - a query might legitimately contain
 // any letter, shortcut or not, so every key but Ctrl-C (handled above)
-// must reach s.search.input's own native editing untouched. Unlike
+// must reach s.search.Input()'s own native editing untouched. Unlike
 // handleSearchDialogKey's own plain "return event" pass-through, this
 // routes through tabSearchPanel.handleComposingKey - see its own doc
 // comment (livesession_tabsearch.go) for why a plain pass-through doesn't
-// reliably reach s.search.input here.
+// reliably reach s.search.Input() here.
 func (s *liveSession) handleTabSearchComposingKey(event *tcell.EventKey) (*tcell.EventKey, bool) {
-	if !s.search.composing {
+	if !s.search.IsComposing() {
 		return nil, false
 	}
-	s.search.handleComposingKey(event)
+	s.search.HandleComposingKey(event)
 	return nil, true
 }
 
@@ -457,12 +464,12 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		return nil
 	}
 	switch {
-	case event.Key() == tcell.KeyEscape && s.search.active != nil:
+	case event.Key() == tcell.KeyEscape && s.search.HasActive():
 		// Layered per design-docs/Search.md: Esc clears an active search
 		// first, rather than immediately closing the whole drill-down out
 		// from under it - a second Esc (s.search.active is nil by then)
 		// falls through to the case below and closes normally.
-		s.search.clear()
+		s.search.Clear()
 		return nil
 	case event.Key() == tcell.KeyEscape, event.Key() == tcell.KeyEnter:
 		// Used to be tview.TextView's own native "done key" handling
@@ -498,15 +505,15 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 	// instead of doing nothing, so a stale "no matches" search can't
 	// silently strand these keys.
 	case event.Key() == tcell.KeyRune && event.Rune() == 'N':
-		if s.search.hasMatches() {
-			s.search.prev()
+		if s.search.HasMatches() {
+			s.search.Prev()
 			return nil
 		}
 		s.navigateOutputTask(-1)
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'n':
-		if s.search.hasMatches() {
-			s.search.next()
+		if s.search.HasMatches() {
+			s.search.Next()
 			return nil
 		}
 		s.navigateOutputTask(1)
@@ -515,7 +522,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		s.debugResetKey() // same as in the tree
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == '/':
-		s.search.open()
+		s.search.Open()
 		return nil
 	case uikit.IsHelpKey(event):
 		if s.view.data != nil {
@@ -525,8 +532,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		s.help.Open(outputHelp, s.helpEntryHidden)
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'y':
-		s.outputBottomBar.SetTextStyle(s.outputBottomBarNormalStyle())
-		s.outputBottomBar.SetText(uikit.CopyActiveTabStatus(s.outputTabs))
+		s.copyOutputTab()
 		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == 'e':
 		// Opens the file the currently displayed task's own source came

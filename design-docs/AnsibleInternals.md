@@ -62,6 +62,7 @@ out (the Variables tab, #21; debug's variable views, #3/#23) or has its own mini
 | 23 | Debug hooks: `StrategyBase._queue_task`/`_process_pending_results`/`_execute_meta` (names, parameters), the result object shapes, `PlayIterator._host_states`/`set_state_for_host`, `_play._removed_hosts`, `_tqm._failed_hosts`/`_unreachable_hosts`/`_stats`, `_blocked_hosts`, `TemplateEngine`, `Task.load_data`/`post_validate`/`_validate_register`, `task._parent`/`statically_loaded`/`get_path()` | A | `internal/debughooks/launcher.py` | the launcher reports `unsupported` (exit 125) at start-up and tangsible falls back to the REPL backend; an instance attribute that moved fails the one command (an error reply), not the run |
 | 24 | `ansible-lint`: the `-f json` (code-climate) fields, the debug lines `Examining <path> of type ...` and `Excluded: <path>` of `-vv`, exit codes 0 and 2, `write_list` and `--fix` (a `write_list` in the config fixes on every run; any `--fix` list reformats the files it fixes; only files with findings are changed), the config file names it searches for | B/C/D | `internal/lint` | JSON that does not parse: `lint` shows the error; no `Examining` line: no file is shown as not linted; a config name it searches for that we do not know: its `write_list` stays in the copy and fixes during the lint run (the copy is never the real tree); a fix run that changes nothing: no Fix tab |
 | 25 | Molecule (not ansible-core): one `ansible-playbook` per stage, found through `PATH`, started without inherited fds; `--skip-tags ...molecule-idempotence-notest` marks the idempotence run; a scenario's `ansible.env`/`provisioner.env` replaces `ANSIBLE_CALLBACK_PLUGINS`; the idempotence verdict is Molecule's own; prerun runs `ansible-galaxy collection install --force` of the collection it is in, found through `PATH` too | B/C/D | `internal/molecule`, `internal/runner/molecule.go` | no events: the test runs, `tangsible test` shows nothing (or prints Molecule's output when none arrives); a renamed idempotence tag: the second converge is labelled `converge` and its changes are no finding |
+| 26 | `ee init --from-git` (class B/C): `ansible-galaxy collection install` of a `type: git` requirement still asks Galaxy for the collection's dependencies (a Galaxy outage fails the build) unless `--no-deps`, which ansible-builder passes on as the build arg `ANSIBLE_GALAXY_CLI_COLLECTION_OPTS`; `version:` of a git entry may be a commit; an installed collection's `MANIFEST.json` `collection_info.repository`/`dependencies`; ansible-builder installs system packages only after the Galaxy stage (`prepend_galaxy` for git) |
 
 ## 1. The callback plugin: hooks and objects (class B, A)
 
@@ -682,3 +683,16 @@ directory (`Linting.md`). Developed against ansible-lint 25.6.1.
   slow again, nothing breaks.
 * **Options (class B).** `-s`, `--destroy`, `--all` and `--workers` (more than one
   only for a collection, with `--continue-on-failure`), as of 26.12.0.
+
+## 26. `ee init --from-git` (class B/C)
+
+Found by building with Galaxy down (December 2026): a `type: git`
+requirement is cloned fine, then `ansible-galaxy` asks Galaxy for "available
+api versions" while it resolves dependencies and fails with a 503. `--no-deps`
+(set through ansible-builder's build arg `ANSIBLE_GALAXY_CLI_COLLECTION_OPTS`)
+skips it, so the definition lists the dependencies itself. The community base
+images have no `git`, and ansible-builder installs system packages after the
+Galaxy stage, so `additional_build_steps: prepend_galaxy` installs it. The
+repository and the dependencies come from the installed copy's
+`MANIFEST.json` (`collection_info`); a `version:` of a git entry may be a
+commit hash (checked with ansible-core 2.22.1, ansible-builder 3.2.0).

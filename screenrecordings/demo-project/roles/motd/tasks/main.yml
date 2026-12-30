@@ -1,0 +1,17 @@
+- name: Create the motd directory
+  ansible.builtin.file:
+    path: /etc/motd.d
+    state: directory
+    mode: "0755"
+
+- name: Write the message of the day
+  ansible.builtin.copy:
+    dest: /etc/motd
+    content: "{{ motd_text }}\n"
+    mode: "0600"
+
+- name: Write the footer
+  ansible.builtin.copy:
+    dest: /etc/motd.d/footer
+    content: "{{ motd_footer }}\n"
+    mode: "0644"

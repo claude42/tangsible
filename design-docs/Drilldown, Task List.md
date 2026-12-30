@@ -45,7 +45,7 @@ Same as above, use
 
 Filename: &lt;sources_added&gt;
 
-## ansible.builtin.assemble, ansible.builtin.git
+## ansible.builtin.assemble, ansible.builtin.git, ansible.builtin.replace, ansible.builtin.lineinfile, ansible.builtin.blockinfile, ansible.builtin.get_url, ansible.builtin.fetch, community.general.ini_file, and the other modules with a File tab (uri, patch, archive, htpasswd, known_hosts, authorized_key, openssh_cert, openssh_keypair, deb822_repository)
 
 Same behavior as e.g. ansible.builtin.copy.
 
@@ -74,3 +74,12 @@ warnigns field there.
 
 
 More to come but let's start with these to see how it looks
+
+
+# Moved to the Task tab
+
+The Filename:, Command:, User: and SSH public key: lines above are shown on
+the **Task** tab, right below the `Module:` line (formerly `Action:`), not in
+the Output tab, which now holds the module's output only. The tree's host
+line still carries them. A looped task has no such lines in its Task tab
+(each item's result has its own; only the task's own result is shown there).

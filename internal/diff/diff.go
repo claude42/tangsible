@@ -717,26 +717,18 @@ func RunDiffTreeTUI(alignments []PlayAlignment, newSourceIndex, oldSourceIndex s
 	outputFooter := tview.NewTextView().SetDynamicColors(true).SetText(diffOutputBar)
 	outputFooter.SetTextStyle(DiffChromeStyle)
 
-	// tabSearchInput/outputFooterPages/tabSearch* mirror tui.go's own
-	// in-tab search (design-docs/Search.md) - same shared uikit.TextSearch
-	// component, same footer-swap technique, same reasoning throughout;
-	// see that file's own comments for the parts not repeated here.
-	tabSearchInput := tview.NewInputField().SetLabel(" Search: ")
-	// SetLabelColor alone only sets the label's own foreground - see
-	// tui.go's identically-shaped setup for the full story on why
-	// SetLabelStyle (both channels) is needed instead.
-	tabSearchInput.SetLabelStyle(tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(tcell.ColorYellow))
-	tabSearchInput.SetFieldBackgroundColor(tcell.ColorYellow)
-	tabSearchInput.SetFieldTextColor(tcell.ColorBlack)
-	tabSearchInput.SetBackgroundColor(tcell.ColorYellow)
-	outputFooterPages := tview.NewPages().
-		AddPage("hint", outputFooter, true, true).
-		AddPage("search", tabSearchInput, true, false)
+	// The in-tab search (design-docs/Search.md) is the shared bar over the footer.
+	tabSearch := uikit.NewTextSearchBar(app, uikit.TextSearchOptions{
+		Target: outputTabs.ActiveTextView, Hint: diffOutputBar, KeysHint: "tab/shift-tab: switch tab",
+		StatusLabel: "Search: ", Bar: outputFooter, NormalStyle: func() tcell.Style { return DiffChromeStyle },
+	}, list)
+	// Every way the active tab can change makes a search stale.
+	outputTabs.SetChangedFunc(tabSearch.Clear)
 
 	outputFlex := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(outputHeader, 1, 0, false).
 		AddItem(outputTabs.Primitive(), 0, 1, true).
-		AddItem(outputFooterPages, 1, 0, false)
+		AddItem(tabSearch.Primitive(), 1, 0, false)
 
 	pages := tview.NewPages().
 		AddPage("tree", treeFlex, true, true).
@@ -744,75 +736,8 @@ func RunDiffTreeTUI(alignments []PlayAlignment, newSourceIndex, oldSourceIndex s
 	viewingOutput := false
 	help := uikit.NewHelpOverlay(app, pages)
 
-	var tabSearch *uikit.TextSearch
-	var tabSearchComposing bool
-
-	outputSearchStatusText := func(ts *uikit.TextSearch) string {
-		status := "no matches"
-		if ts.HasMatches() {
-			status = fmt.Sprintf("match %d of %d", ts.CurrentMatch(), ts.MatchCount())
-		}
-		return fmt.Sprintf(" Search: %s - %s   n/N: next/prev match  Esc: clear  tab/shift-tab: switch tab ", ts.Query(), status)
-	}
-	clearTabSearch := func() {
-		// Always resets outputFooter, even with no search active - see
-		// tui.go's identically-shaped clearTabSearch for why: this is
-		// also what clears a transient 'y' clipboard-copy status message,
-		// which has no lifecycle of its own beyond being superseded here.
-		outputFooter.SetTextStyle(DiffChromeStyle)
-		outputFooter.SetText(diffOutputBar)
-		outputFooterPages.SwitchToPage("hint")
-		if tabSearch == nil {
-			return
-		}
-		tabSearch.Stop() // restores the tab's own original content -
-		// without this, clearing left every match still highlighted.
-		tabSearch = nil
-	}
-	// outputTabs.SetChangedFunc: switching tabs makes an active search
-	// irrelevant (it only ever describes the tab that was active when it
-	// started) - fires for every way the active tab can change (Tab/
-	// Backtab below, and a mouse click on the tab bar), so those cases
-	// don't need their own explicit call.
-	outputTabs.SetChangedFunc(clearTabSearch)
-	closeTabSearchComposing := func() {
-		if !tabSearchComposing {
-			return
-		}
-		tabSearchComposing = false
-		outputFooterPages.SwitchToPage("hint")
-		app.SetFocus(list)
-	}
-	openTabSearch := func() {
-		tabSearchComposing = true
-		query := ""
-		if tabSearch != nil {
-			query = tabSearch.Query()
-		}
-		tabSearchInput.SetText(query)
-		outputFooterPages.SwitchToPage("search")
-		app.SetFocus(tabSearchInput)
-	}
-	tabSearchInput.SetDoneFunc(func(key tcell.Key) {
-		if key != tcell.KeyEnter {
-			closeTabSearchComposing()
-			return
-		}
-		tabSearchComposing = false
-		query := tabSearchInput.GetText()
-		if query == "" {
-			clearTabSearch()
-		} else if tv, ok := outputTabs.ActiveTextView(); ok {
-			tabSearch = uikit.StartTextSearch(tv, query)
-			outputFooter.SetTextStyle(uikit.SearchBarStyle)
-			outputFooter.SetText(outputSearchStatusText(tabSearch))
-		}
-		outputFooterPages.SwitchToPage("hint")
-		app.SetFocus(list)
-	})
-
 	showDiffOutput := func(a TaskAlignment, host string) {
-		clearTabSearch()
+		tabSearch.Clear()
 		names, contents := BuildDiffOutputTabs(a, host, newSourceIndex, oldSourceIndex)
 		prims := make([]tview.Primitive, len(names))
 		for i, content := range contents {
@@ -829,7 +754,7 @@ func RunDiffTreeTUI(alignments []PlayAlignment, newSourceIndex, oldSourceIndex s
 		pages.SwitchToPage("output")
 	}
 	closeDiffOutput := func() {
-		clearTabSearch()
+		tabSearch.Clear()
 		viewingOutput = false
 		pages.SwitchToPage("tree")
 	}
@@ -931,7 +856,7 @@ func RunDiffTreeTUI(alignments []PlayAlignment, newSourceIndex, oldSourceIndex s
 
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyCtrlC {
-			closeTabSearchComposing()
+			tabSearch.CloseComposing()
 			app.Stop()
 			return nil
 		}
@@ -946,10 +871,8 @@ func RunDiffTreeTUI(alignments []PlayAlignment, newSourceIndex, oldSourceIndex s
 		if help.HandleKey(event) {
 			return nil
 		}
-		if tabSearchComposing {
-			if handler := tabSearchInput.InputHandler(); handler != nil {
-				handler(event, func(p tview.Primitive) { app.SetFocus(p) })
-			}
+		if tabSearch.IsComposing() {
+			tabSearch.HandleComposingKey(event)
 			return nil
 		}
 		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G
@@ -960,8 +883,8 @@ func RunDiffTreeTUI(alignments []PlayAlignment, newSourceIndex, oldSourceIndex s
 			case uikit.IsHelpKey(event):
 				help.Open(diffOutputHelp, nil)
 				return nil
-			case event.Key() == tcell.KeyEscape && tabSearch != nil:
-				clearTabSearch()
+			case event.Key() == tcell.KeyEscape && tabSearch.HasActive():
+				tabSearch.Clear()
 				return nil
 			case event.Key() == tcell.KeyEscape, event.Key() == tcell.KeyEnter, event.Key() == tcell.KeyRune && event.Rune() == 'q':
 				closeDiffOutput()
@@ -978,23 +901,16 @@ func RunDiffTreeTUI(alignments []PlayAlignment, newSourceIndex, oldSourceIndex s
 			// simply no-ops without an active search - nothing to fall
 			// back to.
 			case event.Key() == tcell.KeyRune && event.Rune() == 'N':
-				if tabSearch != nil && tabSearch.HasMatches() {
-					tabSearch.Prev()
-					outputFooter.SetText(outputSearchStatusText(tabSearch))
-				}
+				tabSearch.Prev()
 				return nil
 			case event.Key() == tcell.KeyRune && event.Rune() == 'n':
-				if tabSearch != nil && tabSearch.HasMatches() {
-					tabSearch.Next()
-					outputFooter.SetText(outputSearchStatusText(tabSearch))
-				}
+				tabSearch.Next()
 				return nil
 			case event.Key() == tcell.KeyRune && event.Rune() == '/':
-				openTabSearch()
+				tabSearch.Open()
 				return nil
 			case event.Key() == tcell.KeyRune && event.Rune() == 'y':
-				outputFooter.SetTextStyle(DiffChromeStyle)
-				outputFooter.SetText(uikit.CopyActiveTabStatus(outputTabs))
+				tabSearch.ShowMessage(uikit.CopyActiveTabStatus(outputTabs))
 				return nil
 			}
 			return event
@@ -1037,14 +953,14 @@ func RunDiffTreeTUI(alignments []PlayAlignment, newSourceIndex, oldSourceIndex s
 		if ev, act, handled := help.HandleMouse(event, action); handled {
 			return ev, act
 		}
-		if tabSearchComposing {
-			if x, y := event.Position(); uikit.InRect(x, y, tabSearchInput) {
+		if tabSearch.IsComposing() {
+			if x, y := event.Position(); uikit.InRect(x, y, tabSearch.Input()) {
 				return event, action
 			}
 			return nil, action
 		}
 		if viewingOutput {
-			if x, y := event.Position(); uikit.InRect(x, y, outputHeader) || uikit.InRect(x, y, outputFooterPages) {
+			if x, y := event.Position(); uikit.InRect(x, y, outputHeader) || uikit.InRect(x, y, tabSearch.Primitive()) {
 				return nil, action
 			}
 			if action == tview.MouseLeftClick {

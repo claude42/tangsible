@@ -97,6 +97,8 @@ before 2.19, and *debug* needs 2.16 and shows no variables before 2.19.
 *podman* is needed for execution environments (*[execution_environment]*, *--ee*,
 *tangsible-ee*(1)), and *ansible-builder* for *ee verify* and *ee build*.
 
+*ansible-lint* is needed for *lint*, and *molecule* for *test*.
+
 # CONFIGURATION
 
 A verb that needs a playbook and is not given one resolves it from, in order:

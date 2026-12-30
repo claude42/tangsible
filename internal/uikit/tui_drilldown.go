@@ -205,8 +205,10 @@ func FilenameField(decoded map[string]interface{}) string {
 // AdditionalOutputLines implements design-docs/Drilldown, Task List.md's
 // per-module special cases beyond debug (which already gets what it asks
 // for as a side effect of primaryOutputField's plain msg fallback - no
-// special-casing needed there): copy/file/stat/template/assemble/git get
-// a "Filename: <dest-or-path>" line; command/shell get a "Command: <cmd>"
+// special-casing needed there; the lines show on the Task tab, see
+// AdditionalFields, and here in the tree's host line): copy/file/stat/template/assemble/git get
+// a "Filename: <dest-or-path>" line (every module with a File tab, apart from
+// command/shell/apt_repository below, which have their own); command/shell get a "Command: <cmd>"
 // line (a command task's own "cmd" is a JSON array of parsed argv tokens,
 // a shell task's is a single raw string - confirmed empirically for both -
 // joinedStringList handles either shape); apt_repository gets a
@@ -224,28 +226,42 @@ func FilenameField(decoded map[string]interface{}) string {
 // primary output summary. Shared by both, the same sharing relationship
 // primaryOutputField already has with both.
 func AdditionalOutputLines(decoded map[string]interface{}) []string {
+	var lines []string
+	for _, f := range AdditionalFields(decoded) {
+		lines = append(lines, f[0]+": "+f[1])
+	}
+	return lines
+}
+
+// AdditionalFields is AdditionalOutputLines' own data as {label, value}
+// pairs, the form the Task tab (BuildTaskTab) lays out below its Module:
+// line. The Output tab no longer repeats them.
+func AdditionalFields(decoded map[string]interface{}) [][2]string {
 	switch ModuleShortName(decoded) {
-	case "copy", "file", "stat", "template", "assemble", "git":
+	case "copy", "file", "stat", "template", "assemble", "git", "replace",
+		"lineinfile", "blockinfile", "get_url", "fetch", "ini_file",
+		"uri", "patch", "archive", "htpasswd", "known_hosts", "authorized_key",
+		"openssh_cert", "openssh_keypair", "deb822_repository":
 		if fn := FilenameField(decoded); fn != "" {
-			return []string{"Filename: " + fn}
+			return [][2]string{{"Filename", fn}}
 		}
 	case "command", "shell":
 		if cmd := JoinedStringList(decoded["cmd"], " "); cmd != "" {
-			return []string{"Command: " + cmd}
+			return [][2]string{{"Command", cmd}}
 		}
 	case "apt_repository":
 		if fn := JoinedStringList(decoded["sources_added"], ", "); fn != "" {
-			return []string{"Filename: " + fn}
+			return [][2]string{{"Filename", fn}}
 		}
 	case "user":
-		var lines []string
+		var fields [][2]string
 		if name, ok := decoded["name"].(string); ok && name != "" {
-			lines = append(lines, "User: "+name)
+			fields = append(fields, [2]string{"User", name})
 		}
 		if key, ok := decoded["ssh_public_key"].(string); ok && key != "" {
-			lines = append(lines, "SSH public key: "+key)
+			fields = append(fields, [2]string{"SSH public key", key})
 		}
-		return lines
+		return fields
 	}
 	return nil
 }
@@ -966,23 +982,33 @@ func BuildOutputTabs(task *playbook.TaskNode, host string, sourceIndex map[strin
 // item (LoopItems index). With item < 0, or a task that is no loop, they
 // show the whole result - for a loop, every item under its own headline.
 func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[string]string, resolved ResolvedRender, docs ResolvedRender, file ResolvedRender, item int) (names []string, contents []string) {
+	names, contents, _ = BuildOutputTabsCopy(task, host, sourceIndex, resolved, docs, file, item)
+	return names, contents
+}
+
+// BuildOutputTabsCopy is BuildOutputTabsItem, and also what "y" copies from the
+// tabs where that is not all of the text shown (CopyPiece), by tab name: the
+// Output tab's pieces without their headlines, the Task definition's source
+// without its path.
+func BuildOutputTabsCopy(task *playbook.TaskNode, host string, sourceIndex map[string]string, resolved ResolvedRender, docs ResolvedRender, file ResolvedRender, item int) (names []string, contents []string, copies map[string][]CopyPiece) {
 	raw := task.Raw[host]
 	if _, ran := task.Hosts[host]; !ran && slices.Contains(task.HostOrder, host) {
-		return buildPendingTabs(task, host, sourceIndex, resolved)
+		n, c := buildPendingTabs(task, host, sourceIndex, resolved)
+		return n, c, nil
 	}
 	if len(raw) == 0 {
 		// Shouldn't happen in normal operation - every host recorded via
 		// recordHost always has some raw payload - but a live jsonl stream
 		// from an external process isn't something to trust blindly, so
 		// degrade gracefully rather than showing a blank screen.
-		return []string{"Output"}, []string{fmt.Sprintf("(no output recorded for %s)", tview.Escape(host))}
+		return []string{"Output"}, []string{fmt.Sprintf("(no output recorded for %s)", tview.Escape(host))}, nil
 	}
 
 	var decoded map[string]interface{}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		// Not a JSON object - shouldn't happen for any real module
 		// result, but show the raw bytes rather than nothing.
-		return []string{"Output"}, []string{tview.Escape(string(raw))}
+		return []string{"Output"}, []string{tview.Escape(string(raw))}, nil
 	}
 
 	o := task.Hosts[host]
@@ -1010,19 +1036,37 @@ func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[s
 	}
 	loopMode := item >= 0 && len(loopItems) > 0
 
-	output := BuildOutputTab(decoded, o)
+	output, pieces := buildOutputTab(decoded, o)
+	// A looped task is the sum of its items: nothing to show for any of them
+	// (all censored by no_log, say) means no tab, not one that says so per item.
+	anyOutput := len(pieces) > 0
 	if loopMode {
-		output = BuildOutputTab(loopItems[item].Decoded, loopItems[item].Outcome)
+		output, pieces = buildOutputTab(loopItems[item].Decoded, loopItems[item].Outcome)
 		if output == "" {
 			output = "No output for this item."
 		}
+	}
+	if why := hiddenFailure(task, host, o); why != "" {
+		// no_log censored the result; ansible's own error line is what is left.
+		if output != "" && !strings.HasSuffix(output, "\n") {
+			output += "\n\n\n"
+		}
+		output += SectionLabel(OutcomeFailedColor, "Error") + tview.Escape(why) + "\n\n\n"
+		pieces = append(pieces, CopyPiece{"Error", why})
+		anyOutput = true
 	}
 	if len(task.Notices) > 0 {
 		// Controller-side warnings of the task itself, not of this host
 		// (TaskNode.Notices): the same Warnings section a result's own
 		// warnings get, after everything else of the tab.
 		output += SectionLabel(WarningColor, "Warnings (task)") + tview.Escape(strings.Join(task.Notices, "\n")) + "\n\n\n"
+		pieces = append(pieces, CopyPiece{"Warnings (task)", strings.Join(task.Notices, "\n")})
+		anyOutput = true
 	}
+	if !anyOutput {
+		output, pieces = "", nil
+	}
+	copies = map[string][]CopyPiece{"Output": pieces}
 	add("Output", output)
 	if loopMode {
 		// Present when some item has a diff; the others say so.
@@ -1062,6 +1106,10 @@ func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[s
 
 	taskSource := sourceIndex[task.Path]
 	add("Task definition", BuildSourceTab(task.Path, sourceIndex))
+	if taskSource != "" {
+		// The path line under the source is for reading, not for copying.
+		copies["Task definition"] = []CopyPiece{{"Task definition", strings.TrimRight(taskSource, "\n") + "\n"}}
+	}
 
 	// Omitted specifically when it would show nothing "Task definition"
 	// doesn't already - i.e. resolving finished cleanly and came back
@@ -1088,7 +1136,7 @@ func BuildOutputTabsItem(task *playbook.TaskNode, host string, sourceIndex map[s
 	names = append(names, "Details")
 	contents = append(contents, BuildDetailsTab(decoded, raw))
 
-	return names, contents
+	return names, contents, copies
 }
 
 // buildPendingTabs is BuildOutputTabs for a host a debug session is paused at
@@ -1120,7 +1168,7 @@ func buildPendingTabs(task *playbook.TaskNode, host string, sourceIndex map[stri
 }
 
 // BuildTaskTab renders the Task tab's own summary block
-// (Role/Task/Action/Host/Status/Duration), keys green and values lightsteelblue
+// (Role/Task/Module/Host/Status/Duration), keys green and values lightsteelblue
 // (design-docs/Colors.md), values aligned to a shared column the same way
 // internal/host/host.go's own formatCharacteristics already does.
 //
@@ -1160,7 +1208,12 @@ func BuildTaskTab(task *playbook.TaskNode, host string, decoded map[string]inter
 	}
 	fields = append(fields, field{"Task", taskName})
 	if action, ok := decoded["action"].(string); ok && action != "" {
-		fields = append(fields, field{"Action", action})
+		fields = append(fields, field{"Module", action})
+		// Filename:/Command:/User:/SSH public key: describe what the
+		// module was asked to do, so they sit right below it.
+		for _, f := range AdditionalFields(decoded) {
+			fields = append(fields, field{f[0], f[1]})
+		}
 	}
 	fields = append(fields, field{"Host", host})
 
@@ -1180,7 +1233,9 @@ func BuildTaskTab(task *playbook.TaskNode, host string, decoded map[string]inter
 	var b strings.Builder
 	for _, f := range fields {
 		label := f.label + ":"
-		fmt.Fprintf(&b, "[%s]%s[-]%s[%s]%s[-]\n", KeyHighlightColor, label, strings.Repeat(" ", width-len(label)+1), ValueHighlightColor, tview.Escape(f.value))
+		// a multi-line value (a shell script) continues under its own column
+		value := strings.ReplaceAll(tview.Escape(f.value), "\n", "\n"+strings.Repeat(" ", width+1))
+		fmt.Fprintf(&b, "[%s]%s[-]%s[%s]%s[-]\n", KeyHighlightColor, label, strings.Repeat(" ", width-len(label)+1), ValueHighlightColor, value)
 	}
 
 	status := o.String()
@@ -1189,6 +1244,10 @@ func BuildTaskTab(task *playbook.TaskNode, host string, decoded map[string]inter
 	}
 	label := statusLabel + ":"
 	fmt.Fprintf(&b, "[%s]%s[-]%s[%s::b]%s[-::-]\n", KeyHighlightColor, label, strings.Repeat(" ", width-len(label)+1), HostColorTag(task, host, o, true), tview.Escape(status))
+	if why := hiddenFailure(task, host, o); why != "" {
+		label = "Reason:"
+		fmt.Fprintf(&b, "[%s]%s[-]%s[%s]%s[-]\n", KeyHighlightColor, label, strings.Repeat(" ", max(width-len(label)+1, 1)), OutcomeFailedColor, tview.Escape(why))
+	}
 	// design-docs/Stats.md: how long this host took for this task, when
 	// known (HostDuration's own "unknown, not zero" convention).
 	if haveDuration {
@@ -1196,6 +1255,15 @@ func BuildTaskTab(task *playbook.TaskNode, host string, decoded map[string]inter
 		fmt.Fprintf(&b, "[%s]%s[-]%s[%s]%s[-]\n", KeyHighlightColor, label, strings.Repeat(" ", width-len(label)+1), ValueHighlightColor, FormatDuration(duration))
 	}
 	return b.String()
+}
+
+// hiddenFailure is the reason of a failed host whose result no_log censored
+// (TaskNode.HiddenFailure), "" for any other outcome.
+func hiddenFailure(task *playbook.TaskNode, host string, o playbook.Outcome) string {
+	if o != playbook.OutcomeFailed && o != playbook.OutcomeUnreachable {
+		return ""
+	}
+	return task.HiddenFailure(host)
 }
 
 // BuildOutputTab merges what used to be separate Output/Warnings/Items/
@@ -1208,17 +1276,23 @@ func BuildTaskTab(task *playbook.TaskNode, host string, decoded map[string]inter
 // design-docs/Colors.md: Output's and Items' own headings are green now
 // (Warnings/Error keep their own, separate colors - WarningColor/red,
 // unchanged, still distinct from an outcome or from these two). Output's
-// own text additionally gets HighlightKeyValueLines - AdditionalOutputLines
-// (Filename:/Command:/User:/SSH public key:) is genuinely "Label: value"
-// shaped, and free-form module stdout/msg that happens to share that
-// shape gets the same treatment; text that doesn't match stays the
+// own text additionally gets HighlightKeyValueLines - free-form module
+// stdout/msg that is "Label: value" shaped gets the usual key colors; text that doesn't match stays the
 // ordinary white it already was. Items' own bullets are lightsteelblue;
 // each item's own secondary reason line (below its bullet) stays
 // unstyled, since that's free-form text, not "the item" itself. Warnings/
 // Error content is untouched either way - not scoped by the request that
 // added this.
 func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
+	text, _ := buildOutputTab(decoded, o)
+	return text
+}
+
+// buildOutputTab is BuildOutputTab, and also each piece of it as plain text, in
+// the order shown, for "y" (CopyPiece).
+func buildOutputTab(decoded map[string]interface{}, o playbook.Outcome) (string, []CopyPiece) {
 	var b strings.Builder
+	var pieces []CopyPiece
 	// writeTextSection renders one label+plain-text piece - omitted
 	// entirely when text is empty. The trailing "\n\n\n" closes text's
 	// own last line and adds two blank lines before whatever comes next,
@@ -1229,6 +1303,7 @@ func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
 		if text == "" {
 			return
 		}
+		pieces = append(pieces, CopyPiece{label, text})
 		b.WriteString(SectionLabel(color, label))
 		if highlight {
 			b.WriteString(HighlightKeyValueLines(text))
@@ -1254,20 +1329,6 @@ func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
 		outputText = SkipOutputText(decoded)
 	} else {
 		_, outputText = PrimaryOutputField(decoded)
-		// additionalOutputLines' own line(s) (Filename:/Command:/User:/SSH
-		// public key:, see design-docs/Drilldown, Task List.md) are
-		// appended after whatever's already here, one per line, per its
-		// own "in addition to anything that might have gone to stdout
-		// already" wording - not shown for Skipped, which has its own,
-		// unrelated Output content above.
-		if extra := AdditionalOutputLines(decoded); len(extra) > 0 {
-			joined := strings.Join(extra, "\n")
-			if outputText != "" {
-				outputText += "\n" + joined
-			} else {
-				outputText = joined
-			}
-		}
 	}
 	writeTextSection(HeadingColor, "Output", outputText, true)
 
@@ -1286,16 +1347,24 @@ func BuildOutputTab(decoded map[string]interface{}, o playbook.Outcome) string {
 	// error).
 	for _, it := range loopItems {
 		b.WriteString(loopItemHeadline(it))
-		if body := BuildOutputTab(it.Decoded, it.Outcome); body != "" {
+		body, itemPieces := buildOutputTab(it.Decoded, it.Outcome)
+		if body != "" {
 			b.WriteString(body)
 			b.WriteString("\n\n\n")
+		}
+		if len(itemPieces) > 0 {
+			texts := make([]string, len(itemPieces))
+			for i, p := range itemPieces {
+				texts[i] = p.Text
+			}
+			pieces = append(pieces, CopyPiece{it.Label + " [" + strings.ToLower(it.Outcome.String()) + "]", strings.Join(texts, "\n\n")})
 		}
 	}
 
 	stderr, _ := decoded["stderr"].(string)
 	writeTextSection(OutcomeFailedColor, "Error", stderr, false)
 
-	return strings.TrimRight(b.String(), "\n")
+	return strings.TrimRight(b.String(), "\n"), pieces
 }
 
 // BuildDiffTab renders the Diff tab's own content - "" (the tab omitted

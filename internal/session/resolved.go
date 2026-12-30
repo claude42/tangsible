@@ -25,8 +25,8 @@
 package session
 
 import (
-	"bufio"
 	"bytes"
+	"code.aw.net/claude/tangsible/internal/jinjawrap"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -88,7 +88,7 @@ func wrapJinjaDefaultsKeeping(source string, keep func(expr string) bool) string
 			return "{% raw %}" + match + "{% endraw %}"
 		}
 		inner := strings.TrimSuffix(strings.TrimPrefix(match, "{{"), "}}")
-		return "{{" + inner + "| default(" + jinjaStringLiteral(match) + ") }}"
+		return "{{" + inner + "| default(" + jinjawrap.StringLiteral(match) + ") }}"
 	})
 }
 
@@ -111,22 +111,6 @@ func mentionsAnyName(expr string, names map[string]bool) bool {
 		}
 	}
 	return false
-}
-
-// jinjaStringLiteral quotes s as a Jinja/Python-style double-quoted
-// string literal, backslash-escaping any backslash or double quote
-// already present in s.
-func jinjaStringLiteral(s string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, r := range s {
-		if r == '"' || r == '\\' {
-			b.WriteByte('\\')
-		}
-		b.WriteRune(r)
-	}
-	b.WriteByte('"')
-	return b.String()
 }
 
 // resolveTaskValues renders taskSource (a task's own raw YAML source,
@@ -297,30 +281,8 @@ func renderTaskValues(taskPath, wrapped, host string, rest []string, extraVarsFi
 	cmd.Stderr = &stderr
 	out, runErr := cmd.Output()
 
-	// Same event-scanning approach as RenderTemplate (template.go): scan
-	// every line for our one host's own result on the one task this stub
-	// ever runs, keeping only the last match (the delegated task's own
-	// completion, overwriting any earlier event for the same host - e.g.
-	// an ignored Gathering Facts unreachable).
-	var raw json.RawMessage
-	scanner := bufio.NewScanner(bytes.NewReader(out))
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var ev playbook.RawEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			continue
-		}
-		switch ev.Event {
-		case "v2_runner_on_ok", "v2_runner_on_failed", "v2_runner_on_unreachable":
-			if hostRaw, ok := ev.Hosts[host]; ok {
-				raw = hostRaw
-			}
-		}
-	}
+	// Our one host's own result on the one task this stub ever runs.
+	raw := playbook.LastHostResult(out, host)
 
 	if raw == nil {
 		msg := strings.TrimSpace(stderr.String())

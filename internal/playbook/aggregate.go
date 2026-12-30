@@ -17,6 +17,7 @@ package playbook
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -172,9 +173,73 @@ type TaskNode struct {
 	// Attribution is by time: a message about a task about to start can
 	// land on the task before it.
 	Notices []string
+	// Console is what ansible-playbook's console showed for this task, in
+	// order (design-docs/OutputPerTask.md).
+	Console []ConsoleChunk
 	// resultTexts: every warning text seen in this task's results, to
 	// drop Notices that only repeat one.
 	resultTexts []string
+}
+
+// ConsoleChunk is a piece of console text printed for a task. Host is empty
+// for what belongs to the task as a whole (its banner).
+type ConsoleChunk struct {
+	Host   string
+	Stderr bool
+	Text   string
+}
+
+// AddConsole appends a "tangsible_console" event's text.
+func (t *TaskNode) AddConsole(ev RawEvent) {
+	t.Console = append(t.Console, ConsoleChunk{Host: ev.Host, Stderr: ev.Stream == "stderr", Text: ev.Text})
+}
+
+// ConsoleText is the console text of host: its own and the task's as a
+// whole, stdout and stderr in the order they were printed. Empty when the
+// task printed nothing, or the run predates console events.
+func (t *TaskNode) ConsoleText(host string) string {
+	var b strings.Builder
+	for _, c := range t.Console {
+		if c.Host == "" || c.Host == host {
+			b.WriteString(c.Text)
+		}
+	}
+	return b.String()
+}
+
+var ansiSeq = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+
+// HiddenFailure is the reason of a failure that no_log censored: ansible
+// replaces the whole result, but still prints its "[ERROR]: ..." line, which
+// the task's console text holds. Empty when the result is not censored or the
+// console text has no such line.
+func (t *TaskNode) HiddenFailure(host string) string {
+	var res map[string]any
+	if json.Unmarshal(t.Raw[host], &res) != nil {
+		return ""
+	}
+	if _, censored := res["censored"]; !censored {
+		return ""
+	}
+	for _, c := range t.Console {
+		if !c.Stderr || (c.Host != "" && c.Host != host) {
+			continue
+		}
+		text := ansiSeq.ReplaceAllString(c.Text, "")
+		_, rest, found := strings.Cut(text, "[ERROR]: ")
+		if !found {
+			continue
+		}
+		// The message, up to the "Origin:" line or the blank line after it.
+		if i := strings.Index(rest, "\nOrigin:"); i >= 0 {
+			rest = rest[:i]
+		}
+		if i := strings.Index(rest, "\n\n"); i >= 0 {
+			rest = rest[:i]
+		}
+		return normSpace(rest)
+	}
+	return ""
 }
 
 // normSpace folds runs of whitespace, since ansible wraps long warnings.
@@ -693,6 +758,15 @@ func (s *PlaybookState) Apply(ev RawEvent) {
 		} else if ev.Task != nil {
 			if t, ok := s.tasksByID[ev.Task.ID]; ok {
 				t.AddNotice(text)
+			}
+		}
+
+	// Console text ansible-playbook printed for a task: kept on the task,
+	// silently dropped when that task isn't known.
+	case "tangsible_console":
+		if ev.Task != nil {
+			if t, ok := s.tasksByID[ev.Task.ID]; ok {
+				t.AddConsole(ev)
 			}
 		}
 

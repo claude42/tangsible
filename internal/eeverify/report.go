@@ -23,13 +23,12 @@ type Check struct {
 	Missing []Missing
 }
 
-// ModuleNames are the names to ask the image's ansible-doc about so that
-// every module use can be judged (see ModuleCheck).
-func ModuleNames(uses []eeinit.ModuleUse) []string {
+// checkNames is the sorted, distinct names of all uses.
+func checkNames[U any](uses []U, names func(U) []string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, u := range uses {
-		for _, n := range eeinit.CheckNames(u) {
+		for _, n := range names(u) {
 			if !seen[n] {
 				seen[n] = true
 				out = append(out, n)
@@ -40,52 +39,43 @@ func ModuleNames(uses []eeinit.ModuleUse) []string {
 	return out
 }
 
-// LookupNames is ModuleNames for lookups.
-func LookupNames(uses []eeinit.LookupUse) []string {
-	seen := map[string]bool{}
-	var out []string
+// check judges every use by its written name (name, with its location loc): it
+// is found if the image's ansible-doc knows any of the names it can go by.
+func check[U any](uses []U, name, loc func(U) string, names func(U) []string, found map[string]eeinit.PluginDoc) Check {
+	locs := map[string][]string{}
+	ok := map[string]bool{}
 	for _, u := range uses {
-		for _, n := range eeinit.LookupCheckNames(u) {
-			if !seen[n] {
-				seen[n] = true
-				out = append(out, n)
+		locs[name(u)] = append(locs[name(u)], loc(u))
+		for _, n := range names(u) {
+			if _, known := found[n]; known {
+				ok[name(u)] = true
 			}
 		}
 	}
-	sort.Strings(out)
-	return out
+	return judge(locs, ok)
+}
+
+// ModuleNames are the names to ask the image's ansible-doc about so that
+// every module use can be judged (see ModuleCheck).
+func ModuleNames(uses []eeinit.ModuleUse) []string { return checkNames(uses, eeinit.CheckNames) }
+
+// LookupNames is ModuleNames for lookups.
+func LookupNames(uses []eeinit.LookupUse) []string {
+	return checkNames(uses, eeinit.LookupCheckNames)
 }
 
 // ModuleCheck judges every module the playbook uses: it is found if the
 // image's ansible-doc knows any of its names. A module is one name as written,
 // whatever the number of tasks using it.
 func ModuleCheck(uses []eeinit.ModuleUse, found map[string]eeinit.PluginDoc) Check {
-	locs := map[string][]string{}
-	ok := map[string]bool{}
-	for _, u := range uses {
-		locs[u.Module] = append(locs[u.Module], u.Loc)
-		for _, n := range eeinit.CheckNames(u) {
-			if _, known := found[n]; known {
-				ok[u.Module] = true
-			}
-		}
-	}
-	return judge(locs, ok)
+	return check(uses, func(u eeinit.ModuleUse) string { return u.Module },
+		func(u eeinit.ModuleUse) string { return u.Loc }, eeinit.CheckNames, found)
 }
 
 // LookupCheck is ModuleCheck for lookups.
 func LookupCheck(uses []eeinit.LookupUse, found map[string]eeinit.PluginDoc) Check {
-	locs := map[string][]string{}
-	ok := map[string]bool{}
-	for _, u := range uses {
-		locs[u.Name] = append(locs[u.Name], u.Loc)
-		for _, n := range eeinit.LookupCheckNames(u) {
-			if _, known := found[n]; known {
-				ok[u.Name] = true
-			}
-		}
-	}
-	return judge(locs, ok)
+	return check(uses, func(u eeinit.LookupUse) string { return u.Name },
+		func(u eeinit.LookupUse) string { return u.Loc }, eeinit.LookupCheckNames, found)
 }
 
 // BinaryCheck judges the controller-side binaries: missing are the ones the

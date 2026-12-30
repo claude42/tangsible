@@ -49,21 +49,7 @@ func ParseVaultArgs(args []string) (Args, error) {
 // parseVaultFlags takes the password options out of args; rest is what is
 // left.
 func parseVaultFlags(args []string) (out Args, rest []string, err error) {
-	// take reports the value of a flag written "--flag value" or
-	// "--flag=value"; consumed is how many arguments it used.
-	take := func(flag string, i int) (value string, consumed int, ok bool) {
-		a := args[i]
-		if a == flag {
-			if i+1 < len(args) {
-				return args[i+1], 2, true
-			}
-			return "", 0, false // dangling flag with no value
-		}
-		if v, found := strings.CutPrefix(a, flag+"="); found {
-			return v, 1, true
-		}
-		return "", 0, false
-	}
+	take := func(flag string, i int) (string, int, bool) { return config.TakeFlag(args, i, flag) }
 
 	for i := 0; i < len(args); {
 		matched := false

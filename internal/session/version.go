@@ -130,9 +130,22 @@ func printAnsibleEnv() {
 
 // optionalTools are the programs only some commands need, reported by
 // tangsible version: a missing one is a note, not a problem.
-var optionalTools = []struct{ name, needed string }{
-	{"podman", "only needed to run in execution environments"},
-	{"ansible-builder", "only needed to build execution environment images"},
+// args are what makes it print its version (default --version); env is
+// added to its environment.
+var optionalTools = []struct {
+	name, needed string
+	args, env    []string
+}{
+	{name: "podman", needed: "only needed to run in execution environments"},
+	{name: "docker", needed: "only needed to run in execution environments"},
+	{name: "ansible-builder", needed: "only needed to build execution environment images"},
+	// --offline: no check for a newer release on PyPI; NO_COLOR: it colors
+	// its version line even when stdout is no terminal.
+	{name: "ansible-lint", needed: "only needed for tangsible lint",
+		args: []string{"--offline", "--version"}, env: []string{"NO_COLOR=1"}},
+	// Colors its version line too; the drivers it lists below are left out.
+	{name: "molecule", needed: "only needed for tangsible test",
+		env: []string{"NO_COLOR=1"}},
 }
 
 // toolLines reports each of optionalTools on PATH with its version.
@@ -144,7 +157,15 @@ func toolLines() []string {
 			lines = append(lines, fmt.Sprintf("%s: not found on PATH (optional: %s)", t.name, t.needed))
 			continue
 		}
-		out, err := exec.Command(path, "--version").Output()
+		args := t.args
+		if args == nil {
+			args = []string{"--version"}
+		}
+		cmd := exec.Command(path, args...)
+		if t.env != nil {
+			cmd.Env = append(os.Environ(), t.env...)
+		}
+		out, err := cmd.Output()
 		lines = append(lines, formatTool(t.name, path, string(out), err))
 	}
 	return lines
@@ -152,14 +173,15 @@ func toolLines() []string {
 
 // formatTool is toolLines' pure part: the line for the tool called name at
 // path, whose --version printed out (or failed with err). Only the first
-// line of the output counts ("podman version 5.4.2", "3.2.0").
+// line of the output counts ("podman version 5.4.2", "3.2.0", "molecule
+// 26.12.0 using python 3.15").
 func formatTool(name, path, out string, err error) string {
 	if err != nil {
 		return fmt.Sprintf("%s (%s): could not run --version: %v", name, path, err)
 	}
 	version := strings.TrimSpace(out)
 	if i := strings.IndexByte(version, '\n'); i >= 0 {
-		version = version[:i]
+		version = strings.TrimSpace(version[:i])
 	}
 	if version == "" {
 		version = "version unknown"

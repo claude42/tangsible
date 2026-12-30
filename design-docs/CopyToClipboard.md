@@ -35,3 +35,21 @@ content into the local clipboard.
   `SetText`, then reverts to the normal hint text.
 - **Key binding**: `y` is currently unbound in all four views' input capture
   handlers, so no conflict.
+
+## Pieces
+
+Some tabs show more than they should copy: the Output tab's headlines
+(`Output`, `Warnings`, `Error`, a loop item's name) and the Task definition's
+path line are for reading. `uikit.CopyPiece` is a part of a tab as plain text;
+`TabbedPane.SetCopyPieces` says which pieces a tab has (`SetTabs` forgets them),
+`BuildOutputTabsCopy` builds them with the tabs.
+
+- **One piece** (a task with only output, or only an error; the Task
+  definition): `y` copies it at once, without the headline or path.
+- **Several pieces**: `y` opens a small chooser (`livesession_copy.go`) with a
+  row per piece and a last row, "Everything", with the tab's whole text as
+  before. Keys: 1-9, arrows and Enter, Esc; a click on a row copies it.
+- **Loop**: with an item selected the pieces are that item's; with all items
+  shown each item is one piece, its sections joined without headlines.
+- **Other views**: the diff view and the other tabbed views have no pieces yet;
+  `y` copies the whole tab there. Only the drill-down offers the chooser.

@@ -23,7 +23,7 @@ How it should look like compared to run or debug:
 * The drill down view shall only contain the Task, Task definition and Docs
   pages
 * The Task page shows
-  * "Task:", "Action:" as in the other views
+  * "Task:", "Module:" as in the other views
   * In addition it shall display "Hosts:" with the corresponding definition
     (e.g. group1,!db1)
 
@@ -70,7 +70,7 @@ layer (plays, roles, vars files).
   `f`, `o`, `s`, `d`, `E`, `C` do nothing (the keys that belong to a run).
 * **Drill-down.** Tabs Task, Task definition, Docs (the same source tab with
   click-for-meaning, docs fetched in the background and absent until ready).
-  The Task tab has Role, Task, Action, **Hosts** (the play's pattern as
+  The Task tab has Role, Task, Module, **Hosts** (the play's pattern as
   written) and, beyond the spec, **When** and **Tags** when the task has them.
   `→`/`←` and `n`/`N` move to the next/previous task of the tree (the tab stays), `e`
   opens the source file, `/` and `y` as always. (←/→ are the run drill-down's host keys; with no hosts here they do what `n`/`N` do.)

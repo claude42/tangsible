@@ -30,6 +30,11 @@ import (
 // line they came from (design-docs/AnsibleInternals.md #3).
 const MinOrigins = 19 // 2.19
 
+// MinEval is the first ansible-core whose debug task redacts vaulted values
+// in its result, which `:eval` relies on to keep them off the screen
+// (design-docs/Eval.md). Older releases print them in clear.
+const MinEval = 22 // 2.22
+
 var coreRe = regexp.MustCompile(`\[core ([0-9]+)\.([0-9]+)`)
 
 // Parse reads the major and minor of ansible-core out of the first lines of
@@ -71,6 +76,18 @@ func HostOrigins() bool {
 	})
 	return AtLeast(banner, MinOrigins)
 }
+
+// Core is the ansible-core version ("2.21.7") in the output of
+// "ansible-playbook --version", or "" when the text has none.
+func Core(out string) string {
+	m := coreFullRe.FindStringSubmatch(out)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+var coreFullRe = regexp.MustCompile(`\[core ([0-9]+\.[0-9]+(?:\.[0-9]+)?)`)
 
 // VersionAtLeast reports whether a bare ansible-core version ("2.19.4") is at
 // least 2.minor. Unlike AtLeast, text that is not a version is not new

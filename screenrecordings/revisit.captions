@@ -1,0 +1,12 @@
+# Captions for revisit.gif: start and end in seconds of the finished video, then
+# the text. Read off the rendered video (a contact sheet with one frame per
+# second helps); they need checking again whenever revisit.tape's timing changes.
+# render.sh writes output/revisit.captioned.gif from this, revisit.gif stays as it is.
+1.0 8.9 Every run is saved
+10.0 11.9 tangsible revisit lists all runs, newest first
+12.0 21.9 R names a run, E exports it
+23.0 25.9 Enter reopens a run as it was
+26.0 29.9 Drill into any task, as in the live run
+30.0 39.9 Compare with another run: only the differences are shown
+41.0 47.9 Re-run a saved run: the dialog is pre-filled from it
+49.0 53.9 An exported run is a plain text file

@@ -35,7 +35,8 @@ import unittest
 
 def is_addition(event):
     """Events the reference jsonl has no counterpart for."""
-    return event["_event"] in ("v2_playbook_on_notify", "tangsible_message") or (
+    return event["_event"] in ("v2_playbook_on_notify", "tangsible_message",
+                              "tangsible_console") or (
         event["_event"] == "v2_runner_on_start" and "name" not in event["task"])
 
 
@@ -170,7 +171,8 @@ class OutputFormatTests(Base):
     def test_compact_single_line_sorted_keys_by_default(self):
         self.run_play(self.PLAY)
         for line in self.raw.splitlines():
-            self.assertNotRegex(line, r'[,:] ')
+            if '"_event":"tangsible_console"' not in line:  # its text has ": "
+                self.assertNotRegex(line, r'[,:] ')
             top = json.loads(line, object_pairs_hook=lambda pairs: [k for k, _ in pairs])
             self.assertEqual(top, sorted(top))
 
@@ -524,6 +526,78 @@ class MessageTests(Base):
         for e in events:
             if e["_event"] == "tangsible_message":
                 self.assertFalse(e["message"].startswith("Deprecation warnings can"))
+
+
+class ConsoleEventTests(Base):
+    # design-docs/OutputPerTask.md: after each event the plugin sends what the
+    # console showed since the previous one as a tangsible_console event
+    # naming the event's task and host. ansible runs the stdout callback
+    # first, so that text is the event's own.
+    PLAY = """
+        - hosts: all
+          gather_facts: false
+          tasks:
+            - name: first
+              debug: msg=hello-one
+            - name: second
+              debug: msg=hello-two
+              loop: [a, b]
+    """
+
+    def console(self, events, task_id, host=None):
+        return "".join(
+            e["text"] for e in events
+            if e["_event"] == "tangsible_console" and e["task"]
+            and e["task"]["id"] == task_id
+            and (host is None or e["host"] in ("", host)))
+
+    def test_text_belongs_to_the_task_that_printed_it(self):
+        events = self.events(self.PLAY, everything=True)
+        ids = {e["task"]["name"]: e["task"]["id"]
+               for e in self.of(events, "playbook_on_task_start")}
+        first = self.console(events, ids["first"])
+        second = self.console(events, ids["second"])
+        self.assertIn("TASK [first]", first)
+        self.assertIn("hello-one", first)
+        self.assertNotIn("hello-two", first)
+        self.assertIn("TASK [second]", second)
+        self.assertIn("(item=a)", second)
+        self.assertIn("(item=b)", second)
+
+    def test_an_include_line_for_one_host_is_that_hosts(self):
+        # strategy free prints a banner and an "included:" line per host; the
+        # line for one host must not show in the other's tab.
+        play = """
+            - hosts: all
+              gather_facts: false
+              strategy: free
+              tasks:
+                - name: inc
+                  include_tasks: sub.yml
+        """
+        self.write("sub.yml", "- debug: msg=sub\n")
+        self.write("inv2", "host1 ansible_connection=local\nhost2 ansible_connection=local\n")
+        events = self.events(play, everything=True, inventory="inv2")
+        lines = [(e["host"], e["text"]) for e in events
+                 if e["_event"] == "tangsible_console" and "included:" in e["text"]]
+        self.assertEqual(sorted(host for host, _ in lines), ["host1", "host2"], lines)
+        for host, text in lines:
+            self.assertIn("for " + host, text)
+
+    def test_the_console_itself_is_not_changed(self):
+        self.events(self.PLAY, everything=True)
+        self.assertIn("TASK [first]", self.proc.stdout)
+        self.assertNotIn("tangsible_console", self.proc.stdout)
+
+    def test_controller_warnings_arrive_as_stderr(self):
+        events = self.events(MessageTests.PLAY, everything=True)
+        errs = [e for e in events if e["_event"] == "tangsible_console"
+                and e["stream"] == "stderr"]
+        self.assertIn("reserved name 'name'", "".join(e["text"] for e in errs))
+
+    def test_no_deprecation_notice_about_the_plugin(self):
+        events = self.events(self.PLAY, everything=True)
+        self.assertFalse([e for e in events if e["_event"] == "tangsible_message"])
 
 
 class StrategyTests(Base):

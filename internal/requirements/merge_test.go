@@ -166,3 +166,16 @@ func TestMergeCopiesASourcedEntry(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", r.Text, exp)
 	}
 }
+
+// A git entry (named by URL) stands for its repository's collection: wanting
+// the collection by name does not add it again.
+func TestMergeGitEntryIsTheCollection(t *testing.T) {
+	existing := "collections:\n  - name: https://github.com/ansible-collections/ansible.posix.git\n    type: git\n    version: e98d9a0756458be1ac710988498000973889075c\n"
+	res, err := Merge([]byte(existing), []Entry{{Name: "ansible.posix"}, {Name: "community.docker"}}, map[string]bool{"ansible.posix": true, "community.docker": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Added) != 1 || res.Added[0].Name != "community.docker" || len(res.Present) != 1 {
+		t.Fatalf("added %v, present %v", res.Added, res.Present)
+	}
+}

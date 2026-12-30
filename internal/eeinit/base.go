@@ -12,7 +12,7 @@ import (
 // pins between runs); bump it now and then, and check the new one still
 // has Python and pip, which ansible-builder needs. community-ee-base tags
 // are <ansible-core version>-<n>.
-const DefaultBaseImage = "ghcr.io/ansible-community/community-ee-base:2.21.6-1"
+const DefaultBaseImage = "ghcr.io/ansible-community/community-ee-base:2.22.1-1"
 
 // ResolveBase picks the base image: the --base flag, then the configured
 // base_image, then DefaultBaseImage. [execution_environment] image is never

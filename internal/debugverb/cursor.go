@@ -261,6 +261,12 @@ func (c *Cursor) Apply(ev playbook.RawEvent) (recordedHost string, taskChanged b
 				recordedHost = host // only ever one host per terminal event in practice (jsonl.py's own _record_task_result)
 			}
 		}
+	case "tangsible_console":
+		// Printed for the task the event names: the current one (debug runs
+		// linear), unless the stream says otherwise.
+		if c.CurrentTask != nil && ev.Task != nil {
+			c.CurrentTask.AddConsole(ev)
+		}
 	case "v2_runner_on_start":
 		// Only ever arrives from this app's own bundled callback plugin
 		// fork (RawEvent.Host's own doc comment) - mirrors aggregate.go's

@@ -21,6 +21,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/ansiblever"
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/switchline"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -517,64 +518,26 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 	}
 	pages := tview.NewPages().AddPage("main", page.Root, true, true)
 	help := uikit.NewHelpOverlay(app, pages)
+	evalFn, prefetch := jinjaeval.ForScreen(func() string { return hostname }, rest, jinjaeval.ProjectDir(playbook), nil)
 	sl := switchline.New(switchline.Config{
-		Prev:    func() switchcmd.Command { return switchcmd.Started },
-		Allowed: func() bool { return !searchBar.IsComposing() },
-		Stop:    app.Stop,
+		Prev:     func() switchcmd.Command { return switchcmd.Started },
+		Allowed:  func() bool { return !searchBar.IsComposing() },
+		Stop:     app.Stop,
+		Eval:     evalFn,
+		Queue:    func(f func()) { app.QueueUpdateDraw(f) },
+		Prefetch: prefetch,
 	})
 	app.SetAfterDrawFunc(sl.Draw)
+	page.SwitchKey, page.SwitchMouse = sl.HandleKey, sl.HandleMouse
 
 	app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyCtrlC {
-			searchBar.CloseComposing()
-			app.Stop()
-			return nil
-		}
-		// design-docs/Search.md, same reasoning as tui.go's identically-
-		// shaped branch: bypasses normal focus-driven dispatch, confirmed
-		// live to not reliably reach a primitive nested this deep.
-		if help.HandleKey(event) {
-			return nil
-		}
-		if sl.HandleKey(event) { // ":" - switch to another verb
-			return nil
-		}
-		if page.HandleComposing(event) {
-			return nil
-		}
-		if translated, ok := uikit.TranslateNavAlias(event); ok { // j/k, Space/b, Ctrl-F/B, Ctrl-A/E, </>, G
-			return translated
-		}
-		if uikit.IsHelpKey(event) {
-			help.Open(hostDetailHelp, hostDetailHidden(false))
-			return nil
-		}
-		if page.HandleKey(event) { // Esc with a search, the Variables tab's keys, Tab, /, n/N, y
-			return nil
-		}
-		if event.Rune() == 'q' {
-			app.Stop()
-			return nil
+		if ev, done := page.HandleStandalone(event, help, func() { help.Open(hostDetailHelp, hostDetailHidden(false)) }); done {
+			return ev
 		}
 		return event
 	})
-
 	app.SetMouseCapture(func(event *tcell.EventMouse, action tview.MouseAction) (*tcell.EventMouse, tview.MouseAction) {
-		if event == nil {
-			return nil, action
-		}
-		if ev, act, handled := help.HandleMouse(event, action); handled {
-			return ev, act
-		}
-		if x, y := event.Position(); uikit.InRect(x, y, header) || uikit.InRect(x, y, searchBar.Primitive()) {
-			return nil, action
-		}
-		if action == tview.MouseLeftClick {
-			if x, y := event.Position(); tabs.HandleClick(x, y) {
-				return nil, action
-			}
-		}
-		return event, action
+		return page.HandleMouse(help, event, action)
 	})
 
 	app.SetRoot(pages, true).SetFocus(tabs.Primitive())

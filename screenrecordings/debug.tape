@@ -37,8 +37,8 @@ Sleep 500ms
 Show
 
 # 1. The whole predicted task tree is there before anything runs
-Type "tangsible debug site.yml" Sleep 300ms Enter
-Wait+Screen /Schedule nightly backup/
+Type "tangsible debug site.yml --limit web01" Sleep 300ms Enter
+Wait+Screen /Start nginx/
 Sleep 2s
 
 # 2. Arm breakpoints (F9) on "Configure nginx" and "Start nginx"
@@ -62,7 +62,7 @@ Sleep 3s
 # 4. The task as written; a click on a variable shows its value and where it
 # is defined (demo_root), and its Watch button (inventory_hostname) adds it
 # to the watched variables
-Tab@600ms 3
+Tab
 Sleep 2500ms
 Escape
 Type@1ms "[<0;54;6M"
@@ -86,7 +86,13 @@ Sleep 3s
 Tab
 Sleep 6s
 
-# 5. Watch a variable, then change it
+# 5. Step (F11): the task runs on web01 and its result is shown
+Escape
+Type@1ms "[23~"
+Wait+Screen /web01: +OK/
+Sleep 2s
+
+# 6. Watch a variable, then change it
 Escape
 Sleep 500ms
 Type "v"
@@ -102,23 +108,20 @@ Sleep 2500ms
 Escape
 Sleep 1s
 
-# 6. Redo the task (F12) with the new value
+# 7. Redo the task (F12) with the new value; the Diff tab shows the change
 Escape
 Type@1ms "[24~"
-Wait+Screen /Status: +Changed/
-Sleep 2s
+Sleep 4s
 Tab@600ms 2
+Wait+Screen /web01\.staging\.example\.org;/
 Sleep 5s
 
-# 7. Run on (F5): the breakpoint pauses on each host, then the playbook ends
+# 8. Run on (F5): the next breakpoint pauses, then the playbook ends
 Escape
 Sleep 300ms
 Escape
 Type@1ms "[15~"
 Sleep 4s
-Escape
-Type@1ms "[15~"
-Sleep 3s
 Escape
 Type@1ms "[15~"
 Sleep 6s

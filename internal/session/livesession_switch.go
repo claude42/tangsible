@@ -15,6 +15,7 @@
 package session
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
@@ -36,6 +37,7 @@ type switchState struct {
 	engine *switchcmd.Engine
 	// The tags, skip-tags and hosts of the generation now shown, once the
 	// re-run dialog has changed them; chosen says they have.
+	evalPrefetched      bool // facts of ":eval"'s host are being gathered (once per opening)
 	chosen              bool
 	tags, skipTags, lim string
 }
@@ -117,24 +119,24 @@ func (s *liveSession) initSwitchLine() {
 			return nil, ""
 		}
 		r := s.sw.engine.Complete(line)
-		return r.Items, r.Ghost
+		if strings.HasPrefix(strings.TrimLeft(line, " \t"), switchcmd.EvalCommand+" ") {
+			s.evalPrefetch() // facts, so they are there once the expression is typed
+		}
+		return switchcmd.WithEval(r.Items, line), r.Ghost
 	}
 	s.sw.line.Run = s.runSwitch
 }
 
-// canOpenSwitchLine says whether ":" may open the command line now: nothing
-// runs, no dialog or text input is open.
+// canOpenSwitchLine says whether ":" may open the command line now: no dialog
+// or text input is open. It opens while a run is going too, for ":eval"; a verb
+// typed then is answered in the line (switchRefusal).
 func (s *liveSession) canOpenSwitchLine() bool {
 	switch {
-	case s.quitting.Load(), !s.processDone.Load():
-		return false
-	case s.fromRoleView:
-		// A test the role view started: the view waits for this process and
-		// its exit status, so it cannot be replaced by another verb.
+	case s.quitting.Load():
 		return false
 	case s.popup.Open, s.searchDialogOpen, s.rerunDialogOpen, s.filterDialogOpen:
 		return false
-	case s.search.composing, s.stdout.search.composing:
+	case s.search.IsComposing(), s.stdout.search.IsComposing():
 		return false
 	case s.watch.open:
 		return false
@@ -146,12 +148,32 @@ func (s *liveSession) canOpenSwitchLine() bool {
 // focus; while it is open handleKey hands it every key before anything else.
 func (s *liveSession) handleSwitchLineOpen(event *tcell.EventKey) (*tcell.EventKey, bool) {
 	if event.Key() == tcell.KeyRune && event.Rune() == ':' && s.canOpenSwitchLine() {
-		s.sw.engine = switchcmd.NewEngine(s.switchPrev(), switchcmd.RealDeps())
-		s.sw.engine.Prefetch()
-		s.sw.line.Show()
+		s.openCommandLine()
 		return nil, true
 	}
 	return nil, false
+}
+
+// openCommandLine shows the line with a fresh completion engine.
+func (s *liveSession) openCommandLine() {
+	s.sw.evalPrefetched = false
+	s.sw.engine = switchcmd.NewEngine(s.switchPrev(), switchcmd.RealDeps())
+	s.sw.engine.Prefetch()
+	s.sw.line.Show()
+}
+
+// switchRefusal is why a verb cannot be switched to right now, as the line's
+// message ("" when it can): the run it would replace is not over.
+func (s *liveSession) switchRefusal() string {
+	switch {
+	case !s.processDone.Load():
+		return "still running - wait until it has ended (Ctrl-C stops it)"
+	case s.fromRoleView:
+		// A test the role view started: the view waits for this process and
+		// its exit status, so it cannot be replaced by another verb.
+		return "this test was started from the role view - leave it with q"
+	}
+	return ""
 }
 
 // runSwitch is Enter in the command line: refuse what cannot work, else ask
@@ -161,9 +183,15 @@ func (s *liveSession) runSwitch(line string) error {
 	if strings.TrimSpace(line) == "" {
 		return nil
 	}
+	if expr, ok := switchcmd.EvalExpr(line); ok {
+		return s.runEval(expr)
+	}
 	c, err := switchcmd.Check(line)
 	if err != nil {
 		return err
+	}
+	if why := s.switchRefusal(); why != "" {
+		return errors.New(why)
 	}
 	if c.Verb == config.VerbTest && s.role.present {
 		// A test of the collection's scenarios is started in its root.

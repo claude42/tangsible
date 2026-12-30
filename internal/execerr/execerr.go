@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strings"
 )
 
 // NotFoundMessage returns a friendly one-line explanation of err if it's
@@ -40,4 +41,19 @@ func Fallback(binary string, err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+// Failed is the error for a subprocess that exited with err and wrote stderr:
+// the not-found message when the binary is missing, else "<what> failed:" and
+// the stderr text (err's own when there was none). what names the command as
+// the user would, e.g. "ansible-inventory --list".
+func Failed(binary, what string, err error, stderr string) error {
+	if msg := NotFoundMessage(binary, err); msg != "" {
+		return errors.New(msg)
+	}
+	msg := strings.TrimSpace(stderr)
+	if msg == "" {
+		msg = err.Error()
+	}
+	return fmt.Errorf("%s failed: %s", what, msg)
 }

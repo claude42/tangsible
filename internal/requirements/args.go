@@ -30,7 +30,7 @@ import (
 const DefaultFile = "requirements.yml"
 
 // Usage is the synopsis printed with a usage error.
-const Usage = "usage: tangsible requirements [--here] [-o file] [--stdout] [--versions] [directory]"
+const Usage = "usage: tangsible requirements [--here] [-o file] [--stdout] [--versions] [--from-git] [directory]"
 
 // Options is the parsed command line.
 type Options struct {
@@ -45,6 +45,9 @@ type Options struct {
 	// Versions pins the entries tangsible adds to the version installed on
 	// this host.
 	Versions bool
+	// FromGit writes the collections as git sources (and rewrites the plain
+	// entries the file lists), pinned to the commit of a release's tag.
+	FromGit bool
 }
 
 // ParseArgs reads the arguments after the verb.
@@ -67,6 +70,8 @@ func ParseArgs(args []string) (Options, error) {
 			o.Stdout = true
 		case a == "--versions":
 			o.Versions = true
+		case a == "--from-git":
+			o.FromGit = true
 		case strings.HasPrefix(a, "-"):
 			return o, fmt.Errorf("unknown option %s", a)
 		case o.Dir != "":

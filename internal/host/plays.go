@@ -144,14 +144,7 @@ func runAnsibleInventoryHost(hostname string, rest []string, env []string) ([]by
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		if msg := execerr.NotFoundMessage("ansible-inventory", err); msg != "" {
-			return nil, fmt.Errorf("%s", msg)
-		}
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return nil, fmt.Errorf("ansible-inventory --host failed: %s", msg)
+		return nil, execerr.Failed("ansible-inventory", "ansible-inventory --host", err, stderr.String())
 	}
 	return out, nil
 }

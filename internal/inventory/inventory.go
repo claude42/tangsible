@@ -159,14 +159,7 @@ func ListInventoryRawContext(ctx context.Context, passthroughArgs []string) (map
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		if msg := execerr.NotFoundMessage("ansible-inventory", err); msg != "" {
-			return nil, fmt.Errorf("%s", msg)
-		}
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return nil, fmt.Errorf("ansible-inventory --list failed: %s", msg)
+		return nil, execerr.Failed("ansible-inventory", "ansible-inventory --list", err, stderr.String())
 	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(out, &raw); err != nil {
@@ -214,4 +207,21 @@ func ListInventoryHosts(passthroughArgs []string) ([]string, error) {
 		return nil, err
 	}
 	return FlattenInventoryHosts(raw), nil
+}
+
+// ParseGroups decodes every group of an `ansible-inventory --list` document
+// (the `_meta` entry and any that do not decode are left out).
+func ParseGroups(raw map[string]json.RawMessage) map[string]AnsibleInventoryGroup {
+	groups := make(map[string]AnsibleInventoryGroup, len(raw))
+	for name, data := range raw {
+		if name == "_meta" {
+			continue
+		}
+		var g AnsibleInventoryGroup
+		if err := json.Unmarshal(data, &g); err != nil {
+			continue
+		}
+		groups[name] = g
+	}
+	return groups
 }

@@ -87,27 +87,7 @@ func ListTaskLocations(playbookPath string) []TaskLocation {
 	}
 
 	root := filepath.Dir(abs)
-	files := []string{abs}
-
-	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if d.Name() == ".git" || d.Name() == ".tangsible" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if path == abs {
-			return nil
-		}
-		switch strings.ToLower(filepath.Ext(path)) {
-		case ".yml", ".yaml":
-			files = append(files, path)
-		}
-		return nil
-	})
+	files := append([]string{abs}, yamlFilesUnder(root, abs)...)
 
 	discardIndex := TaskSourceIndex{}
 	discardTags := map[string]bool{}
@@ -246,7 +226,7 @@ func walkRoles(root string, worklist []roleRef, visit func(file string, inProjec
 			continue
 		}
 		visited[dir] = true
-		inProject := isUnder(dir, root) // the project walk already covers it
+		inProject := IsUnder(dir, root) // the project walk already covers it
 		// A role from a collection resolves the unqualified names it
 		// uses against its own collection, too.
 		var own []string
@@ -350,7 +330,7 @@ func roleDependencies(roleDir string) []string {
 		if err := yaml.Unmarshal(data, &doc); err != nil || len(doc.Content) == 0 {
 			return nil
 		}
-		return roleNamesIn(mappingValue(doc.Content[0], "dependencies"))
+		return roleNamesIn(MappingValue(doc.Content[0], "dependencies"))
 	}
 	return nil
 }
@@ -389,7 +369,7 @@ func includedRoles(path string) []roleRef {
 	var walk func(n *yaml.Node, collections []string)
 	walk = func(n *yaml.Node, collections []string) {
 		if n.Kind == yaml.MappingNode {
-			if c := collectionsList(n); c != nil {
+			if c := CollectionsList(n); c != nil {
 				collections = c
 			}
 			for i := 0; i+1 < len(n.Content); i += 2 {
@@ -408,10 +388,10 @@ func includedRoles(path string) []roleRef {
 	return refs
 }
 
-// collectionsList returns the literal entries of mapping's own
+// CollectionsList returns the literal entries of mapping's own
 // "collections:" list (a play or task keyword), nil if it has none.
-func collectionsList(mapping *yaml.Node) []string {
-	seq := mappingValue(mapping, "collections")
+func CollectionsList(mapping *yaml.Node) []string {
+	seq := MappingValue(mapping, "collections")
 	if seq == nil || seq.Kind != yaml.SequenceNode {
 		return nil
 	}
@@ -430,7 +410,7 @@ func includeRoleName(args *yaml.Node) string {
 	var name string
 	switch args.Kind {
 	case yaml.MappingNode:
-		if v := mappingValue(args, "name"); v != nil && v.Kind == yaml.ScalarNode {
+		if v := MappingValue(args, "name"); v != nil && v.Kind == yaml.ScalarNode {
 			name = v.Value
 		}
 	case yaml.ScalarNode:
@@ -473,8 +453,8 @@ func yamlFilesUnder(root, skip string) []string {
 	return files
 }
 
-// isUnder reports whether path is dir itself or lies inside it.
-func isUnder(path, dir string) bool {
+// IsUnder reports whether path is dir itself or lies inside it.
+func IsUnder(path, dir string) bool {
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
@@ -522,14 +502,14 @@ func parseTopLevelPlays(playbookPath string) []topLevelPlay {
 		return nil
 	}
 	for _, item := range root.Content {
-		if mappingValue(item, "hosts") == nil {
+		if MappingValue(item, "hosts") == nil {
 			return nil // not playbook-shaped
 		}
 	}
 
 	var plays []topLevelPlay
 	for _, item := range root.Content {
-		val := mappingValue(item, "name")
+		val := MappingValue(item, "name")
 		if val == nil || val.Kind != yaml.ScalarNode {
 			continue
 		}
@@ -538,7 +518,7 @@ func parseTopLevelPlays(playbookPath string) []topLevelPlay {
 			continue
 		}
 		var strategy string
-		if sv := mappingValue(item, "strategy"); sv != nil && sv.Kind == yaml.ScalarNode {
+		if sv := MappingValue(item, "strategy"); sv != nil && sv.Kind == yaml.ScalarNode {
 			strategy = strings.TrimSpace(sv.Value)
 		}
 		plays = append(plays, topLevelPlay{name: name, startLine: item.Line, strategy: strategy})
@@ -738,7 +718,7 @@ func indexFile(path string, index TaskSourceIndex, tagSet, nameSet map[string]bo
 	// are task mappings directly.
 	isPlaybook := len(root.Content) > 0
 	for _, item := range root.Content {
-		if mappingValue(item, "hosts") == nil {
+		if MappingValue(item, "hosts") == nil {
 			isPlaybook = false
 			break
 		}
@@ -753,7 +733,7 @@ func indexFile(path string, index TaskSourceIndex, tagSet, nameSet map[string]bo
 			collectTags(play, tagSet)
 			collectRoleTags(play, tagSet)
 			for _, name := range collectRoleNames(play) {
-				roles = append(roles, roleRef{name: name, collections: collectionsList(play)})
+				roles = append(roles, roleRef{name: name, collections: CollectionsList(play)})
 			}
 			walkMappingForTaskLists(path, play, playTaskListKeys, lines, playEnd, index, tagSet, nameSet, locations)
 		}
@@ -772,7 +752,7 @@ func indexFile(path string, index TaskSourceIndex, tagSet, nameSet map[string]bo
 // restraint this package's own task-source rendering already follows
 // elsewhere (CLAUDE.md's Task source lookup section).
 func collectTags(mapping *yaml.Node, tagSet map[string]bool) {
-	val := mappingValue(mapping, "tags")
+	val := MappingValue(mapping, "tags")
 	if val == nil {
 		return
 	}
@@ -811,7 +791,7 @@ func collectTags(mapping *yaml.Node, tagSet map[string]bool) {
 // file in its own right). The bare "- somerole" shorthand form carries no
 // tags of its own and is silently skipped (not a mapping, nothing to read).
 func collectRoleTags(play *yaml.Node, tagSet map[string]bool) {
-	roles := mappingValue(play, "roles")
+	roles := MappingValue(play, "roles")
 	if roles == nil || roles.Kind != yaml.SequenceNode {
 		return
 	}
@@ -826,7 +806,7 @@ func collectRoleTags(play *yaml.Node, tagSet map[string]bool) {
 // "roles:" sequence: the bare "- somerole" form, or a mapping's "role:"
 // (or older "name:") value. A templated or non-scalar value is skipped.
 func collectRoleNames(play *yaml.Node) []string {
-	return roleNamesIn(mappingValue(play, "roles"))
+	return roleNamesIn(MappingValue(play, "roles"))
 }
 
 // roleNamesIn is collectRoleNames' body for any role list - also a role's
@@ -839,8 +819,8 @@ func roleNamesIn(roles *yaml.Node) []string {
 	for _, r := range roles.Content {
 		v := r
 		if r.Kind == yaml.MappingNode {
-			if v = mappingValue(r, "role"); v == nil {
-				v = mappingValue(r, "name")
+			if v = MappingValue(r, "role"); v == nil {
+				v = MappingValue(r, "name")
 			}
 		}
 		if v == nil || v.Kind != yaml.ScalarNode {
@@ -853,10 +833,10 @@ func roleNamesIn(roles *yaml.Node) []string {
 	return names
 }
 
-// mappingValue returns the value node for key within mapping node m, or
+// MappingValue returns the value node for key within mapping node m, or
 // nil if m isn't a mapping or doesn't have that key.
-func mappingValue(m *yaml.Node, key string) *yaml.Node {
-	if m.Kind != yaml.MappingNode {
+func MappingValue(m *yaml.Node, key string) *yaml.Node {
+	if m == nil || m.Kind != yaml.MappingNode {
 		return nil
 	}
 	for i := 0; i+1 < len(m.Content); i += 2 {
@@ -916,7 +896,7 @@ func indexTaskList(path string, seq *yaml.Node, lines []string, limit int, index
 // collectTaskName reads item's own literal "name:" value and adds it to
 // nameSet - design-docs/Autocomplete.md's task-name autocomplete source
 // for the re-run dialog's "Start with task" field. Skipped entirely if
-// item is itself a block:/rescue:/always: wrapper (mappingValue(item,
+// item is itself a block:/rescue:/always: wrapper (MappingValue(item,
 // "block") != nil): a wrapper's own name, if any, never appears as a real
 // task in Ansible's own event stream - only the individual tasks nested
 // inside it do, each collected separately when this same walk recurses
@@ -925,10 +905,10 @@ func indexTaskList(path string, seq *yaml.Node, lines []string, limit int, index
 // literal string this walk can see) or a templated one (containing "{{")
 // is skipped too, same restraint collectTags already applies to tags.
 func collectTaskName(item *yaml.Node, nameSet map[string]bool) {
-	if mappingValue(item, "block") != nil {
+	if MappingValue(item, "block") != nil {
 		return
 	}
-	val := mappingValue(item, "name")
+	val := MappingValue(item, "name")
 	if val == nil || val.Kind != yaml.ScalarNode {
 		return
 	}
@@ -977,7 +957,7 @@ func recordLocation(path string, item *yaml.Node, endLine int, locations *[]Task
 	if item.Style&yaml.FlowStyle != 0 {
 		return
 	}
-	if mappingValue(item, "block") != nil {
+	if MappingValue(item, "block") != nil {
 		return
 	}
 	start := item.Line
@@ -985,7 +965,7 @@ func recordLocation(path string, item *yaml.Node, endLine int, locations *[]Task
 		endLine = start
 	}
 	name := ""
-	if n := mappingValue(item, "name"); n != nil && n.Kind == yaml.ScalarNode {
+	if n := MappingValue(item, "name"); n != nil && n.Kind == yaml.ScalarNode {
 		name = n.Value
 	}
 	*locations = append(*locations, TaskLocation{

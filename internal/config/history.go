@@ -386,24 +386,18 @@ func FinalizeInvocation(path, playbook, role string, exitCode int, runID string)
 // runID that matches nothing is a no-op, not an error - the entry may have
 // been evicted by retention since the caller listed it.
 func RenameInvocation(path, runID, name string) error {
-	if runID == "" {
-		return nil
-	}
-	cfg := ReadState(path)
-	for i := range cfg.History {
-		for j := range cfg.History[i].Invocations {
-			if inv := &cfg.History[i].Invocations[j]; inv.RunID == runID {
-				inv.Name = name
-				return WriteState(path, cfg)
-			}
-		}
-	}
-	return nil
+	return updateInvocation(path, runID, func(inv *InvocationRecord) { inv.Name = name })
 }
 
 // SetInvocationPinned pins or unpins the invocation whose RunID is runID.
 // Unknown runID: no-op, as in RenameInvocation.
 func SetInvocationPinned(path, runID string, pinned bool) error {
+	return updateInvocation(path, runID, func(inv *InvocationRecord) { inv.Pinned = pinned })
+}
+
+// updateInvocation applies change to the invocation whose RunID is runID and
+// saves the state; an empty or unknown runID is a no-op.
+func updateInvocation(path, runID string, change func(*InvocationRecord)) error {
 	if runID == "" {
 		return nil
 	}
@@ -411,7 +405,7 @@ func SetInvocationPinned(path, runID string, pinned bool) error {
 	for i := range cfg.History {
 		for j := range cfg.History[i].Invocations {
 			if inv := &cfg.History[i].Invocations[j]; inv.RunID == runID {
-				inv.Pinned = pinned
+				change(inv)
 				return WriteState(path, cfg)
 			}
 		}
