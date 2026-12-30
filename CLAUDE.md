@@ -531,9 +531,9 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   rerun from `revisit`), `test -j` is podman's; on macOS Apple's container
   (`engine = "container"`, the default there) for `run`/`rerun`/`role`/`debug`
   only - its VM per container passes no FIFO, so events go through a synced
-  file, `debug`'s launcher listens on a published socket, and capturing is
-  off (`ExecutionEnvironments.md`, "Apple container"; the other verbs refuse
-  it: `ee.NotWithAppleContainer`). No
+  file and the hook launcher (`debug`, a capturing run) listens on a
+  published socket (`ExecutionEnvironments.md`, "Apple container"; the other
+  verbs refuse it: `ee.NotWithAppleContainer`). No
   ansible-runner. Only a subset of `ansible-playbook`'s CLI is surfaced.
 
 ## Writing user-facing text

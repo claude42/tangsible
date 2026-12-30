@@ -23,7 +23,6 @@ import (
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/debughooks"
 	"code.aw.net/claude/tangsible/internal/debugrun"
-	eepkg "code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/runner"
 )
 
@@ -90,11 +89,6 @@ func captureUnavailable() string {
 	image := ""
 	if s := runner.ExecutionEnvironment(); s != nil {
 		image = s.Image
-	}
-	if s := runner.ExecutionEnvironment(); s != nil && s.Engine == eepkg.EngineContainer {
-		// The launcher's command channel would be a file the container reads,
-		// about a second late each time: a stop per task and host.
-		return "the capturing run does not support Apple's container (engine = \"container\") yet"
 	}
 	captureWhyMu.Lock()
 	defer captureWhyMu.Unlock()

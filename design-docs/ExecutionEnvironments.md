@@ -4,7 +4,7 @@
 
 **Implemented** for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` verbs
 (and reruns started from `revisit`) with podman, or docker (see the
-sections at the end), on Linux; on macOS `run`, `rerun` and `role` with
+sections at the end), on Linux; on macOS `run`, `rerun`, `role` and `debug` with
 Apple's container ("Apple container", last section). Not supported: the
 standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
@@ -1277,14 +1277,18 @@ with the FIFO. Two races the separate channels exposed: a pause before the
 first task can now arrive before any task event (`debugApplyPauseResult`
 keeps it as `pendingBefore`), and a closing terminal ends the engine and
 tangsible at once, so the exit waits for the run's own cleanup
-(`runner.EndHookRuns`, a `debug` cleanup) - and keeps its SIGHUP handler, as
+(`runner.EndHookRuns`, one of `session.Main`'s cleanups) - and keeps its SIGHUP handler, as
 an interactive shell sends a second one. F5 over 40 tasks (80 stops): 1.1 s on the host, 1.7 s in
 `community-ansible-dev-tools` (arm64), 2.8 s in `community-ee-base`
 (Rosetta), each including the container's start.
 
-**Not yet:** the capturing run (`captureUnavailable` says why, silently unless
-`capture_variables` is set). It could now use the same socket as `debug`.
-`lint --ee` and the `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
+**Capturing run:** the same launcher and socket as `debug` (`NewEEHookRun`
+serves both), so the Variables and Resolved tabs work as with podman. 40
+tasks in `run`: 2.0 s plain and 3.0 s captured in `community-ee-base`
+(Rosetta), 1.2 s and 1.8 s in `community-ansible-dev-tools`, each including
+the container's start - cheap enough to stay on by default.
+
+**Not yet:** `lint --ee` and the `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
 `ee build`/`verify` could use `ansible-builder create` plus `container build`.
 
 Checked live: `testdata/outcomes.yml` and `multihost.yml` in the TUI with
@@ -1292,4 +1296,7 @@ Checked live: `testdata/outcomes.yml` and `multihost.yml` in the TUI with
 user and the agent from inside a run; Ctrl-C (container gone, same exit as on
 the host). `debug`: the `TestE2E_Debug_EE_*` tests with
 `TANGSIBLE_EE_ENGINE=container`, and SIGTERM/SIGHUP while paused (exit
-143/129, container and all three scratch directories gone).
+143/129, container and all three scratch directories gone). Capturing: the
+`TestE2E_Run_Capture*` tests with `TANGSIBLE_EE_ENGINE=container`; the
+Resolved and Variables tabs by hand; a closing terminal (interactive shell)
+during a captured run leaves nothing.

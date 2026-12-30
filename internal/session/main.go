@@ -26,6 +26,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"code.aw.net/claude/tangsible/internal/ansibleconfig"
 	"code.aw.net/claude/tangsible/internal/complete"
@@ -360,6 +361,10 @@ func Main(build BuildInfo) {
 	// through exitCleanly, which runs it explicitly first.
 	cleanups := &cleanupSet{}
 	defer cleanups.run()
+	// A closing terminal ends a launcher's container (debug, a capturing run)
+	// and tangsible at once: its scratch must not depend on which of the two
+	// is quicker. Returns at once when there is none.
+	cleanups.add(func() { runner.EndHookRuns(2 * time.Second) })
 	switchcmd.AtSwitch(cleanups.run) // a switch of verb execs: nothing deferred runs
 	exitCleanly := func(code int) {
 		cleanups.run()
