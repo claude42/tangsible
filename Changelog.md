@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `tangsible version` now also shows the versions of ansible-lint and Molecule.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added
