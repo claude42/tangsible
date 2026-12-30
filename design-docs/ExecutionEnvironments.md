@@ -1425,9 +1425,9 @@ some runs - whether ansible's start takes longer than the address does
 (often, under Rosetta). Waiting by default would cost every user about 5 s
 per container (the run and every helper container), also those with IPv4
 targets only, and asking the network says nothing (every network has a
-prefix), so it is a key, off by default and Apple's container only (the
-other engines ignore it with a warning: rootless podman's network carries
-the host's IPv6 from the start). `ee.waitIPv6Shell` runs before the
+prefix), so it is a key, off by default and Apple's container only. The
+other engines ignore it silently, so one config file serves a Mac and a
+Linux host: rootless podman's network carries the host's IPv6 from the start. `ee.waitIPv6Shell` runs before the
 user wrapper: plain `sh` over `/proc/net/if_inet6` (a global address on an
 interface other than `lo`, flags without 0x40 tentative and 0x08 failed) and
 `/proc/net/ipv6_route` (a default route not on `lo`, which always has an

@@ -1288,11 +1288,12 @@ func TestBuildAppleContainer(t *testing.T) {
 	if got := build(t, in); !reflect.DeepEqual(got.Argv[len(got.Argv)-len(wantV6):], wantV6) || len(got.Warnings) != 0 {
 		t.Errorf("argv = %q\nwant tail %q (warnings %q)", got.Argv, wantV6, got.Warnings)
 	}
-	// Other engines ignore it, and say so.
+	// Other engines ignore it silently: one config file serves a Mac and a
+	// Linux host.
 	for _, engine := range []string{"podman", "docker"} {
 		in.Engine = engine
 		p := build(t, in)
-		if slices.Contains(p.Argv, waitIPv6Shell) || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "mac_container_wait_for_ipv6 is ignored") {
+		if slices.Contains(p.Argv, waitIPv6Shell) || len(p.Warnings) != 0 {
 			t.Errorf("%s: argv %q, warnings %q", engine, p.Argv, p.Warnings)
 		}
 	}

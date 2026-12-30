@@ -241,9 +241,6 @@ func Build(in Inputs) (*Plan, error) {
 		return nil, fmt.Errorf("unknown selinux setting %q (want disable, z, Z or none)", in.SELinux)
 	}
 	var appleWarnings []string
-	if engine != EngineContainer && in.WaitForIPv6 {
-		appleWarnings = append(appleWarnings, `mac_container_wait_for_ipv6 is ignored with engine = "`+engine+`": only Apple's container needs it`)
-	}
 	if engine == EngineContainer {
 		// A VM of its own per container: no SELinux labels, no host network,
 		// and a FIFO or socket in a mount does not reach the other side (so
