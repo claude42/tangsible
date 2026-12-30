@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWrapJinjaDefaults(t *testing.T) {
@@ -291,5 +292,32 @@ func TestResolveTaskValues_FileLookupsSeeTheRealPlaybookDir_Live(t *testing.T) {
 	}
 	if !strings.Contains(got, "alpha") || !strings.Contains(got, "beta") {
 		t.Errorf("the glob should find the project's files, got %q", got)
+	}
+}
+
+func TestSweepStaleStubs(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, ".tangsible-resolve-111.yml")
+	fresh := filepath.Join(dir, ".tangsible-resolve-222.yml")
+	other := filepath.Join(dir, ".tangsible-other.yml")
+	for _, p := range []string{old, fresh, other} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := time.Now().Add(-2 * staleStubAge)
+	for _, p := range []string{old, other} {
+		if err := os.Chtimes(p, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweepStaleStubs(dir)
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Error("an old stub was kept")
+	}
+	for _, p := range []string{fresh, other} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s was removed: %v", filepath.Base(p), err)
+		}
 	}
 }

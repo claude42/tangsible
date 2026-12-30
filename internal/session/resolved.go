@@ -33,6 +33,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/execerr"
@@ -260,6 +262,7 @@ func renderTaskValues(taskPath, wrapped, host string, rest []string, extraVarsFi
 	// and the output's own path rewrite below does what it can.
 	stubPath := filepath.Join(tmpDir, "stub.yml")
 	if realPlaybookDir != "" {
+		sweepStaleStubs(realPlaybookDir)
 		if f, err := os.CreateTemp(realPlaybookDir, ".tangsible-resolve-*.yml"); err == nil {
 			stubPath = f.Name()
 			f.Close()
@@ -312,6 +315,29 @@ func renderTaskValues(taskPath, wrapped, host string, rest []string, extraVarsFi
 	}
 	text := string(content)
 	return strings.ReplaceAll(text, tmpDir, realPlaybookDir), nil
+}
+
+// staleStubAge is how old a stub must be before it counts as left behind: a
+// render takes seconds, so an hour is far past anything still in use (by
+// another tangsible in the same project, say).
+const staleStubAge = time.Hour
+
+var sweptStubDirs sync.Map // directories already swept by this process
+
+// sweepStaleStubs removes the stubs a render left in dir when tangsible
+// stopped before it could delete them (quit, Ctrl-C or a kill during a fetch:
+// a deferred remove does not run then). Once per directory per process, the
+// first time a stub is about to be written there.
+func sweepStaleStubs(dir string) {
+	if _, done := sweptStubDirs.LoadOrStore(dir, true); done {
+		return
+	}
+	stubs, _ := filepath.Glob(filepath.Join(dir, ".tangsible-resolve-*.yml"))
+	for _, p := range stubs {
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && time.Since(fi.ModTime()) > staleStubAge {
+			os.Remove(p)
+		}
+	}
 }
 
 // withoutBecome sets ansible_become to false in snapshot (extra vars win over
