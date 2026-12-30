@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-test" "1" "2026-12-26" "Tangsible" "Tangsible Manual"
+.TH "tangsible-test" "1" "2026-12-30" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -55,7 +55,7 @@ summary only counts them.\& \fB-s\fR limits the run to that scenario.\&
 gets its own container storage, so roles may name their instances alike; the
 images the normal storage has are not pulled again, the others are pulled once
 before the first scenario starts.\& A scenario that does not use the podman
-driver runs on its own.\& The output of the scenarios is prefixed with their name.\&
+driver runs on its own, except that a scenario with the docker driver is refused.\& The output of the scenarios is prefixed with their name.\&
 .PP
 \fB--step\fR \fIstep\fR runs one Molecule command instead of the whole test:
 \fBdependency\fR, \fBsyntax\fR, \fBcreate\fR, \fBprepare\fR, \fBconverge\fR, \fBidempotence\fR,

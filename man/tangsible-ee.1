@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-ee" "1" "2026-12-29" "Tangsible" "Tangsible Manual"
+.TH "tangsible-ee" "1" "2026-12-30" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -69,7 +69,7 @@ directory, in its order, before the detected ones.\& A binary that
 the file lists one of them.\&
 .IP \(bu 4
 The base image'\&s package manager, Python and ansible-core, taken with
-\fBpodman\fR.\& The image is pulled if missing (see \fBpull_policy\fR).\&
+the engine (\fBpodman\fR or \fBdocker\fR).\& The image is pulled if missing (see \fBpull_policy\fR).\&
 .IP \(bu 4
 A commented \fBtags\fR stanza (the project directory'\&s name plus \fB-ee:latest\fR) to
 uncomment and adjust.\&
@@ -173,7 +173,7 @@ commented suggestion, so \fBee build\fR needs no \fB-t\fR.\&
 .PP
 \fBee verify\fR builds an \fBexecution-environment.\&yml\fR (\fIfile\fR, default
 \fB.\&/execution-environment.\&yml\fR) into a throw-away image and checks it against
-what the playbook uses.\& It needs \fBpodman\fR and \fBansible-builder\fR.\& If
+what the playbook uses.\& It needs the engine (\fBpodman\fR or \fBdocker\fR) and \fBansible-builder\fR.\& If
 \fIplaybook.\&yml\fR is omitted it is resolved as for \fBtangsible-run\fR(1); other
 arguments, such as \fB-i\fR or \fB-e\fR, go to \fBansible-playbook\fR for the syntax check.\&
 \fB--ask-pass\fR, \fB--ask-become-pass\fR and \fB--ask-vault-pass\fR are not supported; use
@@ -194,10 +194,10 @@ It checks with the image'\&s \fBansible-doc\fR that every module and lookup the
 playbook uses exists (all missing ones are listed), and that the binaries
 used by controller-side \fBcommand\fR/\fBshell\fR tasks exist.\&
 .IP \(bu 4
-It removes the image afterwards, unless \fB--keep\fR is given.\& podman'\&s build
-cache stays (see \fB--no-cache\fR).\& Containers and temporary images that a failed
-or interrupted build leaves behind are removed too; do not run another
-podman build at the same time.\&
+It removes the image afterwards, unless \fB--keep\fR is given.\& The engine'\&s build
+cache stays (see \fB--no-cache\fR).\& With podman, containers and temporary images
+that a failed or interrupted build leaves behind are removed too; do not run
+another podman build at the same time.\&
 .PD
 .PP
 This catches missing collections, a broken build, a missing ansible-core or
@@ -223,16 +223,16 @@ terminal).\& The full output always goes to the log.\&
 .RE
 \fB--no-cache\fR
 .RS 4
-Build without podman'\&s build cache.\& By default the cache is used and kept
-(untagged stage images take disk space; \fBpodman image prune\fR removes
-them).\& Use this to confirm the definition builds from scratch.\&
+Build without the engine'\&s build cache.\& By default the cache is used and kept
+(untagged stage images take disk space; \fBpodman image prune\fR or \fBdocker
+image prune\fR removes them).\& Use this to confirm the definition builds from scratch.\&
 .PP
 .RE
 .SH BUILD
 .PP
 \fBee build\fR builds an \fBexecution-environment.\&yml\fR (\fIfile\fR, default
 \fB.\&/execution-environment.\&yml\fR) with \fBansible-builder build\fR and keeps the image.\&
-It needs \fBpodman\fR and \fBansible-builder\fR, takes no playbook and runs no checks
+It needs the engine (\fBpodman\fR or \fBdocker\fR, see \fBengine\fR) and \fBansible-builder\fR, takes no playbook and runs no checks
 (\fBee verify\fR does).\& The image name is \fB-t\fR \fItag\fR, else the definition'\&s
 \fBoptions.\&tags\fR; with neither it stops.\& The \fBnetwork\fR key under
 \fB[execution_environment]\fR applies; the output goes to \fB.\&tangsible/ee-build.\&log\fR,
@@ -240,7 +240,7 @@ and a failed build shows its end.\&
 .PP
 On success it prints each tag with the image id and size, and the
 \fBimage = ".\&.\&.\&"\fR line to use it (never written to \fBconfig.\&toml\fR).\& A failed or
-interrupted build leaves nothing behind except podman'\&s build cache; an
+interrupted build leaves nothing behind except the engine'\&s build cache; an
 existing tag is untouched.\&
 .PP
 \fB-f\fR \fIfile\fR, \fB--file\fR \fIfile\fR
@@ -262,14 +262,14 @@ Stream the build'\&s output instead of the status line, as for
 .RE
 \fB--no-cache\fR
 .RS 4
-Build without podman'\&s build cache, as for \fBee verify\fR.\&
+Build without the engine'\&s build cache, as for \fBee verify\fR.\&
 .PP
 .RE
 .SH PUSH
 .PP
 \fBee push\fR uploads the image names listed in the definition'\&s \fBoptions.\&tags\fR
-(\fIfile\fR, default \fB.\&/execution-environment.\&yml\fR) with \fBpodman push\fR, one push per
-name.\& It needs \fBpodman\fR only.\& The registry is part of the name
+(\fIfile\fR, default \fB.\&/execution-environment.\&yml\fR) with \fBpodman push\fR or \fBdocker push\fR, one push per
+name.\& It needs only the engine.\& The registry is part of the name
 (\fBregistry.\&example.\&com/team/my-ee:1.\&0\fR).\& A name with no registry
 (\fBstd-ee:latest\fR) is local-only: it is left out and listed as not pushed, and
 it is an error when no name has a registry.\&
@@ -279,9 +279,10 @@ will push, grouped by registry, and asks \fBProceed?\& [y/N]\fR.\& Without a ter
 it stops unless \fB--yes\fR is given.\& It stops at the first failed push and says
 which names were already pushed.\&
 .PP
-Credentials are podman'\&s: log in once with \fBpodman login\fR \fIregistry\fR.\&
-\fBtangsible\fR never reads or stores them.\& When a push fails for lack of a login,
-\fBtangsible\fR adds the line \fBnot logged in?\& run: podman login\fR \fIregistry\fR.\&
+Credentials are the engine'\&s: log in once with \fBpodman login\fR or \fBdocker login\fR
+\fIregistry\fR.\& \fBtangsible\fR never reads or stores them.\& When a push fails for lack of
+a login, \fBtangsible\fR adds the line \fBnot logged in?\& run: podman login\fR \fIregistry\fR
+(\fBdocker login\fR with docker).\&
 .PP
 \fB-f\fR \fIfile\fR, \fB--file\fR \fIfile\fR
 .RS 4
@@ -361,7 +362,7 @@ passed.\& \fBee build\fR: the image was built.\& \fBee push\fR: every name was p
 .RE
 \fB1\fR
 .RS 4
-\fBee inspect\fR: the image is not present locally, is not an execution environment, \fBpodman\fR is missing, or the playbook can'\&t be read.\& \fBee init\fR: no draft was written (the file is a symlink or a directory, \fBpodman\fR is
+\fBee inspect\fR: the image is not present locally, is not an execution environment, the engine is missing, or the playbook can'\&t be read.\& \fBee init\fR: no draft was written (the file is a symlink or a directory, the engine is
 missing, the base image couldn'\&t be pulled or inspected, or the playbook
 couldn'\&t be read).\& \fBee verify\fR: the build or a check failed, or it
 couldn'\&t start (a missing tool or file).\&
@@ -382,4 +383,4 @@ Usage error.\&
 .RE
 .SH SEE ALSO
 .PP
-\fBtangsible\fR(1), \fBtangsible-run\fR(1), \fBansible-builder\fR(1), \fBpodman\fR(1), \fBpodman-push\fR(1), \fBpodman-login\fR(1)
+\fBtangsible\fR(1), \fBtangsible-run\fR(1), \fBansible-builder\fR(1), \fBpodman\fR(1), \fBpodman-push\fR(1), \fBpodman-login\fR(1), \fBdocker-push\fR(1), \fBdocker-login\fR(1)
