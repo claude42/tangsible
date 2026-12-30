@@ -566,12 +566,19 @@ class ConsoleEventTests(Base):
 
     def test_an_include_line_for_one_host_is_that_hosts(self):
         # strategy free prints a banner and an "included:" line per host; the
-        # line for one host must not show in the other's tab.
+        # line for one host must not show in the other's tab. ansible names
+        # the hosts of one batch of results in one line, so host2 is held back
+        # until host1's include is done: on a busy machine both would
+        # otherwise finish in the same batch.
         play = """
             - hosts: all
               gather_facts: false
               strategy: free
               tasks:
+                - name: wait
+                  command: sleep 3
+                  changed_when: false
+                  when: inventory_hostname == "host2"
                 - name: inc
                   include_tasks: sub.yml
         """
