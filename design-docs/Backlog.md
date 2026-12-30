@@ -4,8 +4,8 @@ What the design documents describe that is not built, as found by reading all
 of them against the code on 2026-12-23 (grep and reading, not live runs).
 Each entry names the document that holds the detail. Not listed: what was
 decided against, and what is only an accepted limit (`meta` tasks never pause
-in `debug`, roles outside the project tree get no breakpoints, docker and
-macOS for execution environments).
+in `debug`, roles outside the project tree get no breakpoints, macOS for
+execution environments, `test -j` with the docker driver).
 
 Not checked: `Keyboard-shortcuts.md` against the code. `Revisit.md`,
 `Restructuring.md` and `StrategyFree.md` were read in full afterwards:
