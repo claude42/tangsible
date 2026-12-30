@@ -502,7 +502,7 @@ network = "host"
 
 Tangsible focuses on interactive workflows rather than complete `ansible-playbook` feature parity.
 
-- **Execution environments:** Supported on Linux with Podman or Docker for `run`, `rerun`, `role`, `debug` and the `ee` commands, and on macOS with Apple's `container` for `run`, `rerun`, `role` and `debug`. `ansible-runner` is not required or supported.
+- **Execution environments:** Supported on Linux with Podman or Docker for `run`, `rerun`, `role`, `debug` and the `ee` commands, and on macOS with Apple's `container` for `run`, `rerun`, `role`, `debug` and `lint`. `ansible-runner` is not required or supported.
 - **Interactive input:** Interactive input after the TUI starts is not supported in `run`, `rerun` or `role`. For example, a bare `pause` task will not wait for input, and `--step` will not work. Use `tangsible debug` for the interactive debugging workflow.\
   Timed pauses work normally. `--ask-become-pass`, `--ask-vault-pass` and `--ask-pass` are supported: Tangsible prompts before opening the TUI and supplies Ansible with temporary password files, which are removed on exit.
 - **Scale:** Tangsible is developed and tested primarily with relatively small development inventories. It is not intended as a fleet-management interface.

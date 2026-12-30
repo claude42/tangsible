@@ -66,7 +66,7 @@ fixed: *"all"*, *"none"* or a list of rule ids and tags. Unset, the project's
 # EXECUTION ENVIRONMENT
 
 *--ee* _image_
-	Run *ansible-lint* in _image_ (podman) instead of on the host. The image
+	Run *ansible-lint* in _image_ instead of on the host. The image
 	must contain *ansible-lint* and *git*; a missing *ansible-lint*, or an
 	image that cannot be pulled or started, is an error. Overrides *[lint] image*.
 

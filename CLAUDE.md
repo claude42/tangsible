@@ -529,8 +529,8 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   them apart, refuses `userns-remap` and `run_as_root` on a rootful one) on
   Linux, for `run`/`rerun`/`role`/`debug`/`lint` and the `ee` verbs (and a
   rerun from `revisit`), `test -j` is podman's; on macOS Apple's container
-  (`engine = "container"`, the default there) for `run`/`rerun`/`role`/`debug`
-  only - its VM per container passes no FIFO, so events go through a synced
+  (`engine = "container"`, the default there) for `run`/`rerun`/`role`/`debug`/
+  `lint` only - its VM per container passes no FIFO, so events go through a synced
   file and the hook launcher (`debug`, a capturing run) listens on a
   published socket (`ExecutionEnvironments.md`, "Apple container"; the other
   verbs refuse it: `ee.NotWithAppleContainer`). No

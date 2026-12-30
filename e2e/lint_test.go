@@ -442,7 +442,6 @@ func TestE2E_Lint_WriteListIsNotAFix(t *testing.T) {
 // tab works through the container as well.
 func TestE2E_Lint_InAnImage(t *testing.T) {
 	requireE2ETools(t)
-	eetest.SkipAppleContainer(t, "lint --ee")
 	image := os.Getenv("TANGSIBLE_EE_LINT_IMAGE")
 	if image == "" {
 		t.Skip("set TANGSIBLE_EE_LINT_IMAGE to an image with ansible-lint and git")
@@ -608,7 +607,6 @@ func TestE2E_Lint_FromASubdirectoryLintsItWithTheProjectsConfiguration(t *testin
 // [lint] image is used (here one that does not exist, which is an error).
 func TestE2E_Lint_FromASubdirectoryUsesTheProjectsTangsibleSettings(t *testing.T) {
 	requireE2ETools(t)
-	eetest.SkipAppleContainer(t, "lint --ee")
 	eetest.RequireEngine(t)
 	bin := buildE2EBinary(t)
 	proj := filepath.Join(t.TempDir(), "proj")

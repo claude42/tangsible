@@ -309,6 +309,8 @@ community images have no ansible-lint: the user builds one
   `ssh_known_hosts` and `ssh_dir` (lint never connects to a host, so the
   container gets no agent or keys) and `read_only` (the copy is written by the
   fix run).
+* With Apple's container (`engine = "container"`, macOS) the same:
+  `ExecutionEnvironments.md`, "Apple container".
 * With an image set, every problem is an error before the screen opens, never
   a fall back to the host: no podman, the image cannot be pulled (under
   `pull_policy`), ansible-lint is missing from it (`ansible-lint --version`

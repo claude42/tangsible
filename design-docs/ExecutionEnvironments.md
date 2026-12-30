@@ -4,7 +4,7 @@
 
 **Implemented** for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` verbs
 (and reruns started from `revisit`) with podman, or docker (see the
-sections at the end), on Linux; on macOS `run`, `rerun`, `role` and `debug` with
+sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug` and `lint` with
 Apple's container ("Apple container", last section). Not supported: the
 standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
@@ -1288,7 +1288,12 @@ tasks in `run`: 2.0 s plain and 3.0 s captured in `community-ee-base`
 (Rosetta), 1.2 s and 1.8 s in `community-ansible-dev-tools`, each including
 the container's start - cheap enough to stay on by default.
 
-**Not yet:** `lint --ee` and the `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
+**lint:** `lint --ee` needed no change of its own: its runs are
+`runner.NewToolCommand` containers (the copy, the project read-only, the
+files `ansible.cfg` names), no channel back. `TestE2E_Lint_InAnImage` passes
+with `community-ansible-dev-tools`, the Fix tab included.
+
+**Not yet:** the `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
 `ee build`/`verify` could use `ansible-builder create` plus `container build`.
 
 Checked live: `testdata/outcomes.yml` and `multihost.yml` in the TUI with

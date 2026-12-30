@@ -159,7 +159,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 	The base *tangsible ee init* builds its draft on (see *tangsible-ee*(1)).
 
 *engine*
-	*"podman"* (default), *"docker"* or *"container"* (Apple's container, the default on macOS when installed). With a rootless docker daemon (*DOCKER_HOST* points at it if needed) the container runs as root, which is you. With a rootful one it runs as your user. It covers running and all *ee* commands; *"container"* covers *run*, *rerun*, *role* and *debug* only, ignores *selinux* and the *z* and *Z* mount options, and does not accept *network = "host"* or the *O* option.
+	*"podman"* (default), *"docker"* or *"container"* (Apple's container, the default on macOS when installed). With a rootless docker daemon (*DOCKER_HOST* points at it if needed) the container runs as root, which is you. With a rootful one it runs as your user. It covers running and all *ee* commands; *"container"* covers *run*, *rerun*, *role*, *debug* and *lint* only, ignores *selinux* and the *z* and *Z* mount options, and does not accept *network = "host"* or the *O* option.
 
 *network*
 	*"host"* uses the host's network stack (for DNS or routing problems).
@@ -237,7 +237,7 @@ It works in *run*, *rerun*, *role*, *test*, *debug*, *view*, *revisit*, *templat
 # LIMITATIONS
 
 - Interactive playbook elements (e.g. a bare *pause* task or *--step*) are not supported
-- Execution environments (podman or docker) apply to *run*, *rerun*, *role* and *debug*; the standalone verbs run on the host (*lint* can run in one, see *tangsible-lint*(1))
+- Execution environments apply to *run*, *rerun*, *role* and *debug*; the standalone verbs run on the host (*lint* can run in one, see *tangsible-lint*(1))
 - Tangsible is developed and tested against inventories on the order of ten hosts, not fleet scale.
 
 # SEE ALSO
