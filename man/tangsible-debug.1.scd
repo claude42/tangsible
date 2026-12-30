@@ -29,7 +29,7 @@ can be armed before the first *F5*/*F10*/*F11*/*F12*.
 # OPTIONS
 
 *--ee* _image_
-	Debug inside this execution environment image (podman); overrides the *image* in *config.toml*.
+	Debug inside this execution environment image (podman or docker); overrides the *image* in *config.toml*.
 
 *--no-ee*
 	Debug on the host even if *config.toml* names an image.

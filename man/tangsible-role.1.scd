@@ -57,7 +57,7 @@ those scenarios.
 # ADDITIONAL OPTIONS
 
 *--ee* _image_
-	Run ansible-playbook inside this execution environment image (podman), instead of on the host; overrides the *image* in the *[execution_environment]* table of *config.toml* (*tangsible*(1)). The project directory, the SSH agent and *~/.ssh* are made available inside the container.
+	Run ansible-playbook inside this execution environment image, instead of on the host; overrides the *image* in the *[execution_environment]* table of *config.toml* (*tangsible*(1)). The project directory, the SSH agent and *~/.ssh* are made available inside the container.
 
 *--no-ee*
 	Run on the host even if *config.toml* names an execution environment image.
