@@ -413,6 +413,8 @@ tangsible run -i hosts --ee ghcr.io/ansible-community/community-ee-base:latest [
 
 The same EE support is available for `tangsible role` and `tangsible debug`.
 
+The container runs as root, which is your user for every file it writes, and carries your user name, so SSH still connects as you. `run_as_root = false` under `[execution_environment]` runs it as your own user instead (podman only). The first start of an image then takes long; tangsible says so while it waits.
+
 ### Without Ansible on the host
 
 `run`, `rerun`, `role`, `debug`, `view` and `revisit` need no local Ansible installation when an execution environment is set. Without one, they stop and say so. The other commands still need Ansible on the host.

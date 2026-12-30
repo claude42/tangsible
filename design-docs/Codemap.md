@@ -138,6 +138,12 @@ drawn by `session/livesession_roleview.go`).
   `$COLORFGBG` fallback. `tty_unix.go` (+ `ioctl_*.go`) talks to the
   terminal; `tty_other.go` is the no-op elsewhere.
 
+## internal/busy
+
+- **busy.go** - `Run`: tells the user, before any TUI, that work takes a
+  while - after a second a line with a spinner and the elapsed seconds on a
+  terminal (erased afterwards), one plain line otherwise.
+
 ## internal/credfile
 
 - **credfile.go** - `Rewrite`: turns `-K`/`--ask-vault-pass`/`-k` into

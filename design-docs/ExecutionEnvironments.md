@@ -179,6 +179,8 @@ an `unsupported` event first.
 
 ### The container user: `run_as_root` and a hint for `become`
 
+*Changed 2026-12-30: root carrying the host user's name is now the default with podman too; see "Default user: root with the host user's name" below. What follows is the original design.*
+
 **Problem.** The container runs as the host user (`--userns=keep-id`, a
 passwd entry with no password). A task that runs on the controller
 (`hosts: localhost`, `delegate_to: localhost`, `connection: local`) with
@@ -243,9 +245,9 @@ failed:
     controller (localhost), note that in the container your user has no sudo
     password (the community images grant sudo only to root and %wheel), so
     become: true cannot work there. Options: drop become for tasks that run on
-    localhost; set run_as_root = true under [execution_environment] (become
-    then works without a password, but the default ssh user becomes root); or
-    add a NOPASSWD sudoers rule to the image
+    localhost; remove run_as_root = false from [execution_environment] (the
+    container then runs as root, where become needs no password); or add a
+    NOPASSWD sudoers rule to the image
 
 Not sent with `run_as_root = true` (sudo is not involved) nor without an EE. The
 match is a pure function over the generation's merged output (`OutputLog`),
@@ -307,6 +309,46 @@ treated alike. Listed as a breaking change in the Changelog.
 Not done: a private directory holding only `known_hosts`, synced back after
 the run (keeps the keys out, needs write-back code); a container-local copy
 (the task succeeds, the host file never learns the key).
+
+### Default user: root with the host user's name (2026-12-30)
+
+The first start of an image with `--userns=keep-id` makes podman copy the
+image's files for the user mapping, once per image. Measured on this host
+(podman 5.x, images of many small files): 26 s for 15,000 files, 80 s for
+60,000, 0.2 s for every later start; without keep-id (plain or `--user=root`)
+0.2-0.3 s from the first. `tangsible run` on a never-run image: 29.7 s with
+keep-id, 2.3 s as root. The container that pays is the capture probe
+(`captureUnavailable`), which runs before the TUI, so the terminal stayed blank.
+
+The default is now what rootless docker already did: root, carrying the host
+user's name (`USER`/`LOGNAME` and the passwd entry of `passwdShell`, which
+works under podman as well: `getpass.getuser()` says the host user, `~user`
+resolves). `ee.RunsAsRoot(engine, runAsRoot, hostUser, rootful)` decides; the
+name is added by `namesHostUser`.
+
+| `run_as_root` | podman | docker rootless | docker rootful |
+|---|---|---|---|
+| unset | root, host user's name | same | host uid:gid |
+| `true` | plain root, named `root` | same | refused |
+| `false` | keep-id (`EESettings.HostUser`) | as unset | host uid:gid |
+
+Consequences, as in the sections above: `whoami` and `id` say root, a task
+that needs privileges succeeds without `become`, `become` on the controller
+needs no password, files in mounts belong to the host user, and the become
+hint is only sent for keep-id. A playbook that depends on not being root
+behaves differently from a run on the host.
+
+A slow probe says so (`internal/busy`, `session.busyText`): after one second a
+line on stderr with a spinner and the seconds so far, erased afterwards; one
+plain line when stderr is not a terminal. It wraps the probe in `run`,
+`rerun`, `role` (`activateCaptureNotice`) and `debug`'s probe, which all run
+before the TUI. There is no progress bar: podman reports no progress for the
+copy.
+
+Open: the re-run dialog calls `activateCapture` on the event loop when the
+image field names an image not probed yet, so on keep-id (or any slow first
+container) the TUI blocks for that time and the hang watchdog may write a
+dump. Nothing may be printed there.
 
 ### Phasing (all phases done)
 

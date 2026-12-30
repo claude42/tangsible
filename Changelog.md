@@ -11,6 +11,7 @@
 
 - Execution environments now work on macOS with Apple's container for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` commands except `ee push`.
 - On macOS, execution environments can now wait for IPv6, for hosts reachable only over IPv6.
+- A slow first start of an execution environment image now shows a message and a spinner.
 - `tangsible run`, `rerun`, `role`, `debug`, `view` and `revisit` now work with only an execution environment and no Ansible installed.
 
 ### Fixed
@@ -21,6 +22,7 @@
 
 ### Changed
 
+- Execution environments with podman now run as root by default, which makes the first start of an image fast.
 - `tangsible version` now also shows the versions of ansible-lint, Molecule and docker.
 - `:eval` now needs ansible-core 2.22 or newer, because older releases show vaulted values in clear.
 - Without Ansible installed and no execution environment set, `tangsible run` and its sibling commands now say how to fix it.

@@ -175,7 +175,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 	Mount the project read-only.
 
 *run_as_root*
-	Run the container as root, so *become* on the controller needs no sudo password; the default ssh user is then root. Not allowed with a rootful docker daemon.
+	The user the container runs as. Unset: root carrying your user name, so the default ssh user stays you and *become* on the controller needs no sudo password. _true_: plain root; the default ssh user is root. _false_: your own user (podman only); the first start of an image takes long. _true_ is not allowed with a rootful docker daemon.
 
 *ssh_agent*
 	Forward *$SSH_AUTH_SOCK* (default true).

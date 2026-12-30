@@ -240,7 +240,7 @@ Mount the project read-only.\&
 .RE
 \fBrun_as_root\fR
 .RS 4
-Run the container as root, so \fBbecome\fR on the controller needs no sudo password; the default ssh user is then root.\& Not allowed with a rootful docker daemon.\&
+The user the container runs as.\& Unset: root carrying your user name, so the default ssh user stays you and \fBbecome\fR on the controller needs no sudo password.\& \fItrue\fR: plain root; the default ssh user is root.\& \fIfalse\fR: your own user (podman only); the first start of an image takes long.\& \fItrue\fR is not allowed with a rootful docker daemon.\&
 .PP
 .RE
 \fBssh_agent\fR
