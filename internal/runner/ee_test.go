@@ -338,3 +338,44 @@ func TestWantsBecomeHint(t *testing.T) {
 		t.Error("no hint without the failure")
 	}
 }
+
+// mac_container_wait_for_ipv6: a tool that connects to no host (NoHosts)
+// starts without the wait, every other one waits like the run.
+func TestToolCommandNoHostsSkipsTheIPv6Wait(t *testing.T) {
+	rosettaMu.Lock()
+	rosettaFor["img:v6"] = false // no `container image inspect`
+	rosettaMu.Unlock()
+	SetExecutionEnvironment(&config.EESettings{Image: "img:v6", Engine: ee.EngineContainer, MacContainerWaitForIPv6: true})
+	t.Cleanup(func() { SetExecutionEnvironment(nil) })
+	waits := func(o ToolOptions) bool {
+		t.Helper()
+		cmd, err := NewToolCommand("ansible-doc", []string{"ping"}, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(strings.Join(cmd.Args, " "), "/proc/net/if_inet6")
+	}
+	if !waits(ToolOptions{}) {
+		t.Error("a tool that may connect to a host does not wait")
+	}
+	if waits(ToolOptions{NoHosts: true}) {
+		t.Error("NoHosts still waits")
+	}
+}
+
+// With mac_container_wait_for_ipv6 the run cannot send an event in time, so
+// the first-event check does not hold the terminal back.
+func TestFirstEventWaitForIPv6(t *testing.T) {
+	if got := firstEventWaitFor(nil); got != firstEventWait {
+		t.Errorf("host: %v", got)
+	}
+	if got := firstEventWaitFor(&config.EESettings{Engine: ee.EngineContainer}); got != firstEventWait {
+		t.Errorf("container without the key: %v", got)
+	}
+	if got := firstEventWaitFor(&config.EESettings{Engine: ee.EngineContainer, MacContainerWaitForIPv6: true}); got != 0 {
+		t.Errorf("container with the key: %v", got)
+	}
+	if got := firstEventWaitFor(&config.EESettings{Engine: ee.EnginePodman, MacContainerWaitForIPv6: true}); got != firstEventWait {
+		t.Errorf("podman ignores the key: %v", got)
+	}
+}

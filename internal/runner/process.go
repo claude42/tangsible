@@ -39,6 +39,7 @@ import (
 	"golang.org/x/term"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	pb "code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/shebang"
@@ -114,6 +115,18 @@ type PendingGeneration struct {
 // waiting for the first event, before it hands over to a TUI that shows a
 // waiting row instead. Quick failures and --list-tasks never see a TUI.
 var firstEventWait = 2 * time.Second
+
+// firstEventWaitFor is firstEventWait, except with
+// mac_container_wait_for_ipv6: that container spends its first seconds
+// waiting for IPv6, so no event can come in time, and holding the terminal
+// back would only delay the waiting row. A run that ends without an event is
+// still printed plainly (PendingGeneration.Waiting, NoEvents).
+func firstEventWaitFor(s *config.EESettings) time.Duration {
+	if s != nil && s.Engine == ee.EngineContainer && s.MacContainerWaitForIPv6 {
+		return 0
+	}
+	return firstEventWait
+}
 
 // Adopt wraps apply so that the first event ends the waiting state: the
 // output held back for a possible plain printout is dropped, and the start
@@ -438,7 +451,7 @@ func StartFirstGeneration(playbook string, rest []string, procH *ProcHandle, his
 	// waiting row, and its notices go to the o view (startwatch.go).
 	var first StreamItem
 	var ok bool
-	timer := time.NewTimer(firstEventWait)
+	timer := time.NewTimer(firstEventWaitFor(ExecutionEnvironment()))
 	select {
 	case first, ok = <-stdoutCh:
 		timer.Stop()

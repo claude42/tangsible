@@ -275,6 +275,7 @@ func renderTaskValues(taskPath, wrapped, host string, rest []string, extraVarsFi
 
 	cmdArgs := append(append([]string{}, rest...), "--extra-vars", "@"+extraVarsFile)
 	cmd, err := runner.NewToolCommand("ansible-playbook", cmdArgs, runner.ToolOptions{
+		NoHosts:  true,
 		Playbook: stubPath, Scratch: []string{tmpDir}, Plugin: true,
 	})
 	if err != nil {

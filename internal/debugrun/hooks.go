@@ -556,7 +556,7 @@ func ProbeHooksEE() (why, version string) {
 		return "the launcher probe failed: " + err.Error(), ""
 	}
 	cmd, err := runner.NewToolCommand("sh", []string{"-c", ee.LauncherShell(script), "sh"},
-		runner.ToolOptions{Scratch: []string{dir}, Env: []string{"TANGSIBLE_HOOK_PROBE=1"}})
+		runner.ToolOptions{NoHosts: true, Scratch: []string{dir}, Env: []string{"TANGSIBLE_HOOK_PROBE=1"}})
 	if err != nil {
 		return "the launcher probe failed: " + err.Error(), ""
 	}

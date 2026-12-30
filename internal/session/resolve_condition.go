@@ -206,7 +206,7 @@ func resolveConditionExprs(snapshot json.RawMessage, exprs []string) ([]string, 
 		return nil, err
 	}
 
-	cmd, err := runner.NewToolCommand("python3", []string{"-c", resolveConditionScript}, runner.ToolOptions{})
+	cmd, err := runner.NewToolCommand("python3", []string{"-c", resolveConditionScript}, runner.ToolOptions{NoHosts: true})
 	if err != nil {
 		return nil, err
 	}

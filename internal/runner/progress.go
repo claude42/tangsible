@@ -213,7 +213,7 @@ func BuildProgressSkeleton(playbook string, passthroughArgs []string) []Progress
 // has no use for the extra return value.
 func BuildProgressSkeletonVerbose(playbook string, passthroughArgs []string, keepFree bool) (entries []ProgressEntry, stderrText string) {
 	args := append(append([]string{}, passthroughArgs...), "--list-tasks", "--list-hosts")
-	cmd, err := NewToolCommand("ansible-playbook", args, ToolOptions{Playbook: playbook})
+	cmd, err := NewToolCommand("ansible-playbook", args, ToolOptions{NoHosts: true, Playbook: playbook})
 	if err != nil {
 		return nil, err.Error()
 	}

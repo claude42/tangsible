@@ -79,7 +79,7 @@ func FetchRender(action string) uikit.ResolvedRender {
 // information the Docs tab shows rather than hides (see tui.go's
 // DocsTabHidden).
 func FetchAnsibleDoc(action string) (string, error) {
-	cmd, err := runner.NewToolCommand("ansible-doc", []string{action}, runner.ToolOptions{})
+	cmd, err := runner.NewToolCommand("ansible-doc", []string{action}, runner.ToolOptions{NoHosts: true})
 	if err != nil {
 		return "", err
 	}

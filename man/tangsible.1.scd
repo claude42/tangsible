@@ -165,7 +165,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 	*"host"* uses the host's network stack (for DNS or routing problems).
 
 *mac_container_wait_for_ipv6*
-	Only for Apple's container on macOS: wait for the container's IPv6 address before Ansible starts. Set it when hosts are reachable only over IPv6. Each container start then takes about 5 seconds longer.
+	Only for Apple's container on macOS: wait for the container's IPv6 address before Ansible starts. Set it when hosts are reachable only over IPv6. Each run then takes about 5 seconds longer.
 
 *selinux*
 	*"auto"*, *"disable"*, *"z"*, *"Z"* or *"none"*. *"auto"* disables label separation only when SELinux is enforcing. *"z"* and *"Z"* relabel the project and cannot forward the SSH agent.

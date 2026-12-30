@@ -590,6 +590,12 @@ type ToolOptions struct {
 	// ExtraMounts are further "SOURCE:DESTINATION[:OPTIONS]" mounts for this
 	// one run, in the syntax of extra_mounts. Ignored on the host.
 	ExtraMounts []string
+	// NoHosts says the tool connects to no managed host (a probe, a lookup,
+	// a play delegated to localhost): its container starts without
+	// mac_container_wait_for_ipv6's wait, which only a connection over IPv6
+	// needs. Unset (the safe side: a forgotten mark costs seconds, not a
+	// failed connection), the container waits like the run's.
+	NoHosts bool
 }
 
 // NewToolCommand builds the command for a one-shot run of an ansible tool
@@ -621,6 +627,9 @@ func NewToolCommand(binary string, args []string, o ToolOptions) (*exec.Cmd, err
 		return nil, err
 	}
 	in.Command = binary
+	if o.NoHosts {
+		in.WaitForIPv6 = false
+	}
 	if o.Cwd != "" {
 		in.Cwd = o.Cwd
 	}

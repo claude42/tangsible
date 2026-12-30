@@ -244,7 +244,7 @@ func runProbe(settings config.EESettings, image string) (*Probe, string) {
 	if err := useImage(settings, image); err != nil {
 		return nil, err.Error()
 	}
-	cmd, err := runner.NewToolCommand("python3", append([]string{"-c", ProbeScript}, Binaries...), runner.ToolOptions{Cwd: probeDir})
+	cmd, err := runner.NewToolCommand("python3", append([]string{"-c", ProbeScript}, Binaries...), runner.ToolOptions{NoHosts: true, Cwd: probeDir})
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -313,7 +313,7 @@ func runPackageProbe(settings config.EESettings, image string) (*Probe, string) 
 	if err := useImage(settings, image); err != nil {
 		return nil, err.Error()
 	}
-	cmd, err := runner.NewToolCommand("sh", []string{"-c", packageScript}, runner.ToolOptions{Cwd: probeDir})
+	cmd, err := runner.NewToolCommand("sh", []string{"-c", packageScript}, runner.ToolOptions{NoHosts: true, Cwd: probeDir})
 	if err != nil {
 		return nil, err.Error()
 	}

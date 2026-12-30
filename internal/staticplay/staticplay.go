@@ -103,7 +103,7 @@ func Load(playbook string, options []string) (Playbook, error) {
 	if filters(options) {
 		args = append(args, options...)
 	}
-	cmd, err := runner.NewToolCommand(python, args, runner.ToolOptions{})
+	cmd, err := runner.NewToolCommand(python, args, runner.ToolOptions{NoHosts: true})
 	if err != nil {
 		return Playbook{}, err
 	}

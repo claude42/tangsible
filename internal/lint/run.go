@@ -222,7 +222,7 @@ func MarkFixable(found, remaining []Finding, ran map[string]bool) []Finding {
 // runLint runs ansible-lint in the copy and returns its output. Exit 0 is
 // clean and 2 is "findings"; anything else is a failure.
 func runLint(ctx context.Context, m *Mirror, args []string) (stdout, stderr []byte, err error) {
-	opts := runner.ToolOptions{Cwd: m.Dir, Env: []string{"NO_COLOR=1"}}
+	opts := runner.ToolOptions{NoHosts: true, Cwd: m.Dir, Env: []string{"NO_COLOR=1"}}
 	if m.Image != "" {
 		opts.ExtraMounts = m.mounts
 		opts.Env = append(opts.Env, m.env...)

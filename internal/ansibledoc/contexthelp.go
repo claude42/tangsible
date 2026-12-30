@@ -124,7 +124,7 @@ func parseKeywordNames(list string) []string {
 // execution environment the help must describe that environment's modules
 // and keywords, not the host's.
 func runAnsibleDoc(args ...string) ([]byte, error) {
-	cmd, err := runner.NewToolCommand("ansible-doc", args, runner.ToolOptions{})
+	cmd, err := runner.NewToolCommand("ansible-doc", args, runner.ToolOptions{NoHosts: true})
 	if err != nil {
 		return nil, err
 	}

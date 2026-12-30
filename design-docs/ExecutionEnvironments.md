@@ -1340,6 +1340,24 @@ interface other than `lo`, flags without 0x40 tentative and 0x08 failed) and
 all-zero reject route), at most 10 s, then `exec`. Checked: 5 of 5
 connections right after the loop worked, without it none did.
 
+Only containers that may connect to a managed host wait: the run (and the
+capturing or debug run), the File tab's fetches and jinjaeval's
+`ansible-playbook` runs (fact gathering for watch expressions). Every other
+`NewToolCommand` caller sets `ToolOptions.NoHosts` (the capture probe, the
+progress probe, `ansible-doc`, `view`'s loader, the Resolved tab's stub - its
+tasks are delegated to localhost - the condition check, `--version`,
+`ansible-inventory --host`, lint, ee verify, ee inspect). An unmarked caller
+waits: a forgotten mark costs seconds, never a connection. Caveat: a dynamic
+inventory whose source is reachable only over IPv6 fails in the unmarked
+probes (progress, `ansible-inventory`); none seen so far. Before the
+marks the capture probe, which runs before the screen, held it back 3 s
+(screen after 5.6 s instead of 2.5 s). With the key the first-event check
+(`firstEventWaitFor`) does not wait either: no event can come within its
+2 s, so the screen opens at once (about 1 s) with the waiting row; a run
+that ends without an event is still printed plainly. The run itself takes
+the same time either way (6.6 to 7.5 s for a one-task play, measured
+alternately).
+
 **Not yet:** the other `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
 `ee build`/`verify` could use `ansible-builder create` plus `container build`.
 

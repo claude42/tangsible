@@ -344,7 +344,7 @@ func privateFactCache() (dir string, env []string) {
 // factsCached says whether ansible finds gathered facts for host (through the
 // fact cache, which feeds them in as host variables) with env added.
 func factsCached(host string, rest, env []string) bool {
-	cmd, err := runner.NewToolCommand("ansible-inventory", append([]string{"--host", host}, rest...), runner.ToolOptions{Env: env, Scratch: cacheScratch(env)})
+	cmd, err := runner.NewToolCommand("ansible-inventory", append([]string{"--host", host}, rest...), runner.ToolOptions{NoHosts: true, Env: env, Scratch: cacheScratch(env)})
 	if err != nil {
 		return false
 	}
@@ -539,7 +539,7 @@ var (
 // once per process. A version that cannot be read is let through.
 func checkAnsible() error {
 	versionOnce.Do(func() {
-		cmd, err := runner.NewToolCommand("ansible-playbook", []string{"--version"}, runner.ToolOptions{})
+		cmd, err := runner.NewToolCommand("ansible-playbook", []string{"--version"}, runner.ToolOptions{NoHosts: true})
 		if err != nil {
 			return
 		}

@@ -424,7 +424,8 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   the source index must agree with the host. **Every** spawn of an ansible
   tool for display purposes (probe, `ansible-doc`, stubs, `python3`) goes
   through `runner.NewToolCommand` so it follows the active EE - a new one
-  must too. Host-side on purpose: the standalone verbs, `debug`,
+  must too, with `ToolOptions.NoHosts` when it connects to no managed host
+  (it then skips `mac_container_wait_for_ipv6`'s wait). Host-side on purpose: the standalone verbs, `debug`,
   `ansible-config dump` (it wants host paths) and `ansible-inventory
   --list` for the re-run dialog's group autocomplete (best effort; a host
   vs EE difference only costs suggestions, the run's own hosts come from

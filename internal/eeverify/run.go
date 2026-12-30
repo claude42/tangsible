@@ -143,7 +143,7 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 func CheckImage(ctx context.Context, proj *eeinit.Project, playbook string, args []string, res *Result) {
 	// 1. Syntax check.
 	res.SyntaxRan = true
-	syntax, err := runner.NewToolCommand("ansible-playbook", append([]string{"--syntax-check"}, args...), runner.ToolOptions{Playbook: playbook})
+	syntax, err := runner.NewToolCommand("ansible-playbook", append([]string{"--syntax-check"}, args...), runner.ToolOptions{NoHosts: true, Playbook: playbook})
 	if err != nil {
 		res.SyntaxOutput = err.Error()
 	} else {
@@ -162,7 +162,7 @@ func CheckImage(ctx context.Context, proj *eeinit.Project, playbook string, args
 	for _, b := range binaries {
 		names.Binaries = append(names.Binaries, b.Name)
 	}
-	check, err := runner.NewToolCommand("sh", []string{"-c", CheckScript(names)}, runner.ToolOptions{})
+	check, err := runner.NewToolCommand("sh", []string{"-c", CheckScript(names)}, runner.ToolOptions{NoHosts: true})
 	if err != nil {
 		res.CheckErr = err.Error()
 		return

@@ -96,7 +96,7 @@ func UseImage(ctx context.Context, cfg config.SettingsConfig, image string, w *o
 	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd, err := runner.NewToolCommand("sh", []string{"-c", probeScript}, runner.ToolOptions{Cwd: dir, Env: []string{"NO_COLOR=1"}})
+	cmd, err := runner.NewToolCommand("sh", []string{"-c", probeScript}, runner.ToolOptions{NoHosts: true, Cwd: dir, Env: []string{"NO_COLOR=1"}})
 	if err != nil {
 		return false, err
 	}
