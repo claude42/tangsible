@@ -22,6 +22,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/runner"
 )
 
@@ -111,8 +112,16 @@ func printAnsibleEnv() {
 		}
 	}
 
+	// The engines that run an execution environment and the image the
+	// configuration names, then the programs only some verbs need.
 	fmt.Println()
-	for _, line := range toolLines() {
+	for _, line := range toolLines(engineTools) {
+		fmt.Println(line)
+	}
+	fmt.Println(eeLine(config.EEFromSettings(config.MergedSettingsConfig()).Image))
+
+	fmt.Println()
+	for _, line := range toolLines(optionalTools) {
 		fmt.Println(line)
 	}
 
@@ -128,19 +137,26 @@ func printAnsibleEnv() {
 	}
 }
 
-// optionalTools are the programs only some commands need, reported by
-// tangsible version: a missing one is a note, not a problem.
-// args are what makes it print its version (default --version); env is
-// added to its environment.
-// goos limits a tool to one operating system.
-var optionalTools = []struct {
+// tool is a program tangsible version reports. args are what makes it print
+// its version (default --version); env is added to its environment; goos
+// limits it to one operating system.
+type tool struct {
 	name, needed string
 	args, env    []string
 	goos         string
-}{
-	{name: "podman", needed: "only needed to run in execution environments"},
-	{name: "docker", needed: "only needed to run in execution environments"},
+}
+
+// engineTools are the container engines that run an execution environment:
+// podman and docker on Linux, Apple's container on macOS. A missing one is a
+// note, not a problem.
+var engineTools = []tool{
+	{name: "podman", needed: "only needed to run in execution environments", goos: "linux"},
+	{name: "docker", needed: "only needed to run in execution environments", goos: "linux"},
 	{name: "container", needed: "Apple's container, only needed to run in execution environments", goos: "darwin"},
+}
+
+// optionalTools are the other programs only some commands need.
+var optionalTools = []tool{
 	{name: "ansible-builder", needed: "only needed to build execution environment images"},
 	// --offline: no check for a newer release on PyPI; NO_COLOR: it colors
 	// its version line even when stdout is no terminal.
@@ -151,13 +167,31 @@ var optionalTools = []struct {
 		env: []string{"NO_COLOR=1"}},
 }
 
-// toolLines reports each of optionalTools on PATH with its version.
-func toolLines() []string {
-	var lines []string
-	for _, t := range optionalTools {
-		if t.goos != "" && t.goos != runtime.GOOS {
-			continue
+// eeLine is the line for the execution environment image the configuration
+// names ("" is none).
+func eeLine(image string) string {
+	if image == "" {
+		return "execution environment: none configured"
+	}
+	return "execution environment: " + image
+}
+
+// toolsFor are the tools that belong to the operating system goos.
+func toolsFor(goos string, tools []tool) []tool {
+	var out []tool
+	for _, t := range tools {
+		if t.goos == "" || t.goos == goos {
+			out = append(out, t)
 		}
+	}
+	return out
+}
+
+// toolLines reports each of tools that belongs to this operating system, on
+// PATH or not, with its version.
+func toolLines(tools []tool) []string {
+	var lines []string
+	for _, t := range toolsFor(runtime.GOOS, tools) {
 		path, err := exec.LookPath(t.name)
 		if err != nil {
 			lines = append(lines, fmt.Sprintf("%s: not found on PATH (optional: %s)", t.name, t.needed))

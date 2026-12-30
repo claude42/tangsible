@@ -24,6 +24,7 @@
 
 - Execution environments with podman now run as root by default, which makes the first start of an image fast.
 - `tangsible version` now also shows the versions of ansible-lint, Molecule and docker.
+- `tangsible version` now also shows the configured execution environment image and groups the container engines.
 - `:eval` now needs ansible-core 2.22 or newer, because older releases show vaulted values in clear.
 - Without Ansible installed and no execution environment set, `tangsible run` and its sibling commands now say how to fix it.
 - `:eval` without a host now asks you to name one when Ansible is not installed.
