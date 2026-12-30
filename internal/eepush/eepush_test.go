@@ -333,3 +333,27 @@ func TestLoginHintNamesTheEngine(t *testing.T) {
 		t.Errorf("docker: %q", got)
 	}
 }
+
+func TestAppleDigest(t *testing.T) {
+	const inspect = `[{"configuration":{"name":"r.example/a/b:1","descriptor":{"digest":"sha256:c07b3d736e82c3beb9c6c69bf86efc7ff8ebda6642a9cac00b24e77ef3f04ef1","mediaType":"application/vnd.oci.image.index.v1+json"}},"variants":[]}]`
+	if got := appleDigest([]byte(inspect)); got != "sha256:c07b3d736e82c3beb9c6c69bf86efc7ff8ebda6642a9cac00b24e77ef3f04ef1" {
+		t.Errorf("got %q", got)
+	}
+	for _, bad := range []string{"", "[]", "{"} {
+		if got := appleDigest([]byte(bad)); got != "" {
+			t.Errorf("appleDigest(%q) = %q", bad, got)
+		}
+	}
+}
+
+// Seen from `container image push` in a session that may not read the
+// keychain (macOS's errSecInteractionNotAllowed).
+func TestAppleHints(t *testing.T) {
+	out := `Error: error querying keychain for code.example (cause: "queryError("query failure: unhandledError(status: -25308)")")`
+	if !KeychainFailure(out) || AuthFailure(out) {
+		t.Errorf("keychain error: KeychainFailure %v, AuthFailure %v", KeychainFailure(out), AuthFailure(out))
+	}
+	if got := LoginHint("container", "r.example"); got != "not logged in? run: container registry login r.example" {
+		t.Errorf("LoginHint = %q", got)
+	}
+}

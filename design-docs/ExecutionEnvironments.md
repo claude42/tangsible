@@ -1404,7 +1404,24 @@ or docker only, so `eebuild.executeApple` runs `ansible-builder create`
   fresh build ("Interrupted.", 130, builder stopped). `TestEEVerify` and
   `TestEEBuild` pass with `TANGSIBLE_EE_ENGINE=container`.
 
-**Not yet:** `ee push` refuses the engine (`ee.NotWithAppleContainer`).
+**ee push: refused, Apple's bug.** `eepush.pushApple` is written
+(`container image push --progress plain`, every variant; the digest read
+afterwards from the local index, `appleDigest` - an assumption, unchecked
+against a registry), but `Run` refuses the engine with `AppleRefusal`: with a
+stored login (`container registry login`, here a Forgejo registry) every push
+fails before reaching the registry with `error querying keychain for HOST
+(... unhandledError(status: -25308))`, errSecInteractionNotAllowed. Tried,
+none helped: a session of the GUI (Terminal.app; the services restarted from
+it, `gui/501`), Apple's signed package instead of Homebrew's build (same
+team id for the CLI and the images helper, the partition list already admits
+it), and the images helper added to the entry's access list (`(OK)` in
+`security dump-keychain -a`). `security find-internet-password -w` reads the
+same entry fine from the same session. Apple's issue:
+https://github.com/apple/container/issues/254 (the entry trusts the CLI, the
+push reads it in the images helper); the proposed fix reads the credentials
+in the CLI (PR #1874). Once released: drop the refusal, push to a real
+registry, and check the reported digest by pulling it back
+(`KeychainFailure`/`KeychainHint` stay for an older `container`).
 
 Checked live: `testdata/outcomes.yml` and `multihost.yml` in the TUI with
 `community-ee-base` (Rosetta) - tree, recap, `o` view with host paths; the ssh

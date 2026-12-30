@@ -412,9 +412,11 @@ State reporting to the herdr multiplexer (`design-docs/Herdr.md`).
 `tangsible ee push` (`design-docs/EEInit.md`, "Pushing an image").
 
 - **names.go** - `Registry`, `Problem`, `Summary`, `Accepts` (pure).
-- **hint.go** - `AuthFailure`, `LoginHint` (pure).
+- **hint.go** - `AuthFailure`, `LoginHint`, `KeychainFailure`/`KeychainHint`,
+  `AppleRefusal` (pure; why Apple's container is refused for now).
 - **args.go** - `ParseArgs`, `Usage`. **run.go** - `Run`: the verb (check,
-  confirm, `podman push` per name in its own process group).
+  confirm, `podman push` per name in its own process group; `pushApple`,
+  ready but unused while `Run` refuses Apple's container).
 
 ## internal/eeinspect
 

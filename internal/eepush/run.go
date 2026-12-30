@@ -3,6 +3,7 @@ package eepush
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -35,8 +36,8 @@ func Run(args []string) int {
 		return 2
 	}
 	opts.Engine = config.EEFromSettings(config.MergedSettingsConfig()).Engine
-	if err := ee.NotWithAppleContainer(opts.Engine, "tangsible ee push"); err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+	if opts.Engine == ee.EngineContainer {
+		fmt.Fprintf(os.Stderr, "tangsible: %s\n", AppleRefusal)
 		return 1
 	}
 	interactive := term.IsTerminal(int(os.Stdin.Fd()))
@@ -162,7 +163,10 @@ func push(opts Options, stdin io.Reader, interactive bool, stdout, stderr io.Wri
 			return 130
 		case err != nil:
 			fmt.Fprintf(stderr, "tangsible: pushing %s failed: %v\n", im.Name, err)
-			if AuthFailure(out) {
+			switch {
+			case KeychainFailure(out):
+				fmt.Fprintf(stderr, "tangsible: %s\n", KeychainHint())
+			case AuthFailure(out):
 				fmt.Fprintf(stderr, "tangsible: %s\n", LoginHint(opts.Engine, Registry(im.Name)))
 			}
 			if len(done) > 0 {
@@ -196,6 +200,9 @@ func pushOne(ctx context.Context, engine, name string, progress io.Writer) (dige
 	if engine == "" {
 		engine = "podman"
 	}
+	if engine == ee.EngineContainer {
+		return pushApple(ctx, name, progress)
+	}
 	args := []string{"push", name}
 	digestFile := ""
 	if engine != eebuild.Docker {
@@ -224,6 +231,41 @@ func pushOne(ctx context.Context, engine, name string, progress io.Writer) (dige
 		digest = dockerDigest(t.text())
 	}
 	return digest, t.text(), err
+}
+
+// pushApple is pushOne for Apple's container: `container image push`, every
+// variant of the image. It writes no digest; the image is pushed as its local
+// index, so the digest is that index's (appleDigest), read after a
+// successful push.
+func pushApple(ctx context.Context, name string, progress io.Writer) (digest, output string, err error) {
+	t := &tail{out: progress}
+	cmd := exec.CommandContext(ctx, ee.EngineContainer, "image", "push", "--progress", "plain", name)
+	cmd.Stdout, cmd.Stderr = t, t
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGINT) }
+	cmd.WaitDelay = 20 * time.Second
+	if err = cmd.Run(); err == nil {
+		if out, ierr := exec.Command(ee.EngineContainer, "image", "inspect", name).Output(); ierr == nil {
+			digest = appleDigest(out)
+		}
+	}
+	return digest, t.text(), err
+}
+
+// appleDigest is the digest of the image's own index in `container image
+// inspect` output ("" when there is none).
+func appleDigest(inspect []byte) string {
+	var images []struct {
+		Configuration struct {
+			Descriptor struct {
+				Digest string `json:"digest"`
+			} `json:"descriptor"`
+		} `json:"configuration"`
+	}
+	if json.Unmarshal(inspect, &images) != nil || len(images) == 0 {
+		return ""
+	}
+	return images[0].Configuration.Descriptor.Digest
 }
 
 var dockerDigestLine = regexp.MustCompile(`digest: (sha256:[0-9a-f]{64})`)

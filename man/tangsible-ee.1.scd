@@ -211,7 +211,8 @@ existing tag is untouched.
 
 *ee push* uploads the image names listed in the definition's *options.tags*
 (_file_, default *./execution-environment.yml*) with *podman push* or *docker push*, one push per
-name. It needs only the engine. The registry is part of the name
+name. It needs only the engine; Apple's *container* is not supported yet,
+because its push cannot read the registry login (a bug in *container*). The registry is part of the name
 (*registry.example.com/team/my-ee:1.0*). A name with no registry
 (*std-ee:latest*) is local-only: it is left out and listed as not pushed, and
 it is an error when no name has a registry.
