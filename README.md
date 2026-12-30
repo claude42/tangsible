@@ -135,6 +135,8 @@ For system-wide installation, `install.sh --prefix /usr/local` installs Tangsibl
 - Ansible Core 2.19 or newer. Older versions may not support all functionality.
 - Podman - only required for running playbooks inside execution environments.
 - Ansible Builder - only required for creating new execution environments.
+- ansible-lint - only required for `tangsible lint`.
+- Molecule - only required for `tangsible test`.
 - A real terminal (TTY). Tangsible opens a full-screen interface and cannot run in a piped or headless shell.
 - Go 1.24+ to build from source.
 

@@ -137,6 +137,7 @@ var optionalTools = []struct {
 	args, env    []string
 }{
 	{name: "podman", needed: "only needed to run in execution environments"},
+	{name: "docker", needed: "only needed to run in execution environments"},
 	{name: "ansible-builder", needed: "only needed to build execution environment images"},
 	// --offline: no check for a newer release on PyPI; NO_COLOR: it colors
 	// its version line even when stdout is no terminal.
