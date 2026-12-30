@@ -25,6 +25,7 @@ import (
 	"strings"
 	"sync"
 
+	"code.aw.net/claude/tangsible/internal/ansiblever"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/inventory"
@@ -75,6 +76,9 @@ const (
 
 // Run evaluates expr for o.Host.
 func Run(expr string, o Options) (Result, error) {
+	if err := checkAnsible(); err != nil {
+		return Result{}, err
+	}
 	clean, err := Clean(expr)
 	if err != nil {
 		return Result{}, err
@@ -370,6 +374,9 @@ func cacheScratch(env []string) []string {
 // expression that needs them is typed. Once per host and arguments (later calls
 // find the plan made).
 func Prefetch(o Options) {
+	if checkAnsible() != nil {
+		return
+	}
 	rest := config.ParsePassthroughArgs(o.Rest).Rest
 	p := planFor(o.Host, rest)
 	go func() {
@@ -519,4 +526,34 @@ func scanResults(out []byte, host string) map[string]json.RawMessage {
 		}
 	}
 	return results
+}
+
+var (
+	versionOnce sync.Once
+	versionErr  error
+)
+
+// checkAnsible refuses an ansible-core older than ansiblever.MinEval: its
+// debug task prints vaulted values in clear, and eval shows what debug says.
+// The one that counts is the one eval runs under (the EE image, if any), asked
+// once per process. A version that cannot be read is let through.
+func checkAnsible() error {
+	versionOnce.Do(func() {
+		cmd, err := runner.NewToolCommand("ansible-playbook", []string{"--version"}, runner.ToolOptions{})
+		if err != nil {
+			return
+		}
+		out, _ := cmd.Output()
+		versionErr = versionError(string(out))
+	})
+	return versionErr
+}
+
+// versionError is the refusal for the output of "ansible-playbook --version",
+// nil when eval may run.
+func versionError(out string) error {
+	if ansiblever.AtLeast(out, ansiblever.MinEval) {
+		return nil
+	}
+	return fmt.Errorf("eval needs ansible-core 2.%d or newer; this is %s", ansiblever.MinEval, ansiblever.Core(out))
 }

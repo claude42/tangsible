@@ -162,6 +162,19 @@ list) or plain (a scalar); the screen shows it masked, `y` copies it unmasked.
   drill-down). Without it the first host of the inventory can be unreachable;
   when its facts could not be gathered the error says so (`gatherNote`).
 
+## Only ansible-core 2.22 and newer
+
+Decided 2026-12-30. The masking above depends on `debug` redacting vaulted
+values (`$REDACTED$`). 2.22 does; 2.19 - 2.21 print them in clear, so a
+vaulted value showed on screen (`TestRun_Live` fails there). The debug
+verb's explorer is not affected: it masks from the snapshot's own vault
+tags, not from `debug`'s output. Instead of masking in tangsible too, `eval`
+refuses older releases: `jinjaeval.Run` asks `ansible-playbook --version`
+once per process (through `runner.NewToolCommand`, so an EE image's version
+counts, not the host's) and answers "eval needs ansible-core 2.22 or newer;
+this is 2.21.7"; `Prefetch` does nothing. A version that cannot be read is
+let through. `ansiblever.MinEval` is the floor.
+
 ## Not decided
 
 - A standalone `tangsible eval` verb.

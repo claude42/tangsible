@@ -5,6 +5,7 @@
 ### Changed
 
 - `tangsible version` now also shows the versions of ansible-lint and Molecule.
+- `:eval` now needs ansible-core 2.22 or newer, because older releases show vaulted values in clear.
 
 ## [0.8.0] - 2026-12-29
 

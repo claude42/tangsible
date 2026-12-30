@@ -95,6 +95,9 @@ func TestRun_Live(t *testing.T) {
 			t.Skip(bin + " not installed")
 		}
 	}
+	if err := checkAnsible(); err != nil {
+		t.Skip(err.Error())
+	}
 	repoRoot, err := filepath.Abs("../../")
 	if err != nil {
 		t.Fatal(err)
@@ -166,5 +169,22 @@ not json
 	}
 	if got := gatherNote(scanResults([]byte(`{"_event":"v2_runner_on_ok","task":{"name":"Gathering Facts"},"hosts":{"abyss":{}}}`), "abyss"), "abyss"); got != "" {
 		t.Errorf("a successful gather has a note: %q", got)
+	}
+}
+
+func TestVersionError(t *testing.T) {
+	for _, c := range []struct{ out, want string }{
+		{"ansible-playbook [core 2.22.1]\n", ""},
+		{"ansible-playbook [core 2.21.7]\n", "eval needs ansible-core 2.22 or newer; this is 2.21.7"},
+		{"ansible-playbook [core 2.19.15]\n", "eval needs ansible-core 2.22 or newer; this is 2.19.15"},
+		{"not a version\n", ""},
+	} {
+		got := ""
+		if err := versionError(c.out); err != nil {
+			got = err.Error()
+		}
+		if got != c.want {
+			t.Errorf("versionError(%q) = %q, want %q", c.out, got, c.want)
+		}
 	}
 }
