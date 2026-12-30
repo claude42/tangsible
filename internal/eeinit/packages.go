@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/execerr"
+	"code.aw.net/claude/tangsible/internal/runner"
 )
 
 // resolveScripts look up which package provides each binary (the script's
@@ -99,7 +100,7 @@ func ResolvePackages(engine, image, network, family string, binaries []string) (
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), resolveTimeout)
 	defer cancel()
-	args := []string{"run", "--rm", "--user", "root"}
+	args := append([]string{"run", "--rm", "--user", "root"}, runner.EngineRunFlags(engine, image)...)
 	if network != "" {
 		args = append(args, "--network="+network)
 	}

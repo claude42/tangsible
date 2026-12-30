@@ -114,6 +114,22 @@ func imageNeedsRosetta(image string) bool {
 	return need
 }
 
+// EngineRunFlags are the flags a direct `engine run` of image needs on top of
+// its own (for the commands that start a throw-away container themselves,
+// like `ee init`'s probes): with Apple's container no progress lines on
+// stderr, and Rosetta for an image without a variant for this Mac. None for
+// podman and docker.
+func EngineRunFlags(engine, image string) []string {
+	if engine != ee.EngineContainer {
+		return nil
+	}
+	flags := []string{"--progress", "none"}
+	if imageNeedsRosetta(image) {
+		flags = append(flags, "--rosetta")
+	}
+	return flags
+}
+
 // newEventFile creates the scratch directory with an empty "events" file and
 // opens our reading end, which follows the file until stop is called.
 func newEventFile() (dir string, tail *fileTail, err error) {

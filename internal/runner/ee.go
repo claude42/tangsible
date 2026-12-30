@@ -273,7 +273,7 @@ func EnsureImage(w io.Writer) error {
 		return nil
 	}
 	fmt.Fprintf(w, "tangsible: pulling %s (%s) ...\n", s.Image, d.Reason)
-	args := append([]string{"pull"}, pullArguments(s.PullArguments)...)
+	args := append(pullCommand(s.Engine), pullArguments(s.PullArguments)...)
 	pull := exec.Command(s.Engine, append(args, s.Image)...)
 	pull.Stdout, pull.Stderr = w, w
 	perr := pull.Run()
@@ -286,6 +286,15 @@ func EnsureImage(w io.Writer) error {
 		return nil
 	}
 	return fmt.Errorf("couldn't pull %s: %w", s.Image, perr)
+}
+
+// pullCommand is the engine's pull subcommand: "pull", Apple's container's
+// "image pull" (it has no top-level pull).
+func pullCommand(engine string) []string {
+	if engine == ee.EngineContainer {
+		return []string{"image", "pull"}
+	}
+	return []string{"pull"}
 }
 
 // eeRun is one container invocation's host-side plumbing: the scratch

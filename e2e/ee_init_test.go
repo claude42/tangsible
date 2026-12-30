@@ -173,10 +173,14 @@ func TestE2E_EEInit_WritesADraftFromTheFakeImage(t *testing.T) {
 	if strings.Contains(def, "built-in default") {
 		t.Errorf("an explicit --base is not the built-in default:\n%s", def)
 	}
-	// podman asks "image exists", docker has no such command and inspects.
+	// podman asks "image exists", docker and Apple's container have no such
+	// command and inspect.
 	present := "image exists fake.example/base:1"
-	if eetest.Engine() == "docker" {
+	switch eetest.Engine() {
+	case "docker":
 		present = "image inspect --format {{.Id}} fake.example/base:1"
+	case "container":
+		present = "image inspect fake.example/base:1"
 	}
 	if log := e.podmanLog(); !strings.Contains(log, present) || !strings.Contains(log, "probe jq") {
 		t.Errorf("engine calls (want %q):\n%s", present, log)

@@ -658,7 +658,8 @@ run/rerun/role session and by revisit's own rerun.
   image checks, the Rosetta decision per image, and the event file with
   `fileTail`, which follows it (no FIFO crosses its VM), and `hookConn`,
   `debug`'s connection to the launcher's published socket; `ownProcessGroup`
-  (its client's own process group).
+  (its client's own process group); `EngineRunFlags` (the extra flags of a
+  direct `container run`, `ee init`'s probes).
 - **molecule.go** - `SpawnMolecule`/`StartMoleculeGeneration`: `molecule test`
   as a generation (wrapper on `PATH`, event FIFO), with `StartFirstGeneration`'s
   first-event wait.

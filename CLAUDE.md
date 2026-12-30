@@ -531,7 +531,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   Linux, for `run`/`rerun`/`role`/`debug`/`lint` and the `ee` verbs (and a
   rerun from `revisit`), `test -j` is podman's; on macOS Apple's container
   (`engine = "container"`, the default there) for `run`/`rerun`/`role`/`debug`/
-  `lint`/`ee inspect` only - its VM per container passes no FIFO, so events go through a synced
+  `lint`/`ee inspect`/`ee init` only - its VM per container passes no FIFO, so events go through a synced
   file and the hook launcher (`debug`, a capturing run) listens on a
   published socket; IPv6 comes about 5 s after a container's start, so
 `mac_container_wait_for_ipv6` (off by default) waits for it; its client runs in a process group of its own, since it

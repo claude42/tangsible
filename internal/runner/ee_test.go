@@ -379,3 +379,14 @@ func TestFirstEventWaitForIPv6(t *testing.T) {
 		t.Errorf("podman ignores the key: %v", got)
 	}
 }
+
+// Apple's container has no top-level pull.
+func TestPullCommand(t *testing.T) {
+	for engine, want := range map[string][]string{
+		"podman": {"pull"}, "docker": {"pull"}, ee.EngineContainer: {"image", "pull"},
+	} {
+		if got := pullCommand(engine); !reflect.DeepEqual(got, want) {
+			t.Errorf("pullCommand(%s) = %q, want %q", engine, got, want)
+		}
+	}
+}

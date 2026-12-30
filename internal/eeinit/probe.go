@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/execerr"
+	"code.aw.net/claude/tangsible/internal/runner"
 )
 
 // ProbeBase runs ProbeScript in image with the engine and returns what it
@@ -15,7 +16,8 @@ import (
 // script's arguments, never part of the script. The container gets no network
 // and is removed afterwards.
 func ProbeBase(engine, image string, binaries []string) (BaseFacts, error) {
-	args := []string{"run", "--rm", "--network=none", "--entrypoint", "/bin/sh", image, "-c", ProbeScript, "probe"}
+	args := append([]string{"run", "--rm", "--network=none"}, runner.EngineRunFlags(engine, image)...)
+	args = append(args, "--entrypoint", "/bin/sh", image, "-c", ProbeScript, "probe")
 	cmd := exec.Command(engine, append(args, binaries...)...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

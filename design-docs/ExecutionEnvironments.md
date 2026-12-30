@@ -4,7 +4,7 @@
 
 **Implemented** for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` verbs
 (and reruns started from `revisit`) with podman, or docker (see the
-sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug`, `lint` and `ee inspect` with
+sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug`, `lint`, `ee inspect` and `ee init` with
 Apple's container ("Apple container", last section). Not supported: the
 standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
@@ -1358,8 +1358,25 @@ that ends without an event is still printed plainly. The run itself takes
 the same time either way (6.6 to 7.5 s for a one-task play, measured
 alternately).
 
-**Not yet:** the other `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
-`ee build`/`verify` could use `ansible-builder create` plus `container build`.
+**ee init:** its two direct `run`s of the base image (`eeinit.ProbeBase`,
+offline; `ResolvePackages`, as root with network) take the same flags
+(`--network=none`, `--entrypoint`, `--user root` all work with Apple's
+`container run`, which also pulls a missing image itself) plus
+`runner.EngineRunFlags`: `--progress none`, and `--rosetta` for an image
+without a variant for the Mac. The image's existence is `container image
+inspect` (as for a run). Checked against `community-ee-base:2.22.1-1` under
+Rosetta: the probe (Python 3.15.2, ansible-core 2.22.1, microdnf) and a
+package lookup for `jq` (about 30 s, microdnf's metadata) wrote `jq
+[platform:rpm]` into the draft.
+
+**Pulling:** `runner.EnsureImage` ran `<engine> pull`, which Apple's tool
+does not have (`unknown command 'pull'`): `pullCommand` gives `image pull`.
+It was never hit before because every image in the tests was already local;
+it is the pull of `run`, `ee inspect` and `ee init` alike.
+
+**Not yet:** `ee build`, `ee verify` and `ee push` refuse the engine
+(`ee.NotWithAppleContainer`); `ee build`/`verify` could use `ansible-builder
+create` plus `container build`.
 
 Checked live: `testdata/outcomes.yml` and `multihost.yml` in the TUI with
 `community-ee-base` (Rosetta) - tree, recap, `o` view with host paths; the ssh
