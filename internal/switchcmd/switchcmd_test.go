@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -517,5 +518,25 @@ func TestSplitEvalHost(t *testing.T) {
 		if host != tc.host || expr != tc.expr {
 			t.Errorf("SplitEvalHost(%q) = %q, %q; want %q, %q", tc.in, host, expr, tc.host, tc.expr)
 		}
+	}
+}
+
+func TestRoleNamesIn(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{"roles/web", "roles/.hidden", "extra/db", "target"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "roles", "notes.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "target"), filepath.Join(dir, "roles", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	got := roleNamesIn([]string{filepath.Join(dir, "roles"), filepath.Join(dir, "extra"), filepath.Join(dir, "missing")})
+	sort.Strings(got)
+	if want := "db linked web"; strings.Join(got, " ") != want {
+		t.Errorf("roleNamesIn = %v, want %s", got, want)
 	}
 }

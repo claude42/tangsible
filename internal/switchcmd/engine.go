@@ -47,25 +47,36 @@ type Deps struct {
 	Scenarios func(role string) []string
 }
 
+// roleNamesIn lists the roles (directories, symlinks to one too, no hidden
+// ones) in each of dirs.
+func roleNamesIn(dirs []string) []string {
+	var out []string
+	for _, dir := range dirs {
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			if fi, err := os.Stat(filepath.Join(dir, e.Name())); err == nil && fi.IsDir() {
+				out = append(out, e.Name())
+			}
+		}
+	}
+	return out
+}
+
 // RealDeps is the production set.
 func RealDeps() Deps {
 	return Deps{
 		Complete: complete.Real(),
 		ReadDir:  os.ReadDir,
 		Roles: func() []string {
-			var out []string
-			for _, dir := range rolepath.Dirs() {
-				ents, err := os.ReadDir(dir)
-				if err != nil {
-					continue
-				}
-				for _, e := range ents {
-					if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-						out = append(out, e.Name())
-					}
-				}
-			}
-			return out
+			// ./roles first: ansible looks beside the playbook before its
+			// roles_path, so ansible-config's list does not hold it.
+			return roleNamesIn(append([]string{"roles"}, rolepath.Dirs()...))
 		},
 		HasTests: func(role string) bool {
 			dir := roleDirOf(role)
