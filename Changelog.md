@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- With rootless docker, SSH now connects to the hosts as your user instead of root.
+
 ### Changed
 
 - `tangsible version` now also shows the versions of ansible-lint, Molecule and docker.

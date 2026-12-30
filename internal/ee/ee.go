@@ -425,8 +425,14 @@ func Build(in Inputs) (*Plan, error) {
 
 // passwdShell runs first in a docker container (root, so /etc/passwd is
 // writable; the container is gone afterwards): it makes $0, the host user's
-// name, a second name of root with root's home, then becomes the command.
-const passwdShell = `echo "$0:x:0:0::/root:/bin/sh" >>/etc/passwd 2>/dev/null; exec "$@"`
+// name, a second name of root with root's home, and the default user of ssh,
+// then becomes the command. The ssh part matters: unless remote_user or
+// ansible_user names one, ansible passes no user and ssh takes its own,
+// getpwuid's "root" - not USER. Appended to the system-wide ssh_config, it
+// comes after the user's own ~/.ssh/config (if mounted), whose entries win,
+// as ansible's -o User= does.
+const passwdShell = `echo "$0:x:0:0::/root:/bin/sh" >>/etc/passwd 2>/dev/null; ` +
+	`printf '\nHost *\n\tUser %s\n' "$0" >>/etc/ssh/ssh_config 2>/dev/null; exec "$@"`
 
 // passwdShellUser is the rootful docker counterpart: $0 is the host user's
 // name, $1 the home. It replaces the image's line for the current uid (the
