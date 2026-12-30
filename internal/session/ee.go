@@ -3,9 +3,11 @@ package session
 import (
 	"fmt"
 	"os"
+	"os/exec"
 
 	"code.aw.net/claude/tangsible/internal/config"
 	eepkg "code.aw.net/claude/tangsible/internal/ee"
+	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/runner"
 )
 
@@ -44,6 +46,14 @@ func extractEEFlags(v config.Verb, args []string) (config.EEOverride, []string, 
 func activateExecutionEnvironment(o config.EEOverride, recorded string) *startError {
 	s := config.ResolveEEWithHistory(config.MergedSettingsConfig(), o, recorded)
 	runner.SetExecutionEnvironment(s)
+	if s == nil {
+		// On the host everything below needs ansible-playbook: say so now,
+		// before a verb fails later in its own words (view's Python
+		// traceback, debug's "listed no tasks").
+		if !hostHasAnsiblePlaybook() {
+			return startFailure(1, "tangsible: %s", execerr.NoAnsibleMessage)
+		}
+	}
 	warnings, err := runner.ValidateExecutionEnvironment()
 	if err != nil {
 		return startFailure(2, "tangsible: %v\ntangsible: hint: [execution_environment] extra_mounts entries read SOURCE:DESTINATION[:OPTIONS], OPTIONS a comma-separated list of ro, rw, z, Z, O (~ and $VAR are expanded); pass_env lists variable names or AWS_*-style prefixes, set_env is a table of NAME = \"value\"", err)
@@ -55,6 +65,13 @@ func activateExecutionEnvironment(o config.EEOverride, recorded string) *startEr
 		return startFailure(1, "tangsible: %v", err)
 	}
 	return nil
+}
+
+// hostHasAnsiblePlaybook says whether ansible-playbook is on PATH; a variable
+// so that tests of the plan functions do not depend on the machine.
+var hostHasAnsiblePlaybook = func() bool {
+	_, err := exec.LookPath("ansible-playbook")
+	return err == nil
 }
 
 // debugExecutionEnvironment is debug's startup step for

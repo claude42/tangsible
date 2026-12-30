@@ -28,6 +28,12 @@ func NotFoundMessage(binary string, err error) string {
 	return fmt.Sprintf("%s not found: tangsible requires %s to be installed and on your PATH", binary, binary)
 }
 
+// NoAnsibleMessage is the error of run, rerun, role, debug and view when
+// there is neither an ansible-playbook on PATH nor an execution environment
+// image to run in: those verbs can do without the first when they have the
+// second (design-docs/ExecutionEnvironments.md).
+const NoAnsibleMessage = "ansible-playbook not found: install Ansible, or name an execution environment image with --ee or [execution_environment] image"
+
 // Fallback picks the message a caller should show when a subprocess it
 // just ran produced no stderr output of its own - the case
 // exec.ErrNotFound always falls into, since the child process never

@@ -21,8 +21,11 @@ func planViewEnv(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	orig := config.SystemConfigPath
 	config.SystemConfigPath = filepath.Join(t.TempDir(), "etc", "config.toml")
+	origHas := hostHasAnsiblePlaybook
+	hostHasAnsiblePlaybook = func() bool { return true }
 	t.Cleanup(func() {
 		config.SystemConfigPath = orig
+		hostHasAnsiblePlaybook = origHas
 		runner.SetExecutionEnvironment(nil)
 	})
 }

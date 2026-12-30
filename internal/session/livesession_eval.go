@@ -17,6 +17,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -118,6 +119,11 @@ func (s *liveSession) runEval(expr string) error {
 	s.eval.Start(evalHeader(expr, ""), s.queueEval, func() (string, string, error) {
 		h := host
 		if h == "" {
+			// Picking the first host needs ansible-inventory on the host; with
+			// only an execution environment the user names one.
+			if _, err := exec.LookPath("ansible-inventory"); err != nil {
+				return "", "", errors.New("no host chosen, and no ansible-inventory here to pick one: name a host with :eval @host <expression>")
+			}
 			hosts, err := inventory.ListInventoryHosts(rest)
 			if err != nil {
 				return "", "", err

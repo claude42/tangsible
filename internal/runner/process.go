@@ -352,6 +352,11 @@ func SpawnGeneration(playbook string, args []string, procH *ProcHandle, outLog *
 			binary = cmd.Path
 		}
 		if msg := execerr.NotFoundMessage(binary, err); msg != "" {
+			if eeFinish == nil {
+				// The re-run dialog's image field was cleared on a host
+				// without ansible-playbook.
+				msg = execerr.NoAnsibleMessage
+			}
 			return nil, nil, nil, "", errors.New(msg)
 		}
 		return nil, nil, nil, "", fmt.Errorf("failed to start %s: %w", binary, err)
