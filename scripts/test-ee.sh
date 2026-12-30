@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Run the tests that need a real execution-environment image (podman, or
-# docker).
+# Run the tests that need a real execution-environment image (podman, docker,
+# or Apple's container on macOS).
 #
 #   scripts/test-ee.sh            # or: make test-ee
 #   TANGSIBLE_EE_IMAGE=<image> TANGSIBLE_EE_REGISTRY_IMAGE=<image> scripts/test-ee.sh
 #   TANGSIBLE_EE_ENGINE=docker scripts/test-ee.sh    # or: make test-ee ENGINE=docker
+#   TANGSIBLE_EE_ENGINE=container scripts/test-ee.sh # or: make test-ee ENGINE=container
 #
 # With docker (rootless or rootful; DOCKER_HOST says where it is) the same tests
 # run, except those of Molecule and the stand-in-podman tests of ee inspect,
-# which skip themselves.
+# which skip themselves. With Apple's container (`container system start`
+# first) also the push test skips (ee push refuses it: Apple's keychain bug),
+# so no registry image is needed; the community images are amd64 only and run
+# under Rosetta.
 #
 # The image is $TANGSIBLE_EE_IMAGE if set. Otherwise it is a community-ee-base
 # image that is already in the engine's store - the one of the same ansible-core
@@ -36,7 +40,8 @@ engine=${TANGSIBLE_EE_ENGINE:-podman}
 case $engine in
 podman) tools="podman ansible-builder ansible-doc" ;;
 docker) tools="docker ansible-builder ansible-doc" ;;
-*) echo "test-ee: TANGSIBLE_EE_ENGINE=$engine: want podman or docker" >&2; exit 1 ;;
+container) tools="container ansible-builder ansible-doc python3" ;;
+*) echo "test-ee: TANGSIBLE_EE_ENGINE=$engine: want podman, docker or container" >&2; exit 1 ;;
 esac
 export TANGSIBLE_EE_ENGINE=$engine
 for tool in $tools; do
@@ -44,11 +49,30 @@ for tool in $tools; do
 done
 echo "==> engine: $engine"
 
+# images lists the engine's local images as repository:tag, one per line.
+images() {
+	if [ "$engine" = container ]; then
+		container image ls --format json |
+			python3 -c 'import json, sys; [print(i["configuration"]["name"]) for i in json.load(sys.stdin)]'
+	else
+		"$engine" images --format '{{.Repository}}:{{.Tag}}'
+	fi
+}
+
+# pull pulls one image with the engine.
+pull() {
+	if [ "$engine" = container ]; then
+		container image pull "$1"
+	else
+		"$engine" pull "$1"
+	fi
+}
+
 image=${TANGSIBLE_EE_IMAGE:-}
 if [ -z "$image" ]; then
 	repo=ghcr.io/ansible-community/community-ee-base
 	line=$(ansible-playbook --version 2>/dev/null | sed -n '1s/.*\[core \([0-9]*\.[0-9]*\).*/\1/p')
-	local_images=$("$engine" images --format '{{.Repository}}:{{.Tag}}' | grep "^$repo:[0-9]" | sort -rV)
+	local_images=$(images | grep "^$repo:[0-9]" | sort -rV)
 	if [ -n "$line" ]; then
 		image=$(printf '%s\n' "$local_images" | grep "^$repo:$line\." | head -1)
 	fi
@@ -63,15 +87,18 @@ if [ -z "$image" ]; then
 	if [ -z "$image" ]; then
 		image=$repo:latest
 		echo "test-ee: no $repo image in $engine's store, pulling $image"
-		"$engine" pull "$image" || exit 1
+		pull "$image" || exit 1
 	fi
 fi
 export TANGSIBLE_EE_IMAGE=$image
 echo "==> execution-environment image: $image"
 
 registry=${TANGSIBLE_EE_REGISTRY_IMAGE:-}
+if [ "$engine" = container ]; then
+	registry=none # the push test skips itself: ee push refuses Apple's container
+fi
 if [ -z "$registry" ]; then
-	registry=$("$engine" images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)registry:2$' | head -1)
+	registry=$(images | grep -E '(^|/)registry:2$' | head -1)
 fi
 if [ -z "$registry" ] && [ "$engine" = docker ] && command -v podman >/dev/null; then
 	registry=$(podman images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)registry:2$' | head -1)
@@ -83,7 +110,7 @@ fi
 if [ -z "$registry" ]; then
 	registry=docker.io/library/registry:2
 	echo "test-ee: no registry:2 image in $engine's store, pulling $registry"
-	"$engine" pull "$registry" || exit 1
+	pull "$registry" || exit 1
 fi
 export TANGSIBLE_EE_REGISTRY_IMAGE=$registry TANGSIBLE_EE_PUSH=1 TANGSIBLE_EE_VERIFY=1
 echo "==> registry image for the push test: $registry"

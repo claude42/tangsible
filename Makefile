@@ -42,7 +42,8 @@ $(MANDIR)/%.1: $(MANDIR)/%.1.scd
 # (ansible-builder, network): uses $(TANGSIBLE_EE_IMAGE), else a
 # community-ee-base image already in podman's store, else pulls one
 # (scripts/test-ee.sh). `make test-ee ENGINE=docker` runs them with docker
-# instead (DOCKER_HOST); Molecule's tests skip.
+# instead (DOCKER_HOST); Molecule's tests skip. `make test-ee ENGINE=container`
+# runs them with Apple's container on macOS; the push test skips too.
 .PHONY: test-ee
 test-ee:
 	TANGSIBLE_EE_ENGINE=$(or $(ENGINE),$(TANGSIBLE_EE_ENGINE)) scripts/test-ee.sh

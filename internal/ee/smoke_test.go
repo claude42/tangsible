@@ -21,7 +21,15 @@ func TestEngineSmoke(t *testing.T) {
 	repo, _ := filepath.Abs("../..")
 	events := t.TempDir()
 	fifo := filepath.Join(events, "events")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+	// Apple's container: a FIFO does not reach into the container's VM (the
+	// plugin's write would block for good), so the events go into a regular
+	// file, as a real run's do (runner.newEventFile), read once it is done.
+	apple := engine == EngineContainer
+	if apple {
+		if err := os.WriteFile(fifo, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// Held read-write so the plugin's open-for-write never blocks or sees EOF.
@@ -51,7 +59,9 @@ func TestEngineSmoke(t *testing.T) {
 		t.Fatalf("%s run: %v\n%s", engine, err, out)
 	}
 
-	rw.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if !apple {
+		rw.SetReadDeadline(time.Now().Add(2 * time.Second))
+	}
 	var kinds []string
 	sc := bufio.NewScanner(rw)
 	for sc.Scan() {

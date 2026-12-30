@@ -45,6 +45,8 @@ make test-ee                      # the tests that need a real EE image (podman)
                                   #   (scripts/test-ee.sh); a few minutes more than the rest
 make test-ee ENGINE=docker        # the same with docker (rootless or rootful, DOCKER_HOST); the Molecule tests and the
                                   #   stand-in-podman ee inspect tests skip (eetest.RequirePodman)
+make test-ee ENGINE=container     # the same with Apple's container on macOS (`container system start` first);
+                                  #   the push test skips too (ee push refuses it)
 make test-ansible VERSION=2.20      # all of the above against another ansible-core
                                   #   (make test-ansible-all: the supported 2.19 - 2.22, ~6 min each)
                                   #   (scripts/test-ansible.sh: own venv, isolated HOME;
