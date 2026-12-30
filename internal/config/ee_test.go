@@ -312,20 +312,20 @@ ANSIBLE_FORKS = "20"
 
 func TestEERunAsRoot(t *testing.T) {
 	tr, fl := true, false
-	if EEFromSettings(SettingsConfig{}).RunAsRoot {
-		t.Error("run_as_root must default to false")
+	if got := EEFromSettings(SettingsConfig{}); got.RunAsRoot || got.HostUser {
+		t.Errorf("run_as_root unset: neither plain root nor the host user: %+v", got)
 	}
 	var project, global, merged SettingsConfig
 	global.ExecutionEnvironment.RunAsRoot = &tr
 	mergeEE(&merged, project, global)
-	if got := EEFromSettings(merged); !got.RunAsRoot {
+	if got := EEFromSettings(merged); !got.RunAsRoot || got.HostUser {
 		t.Errorf("global tier: %+v", got)
 	}
 	// The more specific tier wins, also when it says false.
 	project.ExecutionEnvironment.RunAsRoot = &fl
 	merged = SettingsConfig{}
 	mergeEE(&merged, project, global)
-	if got := EEFromSettings(merged); got.RunAsRoot {
-		t.Errorf("project false must win: %+v", got)
+	if got := EEFromSettings(merged); got.RunAsRoot || !got.HostUser {
+		t.Errorf("project false must win and mean the host user: %+v", got)
 	}
 }

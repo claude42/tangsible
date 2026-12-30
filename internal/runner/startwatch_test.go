@@ -158,7 +158,7 @@ func TestSpawnGenerationLogsTheEngineCommand(t *testing.T) {
 	oldState := config.TangsibleStatePath
 	config.TangsibleStatePath = filepath.Join(dir, "state", "state.toml")
 	t.Cleanup(func() { config.TangsibleStatePath = oldState })
-	SetExecutionEnvironment(&config.EESettings{Image: "img:1", Engine: engine, PullPolicy: "missing", PassEnv: []string{"TANGSIBLE_SECRET_PROBE"}})
+	SetExecutionEnvironment(&config.EESettings{Image: "img:1", Engine: engine, HostUser: true, PullPolicy: "missing", PassEnv: []string{"TANGSIBLE_SECRET_PROBE"}})
 	t.Cleanup(func() { SetExecutionEnvironment(nil) })
 	t.Setenv("TANGSIBLE_SECRET_PROBE", "must-not-appear-in-the-log")
 
@@ -197,10 +197,13 @@ func writeFile(path, content string, mode os.FileMode) error {
 var _ = io.Discard
 
 func TestTryLine(t *testing.T) {
-	if got, want := tryLine("podman", "localhost/my-ee:1.0"), "podman run --rm --userns=keep-id localhost/my-ee:1.0 true"; got != want {
+	if got, want := tryLine(&config.EESettings{Engine: "podman", Image: "localhost/my-ee:1.0", HostUser: true}), "podman run --rm --userns=keep-id localhost/my-ee:1.0 true"; got != want {
 		t.Errorf("tryLine = %q, want %q", got, want)
 	}
-	if got := tryLine("podman", "odd name;rm"); !strings.Contains(got, "'odd name;rm'") {
+	if got, want := tryLine(&config.EESettings{Engine: "podman", Image: "localhost/my-ee:1.0"}), "podman run --rm --user=root localhost/my-ee:1.0 true"; got != want {
+		t.Errorf("tryLine = %q, want %q", got, want)
+	}
+	if got := tryLine(&config.EESettings{Engine: "podman", Image: "odd name;rm"}); !strings.Contains(got, "'odd name;rm'") {
 		t.Errorf("an image name is quoted for the shell: %q", got)
 	}
 }

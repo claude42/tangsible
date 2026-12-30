@@ -35,5 +35,5 @@ const NoUserHint = "ssh found no user for your uid in the image: its /etc/passwd
 // was really wrong, so it says "if".
 const BecomeHint = "a task failed at sudo. If it runs on the controller (localhost), note that in the container " +
 	"your user has no sudo password (the community images grant sudo only to root and %wheel), so become: true cannot work there. " +
-	"Options: drop become for tasks that run on localhost; set run_as_root = true under [execution_environment] " +
-	"(become then works without a password, but the default ssh user becomes root); or add a NOPASSWD sudoers rule to the image"
+	"Options: drop become for tasks that run on localhost; remove run_as_root = false from [execution_environment] " +
+	"(the container then runs as root, where become needs no password); or add a NOPASSWD sudoers rule to the image"

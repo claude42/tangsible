@@ -7,6 +7,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/ee"
 )
 
 // A container can take long to start - the first start of a new image
@@ -94,9 +97,10 @@ func CommandLine(cmd *exec.Cmd) string {
 // tryLine is a command that starts the image the way tangsible does (user
 // namespace mapping is what makes a new image's first start slow) with
 // nothing else, to tell a slow image from a problem in tangsible's own setup.
-func tryLine(engine, image string) string {
+func tryLine(s *config.EESettings) string {
+	engine, image := s.Engine, s.Image
 	user := "--userns=keep-id"
-	if engine == "docker" || engine == "container" {
+	if ee.RunsAsRoot(engine, s.RunAsRoot, s.HostUser, false) {
 		user = "--user=root"
 	}
 	return quoteArg(engine) + " run --rm " + user + " " + quoteArg(image) + " true"

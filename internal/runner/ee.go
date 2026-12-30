@@ -530,6 +530,7 @@ func baseEEInputs(s *config.EESettings) (ee.Inputs, error) {
 			SELinux:          ee.ResolveSELinux(s.SELinux, enforcing),
 			ReadOnly:         s.ReadOnly,
 			RunAsRoot:        s.RunAsRoot,
+			HostUser:         s.HostUser,
 			Rootful:          s.Engine == ee.EngineDocker && DockerRootful(),
 			Rosetta:          s.Engine == ee.EngineContainer && imageNeedsRosetta(s.Image),
 			WaitForIPv6:      s.MacContainerWaitForIPv6,
@@ -692,10 +693,10 @@ func KillActiveContainer() {
 var becomeHintOnce sync.Once
 
 // wantsBecomeHint reports whether a run's output calls for ee.BecomeHint: an
-// execution environment that runs as the host user (with run_as_root sudo is
-// not involved) and ansible's own become failure among its output.
+// execution environment that runs as the host user (podman with
+// run_as_root = false; as root sudo is not involved) and ansible's own become failure among its output.
 func wantsBecomeHint(s *config.EESettings, output string) bool {
-	return s != nil && !ee.RunsAsRoot(s.Engine, s.RunAsRoot, DockerRootful()) && ee.BecomeFailure(output)
+	return s != nil && !ee.RunsAsRoot(s.Engine, s.RunAsRoot, s.HostUser, DockerRootful()) && ee.BecomeFailure(output)
 }
 
 // noUserHintOnce is becomeHintOnce's counterpart for ee.NoUserHint.
@@ -705,7 +706,7 @@ var noUserHintOnce sync.Once
 // one, and with a rootful docker daemon the one for an image with no passwd
 // entry for the host's uid.
 func noteBecomeFailure(s *config.EESettings, log *OutputLog) {
-	if s == nil || ee.RunsAsRoot(s.Engine, s.RunAsRoot, DockerRootful()) {
+	if s == nil || ee.RunsAsRoot(s.Engine, s.RunAsRoot, s.HostUser, DockerRootful()) {
 		return
 	}
 	output := strings.Join(log.LinesFrom(0), "\n")

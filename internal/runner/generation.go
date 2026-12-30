@@ -314,7 +314,7 @@ func NewRequestRerun(playbook, roleDisplayName string, originalRest []string, st
 			var firstEvent sync.Once
 			if ExecutionEnvironment() != nil {
 				s := ExecutionEnvironment()
-				go watchStart(outLog.Stderr(), "", tryLine(s.Engine, s.Image), outLog, outLog.Len(), started)
+				go watchStart(outLog.Stderr(), "", tryLine(s), outLog, outLog.Len(), started)
 			}
 			signalStarted := func() { firstEvent.Do(func() { close(started) }) }
 			defer signalStarted()

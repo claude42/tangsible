@@ -19,9 +19,11 @@ func existsIn(paths ...string) func(string) bool {
 	return func(p string) bool { return set[p] }
 }
 
+// base is a podman run as the host user (run_as_root = false): most tests
+// are about that mode's mounts and home; the root modes set their own.
 func base() Inputs {
 	return Inputs{
-		Config: Config{Image: "img:1"},
+		Config: Config{Image: "img:1", HostUser: true},
 		Cwd:    "/home/u/proj",
 		Exists: existsIn(),
 	}
@@ -54,6 +56,7 @@ func tail(p *Plan) []string {
 	return nil
 }
 
+// podman with run_as_root = false: the host user, through keep-id.
 func TestBuildMinimal(t *testing.T) {
 	in := base()
 	in.Playbook = "site.yml"
@@ -1345,16 +1348,62 @@ func TestBuildAppleContainer(t *testing.T) {
 
 func TestRunsAsRoot(t *testing.T) {
 	for _, c := range []struct {
-		engine  string
-		root    bool
-		rootful bool
-		want    bool
-	}{{"podman", false, false, false}, {"", false, false, false}, {"podman", true, false, true},
-		{"docker", false, false, true}, {"docker", true, false, true},
-		{"docker", false, true, false}, {"container", false, false, true}} {
-		if got := RunsAsRoot(c.engine, c.root, c.rootful); got != c.want {
-			t.Errorf("RunsAsRoot(%q, %v, %v) = %v", c.engine, c.root, c.rootful, got)
+		engine   string
+		root     bool
+		hostUser bool
+		rootful  bool
+		want     bool
+	}{{"podman", false, false, false, true}, {"", false, false, false, true}, {"podman", true, false, false, true},
+		{"podman", false, true, false, false}, {"", false, true, false, false},
+		{"docker", false, false, false, true}, {"docker", true, false, false, true},
+		{"docker", false, true, false, true}, // docker has no keep-id
+		{"docker", false, false, true, false}, {"docker", false, true, true, false},
+		{"container", false, false, false, true}, {"container", false, true, false, true}} {
+		if got := RunsAsRoot(c.engine, c.root, c.hostUser, c.rootful); got != c.want {
+			t.Errorf("RunsAsRoot(%q, %v, %v, %v) = %v", c.engine, c.root, c.hostUser, c.rootful, got)
 		}
+	}
+}
+
+// podman by default: root, carrying the host user's name like docker does -
+// no keep-id (its first start of an image copies the image's files), no
+// passwd entry or home tmpfs, root's home, the name made a second name of root.
+func TestBuildPodmanDefault(t *testing.T) {
+	in := base()
+	in.HostUser = false
+	in.Playbook = "site.yml"
+	in.Name = "tgs-1"
+	in.HostEnv = []string{"USER=klaus", "LOGNAME=klaus"}
+	p := build(t, in)
+	want := []string{"run", "--rm", "-i", "--name", "tgs-1", "--user=root",
+		"-w", "/home/u/proj", "-v", "/home/u/proj:/home/u/proj",
+		"-e", "HOME=/root", "-e", "USER=klaus", "-e", "LOGNAME=klaus",
+		"img:1", "sh", "-c", passwdShell, "klaus", "ansible-playbook", "site.yml"}
+	if !reflect.DeepEqual(p.Argv, want) {
+		t.Errorf("argv = %q\nwant   %q", p.Argv, want)
+	}
+	// ~/.ssh goes to root's home.
+	in.SSHDir = "/home/u/.ssh"
+	if !hasPair(build(t, in).Argv, "-v", "/home/u/.ssh:/root/.ssh:ro") {
+		t.Error("ssh dir not in /root")
+	}
+	// run_as_root = true is plain root: no name, no wrapper.
+	in.RunAsRoot = true
+	for _, a := range build(t, in).Argv {
+		if strings.HasPrefix(a, "USER=") || a == passwdShell {
+			t.Errorf("%q in a plain root run", a)
+		}
+	}
+	// run_as_root = false: the host user, no wrapper.
+	in.RunAsRoot, in.HostUser = false, true
+	p = build(t, in)
+	if !slices.Contains(p.Argv, "--userns=keep-id") || slices.Contains(p.Argv, passwdShell) || slices.Contains(p.Argv, "USER=klaus") {
+		t.Errorf("host user mode: %q", p.Argv)
+	}
+	// docker ignores run_as_root = false: no keep-id there.
+	in.Engine = "docker"
+	if slices.Contains(build(t, in).Argv, "--userns=keep-id") {
+		t.Error("docker has no keep-id")
 	}
 }
 

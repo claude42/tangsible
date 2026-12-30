@@ -436,10 +436,7 @@ func TestE2E_EE_SlowStartIsReported(t *testing.T) {
 		t.Errorf("the notice should say what it waits for:\n%s", got)
 	}
 	got = s.waitFor("to try the image on its own", 5*time.Second)
-	tryUser := "--userns=keep-id"
-	if eetest.Engine() == "docker" || eetest.Engine() == "container" {
-		tryUser = "--user=root"
-	}
+	tryUser := "--user=root" // root is the default user of every engine
 	if !strings.Contains(got, "run --rm "+tryUser+" "+image+" true") {
 		t.Errorf("the hint should be a bare command for the image:\n%s", got)
 	}

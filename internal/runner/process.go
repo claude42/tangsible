@@ -463,7 +463,7 @@ func StartFirstGeneration(playbook string, rest []string, procH *ProcHandle, his
 	case <-timer.C:
 		started := make(chan struct{})
 		if s := ExecutionEnvironment(); s != nil {
-			go watchStart(outLog.Stderr(), "", tryLine(s.Engine, s.Image), outLog, outLog.Len(), started)
+			go watchStart(outLog.Stderr(), "", tryLine(s), outLog, outLog.Len(), started)
 		}
 		return &PendingGeneration{Cmd: cmd, StdoutCh: stdoutCh, StderrLines: stderrLines, RunID: runID, OutLog: outLog, Waiting: true, gate: childStdout, started: started}, true
 	}

@@ -330,11 +330,11 @@ func TestValidateExecutionEnvironment(t *testing.T) {
 
 func TestWantsBecomeHint(t *testing.T) {
 	out := "Task failed: Duplicate become password prompt encountered waiting for become success."
-	if !wantsBecomeHint(&config.EESettings{}, out) {
+	if !wantsBecomeHint(&config.EESettings{HostUser: true}, out) {
 		t.Error("an EE run as the host user, with the failure, must get the hint")
 	}
-	if wantsBecomeHint(&config.EESettings{RunAsRoot: true}, out) {
-		t.Error("no hint with run_as_root: sudo is not involved")
+	if wantsBecomeHint(&config.EESettings{}, out) || wantsBecomeHint(&config.EESettings{RunAsRoot: true}, out) {
+		t.Error("no hint when the container runs as root: sudo is not involved")
 	}
 	if wantsBecomeHint(nil, out) {
 		t.Error("no hint without an execution environment")

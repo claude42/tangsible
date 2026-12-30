@@ -58,14 +58,31 @@ const (
 var Engines = []string{EnginePodman, EngineDocker, EngineContainer}
 
 // RunsAsRoot reports whether the container runs as root: asked for with
-// run_as_root, or with rootless docker, which cannot map the host user into
-// the container (no keep-id: --user 1000 is a sub-uid that cannot write the
-// project) but whose root is the host user. A rootful daemon's root is real
-// root: there the container runs as the host's uid instead. Apple's container
-// always runs as root: only root can use the SSH agent it forwards (--ssh),
-// and its mounts give the host user every file the container writes.
-func RunsAsRoot(engine string, runAsRoot, rootful bool) bool {
-	return runAsRoot || engine == EngineContainer || (engine == EngineDocker && !rootful)
+// run_as_root = true, or by default with rootless docker, which cannot map
+// the host user into the container (no keep-id: --user 1000 is a sub-uid that
+// cannot write the project) but whose root is the host user, and with podman,
+// whose root is the host user as well and which needs no one-time copy of an
+// image's files for it (keep-id does). hostUser (run_as_root = false) asks
+// podman for the keep-id mode instead; docker has none. A rootful daemon's
+// root is real root: there the container runs as the host's uid. Apple's
+// container always runs as root: only root can use the SSH agent it forwards
+// (--ssh), and its mounts give the host user every file the container writes.
+func RunsAsRoot(engine string, runAsRoot, hostUser, rootful bool) bool {
+	if runAsRoot || engine == EngineContainer {
+		return true
+	}
+	if engine == EngineDocker {
+		return !rootful
+	}
+	return !hostUser
+}
+
+// namesHostUser reports whether the container carries the host user's name
+// (USER, LOGNAME and a passwd entry, so that ansible's default ssh user is
+// the host user's): in every mode but run_as_root = true, which is plain root,
+// and podman's keep-id mode, whose user is the host user already.
+func namesHostUser(engine string, runAsRoot, hostUser bool) bool {
+	return !runAsRoot && (engine == EngineDocker || engine == EngineContainer || !hostUser)
 }
 
 // Config is the user-facing [execution_environment] table.
@@ -82,9 +99,13 @@ type Config struct {
 	SELinux string
 	// ReadOnly mounts the project read-only.
 	ReadOnly bool
-	// RunAsRoot runs the container as root instead of the host user
-	// (keep-id); the home is then root's own.
+	// RunAsRoot (run_as_root = true) runs the container as plain root, named
+	// root, with root's own home.
 	RunAsRoot bool
+	// HostUser (run_as_root = false) runs a podman container as the host user
+	// (keep-id) instead of the default, root carrying the host user's name.
+	// Ignored with docker.
+	HostUser bool
 	// Rootful says the docker daemon is rootful (and the host user is not
 	// root): the container runs as UID:GID, with group root added so that
 	// the image's entrypoint can write /etc/passwd. Set by the runner from
@@ -104,7 +125,7 @@ type Config struct {
 // Home is the container user's home directory: tangsible's own tmpfs for
 // the host user, root's for root.
 func (c Config) Home() string {
-	if RunsAsRoot(c.Engine, c.RunAsRoot, c.Rootful) {
+	if RunsAsRoot(c.Engine, c.RunAsRoot, c.HostUser, c.Rootful) {
 		return ContainerRootHome
 	}
 	return ContainerHome
@@ -393,7 +414,7 @@ func Build(in Inputs) (*Plan, error) {
 	// its temporary directory stays literal and a "~user" directory appears
 	// in the project: passwdShell adds the user, as another name of root.
 	hostUser := ""
-	if (engine == EngineDocker || engine == EngineContainer) && !in.RunAsRoot {
+	if namesHostUser(engine, in.RunAsRoot, in.HostUser) {
 		if u := firstNonEmpty(hostEnv["USER"], hostEnv["LOGNAME"]); validUserName(u) {
 			hostUser = u
 			fixed = append(fixed, "USER="+u, "LOGNAME="+u)
@@ -431,9 +452,11 @@ func Build(in Inputs) (*Plan, error) {
 	// version and image), named in both the passwd entry and $HOME, and
 	// where ~/.ssh entries are mounted.
 	//
-	// As root (run_as_root) none of that applies: podman gives root its own
-	// /root, writable, whatever is passed, and root in rootless podman is the
-	// host user for every file in a mount.
+	// As root (the default, run_as_root = true) none of that applies: podman
+	// gives root its own /root, writable, whatever is passed, and root in
+	// rootless podman is the host user for every file in a mount. Nor does
+	// podman copy the image's files for a user mapping the first time it runs
+	// an image, which keep-id makes it do (half a minute for a large image).
 	switch {
 	case rootful:
 		// A rootful daemon: real root must not own what lands in the
@@ -443,7 +466,7 @@ func Build(in Inputs) (*Plan, error) {
 		// the extra group.
 		argv = append(argv, fmt.Sprintf("--user=%d:%d", in.UID, in.GID), "--group-add=0",
 			"--tmpfs", ContainerHome+":rw,mode=1777")
-	case RunsAsRoot(engine, in.RunAsRoot, false):
+	case RunsAsRoot(engine, in.RunAsRoot, in.HostUser, false):
 		argv = append(argv, "--user=root")
 	default:
 		argv = append(argv, "--userns=keep-id",

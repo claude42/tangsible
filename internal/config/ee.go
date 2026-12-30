@@ -18,10 +18,13 @@ type EESettings struct {
 	Network   string
 	SELinux   string // "", "disable", "z", "Z" or "none"; "" is auto
 	ReadOnly  bool
-	// RunAsRoot runs the container as root (rootless podman maps that to
-	// the host user) instead of as the host user (keep-id): sudo/become on
-	// the controller then needs no password, but the default ssh user is root.
+	// RunAsRoot (run_as_root = true) runs the container as plain root, named
+	// root: the default ssh user is root then. HostUser (run_as_root = false)
+	// runs a podman container as the host user (keep-id), which makes the
+	// first start of an image slow and gives the user no sudo password.
+	// Neither set: root carrying the host user's name.
 	RunAsRoot bool
+	HostUser  bool
 	SSHAgent  bool
 	// SSHMount is what of the host's SSH files the container sees, one of
 	// SSHMounts: "off" (nothing), "known_hosts" (the public host key files,
@@ -135,6 +138,7 @@ func EEFromSettings(cfg SettingsConfig) EESettings {
 		Network:                 e.Network,
 		ReadOnly:                e.ReadOnly != nil && *e.ReadOnly,
 		RunAsRoot:               e.RunAsRoot != nil && *e.RunAsRoot,
+		HostUser:                e.RunAsRoot != nil && !*e.RunAsRoot,
 		SSHAgent:                e.SSHAgent == nil || *e.SSHAgent,
 		SSHMount:                SSHMountDirWritable,
 		MacContainerWaitForIPv6: e.MacContainerWaitForIPv6 != nil && *e.MacContainerWaitForIPv6,
