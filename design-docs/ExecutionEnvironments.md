@@ -1223,7 +1223,8 @@ Each container is a lightweight VM of its own. Measured:
 | owner of files the container writes into a mount | the host user, whatever the container's uid |
 | FIFO in a mount | **does not connect** the two kernels: the writer blocks |
 | unix socket in a mount, listened on by the host | `connect`: "Operation not supported" |
-| `--publish-socket host:ctr` (container listens) | works, no delay; a host `connect` before the container listens hangs silently; host path limited by `sun_path` |
+| `--publish-socket host:ctr` (container listens) | works, no delay; a host `connect` before the container listens is accepted and ended at once (EOF, no byte), and that connection never reaches the container's listener later; host path limited by `sun_path` (macOS's `$TMPDIR` is too long: `/tmp`) |
+| a file mounted and its directory mounted too | the directory's mount is **lost** (empty in the container) |
 | regular file appended in the container, read on the host | about 0.45 s late (guest write cache); **immediate with `fsync`** |
 | regular file appended on the host, read in the container | 0.6 to 1.1 s late, also with `fsync` (guest attribute cache) |
 | SIGINT to the `container run -i` client | reaches the process; its exit status comes back |
@@ -1252,24 +1253,43 @@ What `ee.Build` does differently for it:
 - `--progress none`: its progress lines would land in the `o` view (the
   image was pulled before, with progress).
 - `selinux` and the `z`/`Z` mount options are ignored with a warning (a
-  project's config may be shared with Linux hosts); `network = "host"`, the
-  `O` (overlay) option and the debug launcher are refused.
+  project's config may be shared with Linux hosts); `network = "host"` and the
+  `O` (overlay) option are refused.
+- A file mount whose directory is also mounted (`appleFileMounts`): dropped
+  when the directory's mount puts the file at the same place, an error
+  otherwise, as the directory's mount would silently go. The debug launcher
+  has its own scratch directory for this reason.
 
 **Events:** a regular file `events` in the scratch directory instead of the
 FIFO (`runner.newEventFile`); the callback plugin `fsync`s after every event
 when its sink is a regular file, and `runner.fileTail` polls it every 25 ms
 until the engine's stderr ends (`eeRun.finish`), then reads to the end.
 
+**Debug:** the launcher's two channels are one unix socket the launcher
+listens on (`TANGSIBLE_HOOK_LISTEN`, `ee.ContainerHookSocket`) and the engine
+publishes into a short `/tmp/tgs-*` directory (`Inputs.HookSocket`,
+`--publish-socket`); the plugin's events use the event file as for `run`.
+`runner.hookConn` connects on first use and again while a connection ends
+before the first byte (the launcher's `hello`: a connection made before it
+listens is ended by the engine), until the container is gone. Closing the
+commands closes only the writing half, which the launcher reads as quit, as
+with the FIFO. Two races the separate channels exposed: a pause before the
+first task can now arrive before any task event (`debugApplyPauseResult`
+keeps it as `pendingBefore`), and a closing terminal ends the engine and
+tangsible at once, so the exit waits for the run's own cleanup
+(`runner.EndHookRuns`, a `debug` cleanup) - and keeps its SIGHUP handler, as
+an interactive shell sends a second one. F5 over 40 tasks (80 stops): 1.1 s on the host, 1.7 s in
+`community-ansible-dev-tools` (arm64), 2.8 s in `community-ee-base`
+(Rosetta), each including the container's start.
+
 **Not yet:** the capturing run (`captureUnavailable` says why, silently unless
-`capture_variables` is set): it stops on every task and host and waits for a
-command, which would travel host to container through a file, a second late.
-The way back is `--publish-socket` with a handshake (the plugin side listens;
-tangsible reconnects when no greeting arrives), which `debug` needs as well.
-`debug`, `lint --ee` and the `ee` verbs refuse the engine
-(`ee.NotWithAppleContainer`); `ee build`/`verify` could use `ansible-builder
-create` plus `container build`.
+`capture_variables` is set). It could now use the same socket as `debug`.
+`lint --ee` and the `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
+`ee build`/`verify` could use `ansible-builder create` plus `container build`.
 
 Checked live: `testdata/outcomes.yml` and `multihost.yml` in the TUI with
 `community-ee-base` (Rosetta) - tree, recap, `o` view with host paths; the ssh
 user and the agent from inside a run; Ctrl-C (container gone, same exit as on
-the host).
+the host). `debug`: the `TestE2E_Debug_EE_*` tests with
+`TANGSIBLE_EE_ENGINE=container`, and SIGTERM/SIGHUP while paused (exit
+143/129, container and all three scratch directories gone).

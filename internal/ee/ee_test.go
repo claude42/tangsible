@@ -1275,7 +1275,7 @@ func TestBuildAppleContainer(t *testing.T) {
 	for want, mod := range map[string]func(*Inputs){
 		`network = "host"`: func(i *Inputs) { i.Network = "host" },
 		"option O":         func(i *Inputs) { i.ExtraMounts = []string{"/home/u/data:/data:O"} },
-		"debug launcher": func(i *Inputs) {
+		"launcher mode needs HookSocket": func(i *Inputs) {
 			i.LauncherFile, i.EventDir, i.HookCmdFile, i.HookEventFile = "/x/l.py", "/x/ev", "c", "e"
 		},
 	} {
@@ -1283,6 +1283,19 @@ func TestBuildAppleContainer(t *testing.T) {
 		mod(&c)
 		if _, err := Build(c); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: error %v", want, err)
+		}
+	}
+	// Launcher mode: the socket is published and the launcher listens on it.
+	l := in
+	l.LauncherFile, l.EventDir, l.HookSocket = "/x/l.py", "/x/ev", "/tmp/tgs-1/h.sock"
+	argv := build(t, l).Argv
+	if !hasPair(argv, "--publish-socket", "/tmp/tgs-1/h.sock:"+ContainerHookSocket) ||
+		!hasPair(argv, "-e", "TANGSIBLE_HOOK_LISTEN="+ContainerHookSocket) {
+		t.Errorf("launcher argv %q", argv)
+	}
+	for _, a := range argv {
+		if strings.HasPrefix(a, "TANGSIBLE_HOOK_PATHS=") {
+			t.Errorf("FIFO paths with a socket: %q", a)
 		}
 	}
 	in.ExtraMounts = []string{"/home/u/data:/data:ro,z"}

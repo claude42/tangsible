@@ -25,6 +25,9 @@ import (
 const (
 	ContainerPlugin = "/runner/plugin"
 	ContainerEvents = "/runner/events"
+	// ContainerHookSocket is where the launcher listens with Apple's
+	// container (Inputs.HookSocket); /tmp exists and is writable in any image.
+	ContainerHookSocket = "/tmp/tangsible-hook.sock"
 	// ContainerLauncher is the debug launcher script (Inputs.LauncherFile).
 	ContainerLauncher = "/runner/launcher.py"
 	ContainerHome     = "/runner/home"
@@ -127,10 +130,14 @@ type Inputs struct {
 	// launcher script, mounted read-only, run by the interpreter named in
 	// the shebang of the image's ansible-playbook with Playbook and Args
 	// (Command is ignored). HookCmdFile and HookEventFile are the names of
-	// its two channel FIFOs in EventDir.
+	// its two channel FIFOs in EventDir. With Apple's container, whose VM no
+	// FIFO crosses, HookSocket replaces them: the host path at which the
+	// engine publishes the unix socket the launcher listens on
+	// (ContainerHookSocket), both channels on one connection.
 	LauncherFile  string
 	HookCmdFile   string
 	HookEventFile string
+	HookSocket    string
 	// SSHAuthSock, SSHDir and SSHKnownHosts are mounted when non-empty
 	// (the last two read-only). SSHKnownHosts is a single file, only
 	// the public host keys, and is left out when SSHDir covers it.
@@ -218,8 +225,8 @@ func Build(in Inputs) (*Plan, error) {
 		if in.Network == "host" {
 			return nil, fmt.Errorf(`network = "host" is not available with engine = "container": each container has its own virtual machine; leave network unset`)
 		}
-		if in.LauncherFile != "" {
-			return nil, fmt.Errorf(`execution environment: engine = "container" cannot run the debug launcher yet`)
+		if in.LauncherFile != "" && in.HookSocket == "" {
+			return nil, fmt.Errorf(`execution environment: with engine = "container" launcher mode needs HookSocket`)
 		}
 	}
 	exists := in.Exists
@@ -276,7 +283,7 @@ func Build(in Inputs) (*Plan, error) {
 		p.Mounts = append(p.Mounts, Mount{Host: in.EventDir, Container: ContainerEvents})
 	}
 	if in.LauncherFile != "" {
-		if in.EventDir == "" || in.HookCmdFile == "" || in.HookEventFile == "" {
+		if in.EventDir == "" || (in.HookSocket == "" && (in.HookCmdFile == "" || in.HookEventFile == "")) {
 			return nil, fmt.Errorf("execution environment: launcher mode needs EventDir, HookCmdFile and HookEventFile")
 		}
 		p.Mounts = append(p.Mounts, Mount{Host: in.LauncherFile, Container: ContainerLauncher, ReadOnly: true})
@@ -361,6 +368,13 @@ func Build(in Inputs) (*Plan, error) {
 			p.Mounts = append(p.Mounts, x)
 		}
 	}
+	if engine == EngineContainer {
+		mounts, err := appleFileMounts(p.Mounts, isDir)
+		if err != nil {
+			return nil, err
+		}
+		p.Mounts = mounts
+	}
 
 	fixed := []string{"HOME=" + in.Home()}
 	// As root the container's own user name would be "root", which is what
@@ -383,7 +397,10 @@ func Build(in Inputs) (*Plan, error) {
 	if in.EventDir != "" && in.EventFile != "" {
 		fixed = append(fixed, "TANGSIBLE_EVENT_FILE="+ContainerEvents+"/"+in.EventFile)
 	}
-	if in.LauncherFile != "" {
+	switch {
+	case in.LauncherFile != "" && in.HookSocket != "":
+		fixed = append(fixed, "TANGSIBLE_HOOK_LISTEN="+ContainerHookSocket)
+	case in.LauncherFile != "":
 		fixed = append(fixed, "TANGSIBLE_HOOK_PATHS="+ContainerEvents+"/"+in.HookCmdFile+","+ContainerEvents+"/"+in.HookEventFile)
 	}
 	if sock != "" {
@@ -432,6 +449,9 @@ func Build(in Inputs) (*Plan, error) {
 	}
 	if engine == EngineContainer && in.Rosetta {
 		argv = append(argv, "--rosetta")
+	}
+	if engine == EngineContainer && in.LauncherFile != "" {
+		argv = append(argv, "--publish-socket", in.HookSocket+":"+ContainerHookSocket)
 	}
 	if engine == EngineContainer {
 		// Its own progress lines ("[6/6] Starting container") would land in

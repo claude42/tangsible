@@ -465,7 +465,8 @@ Execution-environment command builder (`design-docs/ExecutionEnvironments.md`)
   failure in a container run as the host user, and the message for it.
 - **apple.go** - Apple's container: `NeedsRosetta` (from `container image
   inspect`), `NotWithAppleContainer` (the error of a verb that does not
-  support it yet).
+  support it yet), `appleFileMounts` (a file mounted beside its own
+  directory's mount).
 - **args.go** - `rewriteArgs`: finds the host paths in known
   ansible-playbook flags so they get mounted (at their own path; the
   arguments themselves are unchanged).
@@ -652,12 +653,15 @@ run/rerun/role session and by revisit's own rerun.
   `KillActiveContainer`.
 - **ee_apple.go** - Apple's container: `HostDefaultEngine`, its engine and
   image checks, the Rosetta decision per image, and the event file with
-  `fileTail`, which follows it (no FIFO crosses its VM).
+  `fileTail`, which follows it (no FIFO crosses its VM), and `hookConn`,
+  `debug`'s connection to the launcher's published socket.
 - **molecule.go** - `SpawnMolecule`/`StartMoleculeGeneration`: `molecule test`
   as a generation (wrapper on `PATH`, event FIFO), with `StartFirstGeneration`'s
   first-event wait.
 - **eehook.go** - `NewEEHookRun`: a debug generation's container command
-  (launcher mode of `ee.Build`) and our ends of its three FIFOs.
+  (launcher mode of `ee.Build`) and our ends of its three FIFOs (Apple's
+  container: the event file and one socket connection); `EndHookRuns`, the
+  exit's wait for runs still going.
 - **capture.go** - `Capture`/`SetCapture`: with it set, `SpawnGeneration`
   starts the hook launcher instead of plain `ansible-playbook` (host: fds
   4/5; EE: `NewEEHookRun`) and hands our channel ends to `Capture.Attach`.

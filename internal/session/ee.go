@@ -72,9 +72,6 @@ func debugExecutionEnvironment(args []string) (rest []string, image string, serr
 		return nil, "", serr
 	}
 	if s := runner.ExecutionEnvironment(); s != nil {
-		if s.Engine == eepkg.EngineContainer {
-			return nil, "", startFailure(2, "tangsible: debug cannot run in Apple's container yet (engine = \"container\")\ntangsible: hint: debug on this host with --no-ee, or set [execution_environment] engine = \"podman\" or \"docker\"")
-		}
 		image = eepkg.ShortImageName(s.Image)
 	}
 	return rest, image, nil

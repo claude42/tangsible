@@ -529,10 +529,11 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   them apart, refuses `userns-remap` and `run_as_root` on a rootful one) on
   Linux, for `run`/`rerun`/`role`/`debug`/`lint` and the `ee` verbs (and a
   rerun from `revisit`), `test -j` is podman's; on macOS Apple's container
-  (`engine = "container"`, the default there) for `run`/`rerun`/`role` only -
-  its VM per container passes no FIFO, so events go through a synced file and
-  capturing/`debug` are off (`ExecutionEnvironments.md`, "Apple container";
-  the other verbs refuse it: `ee.NotWithAppleContainer`). No
+  (`engine = "container"`, the default there) for `run`/`rerun`/`role`/`debug`
+  only - its VM per container passes no FIFO, so events go through a synced
+  file, `debug`'s launcher listens on a published socket, and capturing is
+  off (`ExecutionEnvironments.md`, "Apple container"; the other verbs refuse
+  it: `ee.NotWithAppleContainer`). No
   ansible-runner. Only a subset of `ansible-playbook`'s CLI is surfaced.
 
 ## Writing user-facing text

@@ -540,6 +540,26 @@ class LauncherTests(unittest.TestCase):
         self.assertLess(time.time() - started, 7, "must not wait for the 8 s task")
         self.assertNotIn("done-too-far", out)
 
+    def test_socket_channel_runs_to_the_end(self):
+        run = Run("vars.yml", stops="queue,result", listen=True)
+        self.addCleanup(run.kill)
+        self.assertEqual(run.next()["ev"], "hello")
+        run.until("queue", task="second", host="h1")
+        self.assertEqual(run.call("eval", expr="inventory_hostname")["value"], "h1")
+        run.go()
+        rc, out = run.drive()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("foo=", out)
+
+    def test_socket_consumer_closing_its_half_while_parked_quits(self):
+        run = Run("vars.yml", stops="queue", listen=True)
+        self.addCleanup(run.kill)
+        run.until("queue", task="second", host="h1")
+        run.close_commands()
+        rc, out = run.finish()
+        self.assertEqual(rc, 99, out)
+        self.assertNotIn("foo=", out)
+
 
 if __name__ == "__main__":
     unittest.main()

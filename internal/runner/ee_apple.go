@@ -1,10 +1,12 @@
 package runner
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,4 +177,161 @@ func (t *fileTail) Read(p []byte) (int, error) {
 func (t *fileTail) Close() error {
 	t.stop()
 	return t.f.Close()
+}
+
+// hookSocketDir makes a directory for the published launcher socket: under
+// /tmp, as a unix socket path is limited to about 100 bytes and macOS's
+// $TMPDIR alone takes half of that.
+func hookSocketDir() (string, error) { return os.MkdirTemp("/tmp", "tgs-") }
+
+// hookConn is tangsible's end of the debug launcher's channel in Apple's
+// container: one unix connection to the socket the engine publishes, carrying
+// the commands one way and the launcher's events the other. It connects on
+// first use. A connection made before the launcher listens is ended at once
+// by the engine, so it connects again until the first byte (the launcher's
+// hello) arrives; stop (the container is gone) ends the attempts.
+type hookConn struct {
+	path  string
+	poll  time.Duration
+	grace time.Duration
+	stop  chan struct{}
+
+	mu      sync.Mutex
+	conn    *net.UnixConn
+	ready   chan struct{} // closed once connected or given up
+	started bool
+	br      *bufio.Reader
+	err     error
+	closedR bool
+	closedW bool
+	stopper sync.Once
+}
+
+func newHookConn(path string, poll time.Duration) *hookConn {
+	return &hookConn{path: path, poll: poll, grace: 3 * time.Second, stop: make(chan struct{}), ready: make(chan struct{})}
+}
+
+// wait connects, once, and returns the connection or why there is none.
+func (h *hookConn) wait() (*bufio.Reader, *net.UnixConn, error) {
+	h.mu.Lock()
+	if !h.started {
+		h.started = true
+		go h.connect()
+	}
+	h.mu.Unlock()
+	<-h.ready
+	return h.br, h.conn, h.err
+}
+
+func (h *hookConn) connect() {
+	defer close(h.ready)
+	for {
+		select {
+		case <-h.stop:
+			h.err = io.EOF
+			return
+		default:
+		}
+		c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: h.path, Net: "unix"})
+		if err == nil {
+			// Unblocks the Peek below when stop comes first.
+			done := make(chan struct{})
+			go func() {
+				select {
+				case <-h.stop:
+					c.Close()
+				case <-done:
+				}
+			}()
+			br := bufio.NewReaderSize(c, 64*1024)
+			_, err = br.Peek(1)
+			close(done)
+			if err == nil {
+				h.mu.Lock()
+				h.conn, h.br = c, br
+				if h.closedW {
+					_ = c.CloseWrite()
+				}
+				h.mu.Unlock()
+				return
+			}
+			c.Close()
+		}
+		select {
+		case <-h.stop:
+			h.err = io.EOF
+			return
+		case <-time.After(h.poll):
+		}
+	}
+}
+
+// finish says the container is gone: no more attempts. What the launcher
+// sent last is still read (the connection ends by itself once the engine has
+// closed it); in case it never does, the connection is closed after grace.
+func (h *hookConn) finish() {
+	h.stopper.Do(func() {
+		close(h.stop)
+		go func() {
+			time.Sleep(h.grace)
+			h.mu.Lock()
+			if h.conn != nil {
+				h.conn.Close()
+			}
+			h.mu.Unlock()
+		}()
+	})
+}
+
+// reader is the launcher's events.
+func (h *hookConn) reader() io.ReadCloser { return hookReader{h} }
+
+// writer is the commands; closing it closes only the writing half, which the
+// launcher reads as quit.
+func (h *hookConn) writer() io.WriteCloser { return hookWriter{h} }
+
+type hookReader struct{ h *hookConn }
+
+func (r hookReader) Read(p []byte) (int, error) {
+	br, _, err := r.h.wait()
+	if err != nil {
+		return 0, err
+	}
+	return br.Read(p)
+}
+
+func (r hookReader) Close() error {
+	r.h.mu.Lock()
+	defer r.h.mu.Unlock()
+	r.h.closedR = true
+	if r.h.closedW && r.h.conn != nil {
+		return r.h.conn.Close()
+	}
+	return nil
+}
+
+type hookWriter struct{ h *hookConn }
+
+func (w hookWriter) Write(p []byte) (int, error) {
+	_, c, err := w.h.wait()
+	if err != nil {
+		return 0, err
+	}
+	return c.Write(p)
+}
+
+func (w hookWriter) Close() error {
+	w.h.mu.Lock()
+	defer w.h.mu.Unlock()
+	if w.h.closedW {
+		return nil
+	}
+	w.h.closedW = true
+	if w.h.conn == nil {
+		return nil // not connected (yet): connect closes the half then
+	}
+	if w.h.closedR {
+		return w.h.conn.Close()
+	}
+	return w.h.conn.CloseWrite()
 }

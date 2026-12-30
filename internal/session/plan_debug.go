@@ -16,6 +16,7 @@ package session
 
 import (
 	"strings"
+	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/debugrun"
@@ -67,6 +68,9 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 		return sessionPlan{}, startFailure(1, "tangsible: debug cannot hook the %s (%s)\nSupported: see design-docs/DebugHooks.md, \"Tested releases\"", hookTarget(eeImage), firstLine(why, 200))
 	}
 	env.cleanup.add(prepCleanup)
+	// A closing terminal ends the container and tangsible at once: its
+	// scratch must not depend on which of the two is quicker.
+	env.cleanup.add(func() { runner.EndHookRuns(2 * time.Second) })
 	debugImageAnsible = imageAnsible
 
 	state, nodes, nodePlay := debugverb.SeedState(prep.Skeleton)

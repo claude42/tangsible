@@ -23,7 +23,10 @@ import itertools
 import json
 import os
 import queue
+import shutil
+import socket
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -57,15 +60,26 @@ def clean_env():
 class Run:
     """One launcher process."""
 
-    def __init__(self, playbook, *args, stops="", strategy=None, argv_prefix=None, env=None):
-        cmd_r, self._cmd_w = os.pipe()  # consumer -> launcher
-        self._ev_r, ev_w = os.pipe()  # launcher -> consumer
+    def __init__(self, playbook, *args, stops="", strategy=None, argv_prefix=None, env=None, listen=False):
+        """listen: the launcher listens on a unix socket (TANGSIBLE_HOOK_LISTEN)
+        and both channels are the one connection, as in Apple's container."""
         environ = clean_env()
         environ["TANGSIBLE_HOOK_STOPS"] = stops
         if strategy:
             environ["ANSIBLE_STRATEGY"] = strategy
         environ.update(env or {})
-        environ["TANGSIBLE_HOOK_FDS"] = "%d,%d" % (cmd_r, ev_w)  # inherited under their own numbers
+        pass_fds = ()
+        self._sock = None
+        self._sockdir = None
+        if listen:
+            self._sockdir = tempfile.mkdtemp(prefix="tgs-", dir="/tmp")  # short: sun_path
+            path = os.path.join(self._sockdir, "h.sock")
+            environ["TANGSIBLE_HOOK_LISTEN"] = path
+        else:
+            cmd_r, self._cmd_w = os.pipe()  # consumer -> launcher
+            self._ev_r, ev_w = os.pipe()  # launcher -> consumer
+            environ["TANGSIBLE_HOOK_FDS"] = "%d,%d" % (cmd_r, ev_w)  # inherited under their own numbers
+            pass_fds = (cmd_r, ev_w)
         argv = list(argv_prefix) if argv_prefix else [sys.executable, LAUNCHER]
         argv += ["-i", fixture("inventory.ini"), *args, fixture(playbook) if playbook else ""]
         argv = [a for a in argv if a]
@@ -75,11 +89,26 @@ class Run:
             env=environ,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            pass_fds=(cmd_r, ev_w),
+            pass_fds=pass_fds,
             cwd=DATA,
         )
-        os.close(cmd_r)
-        os.close(ev_w)
+        if listen:
+            deadline = time.time() + 30
+            while True:
+                try:
+                    self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    self._sock.connect(path)
+                    break
+                except OSError:
+                    self._sock.close()
+                    if time.time() > deadline or self.proc.poll() is not None:
+                        raise
+                    time.sleep(0.05)
+            self._ev_r = os.dup(self._sock.fileno())
+            self._cmd_w = os.dup(self._sock.fileno())
+        else:
+            os.close(cmd_r)
+            os.close(ev_w)
         self.events = queue.Queue()
         self.seen = []  # every event received, in order
         self._ids = itertools.count(1)
@@ -142,8 +171,16 @@ class Run:
 
     def close_commands(self):
         if self._cmd_open:
+            if self._sock is not None:
+                try:
+                    self._sock.shutdown(socket.SHUT_WR)  # the writing half only, as tangsible does
+                except OSError:
+                    pass  # the launcher has gone already (macOS: ENOTCONN)
             os.close(self._cmd_w)
             self._cmd_open = False
+        if self._sockdir:
+            shutil.rmtree(self._sockdir, ignore_errors=True)
+            self._sockdir = None
 
     def drive(self, on_wait=None, timeout=90):
         """Run to the end: every event that says wait is handed to on_wait(run,

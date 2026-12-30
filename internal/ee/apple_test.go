@@ -1,6 +1,9 @@
 package ee
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNeedsRosetta(t *testing.T) {
 	const (
@@ -25,5 +28,23 @@ func TestNeedsRosetta(t *testing.T) {
 		if _, err := NeedsRosetta([]byte(bad), "arm64"); err == nil {
 			t.Errorf("NeedsRosetta(%q): no error", bad)
 		}
+	}
+}
+
+func TestAppleFileMounts(t *testing.T) {
+	isDir := func(p string) bool { return !strings.HasSuffix(p, ".txt") }
+	// The file's directory is mounted where the file would land: dropped.
+	got, err := appleFileMounts([]Mount{
+		{Host: "/p", Container: "/p"}, {Host: "/p/a.txt", Container: "/p/a.txt", ReadOnly: true},
+		{Host: "/q/b.txt", Container: "/b.txt"},
+	}, isDir)
+	if err != nil || len(got) != 2 || got[1].Host != "/q/b.txt" {
+		t.Errorf("got %v, %v", got, err)
+	}
+	// Elsewhere: an error, as the directory's mount would be lost.
+	if _, err := appleFileMounts([]Mount{
+		{Host: "/e", Container: "/runner/events"}, {Host: "/e/l.txt", Container: "/runner/l.txt"},
+	}, isDir); err == nil || !strings.Contains(err.Error(), "/e/l.txt") {
+		t.Errorf("err = %v", err)
 	}
 }

@@ -2,10 +2,13 @@ package runner
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/ee"
@@ -16,34 +19,100 @@ import (
 // command, plus our ends of the three FIFOs that replace the inherited fds
 // of a host run - the callback plugin's events, the launcher's events and
 // our commands to it. The launcher runs under the interpreter of the image's
-// own ansible-playbook.
+// own ansible-playbook. With Apple's container, whose VM no FIFO crosses, the
+// plugin's events are a synced file (tail) and the launcher's two channels
+// one socket connection (hook), published by the engine into sockDir.
 type EEHookRun struct {
 	// Cmd is the engine command, not started; the caller sets its output.
 	Cmd *exec.Cmd
 	// Events is the plugin's jsonl stream (for ScanEvents), Hook the
 	// launcher's own events, Commands the pipe to the launcher.
-	Events, Hook, Commands *os.File
-	Name                   string // container name, for a fallback kill
+	Events, Hook io.ReadCloser
+	Commands     io.WriteCloser
+	Name         string // container name, for a fallback kill
 
-	holders []*os.File
-	dir     string
+	holders                   []*os.File
+	tail                      *fileTail
+	hook                      *hookConn
+	dir, sockDir, launcherDir string
+}
+
+// liveHookRuns are the runs not finished yet, for EndHookRuns.
+var liveHookRuns = struct {
+	sync.Mutex
+	runs map[*EEHookRun]struct{}
+	idle *sync.Cond
+}{runs: map[*EEHookRun]struct{}{}}
+
+func init() { liveHookRuns.idle = sync.NewCond(&liveHookRuns.Mutex) }
+
+// EndHookRuns is for tangsible's own exit: it waits up to grace for the runs
+// still going to be finished (their engine process gone), then removes the
+// scratch of any left. A terminal closing ends the engine process and
+// tangsible at the same moment, and tangsible's exit would otherwise win
+// against the goroutine that finishes the run.
+func EndHookRuns(grace time.Duration) {
+	deadline := time.Now().Add(grace)
+	timer := time.AfterFunc(grace, func() {
+		liveHookRuns.Lock()
+		liveHookRuns.idle.Broadcast()
+		liveHookRuns.Unlock()
+	})
+	defer timer.Stop()
+	liveHookRuns.Lock()
+	for len(liveHookRuns.runs) > 0 && time.Now().Before(deadline) {
+		liveHookRuns.idle.Wait()
+	}
+	var left []*EEHookRun
+	for r := range liveHookRuns.runs {
+		left = append(left, r)
+	}
+	liveHookRuns.Unlock()
+	for _, r := range left {
+		r.removeScratch()
+	}
 }
 
 // Finish is called once the engine process is gone: closing our own write
 // ends lets both readers reach EOF after the buffered data, and the scratch
 // directory goes away.
 func (r *EEHookRun) Finish() {
+	defer func() {
+		liveHookRuns.Lock()
+		delete(liveHookRuns.runs, r)
+		liveHookRuns.idle.Broadcast()
+		liveHookRuns.Unlock()
+	}()
 	for _, h := range r.holders {
 		h.Close()
 	}
-	r.Commands.Close()
-	os.RemoveAll(r.dir)
+	if r.tail != nil {
+		r.tail.stop()
+	}
+	if r.Commands != nil {
+		r.Commands.Close()
+	}
+	if r.hook != nil {
+		r.hook.finish()
+	}
+	r.removeScratch()
+}
+
+func (r *EEHookRun) removeScratch() {
+	for _, d := range []string{r.dir, r.sockDir, r.launcherDir} {
+		if d != "" {
+			os.RemoveAll(d)
+		}
+	}
 }
 
 // Abort undoes a failed start.
 func (r *EEHookRun) Abort() {
-	r.Events.Close()
-	r.Hook.Close()
+	for _, c := range []io.Closer{r.Events, r.Hook} {
+		if c != nil {
+			c.Close()
+		}
+	}
 	r.Finish()
 }
 
@@ -65,31 +134,51 @@ func NewEEHookRun(playbook string, args []string, launcher []byte, env []string)
 		return nil, err
 	}
 	run := &EEHookRun{dir: dir, Name: fmt.Sprintf("tangsible-%d-%d", os.Getpid(), containerSeq.Add(1))}
+	liveHookRuns.Lock()
+	liveHookRuns.runs[run] = struct{}{}
+	liveHookRuns.Unlock()
 	fail := func(err error) (*EEHookRun, error) {
-		for _, f := range []*os.File{run.Events, run.Hook, run.Commands} {
-			if f != nil {
-				f.Close()
-			}
-		}
-		for _, h := range run.holders {
-			h.Close()
-		}
-		os.RemoveAll(dir)
+		run.Abort()
 		return nil, err
 	}
-	var holder *os.File
-	if run.Events, holder, err = fifoReader(filepath.Join(dir, "events")); err != nil {
+	apple := s.Engine == ee.EngineContainer
+	if apple {
+		f, err := os.OpenFile(filepath.Join(dir, "events"), os.O_CREATE|os.O_RDONLY, 0o600)
+		if err != nil {
+			return fail(err)
+		}
+		run.tail = newFileTail(f, 25*time.Millisecond)
+		run.Events = run.tail
+		if run.sockDir, err = hookSocketDir(); err != nil {
+			return fail(err)
+		}
+		run.hook = newHookConn(filepath.Join(run.sockDir, "h.sock"), 100*time.Millisecond)
+		run.Hook, run.Commands = run.hook.reader(), run.hook.writer()
+	} else {
+		var holder *os.File
+		var events, hook *os.File
+		if events, holder, err = fifoReader(filepath.Join(dir, "events")); err != nil {
+			return fail(err)
+		}
+		run.Events = events
+		run.holders = append(run.holders, holder)
+		if hook, holder, err = fifoReader(filepath.Join(dir, "hook-events")); err != nil {
+			return fail(err)
+		}
+		run.Hook = hook
+		run.holders = append(run.holders, holder)
+		commands, err := fifoWriter(filepath.Join(dir, "hook-cmd"))
+		if err != nil {
+			return fail(err)
+		}
+		run.Commands = commands
+	}
+	// Not in dir: Apple's container loses the mount of a directory when a
+	// file in it is mounted as well.
+	if run.launcherDir, err = os.MkdirTemp("", "tangsible-launcher-"); err != nil {
 		return fail(err)
 	}
-	run.holders = append(run.holders, holder)
-	if run.Hook, holder, err = fifoReader(filepath.Join(dir, "hook-events")); err != nil {
-		return fail(err)
-	}
-	run.holders = append(run.holders, holder)
-	if run.Commands, err = fifoWriter(filepath.Join(dir, "hook-cmd")); err != nil {
-		return fail(err)
-	}
-	launcherFile := filepath.Join(dir, "launcher.py")
+	launcherFile := filepath.Join(run.launcherDir, "launcher.py")
 	if err := os.WriteFile(launcherFile, launcher, 0o600); err != nil {
 		return fail(err)
 	}
@@ -105,7 +194,11 @@ func NewEEHookRun(playbook string, args []string, launcher []byte, env []string)
 	in.EventDir = dir
 	in.EventFile = "events"
 	in.LauncherFile = launcherFile
-	in.HookCmdFile, in.HookEventFile = "hook-cmd", "hook-events"
+	if apple {
+		in.HookSocket = run.hook.path
+	} else {
+		in.HookCmdFile, in.HookEventFile = "hook-cmd", "hook-events"
+	}
 	in.ExtraEnv = append(append([]string{"ANSIBLE_JSON_INDENT=0"}, env...), in.ExtraEnv...)
 	in.Name = run.Name
 	plan, err := ee.Build(in)

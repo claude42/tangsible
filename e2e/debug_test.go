@@ -784,7 +784,6 @@ func TestE2E_Debug_NoEERunsOnTheHostDespiteAConfiguredImage(t *testing.T) {
 // "Debug in an EE"): the tree comes from the image's --list-tasks, the run
 // from the launcher in the container, and no container outlives the session.
 func TestE2E_Debug_EE_BreakpointPausesThenRunsToCompletion(t *testing.T) {
-	eetest.SkipAppleContainer(t, "debug")
 	image := requireEE(t)
 	s, _ := startDebugSession(t, `- name: debug play
   hosts: localhost
@@ -824,7 +823,6 @@ func TestE2E_Debug_EE_BreakpointPausesThenRunsToCompletion(t *testing.T) {
 // TestE2E_Debug_EE_QuitWhileParkedRemovesTheContainer: q on a paused
 // session ends the launcher (a vanished consumer is a quit) and the container.
 func TestE2E_Debug_EE_QuitWhileParkedRemovesTheContainer(t *testing.T) {
-	eetest.SkipAppleContainer(t, "debug")
 	image := requireEE(t)
 	s, _ := startDebugSession(t, `- hosts: localhost
   gather_facts: false
@@ -853,7 +851,6 @@ func TestE2E_Debug_EE_QuitWhileParkedRemovesTheContainer(t *testing.T) {
 // TestE2E_Debug_EE_CtrlCWhileRunningRemovesTheContainer: Ctrl-C reaches the
 // launcher in the container while a task runs.
 func TestE2E_Debug_EE_CtrlCWhileRunningRemovesTheContainer(t *testing.T) {
-	eetest.SkipAppleContainer(t, "debug")
 	image := requireEE(t)
 	s, _ := startDebugSession(t, `- hosts: localhost
   gather_facts: false
@@ -879,7 +876,6 @@ func TestE2E_Debug_EE_CtrlCWhileRunningRemovesTheContainer(t *testing.T) {
 // TestE2E_Debug_EE_RestartReprobesTheImageAndRunsAgain: r after the run
 // re-lists the tasks in the image from the edited playbook, then runs again.
 func TestE2E_Debug_EE_RestartReprobesTheImageAndRunsAgain(t *testing.T) {
-	eetest.SkipAppleContainer(t, "debug")
 	image := requireEE(t)
 	s, workDir := startDebugSession(t, `- hosts: localhost
   gather_facts: false
@@ -915,7 +911,6 @@ func TestE2E_Debug_EE_RestartReprobesTheImageAndRunsAgain(t *testing.T) {
 // TestE2E_Debug_EE_SIGTERMWhileParkedRemovesContainerAndScratch: a killed
 // tangsible leaves neither the container nor its FIFO directory.
 func TestE2E_Debug_EE_SIGTERMWhileParkedRemovesContainerAndScratch(t *testing.T) {
-	eetest.SkipAppleContainer(t, "debug")
 	image := requireEE(t)
 	bin := buildE2EBinary(t)
 	workDir, tmp := t.TempDir(), t.TempDir()
@@ -1090,7 +1085,6 @@ func TestE2E_Debug_VariablesAreMaskedWhereTheyShow(t *testing.T) {
 
 // The same in an execution environment whose ansible-core is 2.19+.
 func TestE2E_Debug_EE_VariablesAreMaskedWhereTheyShow(t *testing.T) {
-	eetest.SkipAppleContainer(t, "debug")
 	image := requireEE(t)
 	if !eeImageHasOrigins(t, image) {
 		t.Skip("the image's ansible-core is older than 2.19 (TestE2E_Debug_EE_NoVariablesBeforeOrigins)")
@@ -1101,7 +1095,11 @@ func TestE2E_Debug_EE_VariablesAreMaskedWhereTheyShow(t *testing.T) {
 // eeImageHasOrigins reports whether the image's ansible-core is 2.19 or newer.
 func eeImageHasOrigins(t *testing.T, image string) bool {
 	t.Helper()
-	out, err := exec.Command(eetest.Engine(), "run", "--rm", "--pull=never", image, "ansible-playbook", "--version").Output()
+	args := []string{"run", "--rm", "--pull=never", image, "ansible-playbook", "--version"}
+	if eetest.Engine() == "container" {
+		args = []string{"run", "--rm", "--progress", "none", image, "ansible-playbook", "--version"} // no --pull flag; Require found the image local
+	}
+	out, err := exec.Command(eetest.Engine(), args...).Output()
 	if err != nil {
 		t.Fatalf("ansible-playbook --version in %s: %v", image, err)
 	}
@@ -1166,7 +1164,6 @@ func TestE2E_Debug_NoVariablesBeforeOrigins(t *testing.T) {
 // The same for an image with an ansible-core older than 2.19: the image's
 // version counts, not the host's.
 func TestE2E_Debug_EE_NoVariablesBeforeOrigins(t *testing.T) {
-	eetest.SkipAppleContainer(t, "debug")
 	image := requireEE(t)
 	if eeImageHasOrigins(t, image) {
 		t.Skip("the image's ansible-core shows variables in debug")

@@ -94,7 +94,7 @@ func captureUnavailable() string {
 	if s := runner.ExecutionEnvironment(); s != nil && s.Engine == eepkg.EngineContainer {
 		// The launcher's command channel would be a file the container reads,
 		// about a second late each time: a stop per task and host.
-		return "Apple's container (engine = \"container\") cannot run the hook launcher yet"
+		return "the capturing run does not support Apple's container (engine = \"container\") yet"
 	}
 	captureWhyMu.Lock()
 	defer captureWhyMu.Unlock()
