@@ -28,6 +28,7 @@
 
 ### Fixed
 
+- A startup error no longer leaves the terminal's color reply on the shell prompt.
 - `:role` and `:test` now complete the roles in the project's `roles` directory.
 
 ## [0.8.0] - 2026-12-29

@@ -377,6 +377,10 @@ func Main(build BuildInfo) {
 	switchcmd.AtSwitch(cleanups.run) // a switch of verb execs: nothing deferred runs
 	exitCleanly := func(code int) {
 		cleanups.run()
+		// An exit before the TUI (a start error) must not leave the
+		// terminal's answer to the background query in flight: the shell
+		// would print it after its prompt. Immediate when already collected.
+		bgQuery.Wait()
 		os.Exit(code)
 	}
 	// askPasswords answers --ask-become-pass/--ask-vault-pass/--ask-pass once,
