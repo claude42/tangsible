@@ -122,7 +122,7 @@ func TestE2E_Debug_BreakpointPausesThenRunsToCompletion(t *testing.T) {
 	// two-pane mode (DebugMode.md), whose own bar replaces the debug one
 	// until Esc - so wait for the breakpoint task's drill-down first.
 	s.send("F5")
-	s.waitFor("Task:   third task", 20*time.Second)
+	s.waitForFieldValue("Task:", "third task", 20*time.Second)
 	s.send("Escape")
 	paused := s.waitFor("F5: continue", 5*time.Second)
 
@@ -172,27 +172,27 @@ func TestE2E_Debug_StepAndNextTaskOnTwoHosts(t *testing.T) {
 	s.send("F9")
 	s.waitForFieldValue("step one", "●", 5*time.Second)
 	s.send("F5")
-	s.waitFor("Host:   h1", 20*time.Second)
+	s.waitForFieldValue("Host:", "h1", 20*time.Second)
 
 	// F11: the very next pause is the *other host* of the same task.
 	s.send("F11")
-	got := s.waitFor("Host:   h2", 20*time.Second)
-	if !strings.Contains(got, "Task:   step one") {
+	got := s.waitForFieldValue("Host:", "h2", 20*time.Second)
+	if !strings.Contains(lineContaining(got, "Task:"), "step one") {
 		t.Errorf("F11 should stay on step one (next host), got:\n%s", got)
 	}
 
 	// F10 from h2 (nothing left on step one anyway): step two's first pause.
 	s.send("F10")
-	got = s.waitFor("Task:   step two", 20*time.Second)
-	if !strings.Contains(got, "Host:   h1") {
+	got = s.waitForFieldValue("Task:", "step two", 20*time.Second)
+	if !strings.Contains(lineContaining(got, "Host:"), "h1") {
 		t.Errorf("F10 should stop at step two's first host, h1:\n%s", got)
 	}
 
 	// F10 from h1 with h2 still pending on step two: h2 is skipped - it
 	// runs without ever pausing - and the stop is step three's h1.
 	s.send("F10")
-	got = s.waitFor("Task:   step three", 20*time.Second)
-	if !strings.Contains(got, "Host:   h1") {
+	got = s.waitForFieldValue("Task:", "step three", 20*time.Second)
+	if !strings.Contains(lineContaining(got, "Host:"), "h1") {
 		t.Errorf("F10 should stop at step three's first host, h1:\n%s", got)
 	}
 	if !strings.Contains(got, "h2: Changed (two") {
@@ -232,8 +232,8 @@ func TestE2E_Debug_FailedTaskPausesAndRedoRecovers(t *testing.T) {
 	s.waitForFieldValue("flaky task", "●", 5*time.Second)
 	s.send("F5")
 	stepToResult(s)
-	got := s.waitFor("Status: Failed", 20*time.Second)
-	if !strings.Contains(got, "Task:   flaky task") {
+	got := s.waitForFieldValue("Status:", "Failed", 20*time.Second)
+	if !strings.Contains(lineContaining(got, "Task:"), "flaky task") {
 		t.Errorf("expected the pause on the armed, failing task:\n%s", got)
 	}
 	if strings.Contains(got, "Playbook completed") || strings.Contains(got, "Playbook failed") {
@@ -248,8 +248,8 @@ func TestE2E_Debug_FailedTaskPausesAndRedoRecovers(t *testing.T) {
 	s.send("Escape")
 	s.waitFor("F12: redo", 5*time.Second)
 	s.send("F12")
-	got = s.waitFor("Status: Changed", 20*time.Second)
-	if !strings.Contains(got, "Task:   flaky task") {
+	got = s.waitForFieldValue("Status:", "Changed", 20*time.Second)
+	if !strings.Contains(lineContaining(got, "Task:"), "flaky task") {
 		t.Errorf("redo should re-pause on the same task:\n%s", got)
 	}
 	if !strings.Contains(got, "recovered") {
@@ -291,7 +291,7 @@ func TestE2E_Debug_WatchSetVariableThenRedo(t *testing.T) {
 	s.waitForFieldValue("judged task", "●", 5*time.Second)
 	s.send("F5")
 	stepToResult(s)
-	s.waitFor("Status: Failed", 20*time.Second)
+	s.waitForFieldValue("Status:", "Failed", 20*time.Second)
 	s.send("Escape")
 	s.waitFor("F12: redo", 5*time.Second)
 
@@ -316,7 +316,7 @@ func TestE2E_Debug_WatchSetVariableThenRedo(t *testing.T) {
 	s.send("Escape")
 	s.waitFor("F12: redo", 5*time.Second)
 	s.send("F12")
-	got = s.waitFor("Status: Changed", 20*time.Second)
+	got = s.waitForFieldValue("Status:", "Changed", 20*time.Second)
 	if strings.Contains(got, "(just set)") {
 		t.Errorf("the 'just set' mark should clear once the pause changes:\n%s", got)
 	}
@@ -356,7 +356,7 @@ func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 	s.waitForFieldValue("echo task", "●", 5*time.Second)
 	s.send("F5")
 	stepToResult(s)
-	s.waitFor("Task:   echo task", 20*time.Second)
+	s.waitForFieldValue("Task:", "echo task", 20*time.Second)
 	s.send("Escape")
 	s.waitFor("F12: redo", 5*time.Second)
 
@@ -370,7 +370,7 @@ func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 
 	// The tree row carries the task's own stdout: "Changed (<stdout>; ...)".
 	s.send("F12")
-	s.waitFor("Task:   echo task", 20*time.Second)
+	s.waitForFieldValue("Task:", "echo task", 20*time.Second)
 	s.send("Escape")
 	got := s.waitFor("F12: redo", 5*time.Second)
 	if row := lineContaining(got, "Changed ("); !strings.Contains(row, "Changed (world;") {
@@ -380,7 +380,7 @@ func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 	// F11 steps on to the later task, which must see the original value.
 	s.send("F11")
 	stepToResult(s) // the hook backend stops before the later task; its result is one step on
-	s.waitFor("Task:   later task", 20*time.Second)
+	s.waitForFieldValue("Task:", "later task", 20*time.Second)
 	got = s.waitFor("later-", 20*time.Second)
 	if !strings.Contains(got, "later-hello") {
 		t.Errorf("a set must not reach later tasks (want later-hello):\n%s", got)
@@ -409,7 +409,7 @@ func TestE2E_Debug_UnarmedFailureStopsAndContinuingEndsTheRun(t *testing.T) {
 	s.send("F5")
 	// debug stops at a failure whether armed or not (that is where a redo is
 	// possible); continuing from it ends the run.
-	s.waitFor("Status: Failed", 20*time.Second)
+	s.waitForFieldValue("Status:", "Failed", 20*time.Second)
 	s.send("Escape")
 	s.waitFor("F12: redo", 5*time.Second)
 	s.send("F5")
@@ -551,7 +551,7 @@ ghost ansible_host=203.0.113.1 ansible_connection=ssh ansible_ssh_common_args='-
 	s.waitFor("F5: run", 15*time.Second)
 	s.send("F5")
 	// It stops at the unreachable host too, like at any failure.
-	s.waitFor("Status: Unreachable", 30*time.Second)
+	s.waitForFieldValue("Status:", "Unreachable", 30*time.Second)
 	s.send("Escape")
 	s.waitFor("F5: continue", 5*time.Second)
 	s.send("F5")
@@ -588,7 +588,7 @@ func TestE2E_Debug_RRestartsFromTheEditedPlaybookWithoutRunning(t *testing.T) {
 	s.send("F9")
 	s.waitForFieldValue("third task", "●", 5*time.Second)
 	s.send("F5")
-	s.waitFor("Task:   third task", 20*time.Second)
+	s.waitForFieldValue("Task:", "third task", 20*time.Second)
 
 	// Over the drill-down: the dialog says it ends the run; Esc cancels and
 	// leaves the drill-down as it was.
@@ -596,7 +596,7 @@ func TestE2E_Debug_RRestartsFromTheEditedPlaybookWithoutRunning(t *testing.T) {
 	s.waitFor("Restart - ends the paused run", 5*time.Second)
 	s.send("Escape")
 	s.waitForAbsence("Restart - ends", 5*time.Second)
-	if got := s.capture(); !strings.Contains(got, "Task:   third task") {
+	if got := s.capture(); !strings.Contains(lineContaining(got, "Task:"), "third task") {
 		t.Fatalf("Esc should leave the drill-down as it was:\n%s", got)
 	}
 	s.send("Escape") // out of the drill-down
@@ -622,12 +622,12 @@ func TestE2E_Debug_RRestartsFromTheEditedPlaybookWithoutRunning(t *testing.T) {
 
 	// Nothing runs by itself: F11 steps to the first task, the edited one.
 	s.send("F11")
-	s.waitFor("Task:   first task edited", 20*time.Second)
+	s.waitForFieldValue("Task:", "first task edited", 20*time.Second)
 	s.send("Escape")
 
 	// The breakpoint on the third task survived the restart.
 	s.send("F5")
-	s.waitFor("Task:   third task", 20*time.Second)
+	s.waitForFieldValue("Task:", "third task", 20*time.Second)
 	s.send("Escape")
 	s.send("F5")
 	s.waitFor("Playbook completed successfully", 20*time.Second)
@@ -668,7 +668,7 @@ func TestE2E_Debug_RDialogEnterRestartsAtOnceWithPrefilledFields(t *testing.T) {
 `, nil, "-i localhost, -l localhost -t claude")
 	s.waitFor("F5: run", 15*time.Second)
 	s.send("F11")
-	s.waitFor("Task:   tagged task", 20*time.Second)
+	s.waitForFieldValue("Task:", "tagged task", 20*time.Second)
 	s.send("Escape")
 	s.waitFor("F5: continue", 5*time.Second)
 
@@ -708,7 +708,7 @@ func TestE2E_Debug_F6StopsAfterTheRunningTask(t *testing.T) {
 	s.send("F6")
 	s.waitFor("stopping after this task", 5*time.Second)
 	// The drill-down opens on the pause, at the task that was running.
-	s.waitFor("Task:   slow task", 20*time.Second)
+	s.waitForFieldValue("Task:", "slow task", 20*time.Second)
 	s.send("Escape")
 	got := s.waitFor("F5: continue", 5*time.Second)
 	if strings.Contains(got, "Playbook completed") {
@@ -750,7 +750,7 @@ func TestE2E_Debug_StaleVaultedValueKeepsTheSnapshot(t *testing.T) {
 	s.send("F9")
 	s.waitForFieldValue("greet", "●", 5*time.Second)
 	s.send("F5")
-	s.waitFor("Task:   greet", 20*time.Second)
+	s.waitForFieldValue("Task:", "greet", 20*time.Second)
 	got := s.waitFor("Resolved", 10*time.Second) // resolved asynchronously
 	for _, tab := range []string{"Resolved", "Variables"} {
 		if !strings.Contains(got, tab) {
@@ -806,7 +806,7 @@ func TestE2E_Debug_EE_BreakpointPausesThenRunsToCompletion(t *testing.T) {
 	s.send("F9")
 	s.waitForFieldValue("third task", "●", 5*time.Second)
 	s.send("F5")
-	s.waitFor("Task:   third task", 60*time.Second)
+	s.waitForFieldValue("Task:", "third task", 60*time.Second)
 	s.send("Escape")
 	paused := s.waitFor("F5: continue", 5*time.Second)
 	if !strings.Contains(lineContaining(paused, "second task"), "localhost") {
@@ -836,7 +836,7 @@ func TestE2E_Debug_EE_QuitWhileParkedRemovesTheContainer(t *testing.T) {
 	s.send("Down")
 	s.send("F9")
 	s.send("F5")
-	s.waitFor("Task:   two", 60*time.Second)
+	s.waitForFieldValue("Task:", "two", 60*time.Second)
 	if len(tangsibleContainers(t)) == 0 {
 		t.Fatal("no container while the session is paused")
 	}
@@ -925,7 +925,7 @@ func TestE2E_Debug_EE_SIGTERMWhileParkedRemovesContainerAndScratch(t *testing.T)
 	s.send("Down")
 	s.send("F9")
 	s.send("F5")
-	s.waitFor("Task:   two", 60*time.Second)
+	s.waitForFieldValue("Task:", "two", 60*time.Second)
 	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -972,7 +972,7 @@ func TestE2E_Debug_BreakpointIsOnTheLineNotTheName(t *testing.T) {
 	}
 
 	s.send("F5")
-	s.waitFor("Task:   dup", 20*time.Second)
+	s.waitForFieldValue("Task:", "dup", 20*time.Second)
 	s.send("Escape")
 	paused := s.waitFor("F5: continue", 5*time.Second)
 	if !strings.Contains(lineContaining(paused, "middle"), "localhost") {
@@ -1021,7 +1021,7 @@ func TestE2E_Debug_StopsBeforeTheTaskAndASetAppliesToIt(t *testing.T) {
 
 	// Next task: stops before "greet task" (touch task ran meanwhile).
 	s.send("F10")
-	s.waitFor("Task:   greet task", 20*time.Second)
+	s.waitForFieldValue("Task:", "greet task", 20*time.Second)
 	if _, err := os.Stat(marker); err != nil {
 		t.Errorf("touch task should have run by now: %v", err)
 	}
@@ -1037,7 +1037,7 @@ func TestE2E_Debug_StopsBeforeTheTaskAndASetAppliesToIt(t *testing.T) {
 
 	// Step on: the task runs with the new value and its result is shown.
 	s.send("F11")
-	got = s.waitFor("Status: Changed", 20*time.Second)
+	got = s.waitForFieldValue("Status:", "Changed", 20*time.Second)
 	if !strings.Contains(got, "changed;") && !strings.Contains(got, "changed\n") {
 		t.Errorf("the task should have echoed the value set before it ran:\n%s", got)
 	}
@@ -1126,7 +1126,7 @@ func debugVariablesAreMasked(t *testing.T, extraArgs string) {
 	s.send("F9")
 	s.waitForFieldValue("greet", "●", 5*time.Second)
 	s.send("F5")
-	s.waitFor("Task:   greet", 60*time.Second)
+	s.waitForFieldValue("Task:", "greet", 60*time.Second)
 	s.waitFor("Variables", 10*time.Second)
 	var got string
 	for i := 0; i < 8 && !strings.Contains(got, "Variables at this task"); i++ {
@@ -1183,7 +1183,7 @@ func debugNoVariables(t *testing.T, extraArgs string) {
 	s.send("F9")
 	s.waitForFieldValue("greet", "●", 5*time.Second)
 	s.send("F5")
-	got := s.waitFor("Task:   greet", 60*time.Second)
+	got := s.waitForFieldValue("Task:", "greet", 60*time.Second)
 	time.Sleep(2 * time.Second) // the Resolved tab would arrive asynchronously
 	got = s.capture()
 	for _, tab := range []string{"Variables", "Resolved"} {
