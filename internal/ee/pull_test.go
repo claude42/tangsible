@@ -97,11 +97,14 @@ func TestDecidePullHintsAreActionable(t *testing.T) {
 			t.Errorf("never: the hint should mention %q: %v", part, d.Err)
 		}
 	}
-	d = DecidePull("", "missing", "localhost/my-ee:1.0", false, false)
-	for _, part := range []string{"podman build -t my-ee:1.0", "podman load"} {
-		if !strings.Contains(d.Err.Error(), part) {
-			t.Errorf("localhost: the hint should mention %q: %v", part, d.Err)
-		}
+}
+
+// An image under localhost/ that is not there gets no hint: how to make it
+// (tangsible ee build, a build file of its own, a load) is the user's to know.
+func TestDecidePullLocalImageHasNoHint(t *testing.T) {
+	d := DecidePull("", "missing", "localhost/my-ee:1.0", false, false)
+	if d.Err == nil || strings.Contains(d.Err.Error(), "hint:") || strings.Contains(d.Err.Error(), "\n") {
+		t.Errorf("localhost: %v", d.Err)
 	}
 }
 
@@ -115,9 +118,5 @@ func TestDecidePullHintsNameTheEngine(t *testing.T) {
 	d := DecidePull("docker", "never", "ghcr.io/x/ee:1", false, false)
 	if d.Err == nil || !strings.Contains(d.Err.Error(), "docker pull ghcr.io/x/ee:1") || strings.Contains(d.Err.Error(), "podman") {
 		t.Errorf("never: %v", d.Err)
-	}
-	d = DecidePull("docker", "missing", "localhost/my-ee:1.0", false, false)
-	if d.Err == nil || !strings.Contains(d.Err.Error(), "docker build -t my-ee:1.0") || !strings.Contains(d.Err.Error(), "docker load") {
-		t.Errorf("localhost: %v", d.Err)
 	}
 }

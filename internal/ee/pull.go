@@ -56,7 +56,7 @@ type PullDecision struct {
 // storage; refreshedBefore whether this process already refreshed it (a
 // refreshing policy acts once per session, not before every re-run). An
 // unknown or empty policy means PullMissing. engine ("" is podman) only
-// words the hints.
+// words the hint of pull_policy = "never".
 func DecidePull(engine, policy, image string, present, refreshedBefore bool) PullDecision {
 	if engine == "" {
 		engine = EnginePodman
@@ -65,7 +65,7 @@ func DecidePull(engine, policy, image string, present, refreshedBefore bool) Pul
 		if present {
 			return PullDecision{}
 		}
-		return PullDecision{Err: fmt.Errorf("the image %s is not available locally, and images under localhost/ exist only locally (there is no registry to pull from)\nhint: build it (%[2]s build -t %[3]s ...) or load it (%[2]s load -i FILE)", image, engine, strings.TrimPrefix(image, "localhost/"))}
+		return PullDecision{Err: fmt.Errorf("the image %s is not available locally, and images under localhost/ exist only locally (there is no registry to pull from)", image)}
 	}
 	if policy == PullNever {
 		if present {
