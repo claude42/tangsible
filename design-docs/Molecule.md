@@ -639,7 +639,7 @@ at the same time: both passed, 32 s for both against 31 s for one.
   once. A scenario can avoid it with its own create/destroy playbooks;
   tangsible cannot change it from outside.
 
-Not tried: fixed host ports in a platform, docker, another driver, more than
+Not tried: fixed host ports in a platform, another driver, more than
 two jobs, an image that is not in the normal store (it would be pulled into
 each job's storage and thrown away; pulling it once into the normal store
 before the workers start avoids that).
@@ -669,6 +669,12 @@ before the workers start avoids that).
    - The images the scenarios name (`pre_build_image`, no template) are pulled
      once into the user's storage before the first starts; the line says so in
      the `o` view, the tree shows nothing yet.
+   - A scenario of the docker driver stops the run before it starts
+     (`dockerScenario` in `plan_molecule.go`, exit 2): a docker daemon has one
+     namespace for container names, so jobs cannot be given their own as they
+     can with podman's storage (a daemon per job would need its own images, and
+     unique names per job a change of every `molecule.yml`, which was
+     rejected). Decided 2026-12-30 not to support it; `-j 1` runs it.
    - A scenario of another driver than podman runs on its own: the dispatcher
      waits for the running ones, runs it, then goes on.
    - A signal goes to every running scenario: Ctrl-C and SIGTERM stop them all
@@ -792,8 +798,8 @@ What is not built, with what is known about each, so it can be picked up later.
   (the wait tasks have no `delay`) is a floor per scenario that cannot be
   changed from outside the scenario's files.
 - **Parallel runs, left over:** fixed host ports in a scenario still collide
-  (documented, not detected); a driver other than podman runs on its own;
-  more than three jobs and docker have not been tried; the fallback of step 4
+  (documented, not detected); a driver other than podman runs on its own, the
+  docker driver is refused with `-j`; more than three jobs have not been tried; the fallback of step 4
   is documentation only.
 - **Continuing inside `verify.yml`**: the `StrategyBase` hooks, see
   "Continuing after failures".
@@ -812,7 +818,7 @@ What is not built, with what is known about each, so it can be picked up later.
 
 ### Later
 
-Docker and other drivers, `tox-ansible` integration (`tox` was put off: to be
+Other drivers, `tox-ansible` integration (`tox` was put off: to be
 looked at once the rest is settled).
 
 ### Housekeeping

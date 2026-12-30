@@ -147,6 +147,9 @@ func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
 	plan.parallel = (allRoles || severalScenarios) && runner.TestJobs(molArgs) > 1
 	interactive := !a.Plain && stdoutIsTerminal()
 	if plan.parallel {
+		if sc := dockerScenario(manyItems, platform); sc != "" {
+			return sessionPlan{}, startFailure(2, "tangsible: %s uses the docker driver, which -j does not support: its instances would collide on container names\nhint: run with -j 1 (or without -j), or use the podman driver", sc)
+		}
 		if msg := inotifyWarning(manyItems, platform, runner.TestJobs(molArgs)); msg != "" {
 			// The screen would hide it a moment later: with a terminal to
 			// ask, the run waits for a key.
@@ -195,6 +198,23 @@ func anyHasPlatform(items []molecule.Item, platform string) bool {
 		}
 	}
 	return false
+}
+
+// dockerScenario names (role/scenario) the first scenario of items that would
+// run and uses the docker driver, "" when there is none. Scenarios of one
+// project name their instances alike, and a docker daemon has one namespace
+// for container names: only podman can give a job its own
+// (design-docs/Molecule.md, "Parallel runs").
+func dockerScenario(items []molecule.Item, platform string) string {
+	for _, it := range items {
+		if it.Scenario == "" || (platform != "" && !molecule.HasPlatform(it.Dir, it.Scenario, platform)) {
+			continue
+		}
+		if molecule.Driver(it.Dir, it.Scenario) == "docker" {
+			return it.Role + "/" + it.Scenario
+		}
+	}
+	return ""
 }
 
 // inotifyWarning is the inotify warning (molecule.InotifyWarning) for the

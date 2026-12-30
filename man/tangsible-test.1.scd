@@ -48,7 +48,7 @@ summary only counts them. *-s* limits the run to that scenario.
 gets its own container storage, so roles may name their instances alike; the
 images the normal storage has are not pulled again, the others are pulled once
 before the first scenario starts. A scenario that does not use the podman
-driver runs on its own. The output of the scenarios is prefixed with their name.
+driver runs on its own, except that a scenario with the docker driver is refused. The output of the scenarios is prefixed with their name.
 
 *--step* _step_ runs one Molecule command instead of the whole test:
 *dependency*, *syntax*, *create*, *prepare*, *converge*, *idempotence*,

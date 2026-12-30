@@ -68,3 +68,36 @@ func TestConfirmWarning(t *testing.T) {
 		}
 	}
 }
+
+func TestDockerScenario(t *testing.T) {
+	mk := func(driver string) molecule.Item {
+		role := filepath.Join(t.TempDir(), "r")
+		sc := filepath.Join(role, "molecule", "default")
+		if err := os.MkdirAll(sc, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cfg := "driver:\n  name: " + driver + "\nplatforms:\n  - name: deb\n"
+		if err := os.WriteFile(filepath.Join(sc, "molecule.yml"), []byte(cfg), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return molecule.Item{Role: "web", Dir: role, Scenario: "default"}
+	}
+	podman, docker := mk("podman"), mk("docker")
+	if got := dockerScenario([]molecule.Item{podman, docker}, ""); got != "web/default" {
+		t.Errorf("docker among podman: %q", got)
+	}
+	for _, c := range []struct {
+		name     string
+		items    []molecule.Item
+		platform string
+	}{
+		{"podman only", []molecule.Item{podman, podman}, ""},
+		{"delegated is no docker", []molecule.Item{mk("delegated")}, ""},
+		{"no scenario", []molecule.Item{{Role: "x"}}, ""},
+		{"docker without the platform is skipped", []molecule.Item{docker}, "other"},
+	} {
+		if got := dockerScenario(c.items, c.platform); got != "" {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}
