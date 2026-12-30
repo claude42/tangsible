@@ -81,7 +81,7 @@ func planRerun(args []string, env *planEnv) (sessionPlan, *startError) {
 		return sessionPlan{}, serr
 	}
 	if !plain {
-		activateCapture() // plain shows no variables
+		activateCaptureNotice(os.Stderr) // plain shows no variables
 	}
 
 	// rerunDefaults is what the dialog's three checkboxes need for their very

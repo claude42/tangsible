@@ -15,8 +15,10 @@
 package session
 
 import (
+	"os"
 	"strings"
 
+	"code.aw.net/claude/tangsible/internal/busy"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/debugrun"
 	"code.aw.net/claude/tangsible/internal/debugverb"
@@ -57,8 +59,21 @@ func planDebug(args []string, env *planEnv) (sessionPlan, *startError) {
 		why, imageAnsible = debugrun.ProbeHooksEE()
 		unsupported <- why
 	}()
-	prep, prepCleanup, perr := debugverb.PrepareSession(args)
-	why := <-unsupported
+	var (
+		prep        debugverb.SessionPrep
+		prepCleanup func()
+		perr        *debugverb.StartError
+		why         string
+	)
+	prepare := func() {
+		prep, prepCleanup, perr = debugverb.PrepareSession(args)
+		why = <-unsupported
+	}
+	if eeImage != "" {
+		busy.Run(os.Stderr, busyText(eeImage), prepare) // the first container of an image can take long
+	} else {
+		prepare()
+	}
 	if perr != nil {
 		return sessionPlan{}, startFailure(perr.Code, "%s", perr.Msg)
 	}

@@ -72,7 +72,7 @@ func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 	if serr != nil {
 		return sessionPlan{}, serr
 	}
-	activateCapture()
+	activateCaptureNotice(os.Stderr)
 
 	// The stub is built now and registered for cleanup, so a later 'r' only
 	// has to spawn: it is removed when the session ends, not between runs.

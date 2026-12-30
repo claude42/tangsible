@@ -75,7 +75,7 @@ func planRun(args []string, env *planEnv) (sessionPlan, *startError) {
 		return sessionPlan{}, serr
 	}
 	if !plain {
-		activateCapture() // plain shows no variables
+		activateCaptureNotice(os.Stderr) // plain shows no variables
 	}
 
 	plan := sessionPlan{playbook: playbook, spawnPlaybook: playbook, initialPlay: startAtPlay, showDialog: showDialog}

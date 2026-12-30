@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	"code.aw.net/claude/tangsible/internal/ansiblever"
+	"code.aw.net/claude/tangsible/internal/busy"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/debughooks"
 	"code.aw.net/claude/tangsible/internal/debugrun"
@@ -84,8 +85,10 @@ var (
 // captureUnavailable says why runs cannot be captured with the active
 // execution environment, "" when they can: the launcher must be able to hook
 // this ansible-core, and values must carry the tags that tell vaulted ones
-// apart (2.19+), else nothing could be masked.
-func captureUnavailable() string {
+// apart (2.19+), else nothing could be masked. The first container of an
+// image can take half a minute (the engine prepares the image), so with a
+// notice writer - only before the TUI - a slow probe says what it waits for.
+func captureUnavailable(notice io.Writer) string {
 	image := ""
 	if s := runner.ExecutionEnvironment(); s != nil {
 		image = s.Image
@@ -102,7 +105,13 @@ func captureUnavailable() string {
 		}
 	} else {
 		var version string
-		if why, version = debugrun.ProbeHooksEE(); why == "" && !ansiblever.VersionAtLeast(version, ansiblever.MinOrigins) {
+		probe := func() { why, version = debugrun.ProbeHooksEE() }
+		if notice != nil {
+			busy.Run(notice, busyText(image), probe)
+		} else {
+			probe()
+		}
+		if why == "" && !ansiblever.VersionAtLeast(version, ansiblever.MinOrigins) {
 			why = "variables of an ansible-core before 2.19 cannot be shown safely (the image has " + version + ")"
 		}
 	}
@@ -115,12 +124,23 @@ func captureUnavailable() string {
 // in use allows it, a plain one otherwise (with a warning after exit when the
 // key is set explicitly, silently when it is just the default). Call after
 // the execution environment is settled, as the answer depends on it.
-func activateCapture() {
+//
+// Inside the TUI use activateCapture: nothing may be printed there. Before it,
+// activateCaptureNotice shows what a slow first start of the image waits for.
+func activateCapture() { activateCaptureNotice(nil) }
+
+// busyText is what a slow start of an execution environment's first container
+// says on stderr before the TUI (internal/busy).
+func busyText(image string) string {
+	return "tangsible: preparing " + image + " - the first start of an image can take a while"
+}
+
+func activateCaptureNotice(notice io.Writer) {
 	if !config.CaptureVariablesEnabled(config.MergedSettingsConfig()) {
 		runner.SetCapture(nil)
 		return
 	}
-	if why := captureUnavailable(); why != "" {
+	if why := captureUnavailable(notice); why != "" {
 		runner.SetCapture(nil)
 		if config.CaptureVariablesSet(config.MergedSettingsConfig()) {
 			config.QueueWarning("tangsible: capture_variables is set but not used: " + why)
