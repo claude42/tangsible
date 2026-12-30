@@ -523,6 +523,7 @@ func baseEEInputs(s *config.EESettings) (ee.Inputs, error) {
 			RunAsRoot:        s.RunAsRoot,
 			Rootful:          s.Engine == ee.EngineDocker && DockerRootful(),
 			Rosetta:          s.Engine == ee.EngineContainer && imageNeedsRosetta(s.Image),
+			WaitForIPv6:      s.MacContainerWaitForIPv6,
 			UID:              os.Getuid(),
 			GID:              os.Getgid(),
 		},

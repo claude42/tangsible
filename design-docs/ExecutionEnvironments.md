@@ -1233,6 +1233,7 @@ Each container is a lightweight VM of its own. Measured:
 | `--ssh` (agent) | only root can use the forwarded socket (`/var/host-services/ssh-auth.sock`; `--uid 501`: "Permission denied") |
 | `--network host` | "network host not found" |
 | `-e NAME`, `--dns-search`, `--tmpfs`, `--name`, `container kill` | as with podman |
+| IPv6 | every network has a prefix, the default too (`container network inspect default`: `status.ipv6Subnet`, `fd1c:…::/64`; `container network ls` shows only the IPv4 subnet). The container's address and default route come from a router advertisement: usable (no longer tentative) only about 5 s after the start (5.2 to 5.8 s from `container run` to a working connection, against 0.5 s for a start; the same under Rosetta). A connection before that: "Network is unreachable" (no route yet), then "No route to host" (address tentative). `/proc/sys` is read-only in the container, also with `--cap-add CAP_NET_ADMIN`, and there is no `--sysctl`: nothing shortens it. A network of one's own (`--subnet-v6`) behaves the same |
 | the container's `resolv.conf` | only its own `nameserver 192.168.64.1`: **no search domain** of the host's, so a short host name (`shunya`) does not resolve; `--dns-search aw.net` adds `search aw.net` and it does |
 | amd64-only images (all `community-ee-base`/`-minimal` tags are) | need Rosetta (`softwareupdate --install-rosetta`; without it: VZErrorDomain "Rosetta is not installed") |
 
@@ -1323,6 +1324,21 @@ the `domain` line podman drops (`hostDNSSearch` picks by engine). macOS's
 shows. Found with an inventory naming `shunya`: "Could not resolve
 hostname shunya" in the container; with the change the run reached the
 host (it then failed at authentication, as plain `ssh shunya` did there).
+
+**IPv6 (`mac_container_wait_for_ipv6`):** found with `shunya`, which has
+only an AAAA record: a run failed with "Network is unreachable", and only
+some runs - whether ansible's start takes longer than the address does
+(often, under Rosetta). Waiting by default would cost every user about 5 s
+per container (the run and every helper container), also those with IPv4
+targets only, and asking the network says nothing (every network has a
+prefix), so it is a key, off by default and Apple's container only (the
+other engines ignore it with a warning: rootless podman's network carries
+the host's IPv6 from the start). `ee.waitIPv6Shell` runs before the
+user wrapper: plain `sh` over `/proc/net/if_inet6` (a global address on an
+interface other than `lo`, flags without 0x40 tentative and 0x08 failed) and
+`/proc/net/ipv6_route` (a default route not on `lo`, which always has an
+all-zero reject route), at most 10 s, then `exec`. Checked: 5 of 5
+connections right after the loop worked, without it none did.
 
 **Not yet:** the other `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
 `ee build`/`verify` could use `ansible-builder create` plus `container build`.

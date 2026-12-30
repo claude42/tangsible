@@ -27,7 +27,11 @@ type EESettings struct {
 	// SSHKnownHosts mounts just ~/.ssh/known_hosts (public host keys) so
 	// host-key checking works without exposing private keys.
 	SSHKnownHosts bool
-	ExtraMounts   []string
+	// MacContainerWaitForIPv6 makes a container of Apple's container wait
+	// for its IPv6 address before ansible starts (ee.Config.WaitForIPv6);
+	// ignored, with a warning, by the other engines.
+	MacContainerWaitForIPv6 bool
+	ExtraMounts             []string
 	// ContainerOptions are extra flags for `podman run`, passed on
 	// unchanged except for the ones tangsible owns (ee.CheckContainerOptions).
 	ContainerOptions []string
@@ -83,6 +87,7 @@ func mergeEE(merged *SettingsConfig, tiers ...SettingsConfig) {
 		m.SSHAgent = firstNonNil(m.SSHAgent, e.SSHAgent)
 		m.SSHDir = firstNonNil(m.SSHDir, e.SSHDir)
 		m.SSHKnownHosts = firstNonNil(m.SSHKnownHosts, e.SSHKnownHosts)
+		m.MacContainerWaitForIPv6 = firstNonNil(m.MacContainerWaitForIPv6, e.MacContainerWaitForIPv6)
 		if len(m.ExtraMounts) == 0 {
 			m.ExtraMounts = e.ExtraMounts
 		}
@@ -120,21 +125,22 @@ func mergeEE(merged *SettingsConfig, tiers ...SettingsConfig) {
 func EEFromSettings(cfg SettingsConfig) EESettings {
 	e := cfg.ExecutionEnvironment
 	s := EESettings{
-		Image:            strings.TrimSpace(e.Image),
-		BaseImage:        strings.TrimSpace(e.BaseImage),
-		Engine:           defaultEngine,
-		Network:          e.Network,
-		ReadOnly:         e.ReadOnly != nil && *e.ReadOnly,
-		RunAsRoot:        e.RunAsRoot != nil && *e.RunAsRoot,
-		SSHAgent:         e.SSHAgent == nil || *e.SSHAgent,
-		SSHDir:           e.SSHDir != nil && *e.SSHDir,
-		SSHKnownHosts:    e.SSHKnownHosts == nil || *e.SSHKnownHosts,
-		ExtraMounts:      e.ExtraMounts,
-		ContainerOptions: e.ContainerOptions,
-		PullPolicy:       "missing",
-		PullArguments:    e.PullArguments,
-		PassEnv:          e.PassEnv,
-		SetEnv:           e.SetEnv,
+		Image:                   strings.TrimSpace(e.Image),
+		BaseImage:               strings.TrimSpace(e.BaseImage),
+		Engine:                  defaultEngine,
+		Network:                 e.Network,
+		ReadOnly:                e.ReadOnly != nil && *e.ReadOnly,
+		RunAsRoot:               e.RunAsRoot != nil && *e.RunAsRoot,
+		SSHAgent:                e.SSHAgent == nil || *e.SSHAgent,
+		SSHDir:                  e.SSHDir != nil && *e.SSHDir,
+		SSHKnownHosts:           e.SSHKnownHosts == nil || *e.SSHKnownHosts,
+		MacContainerWaitForIPv6: e.MacContainerWaitForIPv6 != nil && *e.MacContainerWaitForIPv6,
+		ExtraMounts:             e.ExtraMounts,
+		ContainerOptions:        e.ContainerOptions,
+		PullPolicy:              "missing",
+		PullArguments:           e.PullArguments,
+		PassEnv:                 e.PassEnv,
+		SetEnv:                  e.SetEnv,
 	}
 	if pol := strings.ToLower(strings.TrimSpace(e.PullPolicy)); containsString(EEPullPolicies, pol) {
 		s.PullPolicy = pol

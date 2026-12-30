@@ -1278,6 +1278,22 @@ func TestBuildAppleContainer(t *testing.T) {
 			t.Errorf("the host's agent socket is passed: %q", e)
 		}
 	}
+	// mac_container_wait_for_ipv6: the wait comes first, then the user's
+	// wrapper.
+	in.WaitForIPv6 = true
+	wantV6 := []string{"img:1", "sh", "-c", waitIPv6Shell, "sh", "sh", "-c", passwdShell, "klaus", "ansible-playbook", "site.yml"}
+	if got := build(t, in); !reflect.DeepEqual(got.Argv[len(got.Argv)-len(wantV6):], wantV6) || len(got.Warnings) != 0 {
+		t.Errorf("argv = %q\nwant tail %q (warnings %q)", got.Argv, wantV6, got.Warnings)
+	}
+	// Other engines ignore it, and say so.
+	for _, engine := range []string{"podman", "docker"} {
+		in.Engine = engine
+		p := build(t, in)
+		if slices.Contains(p.Argv, waitIPv6Shell) || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "mac_container_wait_for_ipv6 is ignored") {
+			t.Errorf("%s: argv %q, warnings %q", engine, p.Argv, p.Warnings)
+		}
+	}
+	in.Engine, in.WaitForIPv6 = "container", false
 	// No agent, an image of the host's architecture: neither flag.
 	in.SSHAuthSock, in.Rosetta = "", false
 	for _, a := range build(t, in).Argv {

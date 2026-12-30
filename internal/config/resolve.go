@@ -179,22 +179,24 @@ type SettingsConfig struct {
 	// (design-docs/ExecutionEnvironments.md); see EESettings for the
 	// defaults each key gets.
 	ExecutionEnvironment struct {
-		Image            string            `toml:"image"`
-		BaseImage        string            `toml:"base_image"`
-		Engine           string            `toml:"engine"`
-		Network          string            `toml:"network"`
-		SELinux          string            `toml:"selinux"`
-		ReadOnly         *bool             `toml:"read_only"`
-		RunAsRoot        *bool             `toml:"run_as_root"`
-		SSHAgent         *bool             `toml:"ssh_agent"`
-		SSHDir           *bool             `toml:"ssh_dir"`
-		SSHKnownHosts    *bool             `toml:"ssh_known_hosts"`
-		ExtraMounts      []string          `toml:"extra_mounts"`
-		ContainerOptions []string          `toml:"container_options"`
-		PullPolicy       string            `toml:"pull_policy"`
-		PullArguments    []string          `toml:"pull_arguments"`
-		PassEnv          []string          `toml:"pass_env"`
-		SetEnv           map[string]string `toml:"set_env"`
+		Image         string `toml:"image"`
+		BaseImage     string `toml:"base_image"`
+		Engine        string `toml:"engine"`
+		Network       string `toml:"network"`
+		SELinux       string `toml:"selinux"`
+		ReadOnly      *bool  `toml:"read_only"`
+		RunAsRoot     *bool  `toml:"run_as_root"`
+		SSHAgent      *bool  `toml:"ssh_agent"`
+		SSHDir        *bool  `toml:"ssh_dir"`
+		SSHKnownHosts *bool  `toml:"ssh_known_hosts"`
+		// MacContainerWaitForIPv6: see EESettings.
+		MacContainerWaitForIPv6 *bool             `toml:"mac_container_wait_for_ipv6"`
+		ExtraMounts             []string          `toml:"extra_mounts"`
+		ContainerOptions        []string          `toml:"container_options"`
+		PullPolicy              string            `toml:"pull_policy"`
+		PullArguments           []string          `toml:"pull_arguments"`
+		PassEnv                 []string          `toml:"pass_env"`
+		SetEnv                  map[string]string `toml:"set_env"`
 	} `toml:"execution_environment"`
 
 	// Colors is design-docs/ColorConfig.md's own `[colors]` table - see

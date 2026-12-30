@@ -468,7 +468,8 @@ Execution-environment command builder (`design-docs/ExecutionEnvironments.md`)
 - **apple.go** - Apple's container: `NeedsRosetta` (from `container image
   inspect`), `NotWithAppleContainer` (the error of a verb that does not
   support it yet), `appleFileMounts` (a file mounted beside its own
-  directory's mount).
+  directory's mount), `waitIPv6Shell` (`mac_container_wait_for_ipv6`'s
+  wait for the container's IPv6 address).
 - **args.go** - `rewriteArgs`: finds the host paths in known
   ansible-playbook flags so they get mounted (at their own path; the
   arguments themselves are unchanged).

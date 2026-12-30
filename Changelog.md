@@ -5,6 +5,7 @@
 ### Added
 
 - Execution environments now work on macOS with Apple's container for `run`, `rerun`, `role`, `debug`, `lint` and `ee inspect`.
+- On macOS, execution environments can now wait for IPv6, for hosts reachable only over IPv6.
 
 ### Fixed
 

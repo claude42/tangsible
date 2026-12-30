@@ -95,6 +95,10 @@ type Config struct {
 	// under Rosetta (Apple's container only; set by the runner from the
 	// image, never from config).
 	Rosetta bool
+	// WaitForIPv6 (mac_container_wait_for_ipv6) waits in the container
+	// until its IPv6 address and route are there: waitIPv6Shell. Apple's
+	// container only; the other engines ignore it with a warning.
+	WaitForIPv6 bool
 }
 
 // Home is the container user's home directory: tangsible's own tmpfs for
@@ -214,6 +218,9 @@ func Build(in Inputs) (*Plan, error) {
 		return nil, fmt.Errorf("unknown selinux setting %q (want disable, z, Z or none)", in.SELinux)
 	}
 	var appleWarnings []string
+	if engine != EngineContainer && in.WaitForIPv6 {
+		appleWarnings = append(appleWarnings, `mac_container_wait_for_ipv6 is ignored with engine = "`+engine+`": only Apple's container needs it`)
+	}
 	if engine == EngineContainer {
 		// A VM of its own per container: no SELinux labels, no host network,
 		// and a FIFO or socket in a mount does not reach the other side (so
@@ -483,6 +490,9 @@ func Build(in Inputs) (*Plan, error) {
 	}
 	argv = append(argv, in.ContainerOptions...)
 	argv = append(argv, in.Image)
+	if engine == EngineContainer && in.WaitForIPv6 {
+		argv = append(argv, "sh", "-c", waitIPv6Shell, "sh")
+	}
 	switch {
 	case hostUser != "" && rootful:
 		argv = append(argv, "sh", "-c", passwdShellUser, hostUser, ContainerHome)

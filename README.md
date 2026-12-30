@@ -401,7 +401,7 @@ Encrypts the vaulted values (at any depth) and whole-file vaults again with a ne
 
 Execution environments let you run Ansible with a defined Ansible Core version and set of collections, rather than relying on whatever happens to be installed on the host. This is useful when checking that a playbook or role works with the environment used by CI or AWX.
 
-Tangsible uses Podman or Docker (`engine = "docker"`) on Linux to run EEs, and Apple's `container` on macOS (`brew install container`, then `container system start`; Apple silicon and macOS 26 or newer). An image without an arm64 variant, such as the community EE images, needs Rosetta. On macOS `run`, `rerun`, `role`, `debug`, `lint` and `ee inspect` use an EE so far. Tangsible does not require `ansible-runner`.
+Tangsible uses Podman or Docker (`engine = "docker"`) on Linux to run EEs, and Apple's `container` on macOS (`brew install container`, then `container system start`; Apple silicon and macOS 26 or newer). An image without an arm64 variant, such as the community EE images, needs Rosetta. On macOS `run`, `rerun`, `role`, `debug`, `lint` and `ee inspect` use an EE so far. For hosts reachable only over IPv6, set `mac_container_wait_for_ipv6 = true`: a container there gets its IPv6 address only a few seconds after it starts. Tangsible does not require `ansible-runner`.
 
 ### Run in an existing EE
 
