@@ -161,7 +161,9 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   quitting - forward SIGINT to the child via `interruptChildAndWait` (which
   kills an EE container if it ignores that), `app.Stop()` (repeated until
   `Run` returns, since a `Stop` before `Run` is a no-op), then the normal
-  tail runs (saved stderr, `cleanup`) and exit is `128+signal`. Not covered:
+  tail runs (saved stderr, `cleanup`) and exit is `128+signal`. The handler
+  stays registered to the end: an interactive shell passes the terminal's
+  SIGHUP on a second time, which must not kill that tail. Not covered:
   the pre-flight gate before the TUI exists, and `revisit`'s own sessions
   (it can't import `session`).
 - **Exit codes**: 99 = user interrupt (unambiguous, only tangsible sends

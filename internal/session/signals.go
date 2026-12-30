@@ -77,7 +77,8 @@ func watchTermination(app *tview.Application, procH *runner.ProcHandle, processD
 	return w
 }
 
-// Stop ends the delivery of signals to the watcher.
+// Stop ends the delivery of signals to the watcher (tests; Main keeps it to
+// the end).
 func (w *terminationWatch) Stop() { signal.Stop(w.sigc) }
 
 // Signal is the number of the signal received, or 0 if there was none.

@@ -718,7 +718,10 @@ func Main(build BuildInfo) {
 	runErr := uikit.RunWithTitleStack(app)
 	hangAfterRun()
 	close(runDone)
-	termination.Stop()
+	// The watcher stays registered: a second SIGHUP (an interactive shell
+	// passes the terminal's on to its jobs) or SIGTERM arriving now would
+	// otherwise kill the process in the middle of the cleanup below; the
+	// rest of Main is short, and such a signal is dropped.
 	quitting.Store(true) // defensive: also stop the streamer if Run() ever
 	// returns for a reason other than our own Stop()
 

@@ -799,6 +799,13 @@ func (s *liveSession) debugApplyPauseResult(pause debugrun.Pause, eof bool, err 
 	s.debugRefreshChrome()
 	if s.debug.cursor == nil || s.debug.cursor.CurrentTask == nil {
 		s.debug.redoAwait = nil
+		// A pause before the very first task can arrive before any task
+		// event when the two streams travel apart (Apple's container: the
+		// events through a file, the launcher through a socket):
+		// debugDrainEvents places it once the task's start arrives.
+		if s.debug.cursor != nil && pause.Before() {
+			s.debug.pendingBefore = &pause
+		}
 		s.rebuild()
 		return
 	}
