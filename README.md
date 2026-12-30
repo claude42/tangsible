@@ -401,7 +401,7 @@ Encrypts the vaulted values (at any depth) and whole-file vaults again with a ne
 
 Execution environments let you run Ansible with a defined Ansible Core version and set of collections, rather than relying on whatever happens to be installed on the host. This is useful when checking that a playbook or role works with the environment used by CI or AWX.
 
-Tangsible uses Podman or Docker (`engine = "docker"`) on Linux to run EEs, and Apple's `container` on macOS (`brew install container`, then `container system start`; Apple silicon and macOS 26 or newer). An image without an arm64 variant, such as the community EE images, needs Rosetta. On macOS only `run`, `rerun` and `role` use an EE so far. Tangsible does not require `ansible-runner`.
+Tangsible uses Podman or Docker (`engine = "docker"`) on Linux to run EEs, and Apple's `container` on macOS (`brew install container`, then `container system start`; Apple silicon and macOS 26 or newer). An image without an arm64 variant, such as the community EE images, needs Rosetta. On macOS `run`, `rerun`, `role`, `debug`, `lint` and `ee inspect` use an EE so far. Tangsible does not require `ansible-runner`.
 
 ### Run in an existing EE
 
@@ -502,7 +502,7 @@ network = "host"
 
 Tangsible focuses on interactive workflows rather than complete `ansible-playbook` feature parity.
 
-- **Execution environments:** Supported on Linux with Podman or Docker for `run`, `rerun`, `role`, `debug` and the `ee` commands, and on macOS with Apple's `container` for `run`, `rerun`, `role`, `debug` and `lint`. `ansible-runner` is not required or supported.
+- **Execution environments:** Supported on Linux with Podman or Docker for `run`, `rerun`, `role`, `debug` and the `ee` commands, and on macOS with Apple's `container` for `run`, `rerun`, `role`, `debug`, `lint` and `ee inspect`. `ansible-runner` is not required or supported.
 - **Interactive input:** Interactive input after the TUI starts is not supported in `run`, `rerun` or `role`. For example, a bare `pause` task will not wait for input, and `--step` will not work. Use `tangsible debug` for the interactive debugging workflow.\
   Timed pauses work normally. `--ask-become-pass`, `--ask-vault-pass` and `--ask-pass` are supported: Tangsible prompts before opening the TUI and supplies Ansible with temporary password files, which are removed on exit.
 - **Scale:** Tangsible is developed and tested primarily with relatively small development inventories. It is not intended as a fleet-management interface.

@@ -31,6 +31,7 @@ package e2e
 
 import (
 	"code.aw.net/claude/tangsible/internal/eetest"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -68,15 +69,33 @@ func eeProject(t *testing.T, src, playbookName string) string {
 func tangsibleContainers(t *testing.T) []string {
 	t.Helper()
 	if eetest.Engine() == "container" {
-		// Apple's container: the name is the id; no name filter.
-		out, err := exec.Command("container", "ls", "-a", "-q").Output()
+		// Apple's container: the name is the id; no name filter. The tool
+		// runs (probes, the Resolved and File tabs) have no name of their
+		// own: a stopped container that ran tangsible's start wrapper (its
+		// ssh_config line) is one left behind too.
+		out, err := exec.Command("container", "ls", "-a", "--format", "json").Output()
 		if err != nil {
 			t.Fatalf("container ls: %v", err)
 		}
+		var all []struct {
+			ID     string `json:"id"`
+			Status struct {
+				State string `json:"state"`
+			} `json:"status"`
+			Configuration struct {
+				InitProcess struct {
+					Arguments []string `json:"arguments"`
+				} `json:"initProcess"`
+			} `json:"configuration"`
+		}
+		if err := json.Unmarshal(out, &all); err != nil {
+			t.Fatalf("container ls: %v", err)
+		}
 		var ours []string
-		for _, id := range strings.Fields(string(out)) {
-			if strings.HasPrefix(id, "tangsible-") {
-				ours = append(ours, id)
+		for _, c := range all {
+			left := c.Status.State == "stopped" && strings.Contains(strings.Join(c.Configuration.InitProcess.Arguments, " "), `\tUser %s`)
+			if strings.HasPrefix(c.ID, "tangsible-") || left {
+				ours = append(ours, c.ID)
 			}
 		}
 		return ours

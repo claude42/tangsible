@@ -4,7 +4,7 @@
 
 **Implemented** for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` verbs
 (and reruns started from `revisit`) with podman, or docker (see the
-sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug` and `lint` with
+sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug`, `lint` and `ee inspect` with
 Apple's container ("Apple container", last section). Not supported: the
 standalone verbs (`host`, `template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
@@ -1228,6 +1228,7 @@ Each container is a lightweight VM of its own. Measured:
 | regular file appended in the container, read on the host | about 0.45 s late (guest write cache); **immediate with `fsync`** |
 | regular file appended on the host, read in the container | 0.6 to 1.1 s late, also with `fsync` (guest attribute cache) |
 | SIGINT to the `container run -i` client | reaches the process; its exit status comes back |
+| `--rm` | done by the client: after SIGINT or SIGTERM to it the container goes; after SIGHUP or SIGKILL the container **runs on** and stays, stopped, once it ends |
 | start of a container | about 0.5 s |
 | `--ssh` (agent) | only root can use the forwarded socket (`/var/host-services/ssh-auth.sock`; `--uid 501`: "Permission denied") |
 | `--network host` | "network host not found" |
@@ -1293,7 +1294,28 @@ the container's start - cheap enough to stay on by default.
 files `ansible.cfg` names), no channel back. `TestE2E_Lint_InAnImage` passes
 with `community-ansible-dev-tools`, the Fix tab included.
 
-**Not yet:** the `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
+**The client's own process group** (`runner.ownProcessGroup`, every
+`container run` tangsible starts): a closing terminal sends SIGHUP to its
+whole foreground group, and the client, killed by it, left its container
+behind (about one per e2e test that ends with its session killed while a
+Resolved-tab run was going: 55 after a day of tests). Out of that group it
+only gets tangsible's own SIGINT; one tangsible no longer waits for ends with
+its container. `lint` sends SIGTERM before its kill for the same reason. The
+e2e tests count a stopped container that ran tangsible's start wrapper as
+left behind (`tangsibleContainers`).
+
+**ee inspect:** stage 1 reads `container image inspect`
+(`eeinspect.ParseAppleImageInspect`): per platform variant, the OCI image
+config. It takes the variant a run would use (the Mac's architecture, else
+amd64), whose manifest digest is the registry's - the image's own id is an
+index the engine writes locally (pulling that digest: 404). Its
+`rootfs.diff_ids` are podman's `RootFS.Layers`, so `IsBaseOf` works
+unchanged (checked with an image `container build` made on
+`community-ansible-dev-tools`). Local tags: `container image ls --format
+json`. The probe and the Playbook tab are `NewToolCommand` runs and needed
+nothing.
+
+**Not yet:** the other `ee` verbs refuse the engine (`ee.NotWithAppleContainer`);
 `ee build`/`verify` could use `ansible-builder create` plus `container build`.
 
 Checked live: `testdata/outcomes.yml` and `multihost.yml` in the TUI with

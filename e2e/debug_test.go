@@ -1089,7 +1089,12 @@ func TestE2E_Debug_EE_VariablesAreMaskedWhereTheyShow(t *testing.T) {
 	if !eeImageHasOrigins(t, image) {
 		t.Skip("the image's ansible-core is older than 2.19 (TestE2E_Debug_EE_NoVariablesBeforeOrigins)")
 	}
-	debugVariablesAreMasked(t, " --ee "+shellQuote(image))
+	s := debugVariablesAreMasked(t, " --ee "+shellQuote(image))
+	// The terminal closing while paused with the tabs open (helper runs of
+	// the Resolved tab may be in flight) leaves no container behind - with
+	// Apple's container one used to stay, stopped (runner.ownProcessGroup).
+	exec.Command("tmux", "kill-session", "-t", "="+s.name).Run()
+	waitNoContainers(t, 30*time.Second)
 }
 
 // eeImageHasOrigins reports whether the image's ansible-core is 2.19 or newer.
@@ -1106,7 +1111,7 @@ func eeImageHasOrigins(t *testing.T, image string) bool {
 	return ansiblever.AtLeast(string(out), ansiblever.MinOrigins)
 }
 
-func debugVariablesAreMasked(t *testing.T, extraArgs string) {
+func debugVariablesAreMasked(t *testing.T, extraArgs string) *tmuxSession {
 	t.Helper()
 	pw := filepath.Join(t.TempDir(), "password.txt")
 	if err := os.WriteFile(pw, []byte("pw123\n"), 0o600); err != nil {
@@ -1148,6 +1153,7 @@ func debugVariablesAreMasked(t *testing.T, extraArgs string) {
 	if strings.Contains(got, "sekrit-token-value") {
 		t.Errorf("a vaulted value is shown in clear:\n%s", got)
 	}
+	return s
 }
 
 // TestE2E_Debug_NoVariablesBeforeOrigins: before ansible-core 2.19 debug cannot

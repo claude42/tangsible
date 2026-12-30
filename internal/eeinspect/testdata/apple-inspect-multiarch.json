@@ -1,0 +1,128 @@
+[
+ {
+  "configuration": {
+   "creationDate": "2026-11-25T11:47:09Z",
+   "descriptor": {
+    "digest": "sha256:27fa715288df50a6b77e498848f2dbc156c55110f7fdcc50335963d61a79c84f",
+    "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json",
+    "size": 743
+   },
+   "name": "ghcr.io/ansible/community-ansible-dev-tools:latest"
+  },
+  "id": "27fa715288df50a6b77e498848f2dbc156c55110f7fdcc50335963d61a79c84f",
+  "variants": [
+   {
+    "config": {
+     "architecture": "amd64",
+     "author": "Fedora Project Contributors <devel@lists.fedoraproject.org>",
+     "config": {
+      "Cmd": [
+       "zsh"
+      ],
+      "Entrypoint": [
+       "/opt/builder/bin/entrypoint",
+       "dumb-init"
+      ],
+      "Env": [
+       "PATH=/usr/local/bin:/usr/bin",
+       "container=oci"
+      ],
+      "Labels": {
+       "ansible-execution-environment": "true",
+       "io.buildah.version": "1.43.5",
+       "org.opencontainers.image.authors": "Ansible DevTools",
+       "org.opencontainers.image.description": "An execution environment targeted for Ansible content creators.",
+       "org.opencontainers.image.licenses": "GPL-3.0",
+       "org.opencontainers.image.source": "https://github.com/ansible/ansible-dev-tools",
+       "org.opencontainers.image.title": "fedora-minimal",
+       "org.opencontainers.image.url": "https://fedoraproject.org/",
+       "org.opencontainers.image.vendor": "Red Hat",
+       "org.opencontainers.image.version": "44"
+      },
+      "User": "root",
+      "WorkingDir": "/workdir"
+     },
+     "created": "2026-11-25T11:53:05.845433926Z",
+     "history": [
+      {
+       "author": "Fedora Project Contributors <devel@lists.fedoraproject.org>",
+       "created": "2026-11-25T05:48:09.200438904Z",
+       "created_by": "KIWI 11.1.1"
+      }
+     ],
+     "os": "linux",
+     "rootfs": {
+      "diff_ids": [
+       "sha256:61ab957dd430439fde9362280f3c9423de902b74fbc8a3c476b21555f5d03d68",
+       "sha256:74cf019afb89f522c260ce408e87a02771e0f30b72a0438b7b4dbf3acf238e09",
+       "sha256:e7f3f24bf6c1e79820bacc5593ebf34ce39c7f04c4d1f7e3c6fa56676b72ab6b"
+      ],
+      "type": "layers"
+     }
+    },
+    "digest": "sha256:076219b9497efc5f25a38ca1be42ef9e28c210ed7e1d4ff684eff4c9656e12f5",
+    "platform": {
+     "architecture": "amd64",
+     "os": "linux"
+    },
+    "size": 554944047
+   },
+   {
+    "config": {
+     "architecture": "arm64",
+     "author": "Fedora Project Contributors <devel@lists.fedoraproject.org>",
+     "config": {
+      "Cmd": [
+       "zsh"
+      ],
+      "Entrypoint": [
+       "/opt/builder/bin/entrypoint",
+       "dumb-init"
+      ],
+      "Env": [
+       "PATH=/usr/local/bin:/usr/bin",
+       "container=oci"
+      ],
+      "Labels": {
+       "ansible-execution-environment": "true",
+       "io.buildah.version": "1.43.5",
+       "org.opencontainers.image.authors": "Ansible DevTools",
+       "org.opencontainers.image.description": "An execution environment targeted for Ansible content creators.",
+       "org.opencontainers.image.licenses": "GPL-3.0",
+       "org.opencontainers.image.source": "https://github.com/ansible/ansible-dev-tools",
+       "org.opencontainers.image.title": "fedora-minimal",
+       "org.opencontainers.image.url": "https://fedoraproject.org/",
+       "org.opencontainers.image.vendor": "Red Hat",
+       "org.opencontainers.image.version": "44"
+      },
+      "User": "root",
+      "WorkingDir": "/workdir"
+     },
+     "created": "2026-11-25T11:47:09.955050582Z",
+     "history": [
+      {
+       "author": "Fedora Project Contributors <devel@lists.fedoraproject.org>",
+       "created": "2026-11-25T05:48:23.675026348Z",
+       "created_by": "KIWI 11.1.1"
+      }
+     ],
+     "os": "linux",
+     "rootfs": {
+      "diff_ids": [
+       "sha256:3882d526caff72af2dacfe0470147d719ee6db1239fc9457860acf39791e133d",
+       "sha256:ae32646202c492f87fbd37618c819a154d51f8d688ac96f468d8b9679238c858",
+       "sha256:62cd7bf3eee2b25d61c6e9929d474a72376ebcf192841c0e635d77ad85e94479"
+      ],
+      "type": "layers"
+     }
+    },
+    "digest": "sha256:4ffc00158a88d414523c8930b83d790b524d307b71c0addb43633441244c5be7",
+    "platform": {
+     "architecture": "arm64",
+     "os": "linux"
+    },
+    "size": 522752504
+   }
+  ]
+ }
+]

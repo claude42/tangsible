@@ -214,6 +214,7 @@ func NewEEHookRun(playbook string, args []string, launcher []byte, env []string)
 	}
 	run.Cmd = exec.Command(plan.Engine, plan.Argv...)
 	run.Cmd.Env = append(os.Environ(), plan.Env...)
+	ownProcessGroup(run.Cmd, plan.Engine)
 	name := run.Name
 	activeContainer.Store(&name)
 	return run, nil

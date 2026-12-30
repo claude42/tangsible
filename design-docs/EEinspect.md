@@ -177,8 +177,9 @@ Contrary to the first round, a TUI: there is a lot to show and the data falls
 into tabs. Like `host`/`hosts`/`inventory` it is a standalone verb that never
 builds the live tree; it uses the shared toolkit (`TabbedPane`, help tables and
 bottom bar, in-tab search, `[colors]`; a new colour such as "package not in the
-base" gets a row in `config.ColorDefaults`). Stage 1 (`podman image inspect`)
-fills the General tab at once; the container probe fills the others, one wait.
+base" gets a row in `config.ColorDefaults`). Stage 1 (`podman image inspect`;
+Apple's container: `ParseAppleImageInspect`, `ExecutionEnvironments.md`,
+"Apple container") fills the General tab at once; the container probe fills the others, one wait.
 
 | Tab | Content | Source |
 |---|---|---|

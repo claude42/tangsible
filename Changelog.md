@@ -4,7 +4,7 @@
 
 ### Added
 
-- Execution environments now work on macOS with Apple's container for `run`, `rerun`, `role`, `debug` and `lint`.
+- Execution environments now work on macOS with Apple's container for `run`, `rerun`, `role`, `debug`, `lint` and `ee inspect`.
 
 ### Fixed
 

@@ -530,9 +530,11 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   Linux, for `run`/`rerun`/`role`/`debug`/`lint` and the `ee` verbs (and a
   rerun from `revisit`), `test -j` is podman's; on macOS Apple's container
   (`engine = "container"`, the default there) for `run`/`rerun`/`role`/`debug`/
-  `lint` only - its VM per container passes no FIFO, so events go through a synced
+  `lint`/`ee inspect` only - its VM per container passes no FIFO, so events go through a synced
   file and the hook launcher (`debug`, a capturing run) listens on a
-  published socket (`ExecutionEnvironments.md`, "Apple container"; the other
+  published socket; its client runs in a process group of its own, since it
+  removes a `--rm` container itself and a terminal's SIGHUP would kill it
+  first (`runner.ownProcessGroup`; `ExecutionEnvironments.md`, "Apple container"; the other
   verbs refuse it: `ee.NotWithAppleContainer`). No
   ansible-runner. Only a subset of `ansible-playbook`'s CLI is surfaced.
 

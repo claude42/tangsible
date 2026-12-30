@@ -432,6 +432,7 @@ func newEERun(s *config.EESettings, playbook string, args []string) (*eeRun, err
 	}
 	run.cmd = exec.Command(plan.Engine, plan.Argv...)
 	run.cmd.Env = append(os.Environ(), plan.Env...)
+	ownProcessGroup(run.cmd, plan.Engine)
 	name := run.name
 	activeContainer.Store(&name)
 	return run, nil
@@ -638,6 +639,7 @@ func NewToolCommand(binary string, args []string, o ToolOptions) (*exec.Cmd, err
 	}
 	cmd := exec.Command(plan.Engine, plan.Argv...)
 	cmd.Env = append(os.Environ(), plan.Env...)
+	ownProcessGroup(cmd, plan.Engine)
 	return cmd, nil
 }
 

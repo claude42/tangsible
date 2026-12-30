@@ -20,9 +20,11 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/execerr"
 )
 
@@ -139,16 +141,27 @@ func hasTagOrDigest(image string) bool {
 // images of the same repository that are here) has some, names them: the
 // likeliest cause is a pulled tag that is not latest, not a missing image.
 func missingImageMessage(engine, image string, localTags []string) string {
-	if hasTagOrDigest(image) || len(localTags) == 0 {
-		return fmt.Sprintf("image %s is not present locally (pull it first: %s pull %s)", image, engine, image)
+	pull := engine + " pull"
+	if engine == ee.EngineContainer {
+		pull = engine + " image pull"
 	}
-	return fmt.Sprintf("image %s is not present locally: without a tag that means %s:latest, but here is %s - name the tag, or pull it (%s pull %s)",
-		image, image, strings.Join(localTags, ", "), engine, image)
+	if hasTagOrDigest(image) || len(localTags) == 0 {
+		return fmt.Sprintf("image %s is not present locally (pull it first: %s %s)", image, pull, image)
+	}
+	return fmt.Sprintf("image %s is not present locally: without a tag that means %s:latest, but here is %s - name the tag, or pull it (%s %s)",
+		image, image, strings.Join(localTags, ", "), pull, image)
 }
 
 // localTags lists the images of image's repository that the engine has, as
 // "repository:tag". Best effort: any failure is no tags.
 func localTags(engine, image string) []string {
+	if engine == ee.EngineContainer {
+		out, err := exec.Command(engine, "image", "ls", "--format", "json").Output()
+		if err != nil {
+			return nil
+		}
+		return appleLocalTags(out, image)
+	}
 	out, err := exec.Command(engine, "images", "--filter", "reference="+image, "--format", "{{.Repository}}:{{.Tag}}").Output()
 	if err != nil {
 		return nil
@@ -179,9 +192,15 @@ func InspectImage(engine, image string) (*ImageInfo, error) {
 			if engine == "docker" && !strings.Contains(stderr.String(), "No such image") {
 				return nil, fmt.Errorf("docker image inspect %s: %s", image, strings.TrimSpace(stderr.String()))
 			}
+			if engine == ee.EngineContainer && !strings.Contains(stderr.String(), "image not found") {
+				return nil, fmt.Errorf("container image inspect %s: %s", image, strings.TrimSpace(stderr.String()))
+			}
 			return nil, errors.New(missingImageMessage(engine, image, localTags(engine, image)))
 		}
 		return nil, fmt.Errorf("%s image inspect %s: %v: %s", engine, image, err, strings.TrimSpace(stderr.String()))
+	}
+	if engine == ee.EngineContainer {
+		return ParseAppleImageInspect(stdout.Bytes(), runtime.GOARCH) // Go and OCI name architectures alike
 	}
 	return ParseImageInspect(stdout.Bytes())
 }

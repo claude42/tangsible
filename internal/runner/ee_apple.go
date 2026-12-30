@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/ee"
@@ -334,4 +335,22 @@ func (w hookWriter) Close() error {
 		return w.h.conn.Close()
 	}
 	return w.h.conn.CloseWrite()
+}
+
+// ownProcessGroup puts Apple's container client in a process group of its
+// own. It removes its --rm container itself (measured on 1.8.0): after a
+// SIGINT or SIGTERM it does, but a SIGHUP or SIGKILL ends the client alone,
+// the container runs on and stays behind once it ends. A closing terminal
+// sends SIGHUP to its whole foreground group; out of it, the client only gets
+// the SIGINT tangsible sends it (interruptChildAndWait, the plain run's
+// handler, Ctrl-C), and a client tangsible no longer waits for still ends
+// with its container. Podman and docker remove --rm containers themselves.
+func ownProcessGroup(cmd *exec.Cmd, engine string) {
+	if engine != ee.EngineContainer {
+		return
+	}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setpgid = true
 }

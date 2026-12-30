@@ -24,7 +24,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
 )
 
 // The [general] capture_variables key (on by default) (design-docs/

@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/ansibleconfig"
@@ -116,7 +117,8 @@ func UseImage(ctx context.Context, cfg config.SettingsConfig, image string, w *o
 }
 
 // runWithContext runs cmd and, when ctx ends, asks it to stop (SIGINT, which
-// the engine client forwards to the container) before killing it.
+// the engine client forwards to the container, then SIGTERM) before killing
+// it.
 func runWithContext(ctx context.Context, cmd *exec.Cmd) error {
 	if err := cmd.Start(); err != nil {
 		return err
@@ -127,13 +129,19 @@ func runWithContext(ctx context.Context, cmd *exec.Cmd) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		_ = cmd.Process.Signal(os.Interrupt)
-		select {
-		case <-done:
-		case <-time.After(3 * time.Second):
-			_ = cmd.Process.Kill()
-			<-done
+		// SIGTERM before the kill: Apple's container client removes its
+		// container after SIGINT or SIGTERM, never after SIGKILL
+		// (runner.ownProcessGroup); podman and docker pass it on.
+		for _, sig := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
+			_ = cmd.Process.Signal(sig)
+			select {
+			case <-done:
+				return ctx.Err()
+			case <-time.After(2 * time.Second):
+			}
 		}
+		_ = cmd.Process.Kill()
+		<-done
 		return ctx.Err()
 	}
 }

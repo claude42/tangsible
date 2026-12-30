@@ -420,6 +420,8 @@ existing image. Parsers, comparison and the tabs' text are pure.
 - **probe.py** / **probe.go** - the script run in the image (one JSON
   document; embedded) and `ParseProbe`/`Probe`.
 - **image.go** - `ParseImageInspect`, `InspectImage` (`podman image inspect`).
+  **image_apple.go** - `ParseAppleImageInspect`: Apple's `container image
+  inspect` (the variant a run uses; its digest, the registry's).
 - **base.go** - `IsBaseOf` (layer prefix), `BaseCandidates`, `FindBase`,
   `DefinitionBase`. **pull.go** - `pullImage` (`pull_policy`),
   `PullCandidates`, `pullBase`. **diff.go** - `Compare`, `ByInstallTime`.
@@ -654,7 +656,8 @@ run/rerun/role session and by revisit's own rerun.
 - **ee_apple.go** - Apple's container: `HostDefaultEngine`, its engine and
   image checks, the Rosetta decision per image, and the event file with
   `fileTail`, which follows it (no FIFO crosses its VM), and `hookConn`,
-  `debug`'s connection to the launcher's published socket.
+  `debug`'s connection to the launcher's published socket; `ownProcessGroup`
+  (its client's own process group).
 - **molecule.go** - `SpawnMolecule`/`StartMoleculeGeneration`: `molecule test`
   as a generation (wrapper on `PATH`, event FIFO), with `StartFirstGeneration`'s
   first-event wait.

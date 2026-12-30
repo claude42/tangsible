@@ -27,7 +27,6 @@ import (
 	"golang.org/x/term"
 
 	"code.aw.net/claude/tangsible/internal/config"
-	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/eeinit"
 	"code.aw.net/claude/tangsible/internal/eeverify"
 	"code.aw.net/claude/tangsible/internal/execerr"
@@ -45,10 +44,6 @@ func Run(args []string) int {
 		return 2
 	}
 	settings := config.EEFromSettings(config.MergedSettingsConfig())
-	if err := ee.NotWithAppleContainer(settings.Engine, "tangsible ee inspect"); err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
-		return 1
-	}
 	image := opts.Image
 	if image == "" {
 		image = settings.Image
