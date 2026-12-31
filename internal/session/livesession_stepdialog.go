@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/molecule"
@@ -285,6 +286,11 @@ func (d *stepDialogState) autocompleteOpen() bool {
 func (s *liveSession) openStepDialog() {
 	r := &s.role
 	d := &s.stepDlg
+	if err := molecule.Unsupported(runtime.GOOS); err != nil {
+		r.notice = err.Error()
+		s.roleRefresh()
+		return
+	}
 	home, ok := roleTestsOf(r.dir)
 	if !ok {
 		r.notice = noTestsNotice(r.dir)

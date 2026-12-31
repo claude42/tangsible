@@ -1525,3 +1525,18 @@ func TestSSHDirWritableMount(t *testing.T) {
 		t.Errorf("writable mount must not also be read-only: %q", p.Argv)
 	}
 }
+
+func TestEngineSupportedRefusesPodmanAndDockerOnMacOS(t *testing.T) {
+	for _, engine := range []string{EnginePodman, EngineDocker} {
+		err := EngineSupported(engine, "darwin")
+		if err == nil || !strings.Contains(err.Error(), "not supported on macOS") || !strings.Contains(err.Error(), "engine = \"container\"") {
+			t.Errorf("%s on darwin: %v", engine, err)
+		}
+		if err := EngineSupported(engine, "linux"); err != nil {
+			t.Errorf("%s on linux: %v", engine, err)
+		}
+	}
+	if err := EngineSupported(EngineContainer, "darwin"); err != nil {
+		t.Errorf("container on darwin: %v", err)
+	}
+}

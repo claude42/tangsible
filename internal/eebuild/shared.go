@@ -44,6 +44,9 @@ func CheckEngine(engine string) error {
 	if engine == "" {
 		engine = "podman"
 	}
+	if err := ee.EngineSupported(engine, ee.HostOS); err != nil {
+		return err
+	}
 	if err := checkTool(engine); err != nil {
 		return err
 	}

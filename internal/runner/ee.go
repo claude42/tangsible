@@ -175,6 +175,9 @@ func DockerRootful() bool { return dockerRootfulV.Load() }
 // (real root would own what the run writes into the project). podman needs
 // no check.
 func CheckEngine(engine string, runAsRoot bool) error {
+	if err := ee.EngineSupported(engine, ee.HostOS); err != nil {
+		return err
+	}
 	if engine == ee.EngineContainer {
 		return checkAppleContainer()
 	}

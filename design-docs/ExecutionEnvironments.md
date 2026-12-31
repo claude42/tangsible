@@ -1497,6 +1497,15 @@ or docker only, so `eebuild.executeApple` runs `ansible-builder create`
   fresh build ("Interrupted.", 130, builder stopped). `TestEEVerify` and
   `TestEEBuild` pass with `TANGSIBLE_EE_ENGINE=container`.
 
+**Podman and docker on macOS: refused.** `ee.EngineSupported` (called by
+`runner.CheckEngine` and `eebuild.CheckEngine`, so by every verb that starts a
+container) refuses them when `ee.HostOS` is `darwin`: both run their
+containers in a Linux VM there, which the event FIFO cannot cross (only
+`"container"` gets the event file), so a run would sit at the waiting row
+for good; untested besides. On a Mac without Apple's container an unset
+`engine` still means podman, and so gets the same error, with the hint to
+install it. Tests that drive a stand-in podman set `ee.HostOS = "linux"`.
+
 **ee push: refused, Apple's bug.** `eepush.pushApple` is written
 (`container image push --progress plain`, every variant; the digest read
 afterwards from the local index, `appleDigest` - an assumption, unchecked

@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -37,6 +38,9 @@ import (
 // idempotence, verify, ...) are plays of the one tree, each labelled with its
 // stage; the run is recorded in the invocation history, and 'r' runs it again.
 func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
+	if err := molecule.Unsupported(runtime.GOOS); err != nil {
+		return sessionPlan{}, startFailure(1, "tangsible: %v", err)
+	}
 	a, err := molecule.ParseArgs(args)
 	if err != nil {
 		return sessionPlan{}, startFailure(2, "%s\n%v", config.UsageLine(config.VerbTest), err)

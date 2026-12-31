@@ -1,6 +1,7 @@
 package eepush
 
 import (
+	"code.aw.net/claude/tangsible/internal/ee"
 	"os"
 	"path/filepath"
 	"strings"
@@ -201,6 +202,11 @@ func pushes(t *testing.T, log string) []string {
 }
 
 func TestPush(t *testing.T) {
+	// A stand-in podman: the push logic is podman's and docker's, which macOS
+	// refuses (ee.EngineSupported).
+	hostOS := ee.HostOS
+	ee.HostOS = "linux"
+	t.Cleanup(func() { ee.HostOS = hostOS })
 	const a, b = "r.io/t/x:1", "r.io/t/x:latest"
 	t.Run("yes pushes every name in order", func(t *testing.T) {
 		log := fakePodman(t, a, b)

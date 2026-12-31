@@ -22,10 +22,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 
 	"code.aw.net/claude/tangsible/internal/editor"
+	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/roleview"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -508,6 +510,11 @@ func (s *liveSession) roleTestStep(step, scenario string) {
 	// testScenario is what the dialog remembers (rememberStepScenario): the
 	// scenario a step ran on may be the default one it filled in for it.
 	r.testStep = step
+	if err := molecule.Unsupported(runtime.GOOS); err != nil {
+		r.notice = err.Error()
+		s.roleRefresh()
+		return
+	}
 	home, ok := roleTestsOf(r.dir)
 	if !ok {
 		r.notice = noTestsNotice(r.dir)

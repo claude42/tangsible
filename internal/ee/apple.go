@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -110,16 +111,6 @@ while read -r x _ _ _ f d; do case $x in fe80*) ;; *) [ "$d" != lo ] && [ $((0x$
 while read -r x l _ _ _ _ _ _ _ d; do [ "$x$l" = 0000000000000000000000000000000000 ] && [ "$d" != lo ] && r=1; done </proc/net/ipv6_route 2>/dev/null
 [ "$a$r" = 11 ] && break; sleep 0.1; i=$((i+1)); done; exec "$@"`
 
-// NotWithAppleContainer is the error of a command that does not support Apple's
-// container yet (only run, rerun and role do), nil for any other engine.
-// what names the command, e.g. "tangsible ee build".
-func NotWithAppleContainer(engine, what string) error {
-	if engine != EngineContainer {
-		return nil
-	}
-	return fmt.Errorf("%s cannot use Apple's container yet (engine = %q)\nhint: set [execution_environment] engine = \"podman\" or \"docker\"", what, EngineContainer)
-}
-
 // appleFileMounts resolves what Apple's container cannot do: when a file and
 // the directory holding it are both mounted, the directory's mount is lost
 // (it shares the directory with the VM for the file, measured on 1.8.0). A
@@ -146,4 +137,19 @@ func appleFileMounts(mounts []Mount, isDir func(string) bool) ([]Mount, error) {
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// HostOS is the operating system EngineSupported's callers pass: runtime.GOOS,
+// set by tests that drive a stand-in podman or docker on macOS.
+var HostOS = runtime.GOOS
+
+// EngineSupported refuses podman and docker on macOS (goos "darwin"): both
+// run their containers in a Linux VM there, which the event FIFO cannot cross
+// (only Apple's container gets the event file), so a run would wait for
+// events that never come. Untested there besides; nil for any other case.
+func EngineSupported(engine, goos string) error {
+	if goos != "darwin" || (engine != EnginePodman && engine != EngineDocker) {
+		return nil
+	}
+	return fmt.Errorf("engine %q is not supported on macOS: execution environments use Apple's container there\nhint: install it (brew install container), start it (container system start) and set [execution_environment] engine = %q, or leave engine unset", engine, EngineContainer)
 }

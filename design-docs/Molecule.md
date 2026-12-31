@@ -749,6 +749,17 @@ file, so `revisit` has the same view.
 What is not built, with what is known about each, so it can be picked up later.
 "Continuing after failures" above is one more.
 
+### macOS
+
+`tangsible test` (and the role view's `t`/`T`) is refused on macOS
+(`molecule.Unsupported`, decided 2026-12-30). Molecule has no driver for
+Apple's container and no connection plugin reaches into one; its podman and
+docker drivers are untested on a Mac (`-j`'s isolation is podman's storage
+besides). The way there: Molecule's `default` driver with `create.yml`/
+`destroy.yml` that run `container run`/`container rm`, plus a connection
+plugin of our own around `container exec` and file copying, shipped like the
+callback plugin.
+
 ### Next
 
 - **Following and progress with several rows running.** The tree has one
