@@ -6,7 +6,7 @@ tangsible-hosts - browse every inventory host
 
 # SYNOPSIS
 
-*tangsible hosts* [--here] [_ansible-playbook options_ ...] [_playbook.yml_]
+*tangsible hosts* [--here] [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] [_playbook.yml_]
 
 # DESCRIPTION
 
@@ -22,6 +22,8 @@ directory instead.
 
 Standard *ansible-playbook*(1) arguments, e.g. *--inventory* or *--tags*, can
 be used.
+
+*--ee* and *--no-ee* work as for *tangsible-run*(1); every Ansible command *hosts* runs then runs in the image, and Ansible need not be installed on the host.
 
 # KEY BINDINGS
 

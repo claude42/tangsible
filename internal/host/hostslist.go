@@ -273,6 +273,7 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 	md.WatchResize(quitting.Load)
 
 	app.SetRoot(md.Pages, true).SetFocus(list)
+	sigApp.Store(app)
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "TUI error:", err)
 	}

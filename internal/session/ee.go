@@ -31,6 +31,20 @@ func setupExecutionEnvironment(v config.Verb, args []string) ([]string, *startEr
 	return rest, nil
 }
 
+// hostVerbEE is host/hosts/inventory's startup step: --ee/--no-ee are
+// resolved like for run, the result activated and its image pulled, all of it
+// before the screen opens. Every tool the verb spawns afterwards (ansible-
+// inventory, the stub plays, the Variables crawl) then runs in the image. It
+// returns args without the flags; a failure ends the process.
+func hostVerbEE(v config.Verb, args []string) []string {
+	rest, serr := setupExecutionEnvironment(v, args)
+	if serr != nil {
+		fmt.Fprintln(os.Stderr, serr.msg)
+		os.Exit(serr.code)
+	}
+	return rest
+}
+
 // extractEEFlags strips --ee/--no-ee from args; a usage error is a startError.
 func extractEEFlags(v config.Verb, args []string) (config.EEOverride, []string, *startError) {
 	o, rest, err := config.ExtractEEFlags(args)

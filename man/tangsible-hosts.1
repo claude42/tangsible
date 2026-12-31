@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-hosts" "1" "2026-12-23" "Tangsible" "Tangsible Manual"
+.TH "tangsible-hosts" "1" "2026-12-31" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-hosts - browse every inventory host
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible hosts\fR [--here] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
+\fBtangsible hosts\fR [--here] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] [\fIplaybook.\&yml\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -29,6 +29,8 @@ directory instead.\&
 .PP
 Standard \fBansible-playbook\fR(1) arguments, e.\&g.\& \fB--inventory\fR or \fB--tags\fR, can
 be used.\&
+.PP
+\fB--ee\fR and \fB--no-ee\fR work as for \fBtangsible-run\fR(1); every Ansible command \fBhosts\fR runs then runs in the image, and Ansible need not be installed on the host.\&
 .PP
 .SH KEY BINDINGS
 .PP

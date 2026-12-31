@@ -73,13 +73,20 @@ func extraStubPath(kind extraFactKind) (string, error) {
 	return p, nil
 }
 
-// CleanupExtraStubs removes the temp plays extraStubPath made.
+// CleanupExtraStubs removes the temp plays extraStubPath made, and the
+// directory all the host stubs live in.
 func CleanupExtraStubs() {
 	extraStubMu.Lock()
-	defer extraStubMu.Unlock()
 	for name, p := range extraStubPaths {
 		os.Remove(p)
 		delete(extraStubPaths, name)
+	}
+	extraStubMu.Unlock()
+	stubDirMu.Lock()
+	defer stubDirMu.Unlock()
+	if stubDirP != "" {
+		os.RemoveAll(stubDirP)
+		stubDirP = ""
 	}
 }
 
@@ -89,6 +96,7 @@ func CleanupExtraStubs() {
 // only ever skips the live run. A failed or unreachable host is text, not an
 // error; err means nothing could be determined at all.
 func FetchHostExtraFacts(kind extraFactKind, hostname string, rest []string, skipLive bool) (string, error) {
+	prefetchInventoryVars(hostname, rest)
 	if out, err := RunAnsibleInventoryHost(hostname, rest); err == nil {
 		var cached map[string]interface{}
 		// --host merges the host's inventory variables in, and a variable

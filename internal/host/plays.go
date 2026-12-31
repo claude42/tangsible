@@ -17,9 +17,8 @@ package host
 import (
 	"bytes"
 	"fmt"
-	"os"
-	"os/exec"
 	"strings"
+	"time"
 
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -44,9 +43,12 @@ func FetchHostPlayEntries(playbook string, rest []string, hostname string) (entr
 	if playbook == "" {
 		return nil, "no playbook specified, and none could be resolved - can't determine which plays would run", nil
 	}
-	args := append([]string{playbook}, rest...)
+	args := append([]string{}, rest...)
 	args = append(args, "--limit", hostname, "--list-tasks", "--list-hosts")
-	cmd := exec.Command("ansible-playbook", args...)
+	cmd, err := runner.NewToolCommand("ansible-playbook", args, runner.ToolOptions{NoHosts: true, Playbook: playbook})
+	if err != nil {
+		return nil, "", err
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -136,9 +138,23 @@ func RunAnsibleInventoryHost(hostname string, rest []string) ([]byte, error) {
 // runAnsibleInventoryHost is RunAnsibleInventoryHost with extra environment
 // entries for the child.
 func runAnsibleInventoryHost(hostname string, rest []string, env []string) ([]byte, error) {
-	cmd := exec.Command("ansible-inventory", append([]string{"--host", hostname}, rest...)...)
+	// The dump with an in-memory cache holds only inventory variables, which
+	// do not change under a gather: its answer is kept for a few seconds.
+	keep := time.Duration(0)
 	if env != nil {
-		cmd.Env = append(os.Environ(), env...)
+		keep = 10 * time.Second
+	}
+	return flightDo(flightKey([]string{hostname}, rest, env), keep, func() ([]byte, error) {
+		return runAnsibleInventoryHostOnce(hostname, rest, env)
+	})
+}
+
+func runAnsibleInventoryHostOnce(hostname string, rest []string, env []string) ([]byte, error) {
+	// The check of the fact cache (no env) reads the cache; the dump with an
+	// in-memory one must not be pointed at the real one again.
+	cmd, err := runner.NewToolCommand("ansible-inventory", append([]string{"--host", hostname}, rest...), runner.ToolOptions{NoHosts: true, Env: env, FactCache: env == nil})
+	if err != nil {
+		return nil, err
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

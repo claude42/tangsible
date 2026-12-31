@@ -19,7 +19,6 @@ import (
 	"os"
 	"strings"
 
-	"code.aw.net/claude/tangsible/internal/ansiblever"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/switchcmd"
@@ -82,12 +81,6 @@ func HostDetailTabNames() []string {
 	}
 	return names
 }
-
-// variablesTabEnabled reports whether the Variables tab is offered: it reads
-// the file and line every value came from out of ansible's data tags, which
-// exist from ansible-core 2.19 (design-docs/Variables.md). A variable only so
-// that a test can show the views either way.
-var variablesTabEnabled = ansiblever.HostOrigins
 
 // hostVarsTabEnabled shows the host_vars tab (the host's own inventory
 // variables and verbatim host_vars files). Hidden since the Variables tab
@@ -246,6 +239,7 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 	// returned pane already copes with nil.
 	var varsPane *variables.Pane
 	var varsView tview.Primitive
+	originsPending := settleOrigins(app)
 	if variablesTabEnabled() {
 		varsPane = variables.New(app, hostname, playbook, rest, varsCache)
 		varsView = varsPane.Primitive()
@@ -481,6 +475,16 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 		fetch(hostVarsView, hostVarsCache, func() (string, error) { return FetchHostVars(hostname, playbook, rest) })
 	}
 
+	if originsPending {
+		// The Variables tab joins once the ansible-core is known to offer it.
+		originsState.upgrade = func() {
+			varsPane = variables.New(app, hostname, playbook, rest, varsCache)
+			tabs.SetTabs(
+				HostDetailTabNames(),
+				detailTabViews(summaryView, factsView, varsPane.Primitive(), groupsView, playsView, packagesView, servicesView, hostVarsView),
+			)
+		}
+	}
 	page.Pre = func(event *tcell.EventKey) bool { return variablesKey(tabs, varsPane, searchBar, event) }
 	return page, varsPane
 }
@@ -541,6 +545,7 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 	})
 
 	app.SetRoot(pages, true).SetFocus(tabs.Primitive())
+	sigApp.Store(app)
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "TUI error:", err)
 	}

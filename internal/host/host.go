@@ -63,6 +63,7 @@ func noteSuffix() string {
 // Summary tab's live fact-gathering needs, and shows the standalone
 // detail view for the process's entire lifetime.
 func RunHostVerb(args []string) int {
+	StartOriginsProbe()
 	hostname, playbookArg, rest, ok := ParseHostArgs(args)
 	if !ok {
 		fmt.Fprintln(os.Stderr, config.UsageLine(config.VerbHost))
@@ -73,6 +74,7 @@ func RunHostVerb(args []string) int {
 		playbook, _ = config.ResolvePlaybook()
 	}
 
+	watchSignals()
 	stubPath, err := WriteHostSummaryStub()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: couldn't create stub playbook: %v\n", err)
@@ -82,7 +84,7 @@ func RunHostVerb(args []string) int {
 	defer CleanupExtraStubs()
 
 	RunHostDetailStandalone(hostname, playbook, rest, stubPath)
-	return 0
+	return signalExit()
 }
 
 // RunHostsVerb is "tangsible hosts [<playbook>]"'s own entry point -
@@ -90,6 +92,7 @@ func RunHostVerb(args []string) int {
 // same call template.go's resolveInventoryHost already makes for its own
 // single-host resolution) and shows the list-then-detail flow.
 func RunHostsVerb(args []string) int {
+	StartOriginsProbe()
 	playbookArg, rest, _ := config.SplitPlaybookArgsAmongOptions(args)
 	playbook := playbookArg
 	if playbook == "" {
@@ -106,6 +109,7 @@ func RunHostsVerb(args []string) int {
 		return 1
 	}
 
+	watchSignals()
 	stubPath, err := WriteHostSummaryStub()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: couldn't create stub playbook: %v\n", err)
@@ -122,5 +126,5 @@ func RunHostsVerb(args []string) int {
 	defer os.Remove(pingStubPath)
 
 	RunHostsListTUI(hosts, playbook, rest, stubPath, pingStubPath)
-	return 0
+	return signalExit()
 }

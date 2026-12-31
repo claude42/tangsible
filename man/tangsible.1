@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible" "1" "2026-12-30" "Tangsible" "Tangsible Manual"
+.TH "tangsible" "1" "2026-12-31" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -198,7 +198,7 @@ default), \fB"none"\fR or a list of \fBansible-lint\fR rule ids and tags such as
 applies.\& \fBimage\fR: an execution environment image to run \fBansible-lint\fR in
 instead of on the host.\&
 .PP
-\fB[execution_environment]\fR runs \fBrun\fR, \fBrerun\fR and \fBrole\fR inside a container
+\fB[execution_environment]\fR runs \fBrun\fR, \fBrerun\fR, \fBrole\fR, \fBhost\fR, \fBhosts\fR and \fBinventory\fR inside a container
 image built for Ansible (an execution environment) instead of with the host'\&s
 ansible-core.\& It needs \fBpodman\fR or \fBdocker\fR on Linux, Apple'\&s \fBcontainer\fR on macOS.\& \fB--ee\fR and \fB--no-ee\fR override the
 image per invocation; see \fBtangsible-run\fR(1).\& Keys:

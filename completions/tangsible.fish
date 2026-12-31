@@ -260,8 +260,8 @@ complete -c tangsible -n '__fish_seen_subcommand_from requirements' -l from-git 
 # lint: tangsible lint [--ee <image> | --no-ee] [--here] [<file> ...] - any number of YAML files or directories
 complete -c tangsible -n '__fish_seen_subcommand_from lint' -a '(__fish_complete_suffix .yml .yaml)' -d 'File to lint'
 
-complete -c tangsible -n '__fish_seen_subcommand_from run rerun role view debug lint; or __tangsible_implicit_run' -l ee -x -d 'Run inside this execution environment image (podman)'
-complete -c tangsible -n '__fish_seen_subcommand_from run rerun role view debug lint; or __tangsible_implicit_run' -l no-ee -d 'Run on the host even if an execution environment is configured'
+complete -c tangsible -n '__fish_seen_subcommand_from run rerun role view debug lint host hosts inventory; or __tangsible_implicit_run' -l ee -x -d 'Run inside this execution environment image (podman)'
+complete -c tangsible -n '__fish_seen_subcommand_from run rerun role view debug lint host hosts inventory; or __tangsible_implicit_run' -l no-ee -d 'Run on the host even if an execution environment is configured'
 complete -c tangsible -n '__fish_seen_subcommand_from rerun' -l only-failed -d 'Limit to hosts that failed last run'
 complete -c tangsible -n '__fish_seen_subcommand_from rerun' -l only-unreachable -d 'Limit to hosts that were unreachable last run'
 complete -c tangsible -n '__fish_seen_subcommand_from rerun' -l resume-where-failed -d 'Start at the first play with a failure, limited to failed hosts'

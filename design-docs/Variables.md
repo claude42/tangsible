@@ -192,8 +192,7 @@ variables. Packages `internal/varscrawl` (data) and `internal/variables`
   copies the file as it is).
 * **Left out of v1, as planned**: play `vars:`/`vars_files:`, block and task
   vars, `set_fact`/`register`, facts; `variables path/to/role` (no host);
-  `--ask-vault-pass` (use a password file); execution environments (host
-  side, like the other standalone verbs); `include_role` with a computed name;
+  `--ask-vault-pass` (use a password file); execution environments for `view` (the host verbs run the crawl in theirs); `include_role` with a computed name;
   group_vars next to roles (`PLAYBOOK_VARS_ROOT=all` search paths).
 * **Next** (v2): the Variables tab of `view`'s drill-down for a chosen host
   (play and task level), built on the same layers.

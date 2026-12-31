@@ -7,7 +7,8 @@
 sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug`, `lint` and the `ee` commands except `ee push` with
 Apple's container ("Apple container", last section). `run`, `rerun`, `role`, `debug`, `view` and
 `revisit` also work with no Ansible on the host ("Without Ansible on the host"
-below). Not supported: the standalone verbs (`host`, `template`, ...). The sections after this
+below). `host`, `hosts` and `inventory` run in an EE too ("Host verbs in an EE").
+Not supported: the other standalone verbs (`template`, ...). The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
 (including what live testing changed), and, last, the original
 investigation, which predates the implementation and is partly superseded
@@ -1548,7 +1549,7 @@ and are not replaced (decided case by case):
 
 | Call | Without it |
 |---|---|
-| `ansible-config dump` (`ansibleconfig`) | Ansible's defaults: a fact cache or log file outside the project is not mounted (no kept facts, no log file); `roles_path`/`collections_paths` are the built-in ones. Reading `ansible.cfg` in Go is the way out if it is missed |
+| `ansible-config dump` (`ansibleconfig`) | Without an `ansible-config` the fact cache, its connection and the log path are read in Go (`files.go`: environment, then `ANSIBLE_CONFIG`, `./ansible.cfg`, `~/.ansible.cfg`, `/etc/ansible/ansible.cfg`; only `[defaults]`), so they are mounted as with it. `roles_path`/`collections_paths` are the built-in ones |
 | `ansible-inventory --list` (re-run dialog, `revisit`) | No group suggestions in "Limit hosts to"; hosts come from the run |
 | `switchcmd.checkAnsibleOptions` | A bad option on the `:` line shows when the run starts |
 | `:eval` without a host | `livesession_eval.go` asks for `@host`; the evaluation itself runs in the EE |
@@ -1558,7 +1559,7 @@ from the host, so a task from a role or collection that exists only in the image
 has none (the same on a host without that collection). Reading the file out of
 the image on demand would fix it, and `roles_path` entries inside the image too.
 
-Not in scope: the standalone verbs (`host`, `template`, `ee init`, ...), which
+Not in scope: the other standalone verbs (`template`, `ee init`, ...), which
 call ansible on the host directly.
 
 Checked with an image holding ansible-core 2.20 and shims that log every ansible
@@ -1567,3 +1568,82 @@ call: run, drill-down, re-run, `view`, `debug` (F5), `role` (run), `revisit`
 (`FROM python:3.12-slim`, `pip install ansible-core`, a group-writable
 `/runner`); the first start of a fresh image took about 10 s, later ones about
 0.5 s per helper container. `:eval` needs 2.22 and was not run.
+
+## Host verbs in an EE
+
+`host`, `hosts` and `inventory` take `--ee`/`--no-ee` (`session.hostVerbEE`,
+the same `setupExecutionEnvironment` as `run`, before the screen opens) and
+spawn every ansible tool through `runner.NewToolCommand`: `ansible-inventory
+--list`/`--host`, the `--list-tasks` probe of the Plays tab, the stub plays
+(Summary, ping dot, Packages, Services), `ansible-doc` for `mount_facts`,
+`ansible-playbook --version` (`ansiblever.HostOrigins`, which decides whether
+the Variables tab exists: it asks the image's ansible) and the Variables crawl
+(`varscrawl.Run`, python3 of the image, the loader reading the plugin file
+under `ee.ContainerPlugin`).
+
+- **One container per call.** The tabs are fetched concurrently, so a tab fill
+  starts several containers at once; there is no shared one. Measured here
+  (podman, `community-ee-base`): 0.3 s on the host against 1.3 s in a container
+  for `ansible-inventory --host`, 0.26 s against 0.72 s for `ansible-playbook
+  --version`. A long-lived container with `exec` would pay the start once; not
+  done.
+- **The Variables tab joins late.** Whether it exists depends on the image's
+  ansible-core (`ansiblever.HostOrigins`, a container). In an EE the screen
+  opens without it and `host/origins.go` adds it when the probe answers
+  (`TabbedPane.SetTabs` keeps the active tab; only the most recently built page
+  is upgraded, as each upgrade starts a crawl). On the host the answer is asked
+  for at once, as before.
+- **The live gather starts beside the cache check** (`FetchHostFacts`, EE only):
+  both cost a container start. A cache that answers cancels the gather (SIGTERM
+  to the engine client, which passes it on). Cost: a warm fact cache still
+  starts a connection attempt that is stopped about a second in.
+- **Fact cache.** A tool command mounts the cache directory ansible's
+  configuration names, when it lies outside the project, only with
+  `ToolOptions.FactCache` (as a run does, `addStatePaths`; the path comes from
+  `ansible-config dump` on the host, or without one from `ansibleconfig.FromFiles`,
+  below). `host` sets it
+  for the cache check and the stub plays; without it every open in an EE missed
+  the cache and gathered again, and wrote nothing back. The first such command
+  waits for that dump (about 0.4 s, started at launch).
+- **Sharing.** The Summary, Packages and Services tabs ask the same two
+  `ansible-inventory --host` questions; `host/flight.go` lets overlapping
+  identical calls share one container, and keeps the inventory-variables dump
+  (in-memory cache, so no facts in it) for 10 s so a prefetch started with the
+  fetch is there when the cache check answers.
+- **Warm fact cache** (same setup, cache directory outside the project, median
+  of 5): host 1.0 s to the Summary and all tabs; EE 2.3 s to the Summary, 2.5 s
+  to all tabs.
+- **Timing** (`tangsible host localhost`, local connection, podman, image local,
+  median of 5, seconds from launch):
+
+  | | Host | EE, one container per call | EE, with the two changes |
+  |---|---|---|---|
+  | First screen | 0.7 | 2.2 | 1.0 (the probe's answer; the screen is earlier) |
+  | Summary visible | 2.4 | 5.3 | 3.2 |
+  | All tabs loaded | 2.7 | 5.3 | 3.9 |
+
+- **Stubs** live in one private directory per process (`host.stubDir`, removed
+  by `CleanupExtraStubs`), passed as `ToolOptions.Scratch`: a file loose in
+  `/tmp` is not mounted.
+- `ListInventoryRawContext` kills the engine client when its context ends;
+  that does not stop the container itself (completion, which uses it, never
+  activates an EE).
+- **SIGTERM/SIGHUP** (`host/signals.go`): stop the screen the normal way, so the
+  stub directory is removed; exit status 128 + the signal. In-flight tool runs
+  are not interrupted; a late stub read fails.
+- Not changed: `ansibleconfig` (`ansible-config dump`), still on the host.
+
+### Reading the cache settings without ansible-config
+
+`ansibleconfig.start` uses `ansible-config dump` when the binary exists, and
+otherwise `FromFiles`, which knows three settings: `CACHE_PLUGIN`,
+`CACHE_PLUGIN_CONNECTION`, `DEFAULT_LOG_PATH` (the ones whose paths a container
+must mount). Rules found by comparing with the real dump
+(`TestFromFilesAgreesWithAnsibleConfig`, skipped without `ansible-config`; extend
+it when a setting or rule is added): `ANSIBLE_*` variables win over the file;
+the first file found is used, `./ansible.cfg` only outside a world-writable
+directory; `log_path` is made absolute against the directory of the file that
+names it, the cache connection is kept as written; `#` after a value is part of
+it, ` ;` starts a comment. A wrong guess costs a cache miss (no mount), never a
+wrong run. Checked with a `PATH` holding only podman and its helpers: `host
+--ee` shows "(from fact cache)" for a cache outside the project.

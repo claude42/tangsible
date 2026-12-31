@@ -6,7 +6,7 @@ tangsible-inventory - browse the whole inventory as a tree
 
 # SYNOPSIS
 
-*tangsible inventory* [--here] [_ansible-playbook options_ ...] [_playbook.yml_]
+*tangsible inventory* [--here] [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] [_playbook.yml_]
 
 # DESCRIPTION
 
@@ -23,6 +23,8 @@ directory instead.
 
 Standard *ansible-playbook*(1) arguments, e.g. *--inventory* or *--tags*, can
 be used.
+
+*--ee* and *--no-ee* work as for *tangsible-run*(1); every Ansible command *inventory* runs then runs in the image, and Ansible need not be installed on the host.
 
 # KEY BINDINGS
 

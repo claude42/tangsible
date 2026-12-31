@@ -334,7 +334,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   interrupted render then fails instead of leaking); `hosts: all` + `--limit`
   per render, `delegate_to: localhost`; renders are serialized; role-owned
   templates get the role's vars via `vars_files`, never `roles:`.
-- **Host/hosts/inventory** (`HostVerb.md`): five tabs fetched concurrently (host_vars is hidden, `hostVarsTabEnabled`); the
+- **Host/hosts/inventory** (`HostVerb.md`; `--ee`/`--no-ee`, every tool through `runner.NewToolCommand`, one container per call: `ExecutionEnvironments.md`, "Host verbs in an EE"): five tabs fetched concurrently (host_vars is hidden, `hostVarsTabEnabled`); the
   Summary tab uses an explicit `setup:` task (an implicit gather is silently
   skipped with a warm fact cache) with a fact-cache fast path
   (`FetchHostFacts`). `hosts`/`inventory` also keep their own session-level
@@ -427,7 +427,7 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   tool for display purposes (probe, `ansible-doc`, stubs, `python3`) goes
   through `runner.NewToolCommand` so it follows the active EE - a new one
   must too, with `ToolOptions.NoHosts` when it connects to no managed host
-  (it then skips `mac_container_wait_for_ipv6`'s wait). Host-side on purpose: the standalone verbs, `debug`,
+  (it then skips `mac_container_wait_for_ipv6`'s wait). Host-side on purpose: the other standalone verbs, `debug`,
   `ansible-config dump` (it wants host paths) and `ansible-inventory
   --list` for the re-run dialog's group autocomplete (best effort; a host
   vs EE difference only costs suggestions, the run's own hosts come from

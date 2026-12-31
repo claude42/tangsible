@@ -20,10 +20,11 @@
 package ansiblever
 
 import (
-	"os/exec"
 	"regexp"
 	"strconv"
 	"sync"
+
+	"code.aw.net/claude/tangsible/internal/runner"
 )
 
 // MinOrigins is the first ansible-core that tags values with the file and
@@ -66,12 +67,18 @@ var (
 	banner string
 )
 
-// HostOrigins reports whether the ansible-playbook on PATH tags values with
-// their origin (2.19+), so the Variables tab can work. The version is asked
-// once per process (about half a second: it starts Python), at the first call.
+// HostOrigins reports whether the ansible-playbook the tools run (the active
+// execution environment's, else the one on PATH) tags values with their
+// origin (2.19+), so the Variables tab can work. The version is asked once
+// per process (about half a second: it starts Python), at the first call -
+// so after the execution environment is activated.
 func HostOrigins() bool {
 	once.Do(func() {
-		out, _ := exec.Command("ansible-playbook", "--version").Output()
+		cmd, err := runner.NewToolCommand("ansible-playbook", []string{"--version"}, runner.ToolOptions{NoHosts: true})
+		if err != nil {
+			return
+		}
+		out, _ := cmd.Output()
 		banner = string(out)
 	})
 	return AtLeast(banner, MinOrigins)

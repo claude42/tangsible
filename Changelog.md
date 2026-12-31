@@ -13,6 +13,8 @@
 - On macOS, execution environments can now wait for IPv6, for hosts reachable only over IPv6.
 - A slow first start of an execution environment image now shows a message and a spinner.
 - `tangsible run`, `rerun`, `role`, `debug`, `view` and `revisit` now work with only an execution environment and no Ansible installed.
+- `tangsible host`, `hosts` and `inventory` now run in an execution environment, with `--ee` and `--no-ee`.
+- An execution environment now finds the fact cache and log file named in `ansible.cfg` without Ansible on the host.
 
 ### Fixed
 

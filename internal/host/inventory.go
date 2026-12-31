@@ -367,6 +367,7 @@ func flattenInventoryRows(root *invNode, pingKnown, pingOK map[string]bool, sele
 // HostVerb.md), the exact same shape RunHostsVerb already uses for
 // "hosts", via config.SplitPlaybookArgsAmongOptions.
 func RunInventoryVerb(args []string) int {
+	StartOriginsProbe()
 	playbookArg, rest, _ := config.SplitPlaybookArgsAmongOptions(args)
 	playbook := playbookArg
 	if playbook == "" {
@@ -387,6 +388,7 @@ func RunInventoryVerb(args []string) int {
 	computeHostCounts(root)
 	applyDefaultExpand(root, config.DefaultTreeExpanded(config.MergedSettingsConfig()))
 
+	watchSignals()
 	stubPath, err := WriteHostSummaryStub()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tangsible: couldn't create stub playbook: %v\n", err)
@@ -403,7 +405,7 @@ func RunInventoryVerb(args []string) int {
 	defer os.Remove(pingStubPath)
 
 	RunInventoryTreeTUI(root, playbook, rest, stubPath, pingStubPath)
-	return 0
+	return signalExit()
 }
 
 // RunInventoryTreeTUI implements "tangsible inventory"'s own tree-then-
@@ -756,6 +758,7 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 	md.WatchResize(quitting.Load)
 
 	app.SetRoot(md.Pages, true).SetFocus(list)
+	sigApp.Store(app)
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "TUI error:", err)
 	}

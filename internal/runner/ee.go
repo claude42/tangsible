@@ -606,6 +606,10 @@ type ToolOptions struct {
 	// ExtraMounts are further "SOURCE:DESTINATION[:OPTIONS]" mounts for this
 	// one run, in the syntax of extra_mounts. Ignored on the host.
 	ExtraMounts []string
+	// FactCache makes the fact cache directory ansible's configuration names
+	// reachable, when it lies outside the project, as for a run: for a tool
+	// that reads cached facts or fills the cache. Ignored on the host.
+	FactCache bool
 	// NoHosts says the tool connects to no managed host (a probe, a lookup,
 	// a play delegated to localhost): its container starts without
 	// mac_container_wait_for_ipv6's wait, which only a connection over IPv6
@@ -654,6 +658,9 @@ func NewToolCommand(binary string, args []string, o ToolOptions) (*exec.Cmd, err
 	in.Scratch = o.Scratch
 	in.ExtraEnv = o.Env
 	in.ExtraMounts = append(append([]string(nil), in.ExtraMounts...), o.ExtraMounts...)
+	if o.FactCache {
+		addStatePaths(&in)
+	}
 	if o.Plugin {
 		if in.PluginDir, err = ResolveCallbackPluginDir(); err != nil {
 			return nil, err

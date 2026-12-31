@@ -16,10 +16,10 @@ package host
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"sort"
 	"strings"
 	"sync"
@@ -140,16 +140,22 @@ func runHostStub(stubPath, hostname string, rest []string, extraEnv []string) (j
 // runHostStubEvents is runHostStub returning every ok/failed/unreachable
 // result for hostname, in task order (never empty without an error).
 func runHostStubEvents(stubPath, hostname string, rest []string, extraEnv []string) ([]json.RawMessage, error) {
-	pluginEnv, err := runner.CallbackPluginEnv()
+	return runHostStubEventsCtx(context.Background(), stubPath, hostname, rest, extraEnv)
+}
+
+// runHostStubEventsCtx is runHostStubEvents that stops the run (SIGTERM, which
+// the engine's client passes on to the container) when ctx ends.
+func runHostStubEventsCtx(ctx context.Context, stubPath, hostname string, rest []string, extraEnv []string) ([]json.RawMessage, error) {
+	args := append([]string{"--limit", hostname}, rest...)
+	cmd, err := runner.NewToolCommand("ansible-playbook", args, runner.ToolOptions{
+		Playbook: stubPath, Scratch: stubScratch(), Plugin: true, Env: extraEnv, FactCache: true,
+	})
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{stubPath, "--limit", hostname}, rest...)
-	cmd := exec.Command("ansible-playbook", args...)
-	cmd.Env = append(append(os.Environ(), pluginEnv...), extraEnv...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, runErr := cmd.Output()
+	out, runErr := outputCtx(ctx, cmd)
 
 	var raw json.RawMessage
 	var events []json.RawMessage
@@ -250,6 +256,29 @@ func runHostStubEvents(stubPath, hostname string, rest []string, extraEnv []stri
 // reported as ordinary displayable text instead, not err, since that's
 // expected, common content for this tab, not a tool failure.
 func FetchHostFacts(stubPath, hostname string, rest []string, skipLiveGather bool) (hostFactsResult, error) {
+	// In an execution environment each of the two steps below costs a
+	// container start, so the live gather starts at once, beside the cache
+	// check, and is stopped when the cache turns out to answer. On the host
+	// the check is cheap and the gather stays behind it.
+	ctx, stopLive := context.WithCancel(context.Background())
+	defer stopLive()
+	type liveOutcome struct {
+		res hostFactsResult
+		err error
+	}
+	var liveCh chan liveOutcome
+	prefetchInventoryVars(hostname, rest)
+	if runner.ExecutionEnvironment() != nil {
+		go mountFactsAvailable()
+	}
+	if !skipLiveGather && runner.ExecutionEnvironment() != nil {
+		liveCh = make(chan liveOutcome, 1)
+		go func() {
+			res, err := fetchHostFactsLiveCtx(ctx, stubPath, hostname, rest)
+			liveCh <- liveOutcome{res, err}
+		}()
+	}
+
 	var cachedRes *hostFactsResult
 	if out, err := RunAnsibleInventoryHost(hostname, rest); err == nil {
 		var cached map[string]interface{}
@@ -285,23 +314,37 @@ func FetchHostFacts(stubPath, hostname string, rest []string, skipLiveGather boo
 		}, nil
 	}
 
-	live, err := fetchHostFactsLive(stubPath, hostname, rest)
+	var live hostFactsResult
+	var err error
+	if liveCh != nil {
+		o := <-liveCh
+		live, err = o.res, o.err
+	} else {
+		live, err = fetchHostFactsLive(stubPath, hostname, rest)
+	}
 	if cachedRes != nil && (err != nil || live.facts == nil) {
 		return *cachedRes, nil
 	}
 	return live, err
 }
 
-// mountFactsAvailable reports, once per process, whether the local
-// ansible-core ships ansible.builtin.mount_facts (2.18+).
+// mountFactsAvailable reports, once per process, whether the ansible-core the
+// tools run (the execution environment's, else the local one) ships
+// ansible.builtin.mount_facts (2.18+).
 var mountFactsAvailable = sync.OnceValue(func() bool {
-	return exec.Command("ansible-doc", "-t", "module", "ansible.builtin.mount_facts").Run() == nil
+	cmd, err := runner.NewToolCommand("ansible-doc", []string{"-t", "module", "ansible.builtin.mount_facts"}, runner.ToolOptions{NoHosts: true})
+	return err == nil && cmd.Run() == nil
 })
 
 // fetchHostFactsLive runs stubPath against hostname (see FetchHostFacts).
 func fetchHostFactsLive(stubPath, hostname string, rest []string) (hostFactsResult, error) {
-	events, err := runHostStubEvents(stubPath, hostname, rest, nil)
-	if err != nil {
+	return fetchHostFactsLiveCtx(context.Background(), stubPath, hostname, rest)
+}
+
+// fetchHostFactsLiveCtx is fetchHostFactsLive that gives up when ctx ends.
+func fetchHostFactsLiveCtx(ctx context.Context, stubPath, hostname string, rest []string) (hostFactsResult, error) {
+	events, err := runHostStubEventsCtx(ctx, stubPath, hostname, rest, nil)
+	if err != nil && ctx.Err() == nil {
 		// Most likely an ansible-core without mount_facts, whose play
 		// fails to load; retry with the setup task alone.
 		fallback, werr := writeHostStub(HostSetupStubYAML, "tangsible-host-setup-*.yml")
@@ -309,9 +352,11 @@ func fetchHostFactsLive(stubPath, hostname string, rest []string) (hostFactsResu
 			return hostFactsResult{}, err
 		}
 		defer os.Remove(fallback)
-		if events, werr = runHostStubEvents(fallback, hostname, rest, nil); werr != nil {
+		if events, werr = runHostStubEventsCtx(ctx, fallback, hostname, rest, nil); werr != nil {
 			return hostFactsResult{}, err
 		}
+	} else if err != nil {
+		return hostFactsResult{}, err
 	}
 	raw := events[0] // the setup task's own result
 	var decoded map[string]interface{}

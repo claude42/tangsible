@@ -25,11 +25,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"sort"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/execerr"
+	"code.aw.net/claude/tangsible/internal/runner"
 )
 
 // ansibleInventoryGroup is the shape of one non-"_meta" entry in
@@ -154,10 +154,27 @@ func ListInventoryRaw(passthroughArgs []string) (map[string]json.RawMessage, err
 // ansible-inventory) when ctx ends - shell completion must never hang on a
 // slow or networked inventory source.
 func ListInventoryRawContext(ctx context.Context, passthroughArgs []string) (map[string]json.RawMessage, error) {
-	cmd := exec.CommandContext(ctx, "ansible-inventory", append([]string{"--list"}, passthroughArgs...)...)
-	var stderr bytes.Buffer
+	cmd, err := runner.NewToolCommand("ansible-inventory", append([]string{"--list"}, passthroughArgs...), runner.ToolOptions{NoHosts: true})
+	if err != nil {
+		return nil, err
+	}
+	var stderr, stdout bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	cmd.Stdout = &stdout
+	err = cmd.Start()
+	if err == nil {
+		done := make(chan struct{})
+		go func() {
+			select {
+			case <-ctx.Done():
+				_ = cmd.Process.Kill()
+			case <-done:
+			}
+		}()
+		err = cmd.Wait()
+		close(done)
+	}
+	out := stdout.Bytes()
 	if err != nil {
 		return nil, execerr.Failed("ansible-inventory", "ansible-inventory --list", err, stderr.String())
 	}

@@ -28,11 +28,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	eepkg "code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/shebang"
 )
@@ -178,8 +179,9 @@ func compact(raw json.RawMessage) []byte {
 // Run crawls the variables of hostname. playbook may be empty (only the
 // inventory-side sources are listed); rest are ansible-playbook's own
 // options (-i, -e, --vault-password-file, ...). The interpreter is the one
-// ansible-playbook runs under, on the host: like the host verb, this never
-// goes through an execution environment.
+// ansible-playbook runs under: on the host (so ansible is importable also from
+// a virtualenv), python3 inside the active execution environment, which the
+// crawl then runs in like the tools of a real run.
 func Run(hostname, playbook string, rest []string) (Result, error) {
 	dir, err := runner.ResolveCallbackPluginDir()
 	if err != nil {
@@ -189,9 +191,18 @@ func Run(hostname, playbook string, rest []string) (Result, error) {
 	if pb == "" {
 		pb = "-"
 	}
-	python := shebang.InterpreterOf("ansible-playbook", "python3")
-	args := append([]string{"-c", loaderScript, filepath.Join(dir, "tangsible_events.py"), hostname, pb}, rest...)
-	cmd := exec.Command(python, args...)
+	python := "python3"
+	pluginFile := filepath.Join(dir, "tangsible_events.py")
+	if runner.ExecutionEnvironment() == nil {
+		python = shebang.InterpreterOf("ansible-playbook", python)
+	} else {
+		pluginFile = path.Join(eepkg.ContainerPlugin, "tangsible_events.py")
+	}
+	args := append([]string{"-c", loaderScript, pluginFile, hostname, pb}, rest...)
+	cmd, err := runner.NewToolCommand(python, args, runner.ToolOptions{Plugin: true})
+	if err != nil {
+		return Result{}, err
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

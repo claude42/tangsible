@@ -17,7 +17,7 @@ package host
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
+	"sync"
 
 	"code.aw.net/claude/tangsible/internal/playbook"
 	"code.aw.net/claude/tangsible/internal/runner"
@@ -93,7 +93,11 @@ const HostPingStubYAML = "- hosts: all\n  gather_facts: false\n  ignore_unreacha
 // another), same "one stable scratch file for the whole session"
 // convention as the "template" Verb's own stub/output pair.
 func writeHostStub(yamlContent, pattern string) (string, error) {
-	f, err := os.CreateTemp("", pattern)
+	dir, err := stubDir()
+	if err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return "", err
 	}
@@ -102,6 +106,38 @@ func writeHostStub(yamlContent, pattern string) (string, error) {
 		return "", err
 	}
 	return f.Name(), nil
+}
+
+var (
+	stubDirMu sync.Mutex
+	stubDirP  string
+)
+
+// stubDir is the private directory the stub plays live in, one per process:
+// in an execution environment it is mounted read-write at its own path
+// (runner.ToolOptions.Scratch), which a file loose in /tmp could not be.
+// CleanupExtraStubs removes it.
+func stubDir() (string, error) {
+	stubDirMu.Lock()
+	defer stubDirMu.Unlock()
+	if stubDirP == "" {
+		d, err := os.MkdirTemp("", "tangsible-host-")
+		if err != nil {
+			return "", err
+		}
+		stubDirP = d
+	}
+	return stubDirP, nil
+}
+
+// stubScratch is stubDir as ToolOptions.Scratch: nil when no stub was written.
+func stubScratch() []string {
+	stubDirMu.Lock()
+	defer stubDirMu.Unlock()
+	if stubDirP == "" {
+		return nil
+	}
+	return []string{stubDirP}
 }
 
 func WriteHostSummaryStub() (string, error) {
@@ -124,13 +160,11 @@ func WriteHostPingStub() (string, error) {
 // purposes (the five detail tabs already report a real error for exactly
 // this host if there's one to see).
 func FetchHostPing(stubPath, hostname string, rest []string) bool {
-	pluginEnv, err := runner.CallbackPluginEnv()
+	args := append([]string{"--limit", hostname}, rest...)
+	cmd, err := runner.NewToolCommand("ansible-playbook", args, runner.ToolOptions{Playbook: stubPath, Scratch: stubScratch(), Plugin: true})
 	if err != nil {
 		return false
 	}
-	args := append([]string{stubPath, "--limit", hostname}, rest...)
-	cmd := exec.Command("ansible-playbook", args...)
-	cmd.Env = append(os.Environ(), pluginEnv...)
 	out, _ := cmd.Output()
 
 	ok := false
@@ -142,12 +176,24 @@ func FetchHostPing(stubPath, hostname string, rest []string) bool {
 	return ok
 }
 
+// inventoryVarsEnv points the fact cache at an empty in-memory one.
+var inventoryVarsEnv = []string{"ANSIBLE_CACHE_PLUGIN=memory", "ANSIBLE_CACHE_PLUGIN_CONNECTION="}
+
+// prefetchInventoryVars starts the dump withoutInventoryVars will ask for, in
+// an execution environment: it only runs when the cache answers, so the
+// answer is already on its way when the cache check finishes.
+func prefetchInventoryVars(hostname string, rest []string) {
+	if runner.ExecutionEnvironment() != nil {
+		go runAnsibleInventoryHost(hostname, rest, inventoryVarsEnv)
+	}
+}
+
 // withoutInventoryVars removes the host's inventory-level variables from
 // merged, an `ansible-inventory --host` dump that mixes them with the cached
 // facts. They come from a second dump with the fact cache pointed at an empty
 // in-memory one; a failure there leaves merged untouched.
 func withoutInventoryVars(merged map[string]interface{}, hostname string, rest []string) map[string]interface{} {
-	out, err := runAnsibleInventoryHost(hostname, rest, []string{"ANSIBLE_CACHE_PLUGIN=memory", "ANSIBLE_CACHE_PLUGIN_CONNECTION="})
+	out, err := runAnsibleInventoryHost(hostname, rest, inventoryVarsEnv)
 	if err != nil {
 		return merged
 	}
