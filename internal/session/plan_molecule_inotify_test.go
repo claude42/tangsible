@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/molecule"
 )
 
@@ -105,6 +106,10 @@ func TestDockerScenario(t *testing.T) {
 // A test with no molecule or no ansible-playbook on PATH stops before the
 // plan looks at anything else, so the inotify question is never asked.
 func TestPlanMoleculeStopsFirstWithoutTheTools(t *testing.T) {
+	// macOS refuses tests before anything (molecule.Unsupported).
+	hostOS := ee.HostOS
+	ee.HostOS = "linux"
+	t.Cleanup(func() { ee.HostOS = hostOS })
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	_, serr := planMolecule(nil, nil)

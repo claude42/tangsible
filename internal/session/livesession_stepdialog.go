@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
@@ -286,7 +286,7 @@ func (d *stepDialogState) autocompleteOpen() bool {
 func (s *liveSession) openStepDialog() {
 	r := &s.role
 	d := &s.stepDlg
-	if err := molecule.Unsupported(runtime.GOOS); err != nil {
+	if err := molecule.Unsupported(ee.HostOS); err != nil {
 		r.notice = err.Error()
 		s.roleRefresh()
 		return

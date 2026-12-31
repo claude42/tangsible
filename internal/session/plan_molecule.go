@@ -21,11 +21,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/rolepath"
@@ -38,7 +38,7 @@ import (
 // idempotence, verify, ...) are plays of the one tree, each labelled with its
 // stage; the run is recorded in the invocation history, and 'r' runs it again.
 func planMolecule(args []string, env *planEnv) (sessionPlan, *startError) {
-	if err := molecule.Unsupported(runtime.GOOS); err != nil {
+	if err := molecule.Unsupported(ee.HostOS); err != nil {
 		return sessionPlan{}, startFailure(1, "tangsible: %v", err)
 	}
 	a, err := molecule.ParseArgs(args)
