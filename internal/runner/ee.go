@@ -278,7 +278,9 @@ func EnsureImage(w io.Writer) error {
 	fmt.Fprintf(w, "tangsible: pulling %s (%s) ...\n", s.Image, d.Reason)
 	args := append(pullCommand(s.Engine), pullArguments(s.PullArguments)...)
 	pull := exec.Command(s.Engine, append(args, s.Image)...)
-	pull.Stdout, pull.Stderr = w, w
+	// The output is also kept, to tell Apple's keychain bug by its words.
+	var seen tailBuffer
+	pull.Stdout, pull.Stderr = io.MultiWriter(w, &seen), io.MultiWriter(w, &seen)
 	perr := pull.Run()
 	markRefreshed(s.Image)
 	switch {
@@ -287,6 +289,8 @@ func EnsureImage(w io.Writer) error {
 	case d.Optional:
 		fmt.Fprintf(w, "tangsible: couldn't refresh %s (%v); using the local copy\n", s.Image, perr)
 		return nil
+	case s.Engine == ee.EngineContainer && ee.KeychainFailure(seen.String()):
+		return fmt.Errorf("couldn't pull %s: %w\n%s", s.Image, perr, ee.PullKeychainHint(s.Image))
 	}
 	return fmt.Errorf("couldn't pull %s: %w", s.Image, perr)
 }
@@ -720,3 +724,17 @@ func noteBecomeFailure(s *config.EESettings, log *OutputLog) {
 		noUserHintOnce.Do(func() { config.QueueWarning("tangsible: execution environment: " + ee.NoUserHint) })
 	}
 }
+
+// tailBuffer keeps the last 8 KiB written to it: enough for a pull's error
+// lines, not a whole progress log.
+type tailBuffer struct{ b []byte }
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if over := len(t.b) - 8<<10; over > 0 {
+		t.b = t.b[over:]
+	}
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string { return string(t.b) }

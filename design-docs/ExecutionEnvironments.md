@@ -1506,6 +1506,21 @@ for good; untested besides. On a Mac without Apple's container an unset
 `engine` still means podman, and so gets the same error, with the hint to
 install it. Tests that drive a stand-in podman set `ee.HostOS = "linux"`.
 
+**Service check across launchd sessions.** `container system status` looks
+only in its own session's launchd domain: services started from a herdr pane
+(background session, `user/501`) are "not running and not registered with
+launchd" for a terminal of the GUI session (`gui/501`), and `container system
+start` there changes nothing, though the services answer it
+(`container ls` works). `checkAppleContainer` therefore believes a failed
+status only when `container ls -a -q` fails too.
+
+**Pulls with a stored login.** Apple's keychain bug (below) hits pulls as
+well: once `container registry login HOST` stored a login, every pull from
+HOST fails with `error querying keychain`, also for a public image that pulls
+fine anonymously. `EnsureImage` keeps the pull's last output
+(`tailBuffer`) and adds `ee.PullKeychainHint`: log out for a public image,
+else `podman save` elsewhere and `container image load`.
+
 **ee push: refused, Apple's bug.** `eepush.pushApple` is written
 (`container image push --progress plain`, every variant; the digest read
 afterwards from the local index, `appleDigest` - an assumption, unchecked

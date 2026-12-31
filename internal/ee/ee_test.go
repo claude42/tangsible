@@ -1540,3 +1540,19 @@ func TestEngineSupportedRefusesPodmanAndDockerOnMacOS(t *testing.T) {
 		t.Errorf("container on darwin: %v", err)
 	}
 }
+
+func TestPullKeychainHintNamesTheRegistryToLogOutOf(t *testing.T) {
+	out := `Error: error querying keychain for r.example.com (cause: "queryError(\"query failure: unhandledError(status: -25308)\")")`
+	if !KeychainFailure(out) || KeychainFailure("Error: manifest unknown") {
+		t.Errorf("KeychainFailure misjudges")
+	}
+	h := PullKeychainHint("r.example.com/team/ee:1")
+	if !strings.Contains(h, "container registry logout r.example.com)") || !strings.Contains(h, AppleKeychainIssue) {
+		t.Errorf("hint: %s", h)
+	}
+	for name, want := range map[string]string{"r.example.com/t/x:1": "r.example.com", "localhost:5000/x": "localhost:5000", "team/x": "", "x": ""} {
+		if got := Registry(name); got != want {
+			t.Errorf("Registry(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

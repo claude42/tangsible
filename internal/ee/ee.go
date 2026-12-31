@@ -1011,3 +1011,17 @@ func expandPath(p, home string, env map[string]string) string {
 	}
 	return p
 }
+
+// Registry is the registry part of an image name: the first path component
+// when there is a path after it and it looks like a host (has a "." or a ":",
+// or is "localhost"). "" when the name has none.
+func Registry(name string) string {
+	first, _, ok := strings.Cut(name, "/")
+	if !ok {
+		return ""
+	}
+	if strings.ContainsAny(first, ".:") || first == "localhost" {
+		return first
+	}
+	return ""
+}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/eebuild"
 )
 
@@ -16,16 +17,7 @@ import (
 // when there is a path after it and it looks like a host (has a "." or a ":",
 // or is "localhost"). "" when the name has none - podman then stores it under
 // localhost/.
-func Registry(name string) string {
-	first, _, ok := strings.Cut(name, "/")
-	if !ok {
-		return ""
-	}
-	if strings.ContainsAny(first, ".:") || first == "localhost" {
-		return first
-	}
-	return ""
-}
+func Registry(name string) string { return ee.Registry(name) }
 
 // Local is whether name is a local-only name: one with no registry, which
 // podman keeps as localhost/<name>. A definition lists such names on purpose

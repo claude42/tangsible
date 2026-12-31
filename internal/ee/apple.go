@@ -153,3 +153,25 @@ func EngineSupported(engine, goos string) error {
 	}
 	return fmt.Errorf("engine %q is not supported on macOS: execution environments use Apple's container there\nhint: install it (brew install container), start it (container system start) and set [execution_environment] engine = %q, or leave engine unset", engine, EngineContainer)
 }
+
+// KeychainFailure is whether Apple's container could not read a registry
+// login from the macOS keychain: "error querying keychain for HOST (cause:
+// ... status: -25308 ...)", errSecInteractionNotAllowed. Apple's bug
+// (AppleKeychainIssue): the login trusts the CLI, but pulls and pushes read
+// it in the images helper. Every pull or push of a registry with a stored
+// login fails so, whatever the session.
+func KeychainFailure(output string) bool {
+	return strings.Contains(output, "error querying keychain")
+}
+
+// AppleKeychainIssue is Apple's issue for that bug; the fix moves the
+// credential read into the CLI (apple/container PR #1874).
+const AppleKeychainIssue = "https://github.com/apple/container/issues/254"
+
+// PullKeychainHint is what follows a pull that failed with KeychainFailure:
+// why, and the two ways around it (no stored login for a public image, or
+// an image loaded from a file).
+func PullKeychainHint(image string) string {
+	return "hint: Apple's container cannot read its registry login from the keychain to pull " + image + " (a known bug: " + AppleKeychainIssue + ")\n" +
+		"hint: if the image needs no login, log out (container registry logout " + Registry(image) + "); otherwise save it on another machine (podman save) and load it here (container image load -i <file>)"
+}
