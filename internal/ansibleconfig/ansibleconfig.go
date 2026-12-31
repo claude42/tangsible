@@ -13,7 +13,9 @@
 // limitations under the License.
 
 // Package ansibleconfig runs `ansible-config dump --format json` (~250 ms
-// of Python start-up) once and shares the result: the roles path
+// of Python start-up) once and shares the result - or, with no ansible-config
+// on the host, reads the few settings tangsible needs from the environment and
+// ansible.cfg itself (files.go): the roles path
 // (internal/rolepath) and the callbacks_enabled list (internal/runner)
 // both come out of the same dump, and Prefetch lets session.Main start it
 // in the background before either asks, so it overlaps other start-up work
@@ -53,6 +55,12 @@ func start() *fetch {
 	f := &fetch{done: make(chan struct{})}
 	go func() {
 		defer close(f.done)
+		if _, lerr := exec.LookPath("ansible-config"); lerr != nil {
+			// No ansible on the host: read the configuration ourselves.
+			f.entries = FromEnvironment()
+			f.at = time.Now()
+			return
+		}
 		out, err := exec.Command("ansible-config", "dump", "--format", "json").Output()
 		if err == nil {
 			// One observed anomaly (GALAXY_SERVERS) is shaped as a bare
