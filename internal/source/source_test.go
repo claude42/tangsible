@@ -804,3 +804,17 @@ func TestReachableYAML(t *testing.T) {
 		t.Errorf("an unreferenced file outside the project is listed")
 	}
 }
+
+func TestTasksOfDataKeysByTheGivenPath(t *testing.T) {
+	text := "---\n# header\n- name: one\n  ansible.builtin.debug:\n    msg: hi\n\n- name: two\n  ansible.builtin.ping:\n"
+	idx := TasksOfData("/image/roles/r/tasks/main.yml", []byte(text))
+	if got := idx["/image/roles/r/tasks/main.yml:3"]; !strings.Contains(got, "name: one") || !strings.Contains(got, "msg: hi") || strings.Contains(got, "two") {
+		t.Errorf("first task = %q", got)
+	}
+	if _, ok := idx["/image/roles/r/tasks/main.yml:7"]; !ok || len(idx) != 2 {
+		t.Errorf("index = %v", idx)
+	}
+	if got := TasksOfData("/x.yml", []byte("a: 1\n")); len(got) != 0 {
+		t.Errorf("a vars file indexed: %v", got)
+	}
+}

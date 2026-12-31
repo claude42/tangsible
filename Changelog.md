@@ -19,6 +19,7 @@
 - Execution environments now see an inventory that `ansible.cfg` or the environment names outside the project.
 - The `:` command line now checks options with the ansible-playbook of the execution environment.
 - `:eval` in `debug` now picks a host through the execution environment when none is named.
+- The Task definition tab now shows tasks from roles and collections that exist only in the execution environment's image.
 
 ### Fixed
 

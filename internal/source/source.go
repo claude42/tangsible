@@ -671,6 +671,15 @@ func TasksOfFile(path string) TaskSourceIndex {
 	return index
 }
 
+// TasksOfData is TasksOfFile for text that did not come from the host's file
+// system: the file path names the keys ("<path>:<line>"), data is its content.
+// For a file read out of an execution environment's image.
+func TasksOfData(path string, data []byte) TaskSourceIndex {
+	index := TaskSourceIndex{}
+	indexData(path, data, index, map[string]bool{}, map[string]bool{}, nil)
+	return index
+}
+
 // IndexOfDir is the task source index of every YAML file below root
 // (.git and .tangsible left out): the files of a role, for the sessions that
 // show tasks of no one playbook (`tangsible test`).
@@ -696,7 +705,12 @@ func indexFile(path string, index TaskSourceIndex, tagSet, nameSet map[string]bo
 	if err != nil {
 		return nil
 	}
+	return indexData(path, data, index, tagSet, nameSet, locations)
+}
 
+// indexData is indexFile for a file's text already read: path only names it
+// in the index's keys.
+func indexData(path string, data []byte, index TaskSourceIndex, tagSet, nameSet map[string]bool, locations *[]TaskLocation) (roles []roleRef) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil || len(doc.Content) == 0 {
 		return nil

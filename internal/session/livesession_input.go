@@ -543,9 +543,11 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		// afterward, unlike the template Verb - there's no live render to
 		// redo here, and this view's own content (the task's already-
 		// recorded result) can't change by editing the source after the
-		// fact.
+		// fact. A file that only the execution environment's image has (the
+		// Task definition tab shows a copy) is not opened: the editor would
+		// start a new file at that path.
 		if s.outputTask != nil {
-			if file := uikit.TaskSourceFile(s.outputTask.Path); file != "" {
+			if file := uikit.TaskSourceFile(s.outputTask.Path); file != "" && onHost(file) {
 				editor.Edit(s.suspend, file, 0, "")
 				s.viewReload() // no-op outside a view session
 			}

@@ -1553,10 +1553,22 @@ for the re-run dialog's group suggestions and `revisit` goes through
 | `switchcmd.checkAnsibleOptions` | Runs in the session's EE (a container start, limit 3 s instead of 5), unless the line has `--no-ee` (host) or another `--ee` image (not checked); a bad option on the `:` line shows when the run starts if it is skipped |
 | `:eval` without a host | Picks the first host through `ListInventoryHosts`, so in the EE; only with neither an EE nor a host `ansible-inventory` it asks for `@host` |
 
-Open, to be handled separately: the Task definition tab reads the task's file
-from the host, so a task from a role or collection that exists only in the image
-has none (the same on a host without that collection). Reading the file out of
-the image on demand would fix it, and `roles_path` entries inside the image too.
+**Task files that only the image has.** A task from a role or collection that is
+installed in the image only (its `task.path` is a container path such as
+`/usr/share/ansible/collections/...`) had no Task definition tab: the source
+index reads files from the host. `indexTaskFiles` now queues such a path
+(absolute, not on the host, an EE active) for `startImageFiles`, which reads all
+queued files with one container (`runner.ReadImageFiles`: `sh` through
+`NewToolCommand`, the names on stdin because an argument that looks like an
+absolute host path is translated or warned about; output is `size<TAB>path`
+and the bytes; a file over 2 MiB, missing or no regular file is left out), one
+read at a time while more tasks stream in. The text goes through
+`source.TasksOfData` into the same index, the open drill-down is rendered
+again, and `rebuild` runs (the filters use the index too). Only paths that
+Ansible reported for a task are read, never a path the user types. `e` does not
+open such a file (the copy is not the file; an editor would start a new one at
+that path). Open, still: `roles_path` entries inside the image (`role` finds a
+role only on the host).
 
 Not in scope: the other standalone verbs (`ee init`, ...), which
 call ansible on the host directly.

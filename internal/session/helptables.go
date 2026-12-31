@@ -154,7 +154,7 @@ var viewOutputHelp = uikit.HelpScreen{
 			{Keys: "/", Desc: "Search this tab's text"},
 			{Keys: "y", Desc: "Copy this tab's text to the clipboard; the Output tab asks which part"},
 			{Keys: ":eval [@host] <expression>", Desc: "Evaluate a Jinja expression for this task and host with ansible; the result pops up (y copies it, Esc closes)"},
-			{Keys: "e", Desc: "Open the task's source file in $VISUAL / $EDITOR; the playbook is read again when it returns"},
+			{Keys: "e", Desc: "Open the task's source file in $VISUAL / $EDITOR (not one that only the execution environment's image has); the playbook is read again when it returns"},
 			{Keys: "R", Desc: "Read the playbook again"},
 			{Keys: "click", Desc: "On a key in the Task definition tab: what that module option, module or task keyword means"},
 			{Keys: "Esc", Desc: "Back to the tree"},
@@ -185,7 +185,7 @@ var outputHelp = uikit.HelpScreen{
 			{Keys: "/", Desc: "Search this tab's text"},
 			{Keys: "y", Desc: "Copy this tab's text to the clipboard; the Output tab asks which part"},
 			{Keys: ":eval [@host] <expression>", Desc: "Evaluate a Jinja expression for this task and host with ansible; the result pops up (y copies it, Esc closes)"},
-			{Keys: "e", Desc: "Open the task's source file in $VISUAL / $EDITOR"},
+			{Keys: "e", Desc: "Open the task's source file in $VISUAL / $EDITOR (not one that only the execution environment's image has)"},
 			{Keys: "click", Desc: "On a key in the Task definition tab: what that module option, module or task keyword means"},
 		}},
 		{Title: "Debug mode", Entries: []uikit.HelpEntry{

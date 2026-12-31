@@ -111,9 +111,14 @@ type liveSession struct {
 	// taskFilesTried: the files indexTaskFiles has already read (or found
 	// unreadable), so none is read twice.
 	taskFilesTried map[string]bool
-	twoPaneLayout  bool
-	requestRerun   func(startAtPlay, tags, skipTags, hosts string)
-	progH          *atomic.Pointer[runner.ProgressTracker]
+	// imageFilesPending/imageFilesRunning: files of tasks that only the
+	// execution environment's image has, waiting for the one read of
+	// startImageFiles, and whether one is under way.
+	imageFilesPending []string
+	imageFilesRunning bool
+	twoPaneLayout     bool
+	requestRerun      func(startAtPlay, tags, skipTags, hosts string)
+	progH             *atomic.Pointer[runner.ProgressTracker]
 	// lastTitlePercent is the percentage (0-100) most recently written to
 	// the window title (updateWindowTitle, design-docs/
 	// ProgressIndicator.md) - -1 means none yet, so the very first real

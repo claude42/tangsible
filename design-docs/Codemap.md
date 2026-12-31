@@ -669,6 +669,9 @@ run/rerun/role session and by revisit's own rerun.
   FIFO and engine command (`newEERun`, built by `internal/ee`),
   `NewToolCommand` (every one-shot ansible tool run, host or EE),
   `KillActiveContainer`.
+- **imagefiles.go** - `ReadImageFiles`: files read out of the active EE's
+  image with one throw-away container (names on stdin, size-prefixed
+  output, `parseImageFiles`); for what the host does not have.
 - **ee_apple.go** - Apple's container: `HostDefaultEngine`, its engine and
   image checks, the Rosetta decision per image, and the event file with
   `fileTail`, which follows it (no FIFO crosses its VM), and `hookConn`,
@@ -923,7 +926,9 @@ thin constructor/wiring shell.
     `RawEvent`s in.
   - **livesession_taskfiles.go** - `indexTaskFiles`: reads the file of a
     task the source index does not know (an installed collection, a role on
-    the roles path), once, at the start of every `rebuild`.
+    the roles path), once, at the start of every `rebuild`; a file only the
+    EE's image has is read from there (`readFromImage`/`startImageFiles`,
+    one container per batch).
   - **livesession_heartbeat.go** - `startHeartbeat`/`startResizeWatcher`,
     the two permanent background tickers.
   - **livesession_input.go** - `handleKey`, the keyboard dispatcher, and
