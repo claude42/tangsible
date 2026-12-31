@@ -432,8 +432,8 @@ func TestE2E_EE_SlowStartIsReported(t *testing.T) {
 	}
 
 	s := startTmuxSession(t)
-	s.send(fmt.Sprintf("cd %s && env PATH=%s %s %s run p.yml -i localhost, --ee %s",
-		shellQuote(work), shellQuote(shim+":"+os.Getenv("PATH")), e2eCallbackEnv(t), shellQuote(bin), shellQuote(image)), "Enter")
+	s.send(fmt.Sprintf("cd %s && . %s && env %s %s run p.yml -i localhost, --ee %s",
+		shellQuote(work), shellQuote(shimPathFile(t, shim)), e2eCallbackEnv(t), shellQuote(bin), shellQuote(image)), "Enter")
 	// After two seconds the TUI comes up with a waiting row; the engine's
 	// notices go to the o view, nothing is printed to the terminal.
 	s.waitFor("Waiting for ansible-playbook to start in the container", 20*time.Second)
@@ -484,8 +484,8 @@ func TestE2E_EE_SlowListTasksLeavesTheTUIAndPrints(t *testing.T) {
 	}
 
 	s := startTmuxSession(t)
-	s.send(fmt.Sprintf("cd %s && env PATH=%s %s %s run p.yml -i localhost, --ee %s --list-tasks",
-		shellQuote(work), shellQuote(shim+":"+os.Getenv("PATH")), e2eCallbackEnv(t), shellQuote(bin), shellQuote(image)), "Enter")
+	s.send(fmt.Sprintf("cd %s && . %s && env %s %s run p.yml -i localhost, --ee %s --list-tasks",
+		shellQuote(work), shellQuote(shimPathFile(t, shim)), e2eCallbackEnv(t), shellQuote(bin), shellQuote(image)), "Enter")
 	s.waitFor("Waiting for ansible-playbook to start in the container", 20*time.Second)
 	got := s.waitFor("A listed task", 60*time.Second)
 	if strings.Contains(got, "Waiting for ansible-playbook") {
@@ -823,4 +823,17 @@ func TestE2E_EE_FlagUsageErrors(t *testing.T) {
 			t.Errorf("%v: output %q lacks %q", c.args, out, c.want)
 		}
 	}
+}
+
+// shimPathFile writes a file that puts shim first on PATH, for the typed
+// command to source: typed out, a long PATH makes the line longer than the
+// 1024 bytes macOS's terminal takes in one line, and the command arrives cut
+// off.
+func shimPathFile(t *testing.T, shim string) string {
+	t.Helper()
+	f := filepath.Join(t.TempDir(), "path.sh")
+	if err := os.WriteFile(f, []byte("PATH="+shellQuote(shim+":"+os.Getenv("PATH"))+"; export PATH\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return f
 }
