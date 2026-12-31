@@ -1549,7 +1549,7 @@ and are not replaced (decided case by case):
 
 | Call | Without it |
 |---|---|
-| `ansible-config dump` (`ansibleconfig`) | Without an `ansible-config` the fact cache, its connection and the log path are read in Go (`files.go`: environment, then `ANSIBLE_CONFIG`, `./ansible.cfg`, `~/.ansible.cfg`, `/etc/ansible/ansible.cfg`; only `[defaults]`), so they are mounted as with it. `roles_path`/`collections_paths` are the built-in ones |
+| `ansible-config dump` (`ansibleconfig`) | Without an `ansible-config` the fact cache, its connection and the log path are read in Go (`files.go`: environment, then `ANSIBLE_CONFIG`, `./ansible.cfg`, `~/.ansible.cfg`, `/etc/ansible/ansible.cfg`; only `[defaults]`), so they are mounted as with it; likewise the roles path, the collections path and the inventory (see "Reading the settings without ansible-config") |
 | `ansible-inventory --list` (re-run dialog, `revisit`) | No group suggestions in "Limit hosts to"; hosts come from the run |
 | `switchcmd.checkAnsibleOptions` | A bad option on the `:` line shows when the run starts |
 | `:eval` without a host | `livesession_eval.go` asks for `@host`; the evaluation itself runs in the EE |
@@ -1633,12 +1633,15 @@ under `ee.ContainerPlugin`).
   are not interrupted; a late stub read fails.
 - Not changed: `ansibleconfig` (`ansible-config dump`), still on the host.
 
-### Reading the cache settings without ansible-config
+### Reading the settings without ansible-config
 
 `ansibleconfig.start` uses `ansible-config dump` when the binary exists, and
-otherwise `FromFiles`, which knows three settings: `CACHE_PLUGIN`,
+otherwise `FromFiles`, which knows six settings: `CACHE_PLUGIN`,
 `CACHE_PLUGIN_CONNECTION`, `DEFAULT_LOG_PATH` (the ones whose paths a container
-must mount). Rules found by comparing with the real dump
+must mount), `DEFAULT_ROLES_PATH` and `COLLECTIONS_PATHS` (`rolepath`: where
+`role` looks for roles; a colon-separated list, `~` and `$VAR` expanded,
+relative entries against the file that names them) and `DEFAULT_HOST_LIST`
+(`inventory =`, `ANSIBLE_INVENTORY`: a comma-separated list). Rules found by comparing with the real dump
 (`TestFromFilesAgreesWithAnsibleConfig`, skipped without `ansible-config`; extend
 it when a setting or rule is added): `ANSIBLE_*` variables win over the file;
 the first file found is used, `./ansible.cfg` only outside a world-writable
@@ -1646,7 +1649,18 @@ directory; `log_path` is made absolute against the directory of the file that
 names it, the cache connection is kept as written; `#` after a value is part of
 it, ` ;` starts a comment. A wrong guess costs a cache miss (no mount), never a
 wrong run. Checked with a `PATH` holding only podman and its helpers: `host
---ee` shows "(from fact cache)" for a cache outside the project.
+--ee` shows "(from fact cache)" for a cache outside the project, `role` finds a
+role in `roles_path`.
+
+**The configured inventory** (`runner.addConfiguredInventory`,
+`ee.Inputs.ConfigInventory`): a run without `-i` whose inventory comes from
+`ansible.cfg` or `ANSIBLE_INVENTORY` got no mount for it when it lay outside the
+project (`Unable to parse ... as an inventory source`, and a host verb's
+Variables tab empty). `ee.Build` now maps the configured inventory like an `-i`
+value (`translateInventory`: the file and its `group_vars`/`host_vars`). A value
+from the environment is also set as `ANSIBLE_INVENTORY` in the container, which
+does not get host path variables; not when it is a host list (`web1,web2,`: its
+entries resolve to paths that do not exist). An `-i` argument replaces it.
 
 ## Template in an EE
 

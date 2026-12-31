@@ -1,6 +1,7 @@
 package ansibleconfig
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -27,7 +28,7 @@ func fromText(t *testing.T, cwd string, env map[string]string, files map[string]
 }
 
 func TestFromFilesReadsDefaultsSection(t *testing.T) {
-	cfg := "# comment\n[defaults]\nfact_caching = jsonfile ; inline\nfact_caching_connection: ../cache\ninventory = ignored\n[ssh_connection]\nlog_path = ignored\n"
+	cfg := "# comment\n[defaults]\nfact_caching = jsonfile ; inline\nfact_caching_connection: ../cache\nforks = ignored\n[ssh_connection]\nlog_path = ignored\n"
 	m := fromText(t, "/p", nil, map[string]string{"/p/ansible.cfg": cfg}, false)
 	for name, want := range map[string]string{
 		"CACHE_PLUGIN":            `"jsonfile"`,
@@ -42,6 +43,41 @@ func TestFromFilesReadsDefaultsSection(t *testing.T) {
 	}
 	if len(m) != 2 {
 		t.Errorf("a key outside [defaults], or one not asked for, was read: %v", m)
+	}
+}
+
+// compact is a JSON value without the white space ansible-config indents
+// lists with.
+func compact(b json.RawMessage) string {
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, b); err != nil {
+		return string(b)
+	}
+	return buf.String()
+}
+
+func TestFromFilesPathLists(t *testing.T) {
+	cfg := "[defaults]\nroles_path = ./shared:~/r:/abs/roles\ncollections_paths = colls\ninventory = inv/a.ini, /x/b.ini\n"
+	m := fromText(t, "/p", nil, map[string]string{"/p/ansible.cfg": cfg}, false)
+	for name, want := range map[string]string{
+		"DEFAULT_ROLES_PATH": `["/p/shared","/home/u/r","/abs/roles"]`,
+		"COLLECTIONS_PATHS":  `["/p/colls"]`,
+		"DEFAULT_HOST_LIST":  `["/p/inv/a.ini","/x/b.ini"]`,
+	} {
+		if got := string(m[name].Value); got != want {
+			t.Errorf("%s = %s, want %s", name, got, want)
+		}
+	}
+	env := map[string]string{"ANSIBLE_ROLES_PATH": "r1:r2", "ANSIBLE_INVENTORY": "h.ini", "ANSIBLE_COLLECTIONS_PATH": "/c"}
+	m = fromText(t, "/p", env, map[string]string{"/p/ansible.cfg": cfg}, false)
+	for name, want := range map[string]string{
+		"DEFAULT_ROLES_PATH": `["/p/r1","/p/r2"]`,
+		"COLLECTIONS_PATHS":  `["/c"]`,
+		"DEFAULT_HOST_LIST":  `["/p/h.ini"]`,
+	} {
+		if got := string(m[name].Value); got != want {
+			t.Errorf("env: %s = %s, want %s", name, got, want)
+		}
 	}
 }
 
@@ -95,6 +131,8 @@ func TestFromFilesAgreesWithAnsibleConfig(t *testing.T) {
 		"colon":    {"[defaults]\nfact_caching = yaml\nfact_caching_connection: /var/tmp/y\n", nil},
 		"comment":  {"[defaults]\n# whole line\nfact_caching = jsonfile  # stays\nfact_caching_connection = /var/tmp/c ; goes\n", nil},
 		"env":      {"[defaults]\nlog_path = /var/tmp/a.log\n", map[string]string{"ANSIBLE_LOG_PATH": "/var/tmp/env.log", "ANSIBLE_CACHE_PLUGIN": "jsonfile", "ANSIBLE_CACHE_PLUGIN_CONNECTION": "/var/tmp/envc"}},
+		"paths":    {"[defaults]\nroles_path = shared:/var/tmp/roles\ncollections_path = colls\ninventory = inv/hosts.ini\n", nil},
+		"envpaths": {"[defaults]\n", map[string]string{"ANSIBLE_ROLES_PATH": "a:/var/tmp/b", "ANSIBLE_COLLECTIONS_PATH": "/var/tmp/c", "ANSIBLE_INVENTORY": "/var/tmp/h.ini"}},
 		"none":     {"[defaults]\n", nil},
 	}
 	for name, f := range fixtures {
@@ -134,7 +172,7 @@ func TestFromFilesAgreesWithAnsibleConfig(t *testing.T) {
 				got[e.Name] = e
 			}
 			for _, e := range dump {
-				if _, ours := map[string]bool{"CACHE_PLUGIN": true, "CACHE_PLUGIN_CONNECTION": true, "DEFAULT_LOG_PATH": true}[e.Name]; !ours {
+				if _, ours := map[string]bool{"CACHE_PLUGIN": true, "CACHE_PLUGIN_CONNECTION": true, "DEFAULT_LOG_PATH": true, "DEFAULT_ROLES_PATH": true, "COLLECTIONS_PATHS": true, "DEFAULT_HOST_LIST": true}[e.Name]; !ours {
 					continue
 				}
 				g, ok := got[e.Name]
@@ -148,7 +186,7 @@ func TestFromFilesAgreesWithAnsibleConfig(t *testing.T) {
 					t.Errorf("%s: ansible has %s (%s), reader found nothing", e.Name, e.Value, e.Origin)
 					continue
 				}
-				if string(g.Value) != string(e.Value) {
+				if compact(e.Value) != compact(g.Value) {
 					t.Errorf("%s: ansible %s, reader %s", e.Name, e.Value, g.Value)
 				}
 			}

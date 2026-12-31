@@ -27,29 +27,33 @@ import (
 // (ANSIBLE_CONFIG, ./ansible.cfg, ~/.ansible.cfg, /etc/ansible/ansible.cfg).
 // Only a setting that is configured gets an entry; the callers treat a
 // missing one as "default". Only the settings in `known` are read: the ones
-// whose paths must be mounted into a container. files_test.go compares this
-// with the real ansible-config where there is one.
+// whose paths must be mounted into a container, and the ones that say where
+// roles, collections and the inventory are. files_test.go compares this with
+// the real ansible-config where there is one.
 
 type valueKind int
 
 const (
-	kindString   valueKind = iota
-	kindPath               // a path: relative to the file that names it
-	kindPathList           // a colon-separated list of paths
-	kindList               // a comma-separated list
+	kindString        valueKind = iota
+	kindPath                    // a path: relative to the file that names it
+	kindPathList                // a colon-separated list of paths
+	kindPathCommaList           // a comma-separated list of paths
 )
 
 type knownSetting struct {
 	name string
 	kind valueKind
 	envs []string
-	ini  string // key in [defaults]
+	ini  []string // keys in [defaults], the first one set wins
 }
 
 var known = []knownSetting{
-	{"CACHE_PLUGIN", kindString, []string{"ANSIBLE_CACHE_PLUGIN"}, "fact_caching"},
-	{"CACHE_PLUGIN_CONNECTION", kindString, []string{"ANSIBLE_CACHE_PLUGIN_CONNECTION"}, "fact_caching_connection"},
-	{"DEFAULT_LOG_PATH", kindPath, []string{"ANSIBLE_LOG_PATH"}, "log_path"},
+	{"CACHE_PLUGIN", kindString, []string{"ANSIBLE_CACHE_PLUGIN"}, []string{"fact_caching"}},
+	{"CACHE_PLUGIN_CONNECTION", kindString, []string{"ANSIBLE_CACHE_PLUGIN_CONNECTION"}, []string{"fact_caching_connection"}},
+	{"DEFAULT_LOG_PATH", kindPath, []string{"ANSIBLE_LOG_PATH"}, []string{"log_path"}},
+	{"DEFAULT_ROLES_PATH", kindPathList, []string{"ANSIBLE_ROLES_PATH"}, []string{"roles_path"}},
+	{"COLLECTIONS_PATHS", kindPathList, []string{"ANSIBLE_COLLECTIONS_PATH", "ANSIBLE_COLLECTIONS_PATHS"}, []string{"collections_path", "collections_paths"}},
+	{"DEFAULT_HOST_LIST", kindPathCommaList, []string{"ANSIBLE_INVENTORY"}, []string{"inventory"}},
 }
 
 // FromFiles reads the known settings from env and the configuration file.
@@ -68,8 +72,11 @@ func FromFiles(cwd, home string, getenv func(string) string, readFile func(strin
 			}
 		}
 		if origin == "" {
-			if v, ok := defaults[s.ini]; ok && v != "" {
-				raw, origin, fromFile = v, cfgFile, true
+			for _, k := range s.ini {
+				if v, ok := defaults[k]; ok && v != "" {
+					raw, origin, fromFile = v, cfgFile, true
+					break
+				}
 			}
 		}
 		if origin == "" {
@@ -165,6 +172,18 @@ func encode(kind valueKind, raw, base, home string) json.RawMessage {
 		v = raw
 	case kindPath:
 		v = absolute(raw, base, home)
+	case kindPathList, kindPathCommaList:
+		sep := ":"
+		if kind == kindPathCommaList {
+			sep = ","
+		}
+		paths := []string{}
+		for _, p := range strings.Split(raw, sep) {
+			if p = strings.TrimSpace(p); p != "" {
+				paths = append(paths, absolute(p, base, home))
+			}
+		}
+		v = paths
 	}
 	b, err := json.Marshal(v)
 	if err != nil {

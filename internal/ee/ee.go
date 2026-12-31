@@ -142,6 +142,13 @@ type Inputs struct {
 	Command  string
 	Playbook string
 	Args     []string // passthrough args, host paths as the user typed them
+	// ConfigInventory is the inventory the host's ansible configuration names
+	// (ansible.cfg's inventory =, ANSIBLE_INVENTORY), absolute, for a run that
+	// has no -i of its own: it is mounted like one (with its group_vars and
+	// host_vars), and when it came from the environment - which the container
+	// does not get - handed on as ANSIBLE_INVENTORY.
+	ConfigInventory    []string
+	ConfigInventoryEnv bool
 	// Scratch are directories (stub playbooks, outputs) mounted read-write
 	// at their own path; paths inside them need no further mapping.
 	Scratch []string
@@ -358,6 +365,19 @@ func Build(in Inputs) (*Plan, error) {
 		playbook = m.translate(in.Playbook)
 	}
 	args := rewriteArgs(in.Args, m)
+	if len(in.ConfigInventory) > 0 && !hasInventoryArg(in.Args) {
+		var paths []string
+		all := true
+		for _, c := range in.ConfigInventory {
+			paths = append(paths, m.translateInventory(c))
+			all = all && m.exists(absPath(m.cwd, c))
+		}
+		// A host list in the variable ("web1,web2,") resolves to paths that do
+		// not exist; handing those on would change what it means.
+		if in.ConfigInventoryEnv && all {
+			in.ExtraEnv = append(append([]string(nil), in.ExtraEnv...), "ANSIBLE_INVENTORY="+strings.Join(paths, ","))
+		}
+	}
 
 	// Extra mounts come last, and may not reuse a destination of ours: the
 	// engine would refuse the run with a bare "duplicate mount destination".
@@ -1010,4 +1030,21 @@ func expandPath(p, home string, env map[string]string) string {
 		p = home + p[1:]
 	}
 	return p
+}
+
+// hasInventoryArg reports whether args name an inventory themselves, which
+// replaces the configured one.
+func hasInventoryArg(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		switch {
+		case a == "-i", a == "--inventory", a == "--inventory-file",
+			strings.HasPrefix(a, "--inventory="), strings.HasPrefix(a, "--inventory-file="),
+			strings.HasPrefix(a, "-i") && !strings.HasPrefix(a, "--"): // -iinv
+			return true
+		}
+	}
+	return false
 }

@@ -1541,3 +1541,52 @@ func TestSSHDirWritableMount(t *testing.T) {
 		t.Errorf("writable mount must not also be read-only: %q", p.Argv)
 	}
 }
+
+// The inventory ansible's configuration names (ansible.cfg, ANSIBLE_INVENTORY)
+// is mounted like an -i one when the run has none of its own, and not when it
+// has.
+func TestConfiguredInventoryIsMountedLikeAnArgument(t *testing.T) {
+	in := base()
+	in.Exists = existsIn("/srv/inv/hosts.ini", "/srv/inv/group_vars")
+	in.IsDir = dirsIn("/srv/inv/group_vars")
+	in.ConfigInventory = []string{"/srv/inv/hosts.ini"}
+	want := []string{"/srv/inv/hosts.ini", "/srv/inv/group_vars"}
+	p := build(t, in)
+	if got := mountHosts(p); !reflect.DeepEqual(got, want) {
+		t.Errorf("mounts = %q, want %q", got, want)
+	}
+	if envHas(p.Env, "ANSIBLE_INVENTORY=") {
+		t.Errorf("ansible.cfg is read in the container, no variable needed: %q", p.Env)
+	}
+
+	in.ConfigInventoryEnv = true
+	if p := build(t, in); !envHas(p.Env, "ANSIBLE_INVENTORY=/srv/inv/hosts.ini") {
+		t.Errorf("an inventory from the environment is handed on: %q", p.Env)
+	}
+
+	for _, args := range [][]string{{"-i", "/other"}, {"--inventory=/other"}, {"-iother"}} {
+		in.Args = args
+		if got := mountHosts(build(t, in)); len(got) != 0 {
+			t.Errorf("%q has its own inventory, still mounted %q", args, got)
+		}
+	}
+}
+
+func TestConfiguredInventoryHostListIsNotHandedOn(t *testing.T) {
+	in := base()
+	in.Exists = existsIn()
+	in.ConfigInventory = []string{"/home/u/proj/web1", "/home/u/proj/web2"} // "web1,web2," resolved as paths
+	in.ConfigInventoryEnv = true
+	if p := build(t, in); envHas(p.Env, "ANSIBLE_INVENTORY=") {
+		t.Errorf("paths that do not exist must not replace a host list: %q", p.Env)
+	}
+}
+
+func envHas(env []string, prefix string) bool {
+	for _, kv := range env {
+		if strings.HasPrefix(kv, prefix) {
+			return true
+		}
+	}
+	return false
+}

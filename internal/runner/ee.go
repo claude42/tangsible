@@ -426,6 +426,7 @@ func newEERun(s *config.EESettings, playbook string, args []string) (*eeRun, err
 	in.Playbook = playbook
 	in.Args = args
 	addStatePaths(&in)
+	addConfiguredInventory(&in)
 	in.PluginDir = pluginDir
 	in.EventDir = dir
 	in.EventFile = "events"
@@ -480,6 +481,23 @@ func addStatePaths(in *ee.Inputs) {
 		in.ExtraEnv = append(in.ExtraEnv, sp.Env+"="+sp.Path)
 		if sp.Dir && plugin != "" {
 			in.ExtraEnv = append(in.ExtraEnv, "ANSIBLE_CACHE_PLUGIN="+plugin)
+		}
+	}
+}
+
+// addConfiguredInventory lets the container see the inventory ansible's
+// configuration names when the run has no -i of its own: ansible.cfg's
+// "inventory =" or ANSIBLE_INVENTORY may point outside the project, where
+// nothing is mounted otherwise (ee.Build does the mounting, as for -i).
+func addConfiguredInventory(in *ee.Inputs) {
+	for _, e := range ansibleconfig.Get(stateConfigMaxAge) {
+		if e.Name != "DEFAULT_HOST_LIST" || e.Origin == "default" {
+			continue
+		}
+		var paths []string
+		if json.Unmarshal(e.Value, &paths) == nil {
+			in.ConfigInventory = paths
+			in.ConfigInventoryEnv = strings.HasPrefix(e.Origin, "env:")
 		}
 	}
 }
@@ -661,6 +679,7 @@ func NewToolCommand(binary string, args []string, o ToolOptions) (*exec.Cmd, err
 	if o.FactCache {
 		addStatePaths(&in)
 	}
+	addConfiguredInventory(&in)
 	if o.Plugin {
 		if in.PluginDir, err = ResolveCallbackPluginDir(); err != nil {
 			return nil, err

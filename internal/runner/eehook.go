@@ -190,6 +190,7 @@ func NewEEHookRun(playbook string, args []string, launcher []byte, env []string)
 	in.Playbook = playbook
 	in.Args = args
 	addStatePaths(&in)
+	addConfiguredInventory(&in)
 	in.PluginDir = pluginDir
 	in.EventDir = dir
 	in.EventFile = "events"

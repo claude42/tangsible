@@ -15,6 +15,8 @@
 - `tangsible run`, `rerun`, `role`, `debug`, `view` and `revisit` now work with only an execution environment and no Ansible installed.
 - `tangsible host`, `hosts`, `inventory` and `template` now run in an execution environment, with `--ee` and `--no-ee`.
 - An execution environment now finds the fact cache and log file named in `ansible.cfg` without Ansible on the host.
+- `tangsible role` now finds roles in the role path from `ansible.cfg` without Ansible on the host.
+- Execution environments now see an inventory that `ansible.cfg` or the environment names outside the project.
 
 ### Fixed
 
