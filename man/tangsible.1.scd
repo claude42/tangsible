@@ -148,7 +148,7 @@ default), *"none"* or a list of *ansible-lint* rule ids and tags such as
 applies. *image*: an execution environment image to run *ansible-lint* in
 instead of on the host.
 
-*[execution_environment]* runs *run*, *rerun*, *role*, *host*, *hosts* and *inventory* inside a container
+*[execution_environment]* runs *run*, *rerun*, *role*, *host*, *hosts*, *inventory* and *template* inside a container
 image built for Ansible (an execution environment) instead of with the host's
 ansible-core. It needs *podman* or *docker* on Linux, Apple's *container* on macOS. *--ee* and *--no-ee* override the
 image per invocation; see *tangsible-run*(1). Keys:

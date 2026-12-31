@@ -7,8 +7,8 @@
 sections at the end), on Linux; on macOS `run`, `rerun`, `role`, `debug`, `lint` and the `ee` commands except `ee push` with
 Apple's container ("Apple container", last section). `run`, `rerun`, `role`, `debug`, `view` and
 `revisit` also work with no Ansible on the host ("Without Ansible on the host"
-below). `host`, `hosts` and `inventory` run in an EE too ("Host verbs in an EE").
-Not supported: the other standalone verbs (`template`, ...). The sections after this
+below). `host`, `hosts`, `inventory` and `template` run in an EE too ("Host verbs in an EE",
+"Template in an EE"). Not supported: the other standalone verbs. The sections after this
 one record how we got here: "Decisions", the phase-by-phase findings
 (including what live testing changed), and, last, the original
 investigation, which predates the implementation and is partly superseded
@@ -1559,7 +1559,7 @@ from the host, so a task from a role or collection that exists only in the image
 has none (the same on a host without that collection). Reading the file out of
 the image on demand would fix it, and `roles_path` entries inside the image too.
 
-Not in scope: the other standalone verbs (`template`, `ee init`, ...), which
+Not in scope: the other standalone verbs (`ee init`, ...), which
 call ansible on the host directly.
 
 Checked with an image holding ansible-core 2.20 and shims that log every ansible
@@ -1647,3 +1647,28 @@ names it, the cache connection is kept as written; `#` after a value is part of
 it, ` ;` starts a comment. A wrong guess costs a cache miss (no mount), never a
 wrong run. Checked with a `PATH` holding only podman and its helpers: `host
 --ee` shows "(from fact cache)" for a cache outside the project.
+
+## Template in an EE
+
+`template` takes `--ee`/`--no-ee` (`session.standaloneVerbEE`, as the host
+verbs). Its inventory lookups go through `NewToolCommand` already; the render
+(`template.RenderTemplate`) now does too: one container per render, the
+private scratch directory (stub and output) mounted read-write at its own path
+(`ToolOptions.Scratch`), the template's directory and its role's directory
+read-only when they lie outside the project (`readMounts`; the tolerant
+rewrite is written by tangsible on the host, so read-only suffices).
+`runner.OutputContext` sends SIGTERM when the render is cancelled (the engine's
+client passes it to the container) and SIGKILL to the client after
+`renderStopGrace`; the scratch directory is removed on SIGTERM/SIGHUP as before.
+Checked with a `PATH` of podman only: a template in the project, one outside
+it with an undefined variable, and SIGTERM during a render (exit 143, no
+container, no scratch directory).
+
+- **The fact cache is not mounted for `template`.** Found while testing: a
+  cache filled by a host run stores `discovered_interpreter_python` for
+  localhost, the host's `/usr/bin/python3.13`, which the image does not have;
+  the render's fact gathering then fails ("The module interpreter ... was not
+  found"). The cache has per-host Python paths in it, so a cache shared between
+  host and image runs is only safe for hosts reached over a connection (the
+  target's Python is the same either way). The same applies to a `run` in an
+  EE and to `host`'s live gather when the cache check misses; not changed.

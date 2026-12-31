@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible-template" "1" "2026-12-23" "Tangsible" "Tangsible Manual"
+.TH "tangsible-template" "1" "2026-12-31" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -13,7 +13,7 @@ tangsible-template - debug a Jinja2 template against real inventory hosts
 .PP
 .SH SYNOPSIS
 .PP
-\fBtangsible template\fR [--here] [\fIansible-playbook options\fR .\&.\&.\&] \fIpath\fR [\fIhostSpec\fR]
+\fBtangsible template\fR [--here] [--ee \fIimage\fR | --no-ee] [\fIansible-playbook options\fR .\&.\&.\&] \fIpath\fR [\fIhostSpec\fR]
 .PP
 .SH DESCRIPTION
 .PP
@@ -38,6 +38,10 @@ error.\&
 current one upwards, that has an \fBansible.\&cfg\fR.\& Paths in the arguments are
 taken from where you typed them.\& \fB--here\fR, or \fBTANGSIBLE_HERE=1\fR in the
 environment, stays in the current directory instead.\&
+.PP
+\fB--ee\fR and \fB--no-ee\fR work as for \fBtangsible-run\fR(1); every Ansible command
+\fBtemplate\fR runs then runs in the image, and Ansible need not be installed on
+the host.\&
 .PP
 .SH KEY BINDINGS
 .PP

@@ -192,8 +192,8 @@ func Main(build BuildInfo) {
 	// --ee/--no-ee (design-docs/ExecutionEnvironments.md) likewise: run,
 	// rerun and role take them (setupExecutionEnvironment), debug has its
 	// own handling (debugExecutionEnvironment), lint reads them itself.
-	if v != config.VerbRun && v != config.VerbRerun && v != config.VerbRole && v != config.VerbDebug && v != config.VerbView && v != config.VerbLint && v != config.VerbHost && v != config.VerbHosts && v != config.VerbInventory && config.HasEEFlag(args) {
-		fmt.Fprintln(os.Stderr, "tangsible: --ee/--no-ee are only supported for run, rerun, role, debug, view, lint, host, hosts, and inventory")
+	if v != config.VerbRun && v != config.VerbRerun && v != config.VerbRole && v != config.VerbDebug && v != config.VerbView && v != config.VerbLint && v != config.VerbHost && v != config.VerbHosts && v != config.VerbInventory && v != config.VerbTemplate && config.HasEEFlag(args) {
+		fmt.Fprintln(os.Stderr, "tangsible: --ee/--no-ee are only supported for run, rerun, role, debug, view, lint, host, hosts, inventory, and template")
 		os.Exit(2)
 	}
 
@@ -316,25 +316,25 @@ func Main(build BuildInfo) {
 	}
 	if v == config.VerbTemplate {
 		applyColors()
-		code := template.RunTemplateVerb(args)
+		code := template.RunTemplateVerb(standaloneVerbEE(v, args))
 		printStartupWarnings()
 		finish(code)
 	}
 	if v == config.VerbHost {
 		applyColors()
-		code := host.RunHostVerb(hostVerbEE(v, args))
+		code := host.RunHostVerb(standaloneVerbEE(v, args))
 		printStartupWarnings()
 		finish(code)
 	}
 	if v == config.VerbHosts {
 		applyColors()
-		code := host.RunHostsVerb(hostVerbEE(v, args))
+		code := host.RunHostsVerb(standaloneVerbEE(v, args))
 		printStartupWarnings()
 		finish(code)
 	}
 	if v == config.VerbInventory {
 		applyColors()
-		code := host.RunInventoryVerb(hostVerbEE(v, args))
+		code := host.RunInventoryVerb(standaloneVerbEE(v, args))
 		printStartupWarnings()
 		finish(code)
 	}

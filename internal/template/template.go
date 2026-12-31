@@ -28,7 +28,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
@@ -301,6 +300,29 @@ func WriteTemplateStub(templatePath, outputPath string) (stubPath string, err er
 	return f.Name(), nil
 }
 
+// readMounts are the directories a render reads that may lie outside the
+// project (the template's own, and its role's), "dir:dir:ro" for an execution
+// environment; set once by RunTemplateVerb.
+var readMounts []string
+
+// outsideMounts lists the directories of paths that are not under the project
+// (the working directory), as read-only mounts.
+func outsideMounts(cwd string, paths ...string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		if p == cwd || strings.HasPrefix(p, strings.TrimSuffix(cwd, "/")+"/") {
+			continue
+		}
+		out = append(out, p+":"+p+":ro")
+	}
+	return out
+}
+
 // renderStopGrace is how long a cancelled render gets to exit on SIGTERM
 // before exec.Cmd falls back to SIGKILL (see RenderTemplate).
 const renderStopGrace = 3 * time.Second
@@ -332,12 +354,19 @@ type TemplateResult struct {
 // since that's the normal, expected outcome this whole tool exists to
 // surface.
 func RenderTemplate(ctx context.Context, stubPath, outputPath, hostname string, rest []string) (TemplateResult, error) {
-	pluginEnv, err := runner.CallbackPluginEnv()
+	args := append([]string{"--limit", hostname}, rest...)
+	// In an execution environment the stub and the output live in the scratch
+	// directory, mounted read-write at its own path; the template (and its
+	// role) outside the project are read-only. The fact cache is not mounted:
+	// the render gathers facts itself, and a cache filled by the host's ansible
+	// names the host's Python interpreter, which the image may not have.
+	cmd, err := runner.NewToolCommand("ansible-playbook", args, runner.ToolOptions{
+		Playbook: stubPath, Scratch: []string{filepath.Dir(outputPath)}, Plugin: true,
+		ExtraMounts: readMounts,
+	})
 	if err != nil {
 		return TemplateResult{}, err
 	}
-	args := append([]string{stubPath, "--limit", hostname}, rest...)
-	cmd := exec.CommandContext(ctx, "ansible-playbook", args...)
 	// Cancelling ctx (the template view closing mid-render) interrupts the
 	// render the way ansible-playbook itself expects: SIGTERM, which its
 	// TaskQueueManager forwards to its workers (each its own session
@@ -347,12 +376,9 @@ func RenderTemplate(ctx context.Context, stubPath, outputPath, hostname string, 
 	// workers, so a module can still finish its write afterwards; see
 	// RunTemplateVerb's scratch directory for that. This just avoids
 	// leaving an orphaned run working against the target host.
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = renderStopGrace
-	cmd.Env = append(os.Environ(), pluginEnv...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, runErr := cmd.Output()
+	out, runErr := runner.OutputContext(ctx, cmd, renderStopGrace)
 
 	raw := playbook.LastHostResult(out, hostname)
 
@@ -600,6 +626,11 @@ func RunTemplateVerb(args []string) int {
 	}
 	defer removeScratchDir(scratchDir)
 	outputPath := filepath.Join(scratchDir, "out")
+	if abs, err := filepath.Abs(templatePath); err == nil {
+		roleDir, _ := RoleDir(templatePath)
+		cwd, _ := os.Getwd()
+		readMounts = outsideMounts(cwd, filepath.Dir(abs), roleDir)
+	}
 
 	stubPath, err := WriteTemplateStub(templatePath, outputPath)
 	if err != nil {

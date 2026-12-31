@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/playbook"
@@ -155,7 +156,7 @@ func runHostStubEventsCtx(ctx context.Context, stubPath, hostname string, rest [
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, runErr := outputCtx(ctx, cmd)
+	out, runErr := runner.OutputContext(ctx, cmd, 3*time.Second)
 
 	var raw json.RawMessage
 	var events []json.RawMessage

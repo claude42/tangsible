@@ -6,7 +6,7 @@ tangsible-template - debug a Jinja2 template against real inventory hosts
 
 # SYNOPSIS
 
-*tangsible template* [--here] [_ansible-playbook options_ ...] _path_ [_hostSpec_]
+*tangsible template* [--here] [--ee _image_ | --no-ee] [_ansible-playbook options_ ...] _path_ [_hostSpec_]
 
 # DESCRIPTION
 
@@ -31,6 +31,10 @@ error.
 current one upwards, that has an *ansible.cfg*. Paths in the arguments are
 taken from where you typed them. *--here*, or *TANGSIBLE_HERE=1* in the
 environment, stays in the current directory instead.
+
+*--ee* and *--no-ee* work as for *tangsible-run*(1); every Ansible command
+*template* runs then runs in the image, and Ansible need not be installed on
+the host.
 
 # KEY BINDINGS
 

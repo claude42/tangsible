@@ -31,12 +31,12 @@ func setupExecutionEnvironment(v config.Verb, args []string) ([]string, *startEr
 	return rest, nil
 }
 
-// hostVerbEE is host/hosts/inventory's startup step: --ee/--no-ee are
+// standaloneVerbEE is the startup step of host, hosts, inventory and template: --ee/--no-ee are
 // resolved like for run, the result activated and its image pulled, all of it
 // before the screen opens. Every tool the verb spawns afterwards (ansible-
 // inventory, the stub plays, the Variables crawl) then runs in the image. It
 // returns args without the flags; a failure ends the process.
-func hostVerbEE(v config.Verb, args []string) []string {
+func standaloneVerbEE(v config.Verb, args []string) []string {
 	rest, serr := setupExecutionEnvironment(v, args)
 	if serr != nil {
 		fmt.Fprintln(os.Stderr, serr.msg)

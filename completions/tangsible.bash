@@ -99,7 +99,7 @@ _tangsible_flags_for_verb()
 		echo "$_tangsible_ap_flags $_tangsible_dialog_flags $_tangsible_ee_flags --here"
 		;;
 	template)
-		echo "$_tangsible_ap_flags --here"
+		echo "$_tangsible_ap_flags $_tangsible_ee_flags --here"
 		;;
 	host | hosts | inventory)
 		echo "$_tangsible_ap_flags $_tangsible_ee_flags --here"
