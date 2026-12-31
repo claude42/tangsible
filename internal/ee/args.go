@@ -90,6 +90,9 @@ func rewriteArgs(args []string, m *mapper) []string {
 }
 
 func warnPathLike(m *mapper, v string) {
+	if strings.HasPrefix(v, ContainerPlugin+"/") {
+		return // a path inside the container, one of our own mounts
+	}
 	if strings.HasPrefix(v, "/") {
 		m.plan.Warnings = append(m.plan.Warnings,
 			"argument "+v+" looks like a host path but isn't a known path option; passed through unchanged")

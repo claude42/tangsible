@@ -158,6 +158,22 @@ func TestCommandAndScratch(t *testing.T) {
 	}
 }
 
+// A path inside the container that tangsible itself mounted (the callback
+// plugin, passed to the Variables crawl's python) is not a host path to warn about.
+func TestContainerPluginPathIsNotWarnedAbout(t *testing.T) {
+	in := base()
+	in.Command = "python3"
+	in.Args = []string{"-c", "print()", ContainerPlugin + "/tangsible_events.py", "host1"}
+	p := build(t, in)
+	if len(p.Warnings) != 0 {
+		t.Errorf("warnings = %q", p.Warnings)
+	}
+	in.Args = []string{"-c", "print()", "/some/host/path"}
+	if p := build(t, in); len(p.Warnings) != 1 {
+		t.Errorf("a host-looking path must still warn: %q", p.Warnings)
+	}
+}
+
 func TestNoPlaybook(t *testing.T) {
 	in := base()
 	in.Args = []string{"--version"}
