@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -276,12 +277,26 @@ func EnsureImage(w io.Writer) error {
 		return nil
 	}
 	fmt.Fprintf(w, "tangsible: pulling %s (%s) ...\n", s.Image, d.Reason)
-	args := append(pullCommand(s.Engine), pullArguments(s.PullArguments)...)
-	pull := exec.Command(s.Engine, append(args, s.Image)...)
+	extra := pullArguments(s.PullArguments)
 	// The output is also kept, to tell Apple's keychain bug by its words.
 	var seen tailBuffer
-	pull.Stdout, pull.Stderr = io.MultiWriter(w, &seen), io.MultiWriter(w, &seen)
-	perr := pull.Run()
+	pullWith := func(args ...string) error {
+		pull := exec.Command(s.Engine, append(append(append(pullCommand(s.Engine), args...), extra...), s.Image)...)
+		pull.Stdout, pull.Stderr = io.MultiWriter(w, &seen), io.MultiWriter(w, &seen)
+		return pull.Run()
+	}
+	var perr error
+	if arch := ee.ApplePullArch(extra, runtime.GOARCH, os.Getenv("CONTAINER_DEFAULT_PLATFORM")); s.Engine == ee.EngineContainer && arch != "" {
+		// Only the Mac's own variant; an image without one is pulled whole
+		// (it runs under Rosetta).
+		perr = pullWith("--arch", arch)
+		if perr != nil && ee.UnsupportedPlatform(seen.String()) {
+			fmt.Fprintf(w, "tangsible: %s has no %s variant, pulling it as it is (it runs under Rosetta)\n", s.Image, arch)
+			perr = pullWith()
+		}
+	} else {
+		perr = pullWith()
+	}
 	markRefreshed(s.Image)
 	switch {
 	case perr == nil:

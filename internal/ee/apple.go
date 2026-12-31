@@ -175,3 +175,30 @@ func PullKeychainHint(image string) string {
 	return "hint: Apple's container cannot read its registry login from the keychain to pull " + image + " (a known bug: " + AppleKeychainIssue + ")\n" +
 		"hint: if the image needs no login, log out (container registry logout " + Registry(image) + "); otherwise save it on another machine (podman save) and load it here (container image load -i <file>)"
 }
+
+// ApplePullArch is the architecture a pull with Apple's container is first
+// limited to (`--arch`), "" for none: without it, `container image pull`
+// fetches every variant of a multi-arch image, though only the Mac's own
+// (goarch) runs. None when the user's pull_arguments (extra) or
+// CONTAINER_DEFAULT_PLATFORM (envPlatform) already choose one.
+func ApplePullArch(extra []string, goarch, envPlatform string) string {
+	if envPlatform != "" {
+		return ""
+	}
+	for _, a := range extra {
+		flag, _, _ := strings.Cut(a, "=")
+		switch flag {
+		case "-a", "--arch", "--os", "--platform":
+			return ""
+		}
+	}
+	return goarch
+}
+
+// UnsupportedPlatform is whether a pull limited to one architecture failed
+// because the image has no variant for it: "Error: unsupported platform
+// Platform(... _rawArch: "arm64")" (container 1.8.0; the image is stored
+// anyway, with the variants it has). The pull is then done without the limit.
+func UnsupportedPlatform(output string) bool {
+	return strings.Contains(output, "unsupported platform")
+}

@@ -1556,3 +1556,23 @@ func TestPullKeychainHintNamesTheRegistryToLogOutOf(t *testing.T) {
 		}
 	}
 }
+
+func TestApplePullArchLeavesAUsersChoiceAlone(t *testing.T) {
+	if got := ApplePullArch(nil, "arm64", ""); got != "arm64" {
+		t.Errorf("no choice: %q", got)
+	}
+	for _, extra := range [][]string{{"--arch", "amd64"}, {"-a", "amd64"}, {"--platform=linux/amd64"}, {"--os", "linux"}} {
+		if got := ApplePullArch(extra, "arm64", ""); got != "" {
+			t.Errorf("%v: %q", extra, got)
+		}
+	}
+	if got := ApplePullArch([]string{"--max-concurrent-downloads", "2"}, "arm64", ""); got != "arm64" {
+		t.Errorf("unrelated flag: %q", got)
+	}
+	if got := ApplePullArch(nil, "arm64", "linux/amd64"); got != "" {
+		t.Errorf("CONTAINER_DEFAULT_PLATFORM: %q", got)
+	}
+	if !UnsupportedPlatform(`Error: unsupported platform Platform(osVersion: nil, osFeatures: nil, variant: Optional("v8"), _rawOS: "linux", _rawArch: "arm64")`) {
+		t.Error("UnsupportedPlatform misses container 1.8.0's error")
+	}
+}

@@ -1514,6 +1514,18 @@ start` there changes nothing, though the services answer it
 (`container ls` works). `checkAppleContainer` therefore believes a failed
 status only when `container ls -a -q` fails too.
 
+**Pulls fetch the Mac's own variant.** Without `--arch`, `container image
+pull` fetches every variant of a multi-arch image (an arm64/amd64 EE: both,
+~400 MB each), though only the Mac's own runs. `EnsureImage` and `ee build`'s
+base pull (`eebuild/apple.go`) therefore pull with `--arch <GOARCH>` first
+(`ee.ApplePullArch`: not when `pull_arguments` or
+`CONTAINER_DEFAULT_PLATFORM` choose one). An image without that variant fails
+with `Error: unsupported platform Platform(... _rawArch: "arm64")`
+(`ee.UnsupportedPlatform`) - after storing what it fetched, so the second,
+unlimited pull downloads nothing again - and is pulled whole (it runs under
+Rosetta). Checked with container 1.8.0: a multi-arch EE ends up with only
+arm64; `docker.io/amd64/alpine` with amd64.
+
 **Pulls with a stored login.** Apple's keychain bug (below) hits pulls as
 well: once `container registry login HOST` stored a login, every pull from
 HOST fails with `error querying keychain`, also for a public image that pulls
