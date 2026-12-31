@@ -238,7 +238,7 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 		if playbook, src = config.ResolvePlaybook(); playbook == "" {
 			return errors.New("no playbook given, and no default found (TANGSIBLE_PLAYBOOK, default_playbook, ./site.yml)")
 		} else {
-			fmt.Fprintf(stderr, "tangsible: using %s from %s\n", playbook, src)
+			fmt.Fprintln(stderr, config.UsingPlaybookNote(playbook, src))
 		}
 	}
 	if _, err := os.Stat(playbook); err != nil {
