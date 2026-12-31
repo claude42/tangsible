@@ -378,9 +378,13 @@ func TestE2E_EE_PullPolicyStopsWithAHint(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(work, "p.yml"), []byte("- hosts: localhost\n  gather_facts: false\n  tasks: []\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct{ name, image, extra, want string }{
-		{"a local-only image that is not there", "localhost/tangsible-e2e-no-such-image:1", "", "images under localhost/ exist only locally"},
-		{"never, and the image is not there", "example.invalid/tangsible/none:1", `pull_policy = "never"`, `pull_policy is "never"`},
+	cases := []struct {
+		name, image, extra, want string
+		hint                     bool
+	}{
+		// No hint: what to build or load the image from is the user's own business.
+		{"a local-only image that is not there", "localhost/tangsible-e2e-no-such-image:1", "", "images under localhost/ exist only locally", false},
+		{"never, and the image is not there", "example.invalid/tangsible/none:1", `pull_policy = "never"`, `pull_policy is "never"`, true},
 	}
 	for _, c := range cases {
 		cfg := fmt.Sprintf("[execution_environment]\nengine = %q\nimage = %q\n%s\n", eetest.Engine(), c.image, c.extra)
@@ -393,8 +397,11 @@ func TestE2E_EE_PullPolicyStopsWithAHint(t *testing.T) {
 		if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
 			t.Errorf("%s: exit = %v, want 1\n%s", c.name, err, out)
 		}
-		if !strings.Contains(string(out), c.want) || !strings.Contains(string(out), "hint:") {
-			t.Errorf("%s: output %q lacks %q and a hint", c.name, out, c.want)
+		if !strings.Contains(string(out), c.want) {
+			t.Errorf("%s: output %q lacks %q", c.name, out, c.want)
+		}
+		if c.hint != strings.Contains(string(out), "hint:") {
+			t.Errorf("%s: hint wanted: %v, output %q", c.name, c.hint, out)
 		}
 		if strings.Contains(string(out), "pulling") || strings.Contains(string(out), "Trying to pull") {
 			t.Errorf("%s: it tried to pull: %s", c.name, out)
