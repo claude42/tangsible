@@ -546,7 +546,7 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 		// fact.
 		if s.outputTask != nil {
 			if file := uikit.TaskSourceFile(s.outputTask.Path); file != "" {
-				editor.Edit(s.suspend, file, 0, "")
+				editor.Edit(s.app.Suspend, file, 0, "")
 				s.viewReload() // no-op outside a view session
 			}
 		}
@@ -652,7 +652,7 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 		if !s.processDone.Load() {
 			return nil
 		}
-		s.suspend(func() {
+		s.app.Suspend(func() {
 			diff.RunDiffFlow(s.state, s.targetPlaybook, s.targetRole, s.initialTags, s.initialHosts, s.sourceIndex)
 		})
 		return nil

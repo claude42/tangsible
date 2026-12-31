@@ -380,7 +380,7 @@ func (s *liveSession) roleDestroyAndQuit(insts []molecule.Instance) {
 	}
 	var failed []string
 	var startErr error
-	s.suspend(func() {
+	s.app.Suspend(func() {
 		const altScreen = "\x1b[?1049h\x1b[2J\x1b[H"
 		fmt.Fprint(os.Stdout, altScreen)
 		defer fmt.Fprint(os.Stdout, altScreen)

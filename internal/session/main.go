@@ -731,10 +731,7 @@ func Main(build BuildInfo) {
 	// SIGTERM and SIGHUP take the same path as quitting (signals.go).
 	termination := watchTermination(app, &procH, &processDone, &quitting, runDone)
 
-	hangAfterRun, hangStop := startHangWatch(app, string(v), quitting.Load)
-	defer hangStop()
 	runErr := uikit.RunWithTitleStack(app)
-	hangAfterRun()
 	close(runDone)
 	// The watcher stays registered: a second SIGHUP (an interactive shell
 	// passes the terminal's on to its jobs) or SIGTERM arriving now would

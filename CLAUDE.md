@@ -171,7 +171,6 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
 - **Exit codes**: 99 = user interrupt (unambiguous, only tangsible sends
   SIGINT); 4 = unreachable *or* parse error, disambiguated by
   `state.HadUnreachable`. `uikit.GenuineFailure` is the shared predicate.
-- **Hang watchdog** (`HangWatch.md`): every live session asks its event loop once a second and, if it has not answered for five seconds, writes the goroutines to `.tangsible/hang-*.txt`. Every `Suspend` of the session goes through `liveSession.suspend` (it counts them: a loop blocked in a suspended handler is no hang); never call `app.Suspend` directly.
 - **Target scale ~10 hosts**: eager fetches, full rebuilds per event, no
   pagination are deliberate.
 

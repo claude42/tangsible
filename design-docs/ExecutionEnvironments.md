@@ -347,8 +347,7 @@ copy.
 
 Open: the re-run dialog calls `activateCapture` on the event loop when the
 image field names an image not probed yet, so on keep-id (or any slow first
-container) the TUI blocks for that time and the hang watchdog may write a
-dump. Nothing may be printed there.
+container) the TUI blocks for that time. Nothing may be printed there.
 
 ### Phasing (all phases done)
 
