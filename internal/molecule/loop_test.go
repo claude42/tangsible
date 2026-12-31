@@ -51,6 +51,18 @@ exit 0
 	return log
 }
 
+// waitForCall waits until the stub molecule's log has a call containing call,
+// at most 10 s: a signal sent before the stub ran would test nothing. A fixed
+// delay is not enough: on macOS the first start of the freshly written stub
+// takes longer than 300 ms when the whole package runs.
+func waitForCall(log, call string) {
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if b, _ := os.ReadFile(log); strings.Contains(string(b), call) {
+			return
+		}
+	}
+}
+
 func TestDiscover(t *testing.T) {
 	root := t.TempDir()
 	mk := func(p string) {
@@ -118,7 +130,7 @@ func TestRunLoopSkipAndInterrupt(t *testing.T) {
 	items := []Item{{Role: "r1", Dir: t.TempDir(), Scenario: "slow"}, {Role: "r2", Dir: t.TempDir(), Scenario: "slow"}, {Role: "r3", Dir: t.TempDir(), Scenario: "good"}}
 	sig := make(chan os.Signal, 2)
 	go func() {
-		time.Sleep(300 * time.Millisecond)
+		waitForCall(log, "test -s slow")
 		sig <- syscall.SIGUSR1 // skip r1
 		for {                  // stop in r2, once it runs
 			b, _ := os.ReadFile(events)
@@ -309,7 +321,7 @@ func TestSingleLoopDestroysAfterInterruptAndSaysNothing(t *testing.T) {
 	os.WriteFile(events, nil, 0o644)
 	sig := make(chan os.Signal, 1)
 	go func() {
-		time.Sleep(300 * time.Millisecond)
+		waitForCall(log, "test -s slow --report")
 		sig <- syscall.SIGINT
 	}()
 	var out bytes.Buffer
@@ -332,7 +344,7 @@ func TestLoopStepInterruptDoesNotDestroy(t *testing.T) {
 	log := stubMolecule(t)
 	sig := make(chan os.Signal, 1)
 	go func() {
-		time.Sleep(300 * time.Millisecond)
+		waitForCall(log, "converge -s slow")
 		sig <- syscall.SIGINT
 	}()
 	var out bytes.Buffer
