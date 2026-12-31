@@ -428,10 +428,9 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   through `runner.NewToolCommand` so it follows the active EE - a new one
   must too, with `ToolOptions.NoHosts` when it connects to no managed host
   (it then skips `mac_container_wait_for_ipv6`'s wait). Host-side on purpose: the other standalone verbs, `debug`,
-  `ansible-config dump` (it wants host paths) and `ansible-inventory
-  --list` for the re-run dialog's group autocomplete (best effort; a host
-  vs EE difference only costs suggestions, the run's own hosts come from
-  its events). The container runs as root by default, with podman too
+  and `ansible-config dump` (it wants host paths; without one
+  `ansibleconfig.FromFiles` reads the settings that name paths: cache, log,
+  roles, collections, inventory). The container runs as root by default, with podman too
   (`--user=root`; rootless root is the host user for every file, so `become` on
   localhost needs no sudo password, and podman's `keep-id` first start of a
   new image, which copies its files, takes half a minute - `ee.RunsAsRoot`,

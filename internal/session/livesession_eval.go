@@ -25,6 +25,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/inventory"
 	"code.aw.net/claude/tangsible/internal/jinjaeval"
 	"code.aw.net/claude/tangsible/internal/playbook"
+	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/template"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -119,9 +120,9 @@ func (s *liveSession) runEval(expr string) error {
 	s.eval.Start(evalHeader(expr, ""), s.queueEval, func() (string, string, error) {
 		h := host
 		if h == "" {
-			// Picking the first host needs ansible-inventory on the host; with
-			// only an execution environment the user names one.
-			if _, err := exec.LookPath("ansible-inventory"); err != nil {
+			// Picking the first host asks ansible-inventory, in the execution
+			// environment when there is one; without either the user names one.
+			if _, err := exec.LookPath("ansible-inventory"); err != nil && runner.ExecutionEnvironment() == nil {
 				return "", "", errors.New("no host chosen, and no ansible-inventory here to pick one: name a host with :eval @host <expression>")
 			}
 			hosts, err := inventory.ListInventoryHosts(rest)

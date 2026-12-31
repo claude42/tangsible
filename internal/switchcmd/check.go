@@ -15,15 +15,17 @@
 package switchcmd
 
 import (
-	"context"
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/config"
+	"code.aw.net/claude/tangsible/internal/runner"
 )
 
 // offered are the verbs the command line switches between, in the order the
@@ -158,30 +160,61 @@ func checkOperands(v config.Verb, args []string) error {
 // way that never goes out of date: it is run with them and a playbook that does
 // not exist, which it only reports after the options were accepted. Exit status
 // 2 with an "error:" line is its argument parser refusing; anything else is not
-// this check's business. Skipped when ansible-playbook is not there or slow.
+// this check's business. It runs where the verb will: in the session's
+// execution environment (a container start, so with a shorter limit; the loop
+// that calls this is the screen's), else on the host. Skipped when
+// ansible-playbook is not there, slow, or the line names another image
+// (--ee) than the session's.
 func checkAnsibleOptions(args []string) error {
-	exe, err := exec.LookPath("ansible-playbook")
-	if err != nil {
-		return nil
-	}
 	_, rest := config.ExtractStartAtPlay(args)
 	_, rest, _ = config.ExtractDialogFlag(rest)
 	_, rest = config.ExtractRerunFlags(rest)
-	if _, r, err := config.ExtractEEFlags(rest); err == nil {
-		rest = r
-	} else {
+	o, rest, err := config.ExtractEEFlags(rest)
+	if err != nil {
 		return err
 	}
 	_, rest, _ = config.SplitPlaybookArgsAmongOptions(rest)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, exe, append([]string{"/nonexistent/tangsible-check.yml"}, rest...)...) // first: a last option may want a value
-	out, err := cmd.CombinedOutput()
+
+	var cmd *exec.Cmd
+	limit := 5 * time.Second
+	if active := runner.ExecutionEnvironment(); active != nil && !o.Disable {
+		if o.Image != "" && o.Image != active.Image {
+			return nil
+		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			return nil
+		}
+		// Under the project, which the container mounts; first: a last
+		// option may want a value.
+		cmd, err = runner.NewToolCommand("ansible-playbook", rest, runner.ToolOptions{
+			Playbook: filepath.Join(cwd, ".tangsible-check.yml"),
+			NoHosts:  true,
+		})
+		if err != nil {
+			return nil
+		}
+		limit = 3 * time.Second
+	} else {
+		exe, err := exec.LookPath("ansible-playbook")
+		if err != nil {
+			return nil
+		}
+		cmd = exec.Command(exe, append([]string{"/nonexistent/tangsible-check.yml"}, rest...)...)
+	}
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		return nil
+	}
+	timer := time.AfterFunc(limit, func() { _ = cmd.Process.Kill() })
+	err = cmd.Wait()
+	timer.Stop()
 	var ee *exec.ExitError
 	if err == nil || !errors.As(err, &ee) || ee.ExitCode() != 2 {
 		return nil
 	}
-	for _, l := range strings.Split(string(out), "\n") {
+	for _, l := range strings.Split(out.String(), "\n") {
 		if _, msg, ok := strings.Cut(l, "ansible-playbook: error: "); ok {
 			return fmt.Errorf("ansible-playbook: %s", strings.TrimSpace(msg))
 		}

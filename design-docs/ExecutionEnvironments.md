@@ -72,13 +72,11 @@ happens to be on the developer's host.
   only; `keep-id`
   behaved differently between them (see the container-home finding), so
   other versions may hold more such differences.
-- **Still run on the host, on purpose:** `ansible-config dump` (the roles
-  path, used for display and wanting host paths) and `ansible-inventory
-  --list` for the re-run dialog's group-name autocomplete. The latter could
-  differ from what the EE sees (an inventory plugin only the EE has, other
-  environment or credentials) - the cost is a missing suggestion list, never
-  a wrong run, since the run's hosts come from its own events - and routing
-  it into the container would add a container start for a nicety.
+- **Still run on the host, on purpose:** `ansible-config dump` (the settings
+  that name host paths; read in Go without one, "Reading the settings without
+  ansible-config"). `ansible-inventory --list` for the re-run dialog's
+  group-name suggestions was host-side at first; it follows the EE like every
+  other tool call now.
 - **docker:** rootless docker only, for the same verbs as podman, from
   2026-12-28 (see "Docker spike" at the end; the standalone `ee` verbs and
   `test -j` still need podman). **macOS:** out of scope. (`debug` was too at
@@ -1544,15 +1542,16 @@ cleared on such a host gets the same message from `runner/process.go`. There is
 no default image. `revisit` does not go through the activation: a history entry
 recorded without an image fails at the re-run, with the same message.
 
-Host calls on this path that stay on the host, fail silently without ansible
-and are not replaced (decided case by case):
+Host calls on this path that need ansible on the host, or the session's EE, and
+fail silently without either (decided case by case). `ansible-inventory --list`
+for the re-run dialog's group suggestions and `revisit` goes through
+`NewToolCommand`, so it follows the EE:
 
-| Call | Without it |
+| Call | Behaviour |
 |---|---|
 | `ansible-config dump` (`ansibleconfig`) | Without an `ansible-config` the fact cache, its connection and the log path are read in Go (`files.go`: environment, then `ANSIBLE_CONFIG`, `./ansible.cfg`, `~/.ansible.cfg`, `/etc/ansible/ansible.cfg`; only `[defaults]`), so they are mounted as with it; likewise the roles path, the collections path and the inventory (see "Reading the settings without ansible-config") |
-| `ansible-inventory --list` (re-run dialog, `revisit`) | No group suggestions in "Limit hosts to"; hosts come from the run |
-| `switchcmd.checkAnsibleOptions` | A bad option on the `:` line shows when the run starts |
-| `:eval` without a host | `livesession_eval.go` asks for `@host`; the evaluation itself runs in the EE |
+| `switchcmd.checkAnsibleOptions` | Runs in the session's EE (a container start, limit 3 s instead of 5), unless the line has `--no-ee` (host) or another `--ee` image (not checked); a bad option on the `:` line shows when the run starts if it is skipped |
+| `:eval` without a host | Picks the first host through `ListInventoryHosts`, so in the EE; only with neither an EE nor a host `ansible-inventory` it asks for `@host` |
 
 Open, to be handled separately: the Task definition tab reads the task's file
 from the host, so a task from a role or collection that exists only in the image

@@ -17,6 +17,8 @@
 - An execution environment now finds the fact cache and log file named in `ansible.cfg` without Ansible on the host.
 - `tangsible role` now finds roles in the role path from `ansible.cfg` without Ansible on the host.
 - Execution environments now see an inventory that `ansible.cfg` or the environment names outside the project.
+- The `:` command line now checks options with the ansible-playbook of the execution environment.
+- `:eval` in `debug` now picks a host through the execution environment when none is named.
 
 ### Fixed
 
