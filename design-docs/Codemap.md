@@ -672,6 +672,10 @@ run/rerun/role session and by revisit's own rerun.
 - **imagefiles.go** - `ReadImageFiles`: files read out of the active EE's
   image with one throw-away container (names on stdin, size-prefixed
   output, `parseImageFiles`); for what the host does not have.
+- **imagerole.go** - `FindRoleInImage`: a role the host does not have, looked
+  up with the image's own roles and collections paths in one `python3`
+  container and copied out as a tar stream into a scratch directory
+  (`unpackImageRole`, `extractRoleTar`: files and directories only, bounded).
 - **ee_apple.go** - Apple's container: `HostDefaultEngine`, its engine and
   image checks, the Rosetta decision per image, and the event file with
   `fileTail`, which follows it (no FIFO crosses its VM), and `hookConn`,

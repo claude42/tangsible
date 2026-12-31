@@ -327,7 +327,7 @@ var roleViewHelp = uikit.HelpScreen{
 			{Keys: "Up / Down, PgUp / PgDn", Desc: "Scroll the file"},
 			{Keys: "/", Desc: "Search the tab (n / N step through the matches)"},
 			{Keys: "y", Desc: "Copy the tab"},
-			{Keys: "e", Desc: "Edit the file in your editor, at the first line on screen"},
+			{Keys: "e", Desc: "Edit the file in your editor, at the first line on screen (not for a role copied from the execution environment's image)"},
 		}},
 		{Title: "Run", Entries: []uikit.HelpEntry{
 			{Keys: "r", Desc: "Run the role: opens the re-run dialog. q after the run comes back to the files"},

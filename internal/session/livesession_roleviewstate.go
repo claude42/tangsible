@@ -31,7 +31,10 @@ type roleViewState struct {
 	dir  string // the role's directory as found
 	name string // the role's name, for the header
 	note string // after it in the header: where the run happens when that moved
-	tree *roleview.Node
+	// fromImage: dir is a copy out of the execution environment's image;
+	// editing it would change nothing that runs.
+	fromImage bool
+	tree      *roleview.Node
 
 	md     *uikit.MasterDetail
 	list   *uikit.TreeList

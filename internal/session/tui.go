@@ -800,6 +800,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.help = uikit.NewHelpOverlay(s.app, s.pages)
 	if c.RoleDir != "" {
 		s.roleInit(c.RoleDir, c.PlaybookName, c.RoleNote)
+		s.role.fromImage = c.RoleFromImage
 		// Pages draw in the order they were added: the dialogs must stay in
 		// front of the role page, so they are added again after it.
 		s.pages.AddPage("role", s.role.md.Pages, true, false)

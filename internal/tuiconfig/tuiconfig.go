@@ -183,6 +183,9 @@ type Config struct {
 	// RoleNote is shown after the role's name in its top bar: where the run
 	// happens when tangsible moved to the project root. "" otherwise.
 	RoleNote string
+	// RoleFromImage: RoleDir is a copy out of the execution environment's
+	// image, not the role itself: the view does not edit it.
+	RoleFromImage bool
 
 	// Debug is the debug session's own setup; the zero value (Debug.BPS ==
 	// nil) for every other verb, and what the session's debug mode is

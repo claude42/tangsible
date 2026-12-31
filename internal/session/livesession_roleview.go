@@ -484,6 +484,11 @@ func (s *liveSession) roleEdit() {
 	if t == nil {
 		return
 	}
+	if s.role.fromImage {
+		s.role.notice = "this is a copy of a role in the image: it is not edited here"
+		s.roleRefresh()
+		return
+	}
 	if t.vault {
 		_, _, w, h := s.pages.GetInnerRect()
 		s.showPopup(infoPopup{Title: " Encrypted file ", Rows: []uikit.PopupRow{{Label: "File", Text: t.rel}, {Text: "Encrypted: use tangsible vault to edit it."}}}, w/2, h/2)

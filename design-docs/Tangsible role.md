@@ -261,6 +261,11 @@ before any screen opens: the role name and the places searched
 Galaxy-style `ns.role` directories keep resolving exactly as in "Role
 resolution" above.
 
+With an execution environment active, a role the host does not have is also
+looked for in the image; a role found there is copied out and shown read-only
+(`ExecutionEnvironments.md`, "Roles that only the image has"). The error then
+names the image as well.
+
 ## Keys
 
 The page and the tree share one screen, and Up/Down must scroll the page

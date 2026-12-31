@@ -1567,8 +1567,26 @@ read at a time while more tasks stream in. The text goes through
 again, and `rebuild` runs (the filters use the index too). Only paths that
 Ansible reported for a task are read, never a path the user types. `e` does not
 open such a file (the copy is not the file; an editor would start a new one at
-that path). Open, still: `roles_path` entries inside the image (`role` finds a
-role only on the host).
+that path).
+
+**Roles that only the image has.** `tangsible role <name>` looks on the host
+first (`rolepath.Lookup`). A miss with an EE active (`planRole` sets the EE up
+first then, not after the checks as for a role found) asks the image
+(`runner.FindRoleInImage`): one `python3` container, the request on stdin, which
+finds the role the way `rolepath.Lookup` does but with the image's own
+`DEFAULT_ROLES_PATH` and `COLLECTIONS_PATHS` (ansible's constants; the
+`ansible_collections` next to the ansible package is added) and the project's
+`./roles` and `./collections` first. The role directory comes back as a tar
+stream and is unpacked into a private scratch directory (`unpackImageRole`):
+regular files and directories only (no links, which could lead to a host file),
+no absolute or `..` names, at most 64 MiB and 20000 files, removed with the
+session's other cleanups. The role view shows that copy, says so in its top bar
+("from the image: <path>, a copy") and refuses `e`. Nothing else changes: `r`
+runs the role by its name, so the image's own copy runs. The startup source index
+(`source.lookupRole`) and the other `rolepath` users still look on the host
+only; the tasks of such a role get their definitions from the image as they run.
+Without a role in the image the error also names the image. The "couldn't find
+role" warning of `role.StartRoleSession` is not printed with an EE active.
 
 Not in scope: the other standalone verbs (`ee init`, ...), which
 call ansible on the host directly.

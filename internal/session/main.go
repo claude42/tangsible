@@ -696,10 +696,11 @@ func Main(build BuildInfo) {
 		PendingSpawned: plan.pending != nil,
 		RequestRerun:   requestRerun, PassthroughArgs: plan.originalArgs.Rest,
 		TargetPlaybook: targetPlaybook, TargetRole: targetRole,
-		View:     plan.view,
-		RoleDir:  plan.roleDir,
-		RoleNote: plan.roleNote,
-		Debug:    plan.debug,
+		View:          plan.view,
+		RoleDir:       plan.roleDir,
+		RoleNote:      plan.roleNote,
+		RoleFromImage: plan.roleFromImage,
+		Debug:         plan.debug,
 	})
 
 	// A test started from the role view stays on its own screen when it has no

@@ -15,14 +15,17 @@
 package session
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"code.aw.net/claude/tangsible/internal/busy"
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/role"
 	"code.aw.net/claude/tangsible/internal/rolepath"
 	"code.aw.net/claude/tangsible/internal/roleview"
+	"code.aw.net/claude/tangsible/internal/runner"
 )
 
 // planRole prepares "tangsible role <role> [ansible-playbook options]"
@@ -54,11 +57,42 @@ func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 
 	cwd, _ := os.Getwd()
 	dir, _ := rolepath.Lookup(roleName, nil, cwd)
+
+	// A role the host does not have may be in the execution environment's
+	// image (installed there, not in the project): its files are copied out for
+	// the role view. The environment is set up first for that, which a role
+	// found on the host does after the checks below, as before.
+	var imageRole *runner.ImageRole
+	eeReady := false
+	if dir == "" && roleStartInfo.fromDir == "" {
+		r2, serr := setupExecutionEnvironment(config.VerbRole, rest)
+		if serr != nil {
+			return sessionPlan{}, serr
+		}
+		rest, eeReady = r2, true
+		if s := runner.ExecutionEnvironment(); s != nil {
+			var err error
+			busy.Run(os.Stderr, "tangsible: looking for "+roleName+" in "+s.Image, func() {
+				imageRole, err = runner.FindRoleInImage(context.Background(), roleName, nil)
+			})
+			if err != nil {
+				return sessionPlan{}, startFailure(1, "tangsible: looking for role %s in the image %s: %v", roleName, s.Image, err)
+			}
+			if imageRole != nil {
+				dir = imageRole.Dir
+				env.cleanup.add(imageRole.Remove)
+			}
+		}
+	}
 	if dir == "" && roleStartInfo.fromDir != "" {
 		return sessionPlan{}, startFailure(1, "tangsible: ansible would not find the role in %s from the project directory %s\nlooked in ./roles and: %s", roleStartInfo.fromDir, cwd, strings.Join(rolepath.Dirs(), ", "))
 	}
 	if dir == "" {
-		return sessionPlan{}, startFailure(1, "tangsible: role %s not found\nlooked in ./roles and: %s", roleName, strings.Join(rolepath.Dirs(), ", "))
+		where := "looked in ./roles and: " + strings.Join(rolepath.Dirs(), ", ")
+		if s := runner.ExecutionEnvironment(); s != nil {
+			where += "\nand in the image " + s.Image
+		}
+		return sessionPlan{}, startFailure(1, "tangsible: role %s not found\n%s", roleName, where)
 	}
 	if from := roleStartInfo.fromDir; from != "" && !sameDir(dir, from) {
 		return sessionPlan{}, startFailure(1, "tangsible: ansible would not find the role in %s from the project directory %s:\nthere the role %s is %s", from, cwd, roleName, dir)
@@ -68,9 +102,11 @@ func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 	}
 
 	// --ee/--no-ee, as for run.
-	rest, serr := setupExecutionEnvironment(config.VerbRole, rest)
-	if serr != nil {
-		return sessionPlan{}, serr
+	if !eeReady {
+		var serr *startError
+		if rest, serr = setupExecutionEnvironment(config.VerbRole, rest); serr != nil {
+			return sessionPlan{}, serr
+		}
 	}
 	activateCaptureNotice(os.Stderr)
 
@@ -80,13 +116,21 @@ func planRole(args []string, env *planEnv) (sessionPlan, *startError) {
 	env.cleanup.add(stubCleanup)
 	rest = env.askPasswords(rest)
 
+	note := roleStartInfo.note
+	if imageRole != nil {
+		if note != "" {
+			note += "; "
+		}
+		note += "from the image: " + imageRole.Path + ", a copy"
+	}
 	return sessionPlan{
-		playbook:     playbook,
-		roleName:     roleName,
-		roleDir:      dir,
-		roleNote:     roleStartInfo.note,
-		originalArgs: config.ParsePassthroughArgs(rest),
-		idle:         true,
+		playbook:      playbook,
+		roleName:      roleName,
+		roleDir:       dir,
+		roleFromImage: imageRole != nil,
+		roleNote:      note,
+		originalArgs:  config.ParsePassthroughArgs(rest),
+		idle:          true,
 	}, nil
 }
 

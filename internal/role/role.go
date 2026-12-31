@@ -19,6 +19,7 @@ import (
 	"os"
 
 	"code.aw.net/claude/tangsible/internal/rolepath"
+	"code.aw.net/claude/tangsible/internal/runner"
 )
 
 // RoleStubFilename returns the dot-prefixed stub playbook filename
@@ -90,7 +91,9 @@ func StartRoleSession(role string) (stubPath string, cleanup func()) {
 		fmt.Fprintf(os.Stderr, "tangsible: couldn't create stub playbook for role %q: %v\n", role, err)
 		os.Exit(1)
 	}
-	if !RoleFound(role) {
+	// With an execution environment the role may well be in the image: the
+	// host's answer says nothing then.
+	if !RoleFound(role) && runner.ExecutionEnvironment() == nil {
 		fmt.Fprintf(os.Stderr, "tangsible: couldn't find role %q in ./roles, the roles path or the collections path - ansible-playbook will still try to resolve it, but the drill-down view's Task definition section won't be available for it\n", role)
 	}
 	return path, func() { os.Remove(path) }
