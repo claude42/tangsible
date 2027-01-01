@@ -41,14 +41,30 @@ import (
 	"time"
 )
 
-func requireE2ETools(t *testing.T) {
+// requireTmux skips the test without tmux: the tests that drive a screen need
+// nothing else from the host when they run in an execution environment.
+func requireTmux(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux not found on PATH - skipping e2e test")
 	}
+}
+
+// requireHostAnsible skips the test without an ansible-playbook on the host,
+// for a test that runs one there.
+func requireHostAnsible(t *testing.T) {
+	t.Helper()
 	if _, err := exec.LookPath("ansible-playbook"); err != nil {
 		t.Skip("ansible-playbook not found on PATH - skipping e2e test")
 	}
+}
+
+// requireE2ETools is tmux and a host ansible-playbook: what a test needs that
+// runs a playbook on the host.
+func requireE2ETools(t *testing.T) {
+	t.Helper()
+	requireTmux(t)
+	requireHostAnsible(t)
 }
 
 // buildE2EBinary builds the tangsible binary once for the calling test,

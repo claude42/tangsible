@@ -44,7 +44,7 @@ import (
 
 func requireEE(t *testing.T) (image string) {
 	t.Helper()
-	requireE2ETools(t)
+	requireTmux(t)
 	_, image = eetest.Require(t)
 	return image
 }
@@ -177,6 +177,7 @@ func TestE2E_EE_RunShowsIndicatorAndCompletes(t *testing.T) {
 }
 
 func TestE2E_EE_RerunDialogSwitchesToHostAndBack(t *testing.T) {
+	requireHostAnsible(t)
 	image := requireEE(t)
 	bin := buildE2EBinary(t)
 	dir := eeProject(t, "outcomes.yml", "outcomes.yml")
@@ -226,6 +227,7 @@ func TestE2E_EE_RerunDialogSwitchesToHostAndBack(t *testing.T) {
 // The environment each run used is recorded, so a bare "rerun" in a fresh
 // process reuses it - and --no-ee overrides that.
 func TestE2E_EE_RerunVerbReusesRecordedEnvironment(t *testing.T) {
+	requireHostAnsible(t)
 	image := requireEE(t)
 	bin := buildE2EBinary(t)
 	dir := eeProject(t, "outcomes.yml", "outcomes.yml")
@@ -368,7 +370,7 @@ func TestE2E_EE_VariableInPathOptionIsExpandedOnTheHost(t *testing.T) {
 // podman binary (it asks it whether the image exists) but no image: nothing
 // here exists, and nothing may be pulled.
 func TestE2E_EE_PullPolicyStopsWithAHint(t *testing.T) {
-	requireE2ETools(t)
+	requireTmux(t)
 	eetest.RequireEngine(t)
 	bin := buildE2EBinary(t)
 	work := t.TempDir()
@@ -628,7 +630,7 @@ func TestE2E_EE_ContainerOptionsReachTheEngine(t *testing.T) {
 
 // A container_options entry that fights tangsible's own flags stops it at startup.
 func TestE2E_EE_ForbiddenContainerOptionStopsAtStartup(t *testing.T) {
-	requireE2ETools(t)
+	requireTmux(t)
 	bin := buildE2EBinary(t)
 	work := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(work, ".tangsible"), 0o755); err != nil {
@@ -657,7 +659,7 @@ func TestE2E_EE_ForbiddenContainerOptionStopsAtStartup(t *testing.T) {
 
 // Bad pass_env/set_env entries stop tangsible at startup, naming each one.
 func TestE2E_EE_BadEnvSettingsStopAtStartup(t *testing.T) {
-	requireE2ETools(t)
+	requireTmux(t)
 	bin := buildE2EBinary(t)
 	work := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(work, ".tangsible"), 0o755); err != nil {
@@ -690,7 +692,7 @@ func TestE2E_EE_BadEnvSettingsStopAtStartup(t *testing.T) {
 // pulled (the image here does not exist anywhere) or a TUI is built - with a
 // message naming the entry.
 func TestE2E_EE_BadExtraMountStopsBeforeAnythingRuns(t *testing.T) {
-	requireE2ETools(t)
+	requireTmux(t)
 	bin := buildE2EBinary(t)
 	work := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(work, ".tangsible"), 0o755); err != nil {
@@ -802,7 +804,7 @@ func TestE2E_EE_SIGTERMRemovesContainerAndScratch(t *testing.T) {
 
 // The flags' usage errors need no TTY or container: they fail before either.
 func TestE2E_EE_FlagUsageErrors(t *testing.T) {
-	requireE2ETools(t)
+	requireTmux(t)
 	bin := buildE2EBinary(t)
 	cases := []struct {
 		args []string
@@ -810,7 +812,7 @@ func TestE2E_EE_FlagUsageErrors(t *testing.T) {
 	}{
 		{[]string{"run", "x.yml", "--ee"}, "--ee needs an image"},
 		{[]string{"run", "x.yml", "--ee", "img", "--no-ee"}, "cannot be combined"},
-		{[]string{"host", "h", "--ee", "img"}, "only supported for run, rerun, role, debug, view, and lint"},
+		{[]string{"vault", "f.yml", "--ee", "img"}, "only supported for run, rerun, role, debug, view, lint, host, hosts, inventory, and template"},
 		{[]string{"debug", "x.yml", "--ee"}, "--ee needs an image"},
 	}
 	for _, c := range cases {
