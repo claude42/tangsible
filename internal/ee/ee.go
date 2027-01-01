@@ -535,6 +535,11 @@ func Build(in Inputs) (*Plan, error) {
 	if engine == EngineContainer && in.WaitForIPv6 {
 		argv = append(argv, "sh", "-c", waitIPv6Shell, "sh")
 	}
+	if engine == EngineContainer && !in.WaitForIPv6 && hostUser == "" {
+		// No wrapper of ours checks the program: Apple's container itself
+		// would only say "failed to start process" and exit 1.
+		argv = append(argv, "sh", "-c", execChecked, "sh")
+	}
 	switch {
 	case hostUser != "" && rootful:
 		argv = append(argv, "sh", "-c", passwdShellUser, hostUser, ContainerHome)
@@ -563,7 +568,7 @@ func Build(in Inputs) (*Plan, error) {
 // comes after the user's own ~/.ssh/config (if mounted), whose entries win,
 // as ansible's -o User= does.
 const passwdShell = `echo "$0:x:0:0::/root:/bin/sh" >>/etc/passwd 2>/dev/null; ` +
-	`printf '\nHost *\n\tUser %s\n' "$0" >>/etc/ssh/ssh_config 2>/dev/null; ` + execChecked
+	`printf '\nHost *\n\tUser %s\n' "$0" 2>/dev/null >>/etc/ssh/ssh_config; ` + execChecked
 
 // execChecked becomes the command ($1 and the arguments after it), or says
 // which program the image lacks. Without it the shell reports "exec: x: not

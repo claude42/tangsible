@@ -150,6 +150,9 @@ var viewOutputHelp = uikit.HelpScreen{
 			{Keys: "PgUp / PgDn", Desc: "Scroll a page - also b / Space and Ctrl-B / Ctrl-F"},
 			{Keys: "Home / End", Desc: "Top / bottom - also Ctrl-A / Ctrl-E, < / > and G"},
 		}},
+		{Title: "Tree keys", Entries: []uikit.HelpEntry{
+			{Keys: "r", Desc: "Close this view and run the playbook"},
+		}},
 		{Title: "This tab", Entries: []uikit.HelpEntry{
 			{Keys: "/", Desc: "Search this tab's text"},
 			{Keys: "y", Desc: "Copy this tab's text to the clipboard; the Output tab asks which part"},
@@ -180,6 +183,9 @@ var outputHelp = uikit.HelpScreen{
 			{Keys: "↑ / ↓, j / k", Desc: "Scroll a line"},
 			{Keys: "PgUp / PgDn", Desc: "Scroll a page - also b / Space and Ctrl-B / Ctrl-F"},
 			{Keys: "Home / End", Desc: "Top / bottom - also Ctrl-A / Ctrl-E, < / > and G"},
+		}},
+		{Title: "Tree keys", Entries: []uikit.HelpEntry{
+			{Keys: "o / s / r", Desc: "Close this view and open the output / statistics / re-run dialog, when the tree's own key would"},
 		}},
 		{Title: "This tab", Entries: []uikit.HelpEntry{
 			{Keys: "/", Desc: "Search this tab's text"},

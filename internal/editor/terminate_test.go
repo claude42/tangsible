@@ -40,7 +40,9 @@ func fakeEditor(t *testing.T, body string) (started string) {
 
 func waitFile(t *testing.T, p string) {
 	t.Helper()
-	for i := 0; i < 200; i++ {
+	// 10 s: under a full parallel `go test ./...` on a Mac the script took
+	// more than 2 s to start.
+	for i := 0; i < 1000; i++ {
 		if _, err := os.Stat(p); err == nil {
 			return
 		}

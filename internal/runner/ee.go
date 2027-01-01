@@ -702,6 +702,11 @@ func NewToolCommand(binary string, args []string, o ToolOptions) (*exec.Cmd, err
 		addStatePaths(&in)
 	}
 	addConfiguredInventory(&in)
+	if s.Engine == ee.EngineContainer {
+		// A name to remove it by: Apple's client removes a --rm container
+		// itself, and a client that OutputContext stops never gets to it.
+		in.Name = fmt.Sprintf("tangsible-%d-%d", os.Getpid(), containerSeq.Add(1))
+	}
 	if o.Plugin {
 		if in.PluginDir, err = ResolveCallbackPluginDir(); err != nil {
 			return nil, err

@@ -54,7 +54,7 @@ const roleViewHintCollection = " ?: help  e: edit  R: reload  r: run  l: lint  t
 const roleViewHintTest = " ?: help  e: edit  R: reload  r: run  l: lint  t: test steps  T: full test  c: connect  esc: close tab "
 
 // roleTreeHint is the tree pane's own bottom bar, short: the page beside it has the full one.
-const roleTreeHint = " n/N: move  enter: open "
+const roleTreeHint = " n/N: move  enter: open  r: run "
 
 // roleInit builds the page for the role in dir. A directory that cannot be
 // read leaves an empty tree: the plan checked it before the TUI started.

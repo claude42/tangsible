@@ -21,8 +21,8 @@ opens its dialog first - `design-docs/ImplicitRun.md`):
 machinery (`internal/session`) - `debug` (`design-docs/DebugMode.md`)
 adds breakpoint/pause state on top, not a second TUI of its own;
 `template`, `host`/`hosts`/`inventory`, `lint`, `requirements`, `vault`, `ee init`/`ee verify`/`ee build`/`ee push`/`ee inspect`, `version` are standalone
-programs that never build the live tree. Requires `ansible-playbook` and
-a real TTY. Targets ansible-core 2.19+ (the oldest maintained release is 2.20; Debian 13 ships 2.19): that is what the tests run against; older ones are not blocked, but the Variables tab is not offered before 2.19 and `debug` needs 2.16+ and shows no variables (no Variables/Resolved tab, no watch values: vaulted values cannot be told apart) before 2.19 (`debugShowsVariables`). Root `main.go` just calls `session.Main`.
+programs that never build the live tree. Needs `ansible-playbook` on the host
+(not with an execution environment) and a TTY for its screens (`run`, `rerun` and `test` also run without one: `--plain`, `--junit`). Targets ansible-core 2.19+ (the oldest maintained release is 2.20; Debian 13 ships 2.19): that is what the tests run against; older ones are not blocked, but the Variables tab is not offered before 2.19 and `debug` needs 2.16+ and shows no variables (no Variables/Resolved tab, no watch values: vaulted values cannot be told apart) before 2.19 (`debugShowsVariables`). Root `main.go` just calls `session.Main`.
 
 ## Commands
 
@@ -36,7 +36,8 @@ go test ./...                     # unit tests; -run <Name> for one
 "$(head -1 "$(command -v ansible-playbook)" | sed 's/^#! *//')" -m unittest discover -s internal/debughooks/tests
                                   # debug hook launcher (design-docs/DebugHooks.md): same interpreter rule;
                                   #   real ansible-playbook runs, slow-ish (~1 min)
-go test -tags e2e ./...           # + tmux-driven e2e (e2e/rerun_test.go; needs tmux, ansible-playbook;
+go test -timeout 30m -tags e2e ./...  # + tmux-driven e2e (e2e/rerun_test.go; needs tmux, ansible-playbook;
+                                  #   close to 10 min on a Mac: go test's default limit cuts it off;
                                   #   the EE tests skip without TANGSIBLE_EE_IMAGE: use make test-ee)
 make test-ee                      # the tests that need a real EE image (podman): $TANGSIBLE_EE_IMAGE, else a
                                   #   community-ee-base image already in podman's store (the host's ansible-core

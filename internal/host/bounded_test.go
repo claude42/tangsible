@@ -94,4 +94,13 @@ func TestMaxConcurrentPingsIsModest(t *testing.T) {
 	if maxConcurrentPings < 4 || maxConcurrentPings > 64 {
 		t.Errorf("maxConcurrentPings = %d", maxConcurrentPings)
 	}
+	// Apple's container: a VM per ping, so fewer at once.
+	if got := pingLimit("container"); got != maxConcurrentApplePings || got >= maxConcurrentPings {
+		t.Errorf("pingLimit(container) = %d", got)
+	}
+	for _, engine := range []string{"", "podman", "docker"} {
+		if got := pingLimit(engine); got != maxConcurrentPings {
+			t.Errorf("pingLimit(%q) = %d", engine, got)
+		}
+	}
 }

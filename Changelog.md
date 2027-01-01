@@ -9,6 +9,8 @@
 
 ### Added
 
+- tangsible can now be installed with Homebrew on macOS and Linux.
+- `o`, `s` and `r` now also work while a result is open in `run`, `rerun`, `role` and `debug`, and `r` in `view`.
 - Execution environments now work on macOS with Apple's container for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` commands except `ee push`.
 - On macOS, execution environments can now wait for IPv6, for hosts reachable only over IPv6.
 - A slow first start of an execution environment image now shows a message and a spinner.
@@ -25,6 +27,8 @@
 ### Fixed
 
 - The Debian and RPM packages no longer depend on `ansible-core`, and the Debian package now includes the README.
+- The tree in `run`, `debug` and `view` now keeps its shortcuts in the bottom bar while a result is open beside it.
+- The `:` command line in `debug` no longer suggests `-t`, `-l` and `--skip-tags` twice.
 - A task that adds a host key to `~/.ssh/known_hosts` now works in an execution environment.
 - `tangsible test` now stops at once when Molecule or Ansible is missing, instead of first asking about inotify instances.
 - With rootless docker, SSH now connects to the hosts as your user instead of root.
@@ -59,6 +63,7 @@
 - `:eval` now needs ansible-core 2.22 or newer, because older releases show vaulted values in clear.
 - Without Ansible installed and no execution environment set, `tangsible run` and its sibling commands now say how to fix it.
 - `:eval` without a host now asks you to name one when Ansible is not installed.
+- `tangsible debug` now shows its keys and state first in the bottom bar, so they stay visible beside an open result.
 
 ### Fixed
 

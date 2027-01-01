@@ -108,7 +108,7 @@ func TestE2E_Lint_FileTabsAndEdit(t *testing.T) {
 	tools := t.TempDir()
 	argsFile := filepath.Join(tools, "args")
 	script := "#!/bin/sh\necho \"$@\" > " + shellQuote(argsFile) + "\n" +
-		"sed -i 's/^    - shell: echo hi$/    - name: Say hi\\n      ansible.builtin.command: echo hi\\n      changed_when: false/' site.yml\n"
+		"perl -pi -e 's/^    - shell: echo hi$/    - name: Say hi\\n      ansible.builtin.command: echo hi\\n      changed_when: false/' site.yml\n"
 	if err := os.WriteFile(filepath.Join(tools, "vim"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +295,7 @@ func TestE2E_Lint_NextFileKeepsTheFindingsTab(t *testing.T) {
 	}
 	tools := t.TempDir()
 	script := "#!/bin/sh\n" +
-		"sed -i 's/^    - shell: echo hi$/    - name: Say hi\\n      ansible.builtin.command: echo hi\\n      changed_when: false/; s/{{foo}}/{{ foo }}/' \"$1\"\n"
+		"perl -pi -e 's/^    - shell: echo hi$/    - name: Say hi\\n      ansible.builtin.command: echo hi\\n      changed_when: false/; s/\\{\\{foo\\}\\}/{{ foo }}/' \"$1\"\n"
 	if err := os.WriteFile(filepath.Join(tools, "ed"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

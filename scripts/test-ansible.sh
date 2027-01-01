@@ -154,7 +154,7 @@ for suite in $suites; do
 	unit) run unit go test ./... ;;
 	e2e)
 		if command -v tmux >/dev/null; then
-			run e2e go test -tags e2e -count=1 ./e2e
+			run e2e go test -timeout 30m -tags e2e -count=1 ./e2e
 		else
 			echo "==> e2e: skipped, tmux not found"
 		fi

@@ -6,7 +6,8 @@ trailing space each bar has. The bars are hand-written strings next to each
 screen's help table (`Help.md`); this file is a snapshot, so change the string
 in the code first and this table after it. `grep -rn "Bar = \|Hint = "
 internal` finds most of them (`grep -rn '?: help' internal` finds the rest).
-Last checked against the code on 2026-12-24.
+Last checked against the code on 2026-12-24. The debug rows: 2027-01-01 (the
+state first, since in two panes the tree's bar is cut off at the tree's width).
 
 Columns:
 
@@ -31,19 +32,19 @@ two-pane layout (`TwoPanedLayout.md`) starts when the terminal is wide enough.
 | same | drill-down, narrow | – | `?: help  tab: next tab  ←/→: host  n/N: task  /: search  y: copy  esc: back` |
 | same | raw output (`o`) | – | `?: help  F: follow  /: search  y: copy  esc: back` |
 | same | statistics (`s`) | – | `?: help  tab: next tab  p: pick play  ←/→: play  y: copy  c: CSV  esc: back` |
-| debug | tree only, not started | the tree bar, then `F5: run  F9: breakpoint  F10: next task  F11: step` | – |
-| debug | tree only, running | the tree bar, then `running...  F6: stop after this task  ctrl-c: interrupt` | – |
-| debug | tree only, stop requested | the tree bar, then `stopping after this task... (ctrl-c to interrupt now)` | – |
-| debug | tree only, paused before a task | the tree bar, then `F5: continue  F9: breakpoint  F10: next task  F11: step  r: restart` | – |
-| debug | tree only, paused after a task | the tree bar, then `F5: continue  F9: breakpoint  F10: next task  F11: step  F12: redo  r: restart` | – |
-| debug | tree only, finished | the tree bar, then `finished - r: restart  F9: breakpoint` | – |
-| debug | tree only, restarting | the tree bar, then `restarting...` | – |
+| debug | tree only, not started | `F5: run  F9: breakpoint  F10: next task  F11: step`, then the tree bar | – |
+| debug | tree only, running | `running...  F6: stop after this task  ctrl-c: interrupt`, then the tree bar | – |
+| debug | tree only, stop requested | `stopping after this task... (ctrl-c to interrupt now)`, then the tree bar | – |
+| debug | tree only, paused before a task | `F5: continue  F9: breakpoint  F10: next task  F11: step  r: restart`, then the tree bar | – |
+| debug | tree only, paused after a task | `F5: continue  F9: breakpoint  F10: next task  F11: step  F12: redo  r: restart`, then the tree bar | – |
+| debug | tree only, finished | `finished - r: restart  F9: breakpoint`, then the tree bar | – |
+| debug | tree only, restarting | `restarting...`, then the tree bar | – |
 | debug | variable watch (`v`), nothing typed | – | `Type variable name  ↑↓: select  Esc: close` |
 | debug | variable watch, text typed | – | `Enter: add  Esc: clear` |
 | debug | variable watch, suggestions open | – | `Enter: add  ↑↓: select  Esc: close suggestions` |
 | debug | variable watch, an entry selected | – | `↑↓: select  Enter: show dict/list  Del: remove  Esc: back` |
-| role (file view) | file open, two panes | `n/N: move  enter: open` | `?: help  e: edit  R: reload  r: run  l: lint  esc: close tab` |
-| role (file view) | file open, two panes, role has `molecule/` | `n/N: move  enter: open` | `?: help  e: edit  R: reload  r: run  l: lint  t: test steps  T: full test  esc: close tab` |
+| role (file view) | file open, two panes | `n/N: move  enter: open  r: run` | `?: help  e: edit  R: reload  r: run  l: lint  esc: close tab` |
+| role (file view) | file open, two panes, role has `molecule/` | `n/N: move  enter: open  r: run` | `?: help  e: edit  R: reload  r: run  l: lint  t: test steps  T: full test  esc: close tab` |
 | role (file view) | step dialog (`t`) | – | `Enter/key: run  Tab: fields  Esc: close` |
 | view | tree only | `?: help  /: search  enter: task  R: reload  r: run  q: quit` | – |
 | view | drill-down, two panes | (empty) | `?: help  tab: next tab  ←/→: task  /: search  y: copy  e: edit  R: reload  esc: back` |

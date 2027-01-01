@@ -240,7 +240,10 @@ not trailing it): gray while that row's own `ansible.builtin.ping`
 otherwise. The pings start the instant the list renders, in list order and
 at most `maxConcurrentPings` (16) at a time: each is an ansible-playbook
 process (a container in an EE), and an inventory of 2000 hosts once started
-2000 of them and exhausted a 40 GB machine. A row updates independently the
+2000 of them and exhausted a 40 GB machine. With Apple's container, where
+each container is a VM, `maxConcurrentApplePings` (8, `pingLimit`): 20
+hosts on a 10-core Mac took about 14 s with 8 as with 16, with 1.2 GB less
+memory (3.5 GB for 16 VMs). A row updates independently the
 moment its own result lands - no batching, no "wait for all to finish" gate.
 
 Every tool the verbs start (`toolOutput`, `trackedOutput`, `screenscope.go`;
@@ -249,7 +252,9 @@ sends SIGTERM (for a container the engine's client passes it on) and SIGKILL
 after 3 s, and the verb waits until they are gone before it exits. Without
 it the pings in flight outlived tangsible by the SSH timeout and its retries
 (two minutes measured with 16 hung pings), and no new ping starts once the
-screen is closing.
+screen is closing. A stopped container of Apple's container, which its
+stopped client would have removed, is removed by name
+(`ExecutionEnvironments.md`, "Stopped tool containers of Apple's container").
 
 Two-pane behavior here is unified with the run drill-down's own
 (design-docs/TwoPanedLayout.md) and with `tangsible inventory`'s

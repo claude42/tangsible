@@ -349,7 +349,9 @@ func TestE2E_Host_PlaysTabShowsWhenAPlayLastRan(t *testing.T) {
 		t.Fatalf("the run left no log in %s/.tangsible/runs", dir)
 	}
 	s.send("ANSIBLE_GATHERING=explicit "+e2eCallbackEnv(t)+" "+shellQuote(buildE2EBinary(t))+" host host1 -i inventory.ini site.yml", "Enter")
-	s.waitFor("Plays", 30*time.Second)
+	// The filled Summary, not the tab bar: a Tab sent before it lands can be
+	// undone by it (the Mac's own facts took long enough).
+	s.waitFor("Characteristics", 30*time.Second)
 	s.send(tabsTo(t, "Plays")...)
 	got := s.waitFor("last ran", 30*time.Second)
 	if !strings.Contains(got, "· ok)") {

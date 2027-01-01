@@ -373,11 +373,14 @@ func TestControlSkipsOneScenario(t *testing.T) {
 			ev := filepath.Join(t.TempDir(), "events")
 			os.WriteFile(ev, nil, 0o644)
 			var out bytes.Buffer
-			start := time.Now()
 			done := make(chan int, 1)
 			go func() { done <- runLoop(items, nil, "", jobs, ev, false, make(chan os.Signal), &out, &out) }()
 
-			waitStarted(t, ev, 1) // the first scenario runs in both cases
+			// With 2 jobs both scenarios have started before the skip: one
+			// after the other, the second would start only once the first
+			// is over, which would then be "passed", not "skipped". No
+			// wall clock: a loaded machine took 3.6 s for 2 s side by side.
+			waitStarted(t, ev, jobs)
 			w, err := os.OpenFile(fifo, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 			if err != nil {
 				t.Fatal(err)
@@ -393,9 +396,6 @@ func TestControlSkipsOneScenario(t *testing.T) {
 			got := statusesOf(t, ev)
 			if got["r1"] != "skipped" || got["r2"] != "passed" {
 				t.Errorf("statuses = %v, want r1 skipped and r2 passed", got)
-			}
-			if jobs == 2 && time.Since(start) > 3500*time.Millisecond {
-				t.Errorf("took %v: the scenarios did not run side by side", time.Since(start))
 			}
 		})
 	}
