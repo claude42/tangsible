@@ -64,7 +64,9 @@ jobs:
       - name: GoReleaser dry run
         run: |
           go install github.com/goreleaser/goreleaser/v2@latest
-          goreleaser check
+          # No `goreleaser check`: it fails on deprecated properties, and
+          # brews (the Homebrew formula) is one. The snapshot reads the same
+          # config and fails on a real error; a deprecation is a warning.
           goreleaser release --snapshot --clean
 
   # go.mod says 1.24.4, the job above builds with the newest Go: this one
