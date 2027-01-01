@@ -123,9 +123,10 @@ Per verb:
     `-s` the scenarios of the role named before it, `--step` the steps
   - checked before anything is closed (`checkTest`): `molecule` installed, a
     known step, every named role found with the scenario
-  - a test the role view started (`fromRoleView`) has no `:`: the view waits
-    for that process, so replacing it would break the exit status protocol
-    (`Molecule.md`, "Steps")
+  - a test the role view started (`fromRoleView`) does not switch: the line
+    opens (for `:eval`), but a verb typed there is refused with "leave it with
+    q", because the view waits for that process and replacing it would break
+    the exit status protocol (`Molecule.md`, "Steps")
 
 ### Examples
 

@@ -939,17 +939,20 @@ func TestE2E_Molecule_SwitchVerb(t *testing.T) {
 	s.send("Tab", "Enter")
 	s.waitFor("c: connect", 60*time.Second)
 
-	// A test started from the role view has no ":".
+	// A test started from the role view opens the command line (for :eval) but
+	// does not switch: the view waits for that process and its exit status.
 	s.send("t")
 	s.waitFor("Test spikerole", 5*time.Second)
 	s.send("c")
 	s.waitFor("Completed", 240*time.Second)
 	s.send(":")
-	time.Sleep(time.Second)
-	if now := s.capture(); strings.Contains(now, ":run") || strings.Contains(now, "Switch to") {
-		t.Errorf(": opened the command line in a test of the role view:\n%s", now)
+	s.send("role spikerole -i localhost, -c local", "Enter")
+	if now := s.waitFor("started from the role view", 10*time.Second); strings.Contains(now, "Leave with instances running") {
+		t.Errorf("a refused switch asked about instances:\n%s", now)
 	}
-	s.send("q") // back to the files; the instance is still there
+	s.send("Escape")        // closes the line
+	time.Sleep(time.Second) // an Escape with a key right behind it reads as Alt-key
+	s.send("q")             // back to the files; the instance is still there
 
 	// Role view to another verb with the instance running: it asks.
 	s.send(":")
