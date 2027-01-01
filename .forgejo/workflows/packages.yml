@@ -1,0 +1,102 @@
+# Forgejo Actions - install the release packages and the install script the way
+# users do, in clean distro images: the .deb on Debian and Ubuntu, the .rpm on
+# AlmaLinux, install.sh (the archive's --local mode) on Debian, AlmaLinux and
+# Alpine (busybox sh).
+#
+# Each job builds the snapshot release itself (goreleaser, as ci.yml does) and
+# installs it in the same container, so no artifact has to pass between jobs.
+# The distro images have no Node: actions/checkout and setup-go cannot run in
+# them, so the jobs clone with git and scripts/ci-bootstrap.sh installs Go and
+# goreleaser. The checks are scripts/test-package.sh and
+# scripts/test-installer.sh; scripts/test-packages-local.sh runs the same ones
+# in local containers (make test-packages).
+#
+# Runs when something a package or the installer is made of changes (not on
+# every push), and by hand ("Run workflow" in the Aktionen tab). What users get
+# from a published release is checked by published.yml.
+
+name: packages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".goreleaser.yaml"
+      - "install.sh"
+      - "packaging/**"
+      - "completions/**"
+      - "man/**"
+      - "examples/**"
+      - "scripts/ci-bootstrap.sh"
+      - "scripts/test-package.sh"
+      - "scripts/test-installer.sh"
+      - ".forgejo/workflows/packages.yml"
+  workflow_dispatch:
+
+jobs:
+  package:
+    name: package (${{ matrix.image }})
+    runs-on: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:12
+          - debian:13
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - almalinux:9
+          - almalinux:10
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Clone
+        run: |
+          (apt-get update -qq && apt-get install -y -qq git ca-certificates) >/dev/null 2>&1 || dnf -y -q install git >/dev/null 2>&1
+          url="${{ github.server_url }}/${{ github.repository }}.git"
+          git clone -q "https://oauth2:${{ github.token }}@${url#https://}" src
+          cd src && git checkout -q ${{ github.sha }}
+
+      - name: Install Go and goreleaser
+        run: cd src && sh scripts/ci-bootstrap.sh
+
+      - name: Build the snapshot packages
+        run: |
+          cd src
+          export PATH=/usr/local/go/bin:$PATH
+          goreleaser release --snapshot --clean
+
+      - name: Install and check the package
+        run: cd src && DIST=dist sh scripts/test-package.sh
+
+  installer:
+    name: installer (${{ matrix.image }})
+    runs-on: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:12
+          - almalinux:9
+          - alpine:3.20
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Clone
+        run: |
+          (apt-get update -qq && apt-get install -y -qq git ca-certificates) >/dev/null 2>&1 || dnf -y -q install git >/dev/null 2>&1 || apk add -q git ca-certificates
+          url="${{ github.server_url }}/${{ github.repository }}.git"
+          git clone -q "https://oauth2:${{ github.token }}@${url#https://}" src
+          cd src && git checkout -q ${{ github.sha }}
+
+      - name: Install Go and goreleaser
+        run: cd src && sh scripts/ci-bootstrap.sh
+
+      - name: Build the snapshot release
+        run: |
+          cd src
+          export PATH=/usr/local/go/bin:$PATH
+          goreleaser release --snapshot --clean
+
+      - name: Run install.sh from the archive
+        run: cd src && DIST=dist sh scripts/test-installer.sh

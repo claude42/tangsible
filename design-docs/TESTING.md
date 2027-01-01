@@ -372,10 +372,12 @@ message. Not for the TUI parts; those stay tmux/e2e.
 
 ## CI
 
-Deliberately not addressed here. Worth revisiting once Phases 1-3 exist -
-at that point, confirm what's actually enabled on this project's specific
-Codeberg instance (Woodpecker CI vs. Forgejo Actions vs. neither) before
-designing anything, since GitHub Actions doesn't apply here.
+Forgejo Actions on code.aw.net (`.forgejo/workflows/`, `Codemap.md` lists them):
+the unit suite, the tmux e2e suite, and, on other distros than Debian, the
+release packages (`packages.yml`), the published release (`published.yml`) and
+the e2e suite on AlmaLinux (`e2e-distros.yml`). The distro images have no Node,
+so those jobs are plain shell scripts in `scripts/` that also run locally
+(`make test-packages`).
 
 ## Where to start
 

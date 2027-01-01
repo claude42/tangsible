@@ -1,0 +1,75 @@
+# Forgejo Actions - check what users get from the published release, not from
+# this commit: the install script that gettangsible.aw.net serves (a redirect
+# to a fixed commit: it goes stale when install.sh changes), the one-line
+# installer, and the APT repository with the README's own instructions.
+#
+# Needs a release and the network, so it runs weekly and by hand (after a
+# release: "Run workflow" in the Aktionen tab), not on pushes. The checks are
+# scripts/test-published.sh. packages.yml tests the packages of a commit.
+#
+# No Node in the distro images: the jobs clone with git (see packages.yml).
+
+name: published
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"   # Mondays, 05:00 UTC
+  workflow_dispatch:
+
+jobs:
+  served:
+    runs-on: docker
+    container:
+      image: debian:12
+    steps:
+      - name: Clone
+        run: |
+          apt-get update -qq && apt-get install -y -qq git curl ca-certificates >/dev/null
+          url="${{ github.server_url }}/${{ github.repository }}.git"
+          git clone -q "https://oauth2:${{ github.token }}@${url#https://}" src
+      - name: The served install script is current
+        run: cd src && sh scripts/test-published.sh served
+
+  download:
+    name: download (${{ matrix.image }})
+    runs-on: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:12
+          - ubuntu:24.04
+          - almalinux:9
+          - alpine:3.20
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Clone
+        run: |
+          (apt-get update -qq && apt-get install -y -qq git ca-certificates) >/dev/null 2>&1 || dnf -y -q install git >/dev/null 2>&1 || apk add -q git ca-certificates
+          url="${{ github.server_url }}/${{ github.repository }}.git"
+          git clone -q --depth 1 "https://oauth2:${{ github.token }}@${url#https://}" src
+      - name: curl | sh, then tangsible version
+        run: cd src && sh scripts/test-published.sh download
+
+  apt:
+    name: apt (${{ matrix.image }})
+    runs-on: docker
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:12
+          - debian:13
+          - ubuntu:22.04
+          - ubuntu:24.04
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Clone
+        run: |
+          apt-get update -qq && apt-get install -y -qq git ca-certificates >/dev/null
+          url="${{ github.server_url }}/${{ github.repository }}.git"
+          git clone -q --depth 1 "https://oauth2:${{ github.token }}@${url#https://}" src
+      - name: The README's APT instructions, then tangsible version
+        run: cd src && sh scripts/test-published.sh apt

@@ -1,0 +1,41 @@
+# Forgejo Actions - the unit, callback-plugin and end-to-end tests on AlmaLinux
+# (RHEL 9 and 10): what e2e.yml does on Debian, with another tmux, Python and
+# coreutils. Weekly, on release tags, and by hand ("Run workflow" in the
+# Aktionen tab); not on every push, it takes as long as e2e.yml.
+#
+# No Node in the image: the job clones with git (see packages.yml);
+# scripts/ci-e2e-dnf.sh installs what the tests need.
+
+name: e2e-distros
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"   # Sundays, 03:00 UTC
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    name: e2e (${{ matrix.image }})
+    runs-on: docker
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - almalinux:9
+          - almalinux:10
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Clone
+        run: |
+          dnf -y -q install git >/dev/null 2>&1
+          url="${{ github.server_url }}/${{ github.repository }}.git"
+          git clone -q "https://oauth2:${{ github.token }}@${url#https://}" src
+          cd src && git checkout -q ${{ github.sha }}
+
+      - name: Unit, callback and end-to-end tests
+        run: cd src && sh scripts/ci-e2e-dnf.sh

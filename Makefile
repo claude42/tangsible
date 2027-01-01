@@ -72,3 +72,11 @@ ANSIBLE_VERSIONS ?= 2.19 2.20 2.21 2.22
 .PHONY: test-ansible-all
 test-ansible-all:
 	@fail=0; for v in $(ANSIBLE_VERSIONS); do scripts/test-ansible.sh $$v || fail=1; done; exit $$fail
+
+# Install the snapshot .deb, .rpm and install.sh in clean distro containers
+# (the checks of .forgejo/workflows/packages.yml): `make test-packages`, or
+# `make test-packages WHAT=packages|installer`, `ENGINE=docker`. Builds the
+# snapshot with goreleaser first; DIST=<dir> tests an existing build.
+.PHONY: test-packages
+test-packages:
+	scripts/test-packages-local.sh $(or $(WHAT),all)

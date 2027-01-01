@@ -1139,6 +1139,30 @@ here regardless of what moves around underneath them. Fixtures are the repo's
   `-t`, the default base, rerun/backup/`--no-backup`, usage errors. No podman,
   network or tmux needed (ansible-doc is).
 
+## scripts/ and .forgejo/workflows/
+
+Shell scripts behind the CI workflows; each also runs locally.
+
+- **ci.yml**, **e2e.yml** - build, vet, unit tests (`-race`) and a GoReleaser
+  dry run; the tmux end-to-end suite and the callback-plugin tests.
+- **packages.yml** - on a change to the packaging or `install.sh`: each job builds
+  the snapshot release and installs it in a clean image. `package` (Debian
+  12/13, Ubuntu 22.04/24.04, AlmaLinux 9/10) runs `scripts/test-package.sh`
+  on the `.deb`/`.rpm`; `installer` (Debian, AlmaLinux, Alpine) runs
+  `scripts/test-installer.sh` on the archive's `install.sh`.
+  `scripts/ci-bootstrap.sh` installs git, Go and goreleaser into a bare image
+  (no Node there: the jobs clone with git, not `actions/checkout`).
+  `scripts/test-packages-local.sh` (`make test-packages`) runs the same checks
+  in local containers.
+- **published.yml** - weekly and by hand: `scripts/test-published.sh` checks
+  what users get from the published release (the script gettangsible.aw.net
+  serves, the one-line installer, the APT repository).
+- **e2e-distros.yml** - weekly, on tags and by hand: unit, callback and e2e
+  tests on AlmaLinux 9 and 10 (`scripts/ci-e2e-dnf.sh`).
+- **release.yml**, **mirror-check.yml** - the release and the GitHub mirror.
+- `scripts/test-ee.sh`, `scripts/test-ansible.sh`, `scripts/mirror-release.sh`:
+  see the Makefile.
+
 ## screenrecordings/
 
 Not Go code. `*.tape` are [vhs](https://github.com/charmbracelet/vhs)
