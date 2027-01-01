@@ -561,23 +561,16 @@ func runLintTUI(cwd, project string, named, dirs []string, fixSetting []string, 
 			status()
 			return
 		}
-		full := filepath.Join(cwd, path)
-		cur, err := os.ReadFile(full)
-		if err != nil || string(cur) != f.Original {
+		switch res, err := ApplyFix(cwd, path, f); res {
+		case FileChanged:
 			notice = "lint: " + path + " changed since the fix was made; checking it again"
 			relint(path)
-			return
-		}
-		perm := os.FileMode(0o644)
-		if fi, err := os.Stat(full); err == nil {
-			perm = fi.Mode().Perm()
-		}
-		if err := os.WriteFile(full, []byte(f.Fixed), perm); err != nil {
+		case WriteFailed:
 			notice = "lint: " + err.Error()
 			status()
-			return
+		default:
+			relint(path)
 		}
-		relint(path)
 	}
 
 	// editFile opens path at line in the editor; when the file changed it is

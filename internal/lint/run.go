@@ -46,6 +46,38 @@ type Fix struct {
 	Original, Fixed string
 }
 
+// ApplyResult is what ApplyFix did.
+type ApplyResult int
+
+const (
+	// Applied: the fixed text is in the file.
+	Applied ApplyResult = iota
+	// FileChanged: the file is not what the fix was made from (edited, or
+	// gone), so nothing was written.
+	FileChanged
+	// WriteFailed: the file is as expected but writing it failed.
+	WriteFailed
+)
+
+// ApplyFix writes fix.Fixed into cwd/path, but only while the file still holds
+// fix.Original: the preview the user looked at is what gets written, never a
+// fix over edits made since. The file keeps its permissions.
+func ApplyFix(cwd, path string, fix Fix) (ApplyResult, error) {
+	full := filepath.Join(cwd, path)
+	cur, err := os.ReadFile(full)
+	if err != nil || string(cur) != fix.Original {
+		return FileChanged, nil
+	}
+	perm := os.FileMode(0o644)
+	if fi, err := os.Stat(full); err == nil {
+		perm = fi.Mode().Perm()
+	}
+	if err := os.WriteFile(full, []byte(fix.Fixed), perm); err != nil {
+		return WriteFailed, err
+	}
+	return Applied, nil
+}
+
 // Available reports whether ansible-lint is on the PATH.
 func Available() bool {
 	_, err := exec.LookPath("ansible-lint")
