@@ -31,6 +31,8 @@
 - `tangsible view` and `debug` no longer crash without a terminal, and the other screens now exit with an error there.
 - Several tangsible processes in one project, as in a parallel build, no longer lose each other's history entries.
 - Closing the terminal while an editor is open now also ends tangsible and removes its temporary files.
+- A config value of the wrong type now costs only that setting instead of the whole `config.toml`, and the warning is shown once.
+- A `state.toml` that cannot be read is now kept as `state.toml.corrupt` instead of being overwritten.
 
 ### Changed
 

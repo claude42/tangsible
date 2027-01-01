@@ -15,12 +15,9 @@
 package config
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/BurntSushi/toml"
 )
 
 // TangsibleDir is the project-local directory Tangsible reads its settings
@@ -573,11 +570,13 @@ func ReadTOMLFile[T any](path string) T {
 	if _, err := os.Stat(path); err != nil {
 		return v
 	}
-	if _, err := toml.DecodeFile(path, &v); err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: couldn't parse %s: %v\n", path, err)
+	_, dropped, err := decodeTolerant(path, &v)
+	if err != nil {
+		warnParse(path, err)
 		var zero T
 		return zero
 	}
+	warnDropped(path, dropped)
 	return v
 }
 
@@ -588,11 +587,12 @@ func ReadSettingsConfig(path string) SettingsConfig {
 	if _, err := os.Stat(path); err != nil {
 		return v
 	}
-	md, err := toml.DecodeFile(path, &v)
+	md, dropped, err := decodeTolerant(path, &v)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: couldn't parse %s: %v\n", path, err)
+		warnParse(path, err)
 		return SettingsConfig{}
 	}
+	warnDropped(path, dropped)
 	addPendingWarnings(settingsWarnings(path, v, md.Undecoded()))
 	addStartupErrors(sshMountErrors(path, v))
 	return v

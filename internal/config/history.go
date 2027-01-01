@@ -243,8 +243,26 @@ func WriteState(path string, cfg StateConfig) error {
 // ReadState reads path (state.toml) via readTOMLFile (resolve.go). Shared
 // by appendInvocation (this file) and main.go's "rerun" verb, which reads
 // it fresh once per invocation to build the cfg resolveRerun needs.
+//
+// A file that cannot be parsed is moved to path+".corrupt" (replacing an
+// older one) and the history starts empty: the next write would otherwise
+// replace the unreadable file, and the history in it, without a trace.
 func ReadState(path string) StateConfig {
-	return ReadTOMLFile[StateConfig](path)
+	if _, err := os.Stat(path); err != nil {
+		return StateConfig{}
+	}
+	var v StateConfig
+	_, dropped, err := decodeTolerant(path, &v)
+	if err != nil {
+		if rerr := os.Rename(path, path+".corrupt"); rerr == nil {
+			addPendingWarnings([]string{fmt.Sprintf("tangsible: couldn't parse %s: %v - the file is kept as %s.corrupt and the history starts empty", path, err, path)})
+		} else {
+			warnParse(path, err)
+		}
+		return StateConfig{}
+	}
+	warnDropped(path, dropped)
+	return v
 }
 
 // AppendInvocation records one new invocation (argsString, as produced by
