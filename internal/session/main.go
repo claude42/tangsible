@@ -456,9 +456,13 @@ func Main(build BuildInfo) {
 	plan, serr := planVerb(args, env)
 	if serr != nil {
 		fmt.Fprintln(os.Stderr, serr.msg)
+		printStartupWarnings() // no screen to cover them: a typo'd setting may be why
 		exitCleanly(serr.code)
 	}
 	if plan.done {
+		// A plain run (or one that never got a screen) has no alternate
+		// screen to wait for: the settings that were ignored are said now.
+		printStartupWarnings()
 		if plan.exitCode != 0 {
 			exitCleanly(plan.exitCode)
 		}
