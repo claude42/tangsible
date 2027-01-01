@@ -15,7 +15,9 @@
 package credfile
 
 import (
+	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -63,5 +65,87 @@ func TestRewrite_NothingToAskLeavesArgsAlone(t *testing.T) {
 	cleanup()
 	if err != nil || !reflect.DeepEqual(out, in) {
 		t.Errorf("out=%v err=%v", out, err)
+	}
+}
+
+// A password file lives in a private directory of its own, and a run that
+// goes wrong before the files are handed out leaves nothing behind.
+func TestRewrite_FilesLiveInAPrivateDirectory(t *testing.T) {
+	out, cleanup, err := Rewrite([]string{"-K"}, func(string) (string, error) { return "s3cret", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	dir := filepath.Dir(out[1])
+	fi, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o700 {
+		t.Errorf("directory mode %v, want 0700", fi.Mode().Perm())
+	}
+	cleanup()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Error("cleanup left the directory behind")
+	}
+}
+
+func TestRewrite_PromptFailureLeavesNoFilesAndNoArgs(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", tmp)
+	calls := 0
+	out, cleanup, err := Rewrite([]string{"-K", "--ask-vault-pass"}, func(label string) (string, error) {
+		calls++
+		if calls == 2 {
+			return "", errors.New("no terminal")
+		}
+		return "first", nil
+	})
+	cleanup()
+	if err == nil || out != nil {
+		t.Fatalf("out=%v err=%v, want nil and an error", out, err)
+	}
+	// The first answer was already written: it must be gone again.
+	if left, _ := os.ReadDir(tmp); len(left) != 0 {
+		t.Errorf("a failed Rewrite left %d entries behind", len(left))
+	}
+}
+
+func TestRewrite_EveryAskSpelling(t *testing.T) {
+	for _, tc := range []struct{ ask, file string }{
+		{"-K", "--become-password-file"},
+		{"--ask-become-pass", "--become-password-file"},
+		{"-J", "--vault-password-file"},
+		{"--ask-vault-pass", "--vault-password-file"},
+		{"--ask-vault-password", "--vault-password-file"},
+		{"-k", "--connection-password-file"},
+		{"--ask-pass", "--connection-password-file"},
+	} {
+		out, cleanup, err := Rewrite([]string{tc.ask}, func(string) (string, error) { return "x", nil })
+		if err != nil || len(out) != 2 || out[0] != tc.file {
+			t.Errorf("%s: out=%v err=%v, want %s <file>", tc.ask, out, err, tc.file)
+		}
+		cleanup()
+	}
+}
+
+// Restore puts the ask flag back, so the history never records a temporary
+// path that is gone after exit; a user's own password file stays.
+func TestRestore_PutsTheAskFlagBackAndKeepsTheUsersOwnFiles(t *testing.T) {
+	out, cleanup, err := Rewrite([]string{"-i", "inv", "-K", "--ask-vault-pass"}, func(string) (string, error) { return "x", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	mine := append(append([]string{}, out...), "--connection-password-file", "/home/me/ssh.pw")
+	want := []string{"-i", "inv", "-K", "--ask-vault-pass", "--connection-password-file", "/home/me/ssh.pw"}
+	if got := Restore(mine); !reflect.DeepEqual(got, want) {
+		t.Errorf("Restore = %v, want %v", got, want)
+	}
+	// A generated path under a flag that is not a password-file flag is not
+	// touched.
+	odd := []string{"-e", out[1]}
+	if got := Restore(odd); !reflect.DeepEqual(got, odd) {
+		t.Errorf("Restore(%v) = %v, want unchanged", odd, got)
 	}
 }
