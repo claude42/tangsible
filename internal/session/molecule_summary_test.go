@@ -79,7 +79,7 @@ func TestMoleculeResultOfFailedVerify(t *testing.T) {
 		resultEv("v2_runner_on_ok", "d1", "localhost", `{"changed":true}`),
 	)
 	got := moleculeResultOf(st)
-	want := []moleculeStage{{"create", 0, 1}, {"converge", 0, 1}, {"idempotence", 0, 0}, {"verify", 1, 0}, {"destroy", 0, 1}}
+	want := []moleculeStage{{"create", 0, 1, 0}, {"converge", 0, 1, 0}, {"idempotence", 0, 0, 0}, {"verify", 1, 0, 0}, {"destroy", 0, 1, 0}}
 	if len(got.Stages) != len(want) {
 		t.Fatalf("stages = %+v, want %+v", got.Stages, want)
 	}
@@ -122,6 +122,36 @@ func TestMoleculeIdempotenceChangeFailsTheStage(t *testing.T) {
 	joined := strings.Join(text, "\n")
 	if !strings.Contains(joined, "idempotence") || !strings.Contains(joined, "1 task changed") {
 		t.Fatalf("summary = %q, want the idempotence change named", joined)
+	}
+}
+
+// A test stopped in the middle of a stage (Ctrl-C): that stage did not pass.
+func TestMoleculeInterruptedStageIsNotOK(t *testing.T) {
+	st := moleculeState(t,
+		stageEv("create"), playEv("Create"), taskEv("c1", "make"),
+		resultEv("v2_runner_on_ok", "c1", "localhost", `{"changed":true}`),
+		stageEv("converge"), playEv("Converge"), taskEv("v1", "slow"),
+		`{"_event":"v2_runner_on_start","task":{"id":"v1"},"host":"i"}`,
+		stageEv("destroy"), playEv("Destroy"), taskEv("d1", "rm"),
+		resultEv("v2_runner_on_ok", "d1", "localhost", `{"changed":true}`),
+	)
+	res := moleculeResultOf(st)
+	if len(res.Stages) != 3 {
+		t.Fatalf("stages = %+v", res.Stages)
+	}
+	if !res.Stages[0].OK() || !res.Stages[2].OK() {
+		t.Errorf("create and destroy finished: %+v", res.Stages)
+	}
+	if conv := res.Stages[1]; conv.OK() || conv.Unfinished != 1 || conv.Failed != 0 {
+		t.Errorf("converge = %+v, want one unfinished task and not OK", conv)
+	}
+	var text []string
+	for _, r := range moleculeSummaryRows(st, false) {
+		text = append(text, r.Text)
+	}
+	joined := strings.Join(text, "\n")
+	if !strings.Contains(joined, "converge") || !strings.Contains(joined, "interrupted") {
+		t.Errorf("summary = %q, want converge marked interrupted", joined)
 	}
 }
 

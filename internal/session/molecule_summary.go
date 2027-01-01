@@ -37,11 +37,14 @@ type moleculeStage struct {
 	// Changed counts the tasks with a changed host; reported for the
 	// idempotence stage only, where a change is the failure.
 	Changed int
+	// Unfinished counts the tasks a host was still running when the test
+	// ended: it was interrupted there.
+	Unfinished int
 }
 
 // OK reports whether the stage passed.
 func (st moleculeStage) OK() bool {
-	return st.Failed == 0 && (st.Name != "idempotence" || st.Changed == 0)
+	return st.Failed == 0 && st.Unfinished == 0 && (st.Name != "idempotence" || st.Changed == 0)
 }
 
 // moleculeResult is what the summary of a Molecule test shows.
@@ -79,6 +82,9 @@ func moleculeResultOf(state *playbook.PlaybookState) moleculeResult {
 			}
 			if failed {
 				st.Failed++
+			}
+			if len(task.InFlight) > 0 {
+				st.Unfinished++
 			}
 			if changed {
 				st.Changed++
@@ -135,6 +141,8 @@ func moleculeSummaryRows(state *playbook.PlaybookState, testsOnly bool) []uikit.
 			switch {
 			case st.Failed > 0:
 				note = "  " + countOf(st.Failed, "task") + " failed"
+			case st.Unfinished > 0:
+				note = "  interrupted"
 			default:
 				note = "  " + countOf(st.Changed, "task") + " changed"
 			}
