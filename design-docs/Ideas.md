@@ -67,10 +67,6 @@ immediately implemented.
 
 * --check -> visualize items which do not support --check
 
-* edit file
-
-
-* Drop tangsible role?
 
 * systemd integration
 
@@ -85,16 +81,30 @@ Wild stuff
 * Implement a command line (":" shortcut)
 * Home screen
 * Show / edit all files or a role
+* Select + copy in a tab
+* molecule with EEs
+* tree shows last headline as first line
+* create molecule scafolds for untested roles
+* TUI for ansible-console
+* macOS container support
+
+1. Collection files that exist only in the image
+
+Take a playbook that uses a role from a collection installed in the image, say community.general. When that role's tasks run, ansible reports each task's file as a path inside the container, e.g. /usr/share/ansible/collections/ansible_collections/community/general/roles/…/tasks/main.yml.
+
+To show the Task definition tab, or to set a breakpoint in debug, tangsible opens that file. It opens it on the host, though, where the path usually doesn't exist, because the file is only inside the image. The tab then stays empty.
+
+It can be worse: if the host has the same collection at the same path in another version, tangsible shows that file. That's the wrong source, and nothing warns you.
+
+It belongs elsewhere because it has nothing to do with whether ansible is on the host. It happens the same way for today's EE users who have ansible installed. Fixing it means reading files out of the image, which is a feature of its own.
 
 
 https://chatgpt.com/share/6b0b16af-97a8-83eb-b1f2-f3ebc36cd1a5
 
 not so wild
 * variable explorer vs. facts
-* in 2.22 re-evaluate redaction api
 * o output in debugger / drill down
 * TUI for other ee commands
-* --notui for run
 * ee init - what about requirements.txt and bindep.txt
 
 * tangsible host shows also vars from defaults/main.yml and vars/main.yml -
