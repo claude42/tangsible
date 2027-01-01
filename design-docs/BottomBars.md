@@ -42,8 +42,8 @@ two-pane layout (`TwoPanedLayout.md`) starts when the terminal is wide enough.
 | debug | variable watch, text typed | – | `Enter: add  Esc: clear` |
 | debug | variable watch, suggestions open | – | `Enter: add  ↑↓: select  Esc: close suggestions` |
 | debug | variable watch, an entry selected | – | `↑↓: select  Enter: show dict/list  Del: remove  Esc: back` |
-| role (file view) | file open, two panes | `n/N: move  enter: open` | `?: help  e: edit  R: reload  r: run  l: lint  esc: close tab` |
-| role (file view) | file open, two panes, role has `molecule/` | `n/N: move  enter: open` | `?: help  e: edit  R: reload  r: run  l: lint  t: test steps  T: full test  esc: close tab` |
+| role (file view) | file open, two panes | `n/N: move  enter: open  r: run` | `?: help  e: edit  R: reload  r: run  l: lint  esc: close tab` |
+| role (file view) | file open, two panes, role has `molecule/` | `n/N: move  enter: open  r: run` | `?: help  e: edit  R: reload  r: run  l: lint  t: test steps  T: full test  esc: close tab` |
 | role (file view) | step dialog (`t`) | – | `Enter/key: run  Tab: fields  Esc: close` |
 | view | tree only | `?: help  /: search  enter: task  R: reload  r: run  q: quit` | – |
 | view | drill-down, two panes | (empty) | `?: help  tab: next tab  ←/→: task  /: search  y: copy  e: edit  R: reload  esc: back` |

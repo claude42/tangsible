@@ -80,7 +80,9 @@ func (s *liveSession) switchPrev() switchcmd.Command {
 			args = append(args, o...)
 		}
 	}
-	args = append(args, s.passthroughArgs...)
+	// debug keeps -t/--skip-tags/-l inside its passthrough (and initialTags
+	// and friends are parsed from them): take them out, or they come twice.
+	args = append(args, config.ParsePassthroughArgs(s.passthroughArgs).Rest...)
 	for _, f := range []struct{ flag, val string }{{"-t", tags}, {"--skip-tags", skip}, {"-l", lim}} {
 		if f.val != "" {
 			args = append(args, f.flag, f.val)

@@ -521,6 +521,29 @@ func (s *liveSession) handleOutputViewKey(event *tcell.EventKey) *tcell.EventKey
 	case s.debug.mode && event.Key() == tcell.KeyRune && event.Rune() == 'r':
 		s.debugResetKey() // same as in the tree
 		return nil
+	case event.Key() == tcell.KeyRune && (event.Rune() == 'r' || s.view.data == nil && strings.ContainsRune("os", event.Rune())):
+		// The tree's own keys, offered in the tree's bar beside a result:
+		// they leave the drill-down, then do what they do there - only when
+		// they would do something, so a no-op key never closes it. A view has
+		// no output or statistics, but r runs the playbook.
+		switch event.Rune() {
+		case 'o':
+			if s.stdoutAvailable() {
+				s.closeOutput()
+				s.openStdoutView()
+			}
+		case 's':
+			if s.statsAvailable() {
+				s.closeOutput()
+				s.openStatsView()
+			}
+		case 'r':
+			if s.processDone.Load() && s.requestRerun != nil {
+				s.closeOutput()
+				s.openRerunDialog()
+			}
+		}
+		return nil
 	case event.Key() == tcell.KeyRune && event.Rune() == '/':
 		s.search.Open()
 		return nil

@@ -98,17 +98,6 @@ var SpinnerFrames = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 // have anything genuine to show at the same instant.
 const TaskIndent = "  "
 
-// SplitBottomBarText replaces the tree's own normal shortcut hint
-// (session's treeHelp table, design-docs/Help.md) for the duration of a
-// two-pane drill-down session
-// (design-docs/TwoPanedLayout.md): none of the tree's own shortcuts act on
-// it while a drill-down is open (see SetInputCapture's viewingOutput
-// branch), even though the tree pane itself stays visible and its bottomBar
-// keeps drawing - showing the normal hint text there would advertise keys
-// that currently do nothing. Left blank rather than naming Esc specifically
-// (dropped per live feedback - not worth the line).
-const SplitBottomBarText = ""
-
 const (
 	// MinTaskTitleName is the floor task.Name's own text is shortened to
 	// before hostnames start getting shrunk instead (see taskLabel) - 30

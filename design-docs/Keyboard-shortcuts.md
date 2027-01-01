@@ -244,6 +244,11 @@ placeholder - see the Drilldown, Resolved Values.md design doc).
                      resets to the top on every switch.
 * Escape / Enter   - close the view, go back to the tree (cursor lands on
                      whichever (task, host) was last shown here)
+* o / s / r         - the tree's own keys (output, statistics, re-run; in
+                     debug r restarts), shown in the tree's bar beside the
+                     view: close the view, then do what they do in the
+                     tree - only when they would (not while the run is live
+                     for s/r). In `view` only r (runs the playbook).
 * q                - same as Escape/Enter here (closes the view) - does
                      NOT quit the app, unlike bare `q` everywhere else
 * Cursor left / right - show the same tab's content for the previous /

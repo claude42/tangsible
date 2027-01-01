@@ -415,7 +415,9 @@ func (s *liveSession) rebuild() {
 		s.splitMode = s.twoPaneLayout && totalWidth >= uikit.SplitMinTotalWidth
 		if s.splitMode {
 			s.splitBody.ResizeItem(s.treeBody, s.splitTreeWidth(totalWidth), 0)
-			s.bottomBar.SetText(uikit.SplitBottomBarText)
+			// The tree keeps its own bar, as the list does in hosts and
+			// inventory.
+			s.bottomBar.SetText(s.currentMainBottomBarText())
 			s.switchPage("split")
 		} else {
 			s.bottomBar.SetText(s.currentMainBottomBarText())
