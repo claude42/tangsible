@@ -374,3 +374,12 @@ func TestGalaxyWrapperLocksOnlyCollectionInstalls(t *testing.T) {
 		t.Errorf("other calls should run side by side: %q", got)
 	}
 }
+
+func TestUnsupportedOnMacOSOnly(t *testing.T) {
+	if err := Unsupported("darwin"); err == nil || err.Error() != "Molecule tests are not supported on macOS" {
+		t.Errorf("darwin: %v", err)
+	}
+	if err := Unsupported("linux"); err != nil {
+		t.Errorf("linux: %v", err)
+	}
+}

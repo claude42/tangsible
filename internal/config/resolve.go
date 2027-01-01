@@ -720,3 +720,12 @@ func ResolvePlaybook() (path, source string) {
 	}
 	return "", ""
 }
+
+// UsingPlaybookNote is the line a verb prints when it picked the playbook
+// itself. The ./site.yml fallback names no source: the file says it all.
+func UsingPlaybookNote(playbook, source string) string {
+	if source == "./"+playbook {
+		return "tangsible: using " + playbook
+	}
+	return "tangsible: using " + playbook + " from " + source
+}

@@ -346,8 +346,7 @@ copy.
 
 Open: the re-run dialog calls `activateCapture` on the event loop when the
 image field names an image not probed yet, so on keep-id (or any slow first
-container) the TUI blocks for that time and the hang watchdog may write a
-dump. Nothing may be printed there.
+container) the TUI blocks for that time. Nothing may be printed there.
 
 ### Phasing (all phases done)
 
@@ -1496,6 +1495,42 @@ or docker only, so `eebuild.executeApple` runs `ansible-builder create`
   package manager's error in the report, nothing left); Ctrl-C during a
   fresh build ("Interrupted.", 130, builder stopped). `TestEEVerify` and
   `TestEEBuild` pass with `TANGSIBLE_EE_ENGINE=container`.
+
+**Podman and docker on macOS: refused.** `ee.EngineSupported` (called by
+`runner.CheckEngine` and `eebuild.CheckEngine`, so by every verb that starts a
+container) refuses them when `ee.HostOS` is `darwin`: both run their
+containers in a Linux VM there, which the event FIFO cannot cross (only
+`"container"` gets the event file), so a run would sit at the waiting row
+for good; untested besides. On a Mac without Apple's container an unset
+`engine` still means podman, and so gets the same error, with the hint to
+install it. Tests that drive a stand-in podman set `ee.HostOS = "linux"`.
+
+**Service check across launchd sessions.** `container system status` looks
+only in its own session's launchd domain: services started from a herdr pane
+(background session, `user/501`) are "not running and not registered with
+launchd" for a terminal of the GUI session (`gui/501`), and `container system
+start` there changes nothing, though the services answer it
+(`container ls` works). `checkAppleContainer` therefore believes a failed
+status only when `container ls -a -q` fails too.
+
+**Pulls fetch the Mac's own variant.** Without `--arch`, `container image
+pull` fetches every variant of a multi-arch image (an arm64/amd64 EE: both,
+~400 MB each), though only the Mac's own runs. `EnsureImage` and `ee build`'s
+base pull (`eebuild/apple.go`) therefore pull with `--arch <GOARCH>` first
+(`ee.ApplePullArch`: not when `pull_arguments` or
+`CONTAINER_DEFAULT_PLATFORM` choose one). An image without that variant fails
+with `Error: unsupported platform Platform(... _rawArch: "arm64")`
+(`ee.UnsupportedPlatform`) - after storing what it fetched, so the second,
+unlimited pull downloads nothing again - and is pulled whole (it runs under
+Rosetta). Checked with container 1.8.0: a multi-arch EE ends up with only
+arm64; `docker.io/amd64/alpine` with amd64.
+
+**Pulls with a stored login.** Apple's keychain bug (below) hits pulls as
+well: once `container registry login HOST` stored a login, every pull from
+HOST fails with `error querying keychain`, also for a public image that pulls
+fine anonymously. `EnsureImage` keeps the pull's last output
+(`tailBuffer`) and adds `ee.PullKeychainHint`: log out for a public image,
+else `podman save` elsewhere and `container image load`.
 
 **ee push: refused, Apple's bug.** `eepush.pushApple` is written
 (`container image push --progress plain`, every variant; the digest read

@@ -20,6 +20,7 @@ package molecule
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -285,4 +286,14 @@ func Scenarios(roleDir string) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// Unsupported refuses tangsible test (and the role view's t and T) on macOS (goos "darwin"): Molecule has no
+// driver for Apple's container, and its podman and docker drivers are untested
+// there. nil anywhere else.
+func Unsupported(goos string) error {
+	if goos != "darwin" {
+		return nil
+	}
+	return errors.New("Molecule tests are not supported on macOS")
 }

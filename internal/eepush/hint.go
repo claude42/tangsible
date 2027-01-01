@@ -1,6 +1,10 @@
 package eepush
 
-import "strings"
+import (
+	"strings"
+
+	"code.aw.net/claude/tangsible/internal/ee"
+)
 
 // AuthFailure is whether the engine's output says the push was refused for lack of
 // a login. Only the wording seen from a real registry (registry:2 with
@@ -24,23 +28,13 @@ func LoginHint(engine, registry string) string {
 	return "not logged in? run: " + engine + " login " + registry
 }
 
-// KeychainFailure is whether Apple's container could not read its login from
-// the macOS keychain (seen: "error querying keychain for HOST (cause:
-// ... status: -25308 ...)", errSecInteractionNotAllowed: the keychain is
-// locked, or the session - SSH, a sandbox - may not ask to unlock it).
-func KeychainFailure(output string) bool {
-	return strings.Contains(output, "error querying keychain")
-}
+// KeychainFailure is ee.KeychainFailure (Apple's keychain bug).
+func KeychainFailure(output string) bool { return ee.KeychainFailure(output) }
 
 // KeychainHint is the line shown after a KeychainFailure.
 func KeychainHint() string {
-	return "Apple's container cannot read its own registry login from the keychain (a known bug: " + appleKeychainIssue + ")"
+	return "Apple's container cannot read its own registry login from the keychain (a known bug: " + ee.AppleKeychainIssue + ")"
 }
-
-// appleKeychainIssue is Apple's issue for the keychain bug that keeps
-// `container image push` from logging in; the fix moves the credential read
-// into the CLI (apple/container PR #1874).
-const appleKeychainIssue = "https://github.com/apple/container/issues/254"
 
 // AppleRefusal is why `ee push` refuses Apple's container, for now: its push
 // fails before it reaches the registry whenever a login is stored (checked
@@ -48,5 +42,5 @@ const appleKeychainIssue = "https://github.com/apple/container/issues/254"
 // the images helper allowed on the keychain entry: still -25308). pushApple
 // is ready for when Apple's fix is released; drop the refusal then, and check
 // the digest it reports against the registry.
-const AppleRefusal = "ee push cannot use Apple's container yet: its push cannot read the registry login from the macOS keychain (error -25308, a known bug: " + appleKeychainIssue + ")\n" +
+const AppleRefusal = "ee push cannot use Apple's container yet: its push cannot read the registry login from the macOS keychain (error -25308, a known bug: " + ee.AppleKeychainIssue + ")\n" +
 	"hint: until Apple's fix is released, push from a machine with podman or docker"

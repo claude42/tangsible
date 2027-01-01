@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -175,6 +176,9 @@ func DockerRootful() bool { return dockerRootfulV.Load() }
 // (real root would own what the run writes into the project). podman needs
 // no check.
 func CheckEngine(engine string, runAsRoot bool) error {
+	if err := ee.EngineSupported(engine, ee.HostOS); err != nil {
+		return err
+	}
 	if engine == ee.EngineContainer {
 		return checkAppleContainer()
 	}
@@ -273,10 +277,26 @@ func EnsureImage(w io.Writer) error {
 		return nil
 	}
 	fmt.Fprintf(w, "tangsible: pulling %s (%s) ...\n", s.Image, d.Reason)
-	args := append(pullCommand(s.Engine), pullArguments(s.PullArguments)...)
-	pull := exec.Command(s.Engine, append(args, s.Image)...)
-	pull.Stdout, pull.Stderr = w, w
-	perr := pull.Run()
+	extra := pullArguments(s.PullArguments)
+	// The output is also kept, to tell Apple's keychain bug by its words.
+	var seen tailBuffer
+	pullWith := func(args ...string) error {
+		pull := exec.Command(s.Engine, append(append(append(pullCommand(s.Engine), args...), extra...), s.Image)...)
+		pull.Stdout, pull.Stderr = io.MultiWriter(w, &seen), io.MultiWriter(w, &seen)
+		return pull.Run()
+	}
+	var perr error
+	if arch := ee.ApplePullArch(extra, runtime.GOARCH, os.Getenv("CONTAINER_DEFAULT_PLATFORM")); s.Engine == ee.EngineContainer && arch != "" {
+		// Only the Mac's own variant; an image without one is pulled whole
+		// (it runs under Rosetta).
+		perr = pullWith("--arch", arch)
+		if perr != nil && ee.UnsupportedPlatform(seen.String()) {
+			fmt.Fprintf(w, "tangsible: %s has no %s variant, pulling it as it is (it runs under Rosetta)\n", s.Image, arch)
+			perr = pullWith()
+		}
+	} else {
+		perr = pullWith()
+	}
 	markRefreshed(s.Image)
 	switch {
 	case perr == nil:
@@ -284,6 +304,8 @@ func EnsureImage(w io.Writer) error {
 	case d.Optional:
 		fmt.Fprintf(w, "tangsible: couldn't refresh %s (%v); using the local copy\n", s.Image, perr)
 		return nil
+	case s.Engine == ee.EngineContainer && ee.KeychainFailure(seen.String()):
+		return fmt.Errorf("couldn't pull %s: %w\n%s", s.Image, perr, ee.PullKeychainHint(s.Image))
 	}
 	return fmt.Errorf("couldn't pull %s: %w", s.Image, perr)
 }
@@ -743,3 +765,17 @@ func noteBecomeFailure(s *config.EESettings, log *OutputLog) {
 		noUserHintOnce.Do(func() { config.QueueWarning("tangsible: execution environment: " + ee.NoUserHint) })
 	}
 }
+
+// tailBuffer keeps the last 8 KiB written to it: enough for a pull's error
+// lines, not a whole progress log.
+type tailBuffer struct{ b []byte }
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if over := len(t.b) - 8<<10; over > 0 {
+		t.b = t.b[over:]
+	}
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string { return string(t.b) }

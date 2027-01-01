@@ -26,6 +26,8 @@ import (
 	"sync/atomic"
 
 	"code.aw.net/claude/tangsible/internal/editor"
+	"code.aw.net/claude/tangsible/internal/ee"
+	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/roleview"
 	"code.aw.net/claude/tangsible/internal/runner"
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -495,7 +497,7 @@ func (s *liveSession) roleEdit() {
 		return
 	}
 	row, _ := t.view.GetScrollOffset()
-	editor.Edit(s.suspend, s.rolePath(t.rel), row+1, "")
+	editor.Edit(s.app.Suspend, s.rolePath(t.rel), row+1, "")
 	s.roleReload()
 }
 
@@ -513,6 +515,11 @@ func (s *liveSession) roleTestStep(step, scenario string) {
 	// testScenario is what the dialog remembers (rememberStepScenario): the
 	// scenario a step ran on may be the default one it filled in for it.
 	r.testStep = step
+	if err := molecule.Unsupported(ee.HostOS); err != nil {
+		r.notice = err.Error()
+		s.roleRefresh()
+		return
+	}
 	home, ok := roleTestsOf(r.dir)
 	if !ok {
 		r.notice = noTestsNotice(r.dir)
@@ -577,7 +584,7 @@ func (s *liveSession) roleRunIn(args []string, what, inDir string) (exit int) {
 		dir = r.dir
 	}
 	var refusal string
-	s.suspend(func() {
+	s.app.Suspend(func() {
 		// Suspend leaves the alternate screen, which shows the shell's own screen
 		// until the verb's TUI is up (and again before ours is back): go
 		// straight back onto a blank alternate screen so it never shows.

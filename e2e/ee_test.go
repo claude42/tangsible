@@ -378,9 +378,13 @@ func TestE2E_EE_PullPolicyStopsWithAHint(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(work, "p.yml"), []byte("- hosts: localhost\n  gather_facts: false\n  tasks: []\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct{ name, image, extra, want string }{
-		{"a local-only image that is not there", "localhost/tangsible-e2e-no-such-image:1", "", "images under localhost/ exist only locally"},
-		{"never, and the image is not there", "example.invalid/tangsible/none:1", `pull_policy = "never"`, `pull_policy is "never"`},
+	cases := []struct {
+		name, image, extra, want string
+		hint                     bool
+	}{
+		// No hint: what to build or load the image from is the user's own business.
+		{"a local-only image that is not there", "localhost/tangsible-e2e-no-such-image:1", "", "images under localhost/ exist only locally", false},
+		{"never, and the image is not there", "example.invalid/tangsible/none:1", `pull_policy = "never"`, `pull_policy is "never"`, true},
 	}
 	for _, c := range cases {
 		cfg := fmt.Sprintf("[execution_environment]\nengine = %q\nimage = %q\n%s\n", eetest.Engine(), c.image, c.extra)
@@ -393,8 +397,11 @@ func TestE2E_EE_PullPolicyStopsWithAHint(t *testing.T) {
 		if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
 			t.Errorf("%s: exit = %v, want 1\n%s", c.name, err, out)
 		}
-		if !strings.Contains(string(out), c.want) || !strings.Contains(string(out), "hint:") {
-			t.Errorf("%s: output %q lacks %q and a hint", c.name, out, c.want)
+		if !strings.Contains(string(out), c.want) {
+			t.Errorf("%s: output %q lacks %q", c.name, out, c.want)
+		}
+		if c.hint != strings.Contains(string(out), "hint:") {
+			t.Errorf("%s: hint wanted: %v, output %q", c.name, c.hint, out)
 		}
 		if strings.Contains(string(out), "pulling") || strings.Contains(string(out), "Trying to pull") {
 			t.Errorf("%s: it tried to pull: %s", c.name, out)
@@ -425,8 +432,8 @@ func TestE2E_EE_SlowStartIsReported(t *testing.T) {
 	}
 
 	s := startTmuxSession(t)
-	s.send(fmt.Sprintf("cd %s && env PATH=%s %s %s run p.yml -i localhost, --ee %s",
-		shellQuote(work), shellQuote(shim+":"+os.Getenv("PATH")), e2eCallbackEnv(t), shellQuote(bin), shellQuote(image)), "Enter")
+	s.send(fmt.Sprintf("cd %s && . %s && env %s %s run p.yml -i localhost, --ee %s",
+		shellQuote(work), shellQuote(shimPathFile(t, shim)), e2eCallbackEnv(t), shellQuote(bin), shellQuote(image)), "Enter")
 	// After two seconds the TUI comes up with a waiting row; the engine's
 	// notices go to the o view, nothing is printed to the terminal.
 	s.waitFor("Waiting for ansible-playbook to start in the container", 20*time.Second)
@@ -477,8 +484,8 @@ func TestE2E_EE_SlowListTasksLeavesTheTUIAndPrints(t *testing.T) {
 	}
 
 	s := startTmuxSession(t)
-	s.send(fmt.Sprintf("cd %s && env PATH=%s %s %s run p.yml -i localhost, --ee %s --list-tasks",
-		shellQuote(work), shellQuote(shim+":"+os.Getenv("PATH")), e2eCallbackEnv(t), shellQuote(bin), shellQuote(image)), "Enter")
+	s.send(fmt.Sprintf("cd %s && . %s && env %s %s run p.yml -i localhost, --ee %s --list-tasks",
+		shellQuote(work), shellQuote(shimPathFile(t, shim)), e2eCallbackEnv(t), shellQuote(bin), shellQuote(image)), "Enter")
 	s.waitFor("Waiting for ansible-playbook to start in the container", 20*time.Second)
 	got := s.waitFor("A listed task", 60*time.Second)
 	if strings.Contains(got, "Waiting for ansible-playbook") {
@@ -816,4 +823,17 @@ func TestE2E_EE_FlagUsageErrors(t *testing.T) {
 			t.Errorf("%v: output %q lacks %q", c.args, out, c.want)
 		}
 	}
+}
+
+// shimPathFile writes a file that puts shim first on PATH, for the typed
+// command to source: typed out, a long PATH makes the line longer than the
+// 1024 bytes macOS's terminal takes in one line, and the command arrives cut
+// off.
+func shimPathFile(t *testing.T, shim string) string {
+	t.Helper()
+	f := filepath.Join(t.TempDir(), "path.sh")
+	if err := os.WriteFile(f, []byte("PATH="+shellQuote(shim+":"+os.Getenv("PATH"))+"; export PATH\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return f
 }

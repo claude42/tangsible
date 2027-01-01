@@ -39,6 +39,11 @@ func HostDefaultEngine() string {
 
 // checkAppleContainer refuses Apple's container when its services are not
 // running (they are started once, by the user: they may install a kernel).
+// `container system status` looks only in the launchd domain of the session
+// it runs in: services started from a background session (a herdr pane,
+// user/501) are "not registered" for a terminal of the GUI session (gui/501),
+// though they answer there. So a failed status is only believed when the
+// service does not answer either (`container ls`).
 func checkAppleContainer() error {
 	var out bytes.Buffer
 	cmd := exec.Command(ee.EngineContainer, "system", "status")
@@ -46,6 +51,13 @@ func checkAppleContainer() error {
 	err := cmd.Run()
 	if err == nil {
 		return nil
+	}
+	if _, isExit := err.(*exec.ExitError); isExit {
+		ls := exec.Command(ee.EngineContainer, "ls", "-a", "-q")
+		ls.Stdout, ls.Stderr = io.Discard, io.Discard
+		if ls.Run() == nil {
+			return nil
+		}
 	}
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {

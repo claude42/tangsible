@@ -1572,6 +1572,37 @@ func TestConfiguredInventoryIsMountedLikeAnArgument(t *testing.T) {
 	}
 }
 
+func TestEngineSupportedRefusesPodmanAndDockerOnMacOS(t *testing.T) {
+	for _, engine := range []string{EnginePodman, EngineDocker} {
+		err := EngineSupported(engine, "darwin")
+		if err == nil || !strings.Contains(err.Error(), "not supported on macOS") || !strings.Contains(err.Error(), "engine = \"container\"") {
+			t.Errorf("%s on darwin: %v", engine, err)
+		}
+		if err := EngineSupported(engine, "linux"); err != nil {
+			t.Errorf("%s on linux: %v", engine, err)
+		}
+	}
+	if err := EngineSupported(EngineContainer, "darwin"); err != nil {
+		t.Errorf("container on darwin: %v", err)
+	}
+}
+
+func TestPullKeychainHintNamesTheRegistryToLogOutOf(t *testing.T) {
+	out := `Error: error querying keychain for r.example.com (cause: "queryError(\"query failure: unhandledError(status: -25308)\")")`
+	if !KeychainFailure(out) || KeychainFailure("Error: manifest unknown") {
+		t.Errorf("KeychainFailure misjudges")
+	}
+	h := PullKeychainHint("r.example.com/team/ee:1")
+	if !strings.Contains(h, "container registry logout r.example.com)") || !strings.Contains(h, AppleKeychainIssue) {
+		t.Errorf("hint: %s", h)
+	}
+	for name, want := range map[string]string{"r.example.com/t/x:1": "r.example.com", "localhost:5000/x": "localhost:5000", "team/x": "", "x": ""} {
+		if got := Registry(name); got != want {
+			t.Errorf("Registry(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestConfiguredInventoryHostListIsNotHandedOn(t *testing.T) {
 	in := base()
 	in.Exists = existsIn()
@@ -1589,4 +1620,24 @@ func envHas(env []string, prefix string) bool {
 		}
 	}
 	return false
+}
+
+func TestApplePullArchLeavesAUsersChoiceAlone(t *testing.T) {
+	if got := ApplePullArch(nil, "arm64", ""); got != "arm64" {
+		t.Errorf("no choice: %q", got)
+	}
+	for _, extra := range [][]string{{"--arch", "amd64"}, {"-a", "amd64"}, {"--platform=linux/amd64"}, {"--os", "linux"}} {
+		if got := ApplePullArch(extra, "arm64", ""); got != "" {
+			t.Errorf("%v: %q", extra, got)
+		}
+	}
+	if got := ApplePullArch([]string{"--max-concurrent-downloads", "2"}, "arm64", ""); got != "arm64" {
+		t.Errorf("unrelated flag: %q", got)
+	}
+	if got := ApplePullArch(nil, "arm64", "linux/amd64"); got != "" {
+		t.Errorf("CONTAINER_DEFAULT_PLATFORM: %q", got)
+	}
+	if !UnsupportedPlatform(`Error: unsupported platform Platform(osVersion: nil, osFeatures: nil, variant: Optional("v8"), _rawOS: "linux", _rawArch: "arm64")`) {
+		t.Error("UnsupportedPlatform misses container 1.8.0's error")
+	}
 }

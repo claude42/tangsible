@@ -171,7 +171,6 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
 - **Exit codes**: 99 = user interrupt (unambiguous, only tangsible sends
   SIGINT); 4 = unreachable *or* parse error, disambiguated by
   `state.HadUnreachable`. `uikit.GenuineFailure` is the shared predicate.
-- **Hang watchdog** (`HangWatch.md`): every live session asks its event loop once a second and, if it has not answered for five seconds, writes the goroutines to `.tangsible/hang-*.txt`. Every `Suspend` of the session goes through `liveSession.suspend` (it counts them: a loop blocked in a suspended handler is no hang); never call `app.Suspend` directly.
 - **Target scale ~10 hosts**: eager fetches, full rebuilds per event, no
   pagination are deliberate.
 
@@ -537,13 +536,13 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   Linux, for `run`/`rerun`/`role`/`debug`/`lint` and the `ee` verbs (and a
   rerun from `revisit`), `test -j` is podman's; on macOS Apple's container
   (`engine = "container"`, the default there) for `run`/`rerun`/`role`/`debug`/
-  `lint`/`ee` (not `ee push`) only - its VM per container passes no FIFO, so events go through a synced
+  `lint`/`ee` (not `ee push`) only, and only it there (`ee.EngineSupported` refuses podman and docker on macOS; `test` is refused there too, `molecule.Unsupported`) - its VM per container passes no FIFO, so events go through a synced
   file and the hook launcher (`debug`, a capturing run) listens on a
   published socket; IPv6 comes about 5 s after a container's start, so
 `mac_container_wait_for_ipv6` (off by default) waits for it; its client runs in a process group of its own, since it
   removes a `--rm` container itself and a terminal's SIGHUP would kill it
-  first (`runner.ownProcessGroup`; `ExecutionEnvironments.md`, "Apple container"; the other
-  verbs refuse it: `ee.NotWithAppleContainer`). No
+  first (`runner.ownProcessGroup`; `ExecutionEnvironments.md`, "Apple container"; `ee push`
+  refuses it: `eepush.AppleRefusal`). No
   ansible-runner. Only a subset of `ansible-playbook`'s CLI is surfaced.
 
 ## Writing user-facing text

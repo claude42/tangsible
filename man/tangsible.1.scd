@@ -160,7 +160,7 @@ image per invocation; see *tangsible-run*(1). Keys:
 	The base *tangsible ee init* builds its draft on (see *tangsible-ee*(1)).
 
 *engine*
-	*"podman"* (default), *"docker"* or *"container"* (Apple's container, the default on macOS when installed). With a rootless docker daemon (*DOCKER_HOST* points at it if needed) the container runs as root, which is you. With a rootful one it runs as your user. It covers running and all *ee* commands; *"container"* covers *run*, *rerun*, *role*, *debug*, *lint* and the *ee* commands except *ee push* only, ignores *selinux* and the *z* and *Z* mount options, and does not accept *network = "host"* or the *O* option.
+	*"podman"* (default), *"docker"* or *"container"* (Apple's container, the default on macOS when installed). On macOS only *"container"* is supported. With a rootless docker daemon (*DOCKER_HOST* points at it if needed) the container runs as root, which is you. With a rootful one it runs as your user. It covers running and all *ee* commands; *"container"* covers *run*, *rerun*, *role*, *debug*, *lint* and the *ee* commands except *ee push* only, ignores *selinux* and the *z* and *Z* mount options, and does not accept *network = "host"* or the *O* option.
 
 *network*
 	*"host"* uses the host's network stack (for DNS or routing problems).

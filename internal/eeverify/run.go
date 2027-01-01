@@ -62,7 +62,7 @@ func verify(opts Options, stdout, stderr io.Writer) int {
 		if playbook, src = config.ResolvePlaybook(); playbook == "" {
 			return fail("no playbook given, and no default found (TANGSIBLE_PLAYBOOK, default_playbook, ./site.yml)")
 		}
-		fmt.Fprintf(stderr, "tangsible: using %s from %s\n", playbook, src)
+		fmt.Fprintln(stderr, config.UsingPlaybookNote(playbook, src))
 	}
 	if _, err := os.Stat(playbook); err != nil {
 		return fail("playbook %s: %v", playbook, errors.Unwrap(err))

@@ -80,9 +80,18 @@ func AppleArches(file string, log io.Writer) (arches []string, note string) {
 	out, err := inspect()
 	if err != nil {
 		fmt.Fprintf(log, "tangsible: pulling the base image %s ...\n", base)
-		pull := exec.Command(ee.EngineContainer, "image", "pull", base)
-		pull.Stdout, pull.Stderr = log, log
-		if pull.Run() != nil {
+		var seen bytes.Buffer
+		pull := func(args ...string) error {
+			cmd := exec.Command(ee.EngineContainer, append(append([]string{"image", "pull"}, args...), base)...)
+			cmd.Stdout, cmd.Stderr = io.MultiWriter(log, &seen), io.MultiWriter(log, &seen)
+			return cmd.Run()
+		}
+		// The Mac's own variant only; a base without one is pulled whole.
+		perr := pull("--arch", runtime.GOARCH)
+		if perr != nil && ee.UnsupportedPlatform(seen.String()) {
+			perr = pull()
+		}
+		if perr != nil {
 			return nil, ""
 		}
 		if out, err = inspect(); err != nil {

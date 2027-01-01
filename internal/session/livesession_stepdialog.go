@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"code.aw.net/claude/tangsible/internal/ee"
 	"code.aw.net/claude/tangsible/internal/molecule"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
@@ -285,6 +286,11 @@ func (d *stepDialogState) autocompleteOpen() bool {
 func (s *liveSession) openStepDialog() {
 	r := &s.role
 	d := &s.stepDlg
+	if err := molecule.Unsupported(ee.HostOS); err != nil {
+		r.notice = err.Error()
+		s.roleRefresh()
+		return
+	}
 	home, ok := roleTestsOf(r.dir)
 	if !ok {
 		r.notice = noTestsNotice(r.dir)

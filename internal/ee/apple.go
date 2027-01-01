@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -110,16 +111,6 @@ while read -r x _ _ _ f d; do case $x in fe80*) ;; *) [ "$d" != lo ] && [ $((0x$
 while read -r x l _ _ _ _ _ _ _ d; do [ "$x$l" = 0000000000000000000000000000000000 ] && [ "$d" != lo ] && r=1; done </proc/net/ipv6_route 2>/dev/null
 [ "$a$r" = 11 ] && break; sleep 0.1; i=$((i+1)); done; exec "$@"`
 
-// NotWithAppleContainer is the error of a command that does not support Apple's
-// container yet (only run, rerun and role do), nil for any other engine.
-// what names the command, e.g. "tangsible ee build".
-func NotWithAppleContainer(engine, what string) error {
-	if engine != EngineContainer {
-		return nil
-	}
-	return fmt.Errorf("%s cannot use Apple's container yet (engine = %q)\nhint: set [execution_environment] engine = \"podman\" or \"docker\"", what, EngineContainer)
-}
-
 // appleFileMounts resolves what Apple's container cannot do: when a file and
 // the directory holding it are both mounted, the directory's mount is lost
 // (it shares the directory with the VM for the file, measured on 1.8.0). A
@@ -146,4 +137,68 @@ func appleFileMounts(mounts []Mount, isDir func(string) bool) ([]Mount, error) {
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// HostOS is the operating system EngineSupported's callers pass: runtime.GOOS,
+// set by tests that drive a stand-in podman or docker on macOS.
+var HostOS = runtime.GOOS
+
+// EngineSupported refuses podman and docker on macOS (goos "darwin"): both
+// run their containers in a Linux VM there, which the event FIFO cannot cross
+// (only Apple's container gets the event file), so a run would wait for
+// events that never come. Untested there besides; nil for any other case.
+func EngineSupported(engine, goos string) error {
+	if goos != "darwin" || (engine != EnginePodman && engine != EngineDocker) {
+		return nil
+	}
+	return fmt.Errorf("engine %q is not supported on macOS: execution environments use Apple's container there\nhint: install it (brew install container), start it (container system start) and set [execution_environment] engine = %q, or leave engine unset", engine, EngineContainer)
+}
+
+// KeychainFailure is whether Apple's container could not read a registry
+// login from the macOS keychain: "error querying keychain for HOST (cause:
+// ... status: -25308 ...)", errSecInteractionNotAllowed. Apple's bug
+// (AppleKeychainIssue): the login trusts the CLI, but pulls and pushes read
+// it in the images helper. Every pull or push of a registry with a stored
+// login fails so, whatever the session.
+func KeychainFailure(output string) bool {
+	return strings.Contains(output, "error querying keychain")
+}
+
+// AppleKeychainIssue is Apple's issue for that bug; the fix moves the
+// credential read into the CLI (apple/container PR #1874).
+const AppleKeychainIssue = "https://github.com/apple/container/issues/254"
+
+// PullKeychainHint is what follows a pull that failed with KeychainFailure:
+// why, and the two ways around it (no stored login for a public image, or
+// an image loaded from a file).
+func PullKeychainHint(image string) string {
+	return "hint: Apple's container cannot read its registry login from the keychain to pull " + image + " (a known bug: " + AppleKeychainIssue + ")\n" +
+		"hint: if the image needs no login, log out (container registry logout " + Registry(image) + "); otherwise save it on another machine (podman save) and load it here (container image load -i <file>)"
+}
+
+// ApplePullArch is the architecture a pull with Apple's container is first
+// limited to (`--arch`), "" for none: without it, `container image pull`
+// fetches every variant of a multi-arch image, though only the Mac's own
+// (goarch) runs. None when the user's pull_arguments (extra) or
+// CONTAINER_DEFAULT_PLATFORM (envPlatform) already choose one.
+func ApplePullArch(extra []string, goarch, envPlatform string) string {
+	if envPlatform != "" {
+		return ""
+	}
+	for _, a := range extra {
+		flag, _, _ := strings.Cut(a, "=")
+		switch flag {
+		case "-a", "--arch", "--os", "--platform":
+			return ""
+		}
+	}
+	return goarch
+}
+
+// UnsupportedPlatform is whether a pull limited to one architecture failed
+// because the image has no variant for it: "Error: unsupported platform
+// Platform(... _rawArch: "arm64")" (container 1.8.0; the image is stored
+// anyway, with the variants it has). The pull is then done without the limit.
+func UnsupportedPlatform(output string) bool {
+	return strings.Contains(output, "unsupported platform")
 }

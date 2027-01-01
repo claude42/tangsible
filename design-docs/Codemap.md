@@ -481,10 +481,10 @@ Execution-environment command builder (`design-docs/ExecutionEnvironments.md`)
 - **hint.go** - `BecomeFailure`/`BecomeHint`: ansible's sudo-password
   failure in a container run as the host user, and the message for it.
 - **apple.go** - Apple's container: `NeedsRosetta` (from `container image
-  inspect`), `NotWithAppleContainer` (the error of a verb that does not
-  support it yet), `appleFileMounts` (a file mounted beside its own
+  inspect`), `appleFileMounts` (a file mounted beside its own
   directory's mount), `waitIPv6Shell` (`mac_container_wait_for_ipv6`'s
-  wait for the container's IPv6 address).
+  wait for the container's IPv6 address), `EngineSupported`/`HostOS` (podman
+  and docker are refused on macOS).
 - **args.go** - `rewriteArgs`: finds the host paths in known
   ansible-playbook flags so they get mounted (at their own path; the
   arguments themselves are unchanged).
@@ -955,9 +955,6 @@ thin constructor/wiring shell.
     page (`uikit.MasterDetail`: tree beside tabs) that stays alive while a
     run replaces it. `roleInit`/`roleShow`/`roleLeave`, the tabs
     (`roleOpen`, `roleCloseActive`, `roleReload`), `roleEdit`, keys and mouse.
-  - **hangwatch.go** - the hang watchdog (`design-docs/HangWatch.md`):
-    `startHangWatch`, and `liveSession.suspend`, through which every
-    `Suspend` goes.
   - **livesession_roletests.go** - `roleTestsOf`: where a role's Molecule tests
     are (its own `molecule/`, or its collection's `extensions/molecule`).
   - **livesession_rolequit.go** - leaving the role view (`q`, Ctrl-C, `:q`) with
