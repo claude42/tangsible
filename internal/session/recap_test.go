@@ -378,6 +378,8 @@ func TestRecapNarrativeSummary(t *testing.T) {
 				s.Apply(hostResultEvent("v2_runner_on_ok", "t1", host, json.RawMessage(`{"changed":false}`)))
 			case "failed":
 				s.Apply(hostResultEvent("v2_runner_on_failed", "t1", host, json.RawMessage(`{"msg":"boom"}`)))
+			case "ignored":
+				s.Apply(hostResultEvent("v2_runner_on_failed", "t1", host, json.RawMessage(`{"msg":"boom","ignore_errors":true}`)))
 			case "unreachable":
 				s.Apply(hostResultEvent("v2_runner_on_unreachable", "t1", host, json.RawMessage(`{"msg":"no route"}`)))
 			}
@@ -426,6 +428,18 @@ func TestRecapNarrativeSummary(t *testing.T) {
 			hosts:   map[string]string{"web1": "unreachable", "web2": "unreachable"},
 			elapsed: 0,
 			want:    "Completed 1 task on 0 reachable hosts in 00:00 minutes. 2 hosts were not reachable.",
+		},
+		{
+			name:    "only an ignored failure does not make the host failed",
+			hosts:   map[string]string{"web1": "ignored"},
+			elapsed: 0,
+			want:    "Completed 1 task on 1 reachable host in 00:00 minutes.",
+		},
+		{
+			name:    "an ignored failure beside a real one still counts",
+			hosts:   map[string]string{"web1": "ignored", "web2": "failed"},
+			elapsed: 0,
+			want:    "Completed 1 task on 2 reachable hosts in 00:00 minutes. 1 host failed before the end of the playbook.",
 		},
 		{
 			name:    "both failed and unreachable, each its own sentence",

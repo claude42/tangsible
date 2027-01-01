@@ -355,6 +355,11 @@ func pluralS(n int) string {
 // other. elapsed is the run's own total wall-clock duration (rebuild's
 // frozenElapsed, same value TopBarText's own elapsed readout freezes to),
 // not any one task's or host's own timing.
+// hasRealFailure reports whether the host failed a task that mattered: an
+// ignore_errors failure is counted in Failed (for the colors and the rerun)
+// but did not stop the playbook, so it does not make the host "failed".
+func (s recapHostSummary) hasRealFailure() bool { return s.Failed > s.Ignored }
+
 func recapNarrativeSummary(state *playbook.PlaybookState, elapsed time.Duration) string {
 	totalTasks := len(uikit.AllTasks(state))
 	totalHosts := len(state.AllHosts)
@@ -365,7 +370,7 @@ func recapNarrativeSummary(state *playbook.PlaybookState, elapsed time.Duration)
 		if s.Unreachable > 0 {
 			unreachableHosts++
 		}
-		if s.Failed > 0 {
+		if s.hasRealFailure() {
 			failedHosts++
 		}
 	}
@@ -411,7 +416,7 @@ func recapTestsNarrative(state *playbook.PlaybookState, elapsed time.Duration) s
 	hosts := scope.hosts(state)
 	failedHosts := 0
 	for _, h := range hosts {
-		if recapForHostIn(scope, state, h).Failed > 0 {
+		if recapForHostIn(scope, state, h).hasRealFailure() {
 			failedHosts++
 		}
 	}
