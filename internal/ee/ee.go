@@ -563,7 +563,12 @@ func Build(in Inputs) (*Plan, error) {
 // comes after the user's own ~/.ssh/config (if mounted), whose entries win,
 // as ansible's -o User= does.
 const passwdShell = `echo "$0:x:0:0::/root:/bin/sh" >>/etc/passwd 2>/dev/null; ` +
-	`printf '\nHost *\n\tUser %s\n' "$0" >>/etc/ssh/ssh_config 2>/dev/null; exec "$@"`
+	`printf '\nHost *\n\tUser %s\n' "$0" >>/etc/ssh/ssh_config 2>/dev/null; ` + execChecked
+
+// execChecked becomes the command ($1 and the arguments after it), or says
+// which program the image lacks. Without it the shell reports "exec: x: not
+// found" behind $0, which in these wrappers is the host user's name.
+const execChecked = `command -v "$1" >/dev/null 2>&1 || { echo "tangsible: $1 is not in this image: an execution environment image needs ansible-core" >&2; exit 127; }; exec "$@"`
 
 // passwdShellUser is the rootful docker counterpart: $0 is the host user's
 // name, $1 the home. It replaces the image's line for the current uid (the
@@ -576,7 +581,7 @@ const passwdShellUser = `u=$(id -u); g=$(id -g); h=$1; shift; t="$h/.passwd.$$"
 if grep -v "^[^:]*:[^:]*:$u:" /etc/passwd >"$t" 2>/dev/null; then
 echo "$0:x:$u:$g::$h:/bin/sh" >>"$t"; cat "$t" >/etc/passwd 2>/dev/null
 fi
-rm -f "$t" 2>/dev/null; HOME=$h; export HOME; exec "$@"`
+rm -f "$t" 2>/dev/null; HOME=$h; export HOME; ` + execChecked
 
 // validUserName accepts what a passwd entry and a shell argument can carry
 // without surprises: letters, digits, "_", "-" and "." (not first).

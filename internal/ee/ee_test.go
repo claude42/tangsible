@@ -1,6 +1,7 @@
 package ee
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1639,5 +1640,58 @@ func TestApplePullArchLeavesAUsersChoiceAlone(t *testing.T) {
 	}
 	if !UnsupportedPlatform(`Error: unsupported platform Platform(osVersion: nil, osFeatures: nil, variant: Optional("v8"), _rawOS: "linux", _rawArch: "arm64")`) {
 		t.Error("UnsupportedPlatform misses container 1.8.0's error")
+	}
+}
+
+// An image without ansible-core: the wrapper names the missing program. The
+// shell's own message said "claude: line 1: exec: ansible-playbook: not
+// found", with the host user's name where a program was expected.
+func TestPasswdShells_MissingProgramIsNamed(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	dir := t.TempDir()
+	passwd := filepath.Join(dir, "passwd")
+	sshConfig := filepath.Join(dir, "ssh_config")
+	home := filepath.Join(dir, "home")
+	if err := os.Mkdir(home, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(passwd, []byte("root:x:0:0:root:/root:/bin/bash\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	paths := strings.NewReplacer("/etc/passwd", passwd, "/etc/ssh/ssh_config", sshConfig)
+	for _, c := range []struct {
+		name string
+		args []string // for sh -c script ...
+	}{
+		{"rootless root", []string{paths.Replace(passwdShell), "klaus"}},
+		{"rootful docker", []string{paths.Replace(passwdShellUser), "klaus", home}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			missing := append(append([]string{"-c"}, c.args...), "no-such-program-xyz", "--version")
+			cmd := exec.Command(sh, missing...)
+			var stderr strings.Builder
+			cmd.Stderr = &stderr
+			err := cmd.Run()
+			var ee *exec.ExitError
+			if !errors.As(err, &ee) || ee.ExitCode() != 127 {
+				t.Fatalf("exit = %v, want status 127", err)
+			}
+			if !strings.Contains(stderr.String(), "no-such-program-xyz is not in this image") {
+				t.Errorf("stderr = %q", stderr.String())
+			}
+			if strings.Contains(stderr.String(), "klaus") {
+				t.Errorf("the user's name shows in the message: %q", stderr.String())
+			}
+
+			// A program that exists still runs, and its status comes through.
+			ok := append(append([]string{"-c"}, c.args...), "sh", "-c", "echo fine; exit 3")
+			out, err := exec.Command(sh, ok...).Output()
+			if !errors.As(err, &ee) || ee.ExitCode() != 3 || strings.TrimSpace(string(out)) != "fine" {
+				t.Errorf("an existing program: out=%q err=%v", out, err)
+			}
+		})
 	}
 }
