@@ -146,8 +146,19 @@ func startTmuxSession(t *testing.T) *tmuxSession {
 		}
 	}
 	args = append(args, "/bin/sh")
-	if out, err := exec.Command("tmux", args...).CombinedOutput(); err != nil {
-		t.Fatalf("tmux new-session: %v\n%s", err, out)
+	// The previous test's cleanup may have killed the server's last session:
+	// the server is then on its way out, and a new-session that reaches it
+	// just then fails with "server exited unexpectedly" (seen on tmux 3.3a,
+	// Debian 12). The name is unique and nothing was created: try again.
+	for attempt := 1; ; attempt++ {
+		out, err := exec.Command("tmux", args...).CombinedOutput()
+		if err == nil {
+			break
+		}
+		if attempt == 5 || !strings.Contains(string(out), "server exited unexpectedly") {
+			t.Fatalf("tmux new-session: %v\n%s", err, out)
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 	s := &tmuxSession{name: name, t: t}
 	// tmux 3.2a (RHEL 9, Alma 9) ignores -x/-y of a detached session and

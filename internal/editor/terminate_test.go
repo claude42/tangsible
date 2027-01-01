@@ -121,3 +121,54 @@ func TestEdit_NormalExitDoesNotTerminate(t *testing.T) {
 		}
 	}
 }
+
+// A closing terminal hangs up the editor and tangsible together, and the
+// editor's end can be seen first: the signal that arrives within the grace
+// period still counts (this was a flaky e2e test: the screen was resumed on
+// a terminal that was gone).
+func TestEdit_SignalJustAfterTheEditorWasKilledByOneTerminates(t *testing.T) {
+	old := signalGrace
+	signalGrace = 2 * time.Second
+	defer func() { signalGrace = old }()
+	for _, tc := range []struct {
+		name string
+		sig  syscall.Signal
+		code int
+	}{{"HUP", syscall.SIGHUP, 129}, {"TERM", syscall.SIGTERM, 143}} {
+		started := fakeEditor(t, "kill -"+tc.name+" $$; sleep 5")
+		got := setTerminate(t)
+		// The editor dies first; our own copy of the signal follows.
+		go func() {
+			waitFile(t, started)
+			time.Sleep(150 * time.Millisecond)
+			_ = syscall.Kill(os.Getpid(), tc.sig)
+		}()
+		Edit(runSuspend, "file", 0, "")
+		select {
+		case code := <-got:
+			if code != tc.code {
+				t.Errorf("%s: Terminate(%d), want %d", tc.name, code, tc.code)
+			}
+		default:
+			t.Errorf("%s: Terminate was not called", tc.name)
+		}
+	}
+}
+
+// An editor that someone killed by itself - no signal for tangsible - does
+// not end tangsible, and Edit does not wait longer than the grace period.
+func TestEdit_EditorKilledAloneDoesNotTerminate(t *testing.T) {
+	old := signalGrace
+	signalGrace = 300 * time.Millisecond
+	defer func() { signalGrace = old }()
+	fakeEditor(t, "kill -TERM $$; sleep 5")
+	got := setTerminate(t)
+	begin := time.Now()
+	Edit(runSuspend, "file", 0, "")
+	if len(got) != 0 {
+		t.Error("Terminate called for an editor that was killed alone")
+	}
+	if d := time.Since(begin); d > 3*time.Second {
+		t.Errorf("Edit took %v to return", d)
+	}
+}

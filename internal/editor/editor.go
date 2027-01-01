@@ -33,6 +33,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"golang.org/x/term"
 )
 
 // Preferred implements the standard Unix convention: $VISUAL, then $EDITOR,
@@ -72,13 +74,22 @@ var Terminate func(code int)
 // end before it is killed.
 var killGrace = 3 * time.Second
 
+// signalGrace is how long Edit waits, after an editor that a termination
+// signal itself killed, for the same signal to reach tangsible: a closing
+// terminal hangs up the whole foreground process group at once, and the
+// editor's end can be seen a moment before tangsible's own copy is queued.
+var signalGrace = 500 * time.Millisecond
+
 // Edit opens path in the user's editor (Preferred), at line when the editor
 // takes +LINE (see ArgsAt; 0 for none), and returns when it exits. suspend
 // hands the terminal to it: pass the tview application's Suspend. dir is the
 // editor's working directory, "" for the current one. An editor that fails to
 // start or exits with an error is not an error here: the caller re-reads the
 // file either way. A SIGTERM or SIGHUP meanwhile is passed on to the editor
-// and then ends the process through Terminate.
+// and then ends the process through Terminate, and so does a terminal that
+// is gone when the editor returns, whether or not the signal was seen: an
+// editor that ends on SIGHUP (vim, nano) can return before tangsible's own
+// SIGHUP arrives.
 func Edit(suspend func(func()) bool, path string, line int, dir string) {
 	suspend(func() {
 		prog := Preferred()
@@ -88,6 +99,7 @@ func Edit(suspend func(func()) bool, path string, line int, dir string) {
 		sigs := make(chan os.Signal, 2)
 		signal.Notify(sigs, syscall.SIGTERM, syscall.SIGHUP)
 		defer signal.Stop(sigs)
+		hadTerminal := term.IsTerminal(int(os.Stdin.Fd()))
 		if err := cmd.Start(); err != nil {
 			return
 		}
@@ -109,8 +121,37 @@ func Edit(suspend func(func()) bool, path string, line int, dir string) {
 				waiting = false
 			}
 		}
+		if caught == 0 {
+			caught = lateSignal(cmd, sigs, hadTerminal)
+		}
 		if caught != 0 && Terminate != nil {
 			Terminate(128 + int(caught))
 		}
 	})
+}
+
+// lateSignal finds out whether the editor's end was caused by a termination
+// signal that the loop in Edit did not see. A signal that is already queued
+// counts. So does one that arrives within signalGrace of an editor that was
+// itself killed by SIGHUP or SIGTERM. A terminal that was there before the
+// editor and is gone now was hung up: SIGHUP, seen or not. 0 is none of
+// these: the editor ended by itself.
+func lateSignal(cmd *exec.Cmd, sigs <-chan os.Signal, hadTerminal bool) syscall.Signal {
+	select {
+	case s := <-sigs:
+		return s.(syscall.Signal)
+	default:
+	}
+	if st, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && st.Signaled() &&
+		(st.Signal() == syscall.SIGHUP || st.Signal() == syscall.SIGTERM) {
+		select {
+		case s := <-sigs:
+			return s.(syscall.Signal)
+		case <-time.After(signalGrace):
+		}
+	}
+	if hadTerminal && !term.IsTerminal(int(os.Stdin.Fd())) {
+		return syscall.SIGHUP
+	}
+	return 0
 }
