@@ -145,7 +145,7 @@ For system-wide installation, `install.sh --prefix /usr/local` installs Tangsibl
 - Ansible Builder - only required for creating new execution environments.
 - ansible-lint - only required for `tangsible lint`.
 - Molecule - only required for `tangsible test`.
-- A real terminal (TTY). Tangsible opens a full-screen interface and cannot run in a piped or headless shell.
+- A terminal (TTY) for the interactive screens. `run`, `rerun` and `test` also work without one (`--plain`, `--junit`).
 - Go 1.24+ to build from source.
 
 Tangsible bundles its Ansible callback plugins, so no additional collection installation is required.
