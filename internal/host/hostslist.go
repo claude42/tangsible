@@ -16,7 +16,6 @@ package host
 
 import (
 	"fmt"
-	"os"
 	"sync/atomic"
 
 	"code.aw.net/claude/tangsible/internal/jinjaeval"
@@ -275,6 +274,6 @@ func RunHostsListTUI(hosts []string, playbook string, rest []string, stubPath, p
 	app.SetRoot(md.Pages, true).SetFocus(list)
 	sigApp.Store(app)
 	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "TUI error:", err)
+		uikit.ReportTUIError(err)
 	}
 }

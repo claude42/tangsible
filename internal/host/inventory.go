@@ -760,6 +760,6 @@ func RunInventoryTreeTUI(root *invNode, playbook string, rest []string, stubPath
 	app.SetRoot(md.Pages, true).SetFocus(list)
 	sigApp.Store(app)
 	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "TUI error:", err)
+		uikit.ReportTUIError(err)
 	}
 }

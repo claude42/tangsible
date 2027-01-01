@@ -1181,7 +1181,7 @@ func RunTemplateTUI(ctx context.Context, templatePath, stubPath, outputPath stri
 		}
 	}()
 	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "TUI error:", err)
+		uikit.ReportTUIError(err)
 	}
 	close(runDone)
 	cancelRenders()

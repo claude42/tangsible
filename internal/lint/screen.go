@@ -872,7 +872,7 @@ func runLintTUI(cwd, project string, named, dirs []string, fixSetting []string, 
 	status()
 	app.SetRoot(md.Pages, true).SetFocus(list)
 	if err := app.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "tangsible: %v\n", err)
+		uikit.ReportTUIError(err)
 	}
 	cancel()
 	waited := make(chan struct{})

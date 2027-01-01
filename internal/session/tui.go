@@ -837,7 +837,9 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	// own "make a screen" branch (the only other place EnableMouse gets
 	// applied to a screen) never runs when a.screen is already non-nil.
 	terminalSupportsColor := true
-	if screen, err := tcell.NewScreen(); err == nil {
+	if !uikit.TTYAvailable() {
+		// no terminal: leave the screen to app.Run, which reports it
+	} else if screen, err := tcell.NewScreen(); err == nil {
 		s.app.SetScreen(screen)
 		s.screen = screen
 		terminalSupportsColor = screen.Colors() > 1

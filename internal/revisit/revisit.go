@@ -719,7 +719,7 @@ func RunRevisitListTUI(entries []RevisitEntry, initialRunID, purpose string, all
 
 	app.SetRoot(pages, true).SetFocus(list)
 	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "TUI error:", err)
+		uikit.ReportTUIError(err)
 	}
 	return selected, chosen, rerunRequested
 }
@@ -957,7 +957,7 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 	// goroutines if Run() ever returns for a reason other than our own
 	// Stop() calls (revisitReturn, or plain q/Ctrl-C once processDone).
 	if runErr != nil {
-		fmt.Fprintln(os.Stderr, "TUI error:", runErr)
+		uikit.ReportTUIError(runErr)
 	}
 
 	// A failed rerun while browsing history does not change the exit status:

@@ -300,7 +300,7 @@ func Main(build BuildInfo) {
 			code = batchVerb(startupSettings, "ee push", "pushed", func() int { return eepush.Run(args[1:]) })
 		case len(args) > 0 && args[0] == "inspect":
 			applyColors() // the one ee verb with a screen
-			code = eeinspect.Run(args[1:])
+			code = screenStatus(eeinspect.Run(args[1:]))
 		default:
 			code = eeinit.RunEEVerb(args)
 		}
@@ -316,25 +316,25 @@ func Main(build BuildInfo) {
 	}
 	if v == config.VerbTemplate {
 		applyColors()
-		code := template.RunTemplateVerb(standaloneVerbEE(v, args))
+		code := screenStatus(template.RunTemplateVerb(standaloneVerbEE(v, args)))
 		printStartupWarnings()
 		finish(code)
 	}
 	if v == config.VerbHost {
 		applyColors()
-		code := host.RunHostVerb(standaloneVerbEE(v, args))
+		code := screenStatus(host.RunHostVerb(standaloneVerbEE(v, args)))
 		printStartupWarnings()
 		finish(code)
 	}
 	if v == config.VerbHosts {
 		applyColors()
-		code := host.RunHostsVerb(standaloneVerbEE(v, args))
+		code := screenStatus(host.RunHostsVerb(standaloneVerbEE(v, args)))
 		printStartupWarnings()
 		finish(code)
 	}
 	if v == config.VerbInventory {
 		applyColors()
-		code := host.RunInventoryVerb(standaloneVerbEE(v, args))
+		code := screenStatus(host.RunInventoryVerb(standaloneVerbEE(v, args)))
 		printStartupWarnings()
 		finish(code)
 	}
@@ -344,13 +344,13 @@ func Main(build BuildInfo) {
 		// execution environment (no image pull up front: the user may
 		// never rerun, and the engine pulls on demand).
 		runner.SetExecutionEnvironment(config.ResolveEE(config.MergedSettingsConfig(), config.EEOverride{}))
-		code := revisit.RunRevisitVerb(args, NewLiveTUI)
+		code := screenStatus(revisit.RunRevisitVerb(args, NewLiveTUI))
 		printStartupWarnings()
 		finish(code)
 	}
 	if v == config.VerbLint {
 		applyColors()
-		code := lint.RunLintVerb(args, lintStart)
+		code := screenStatus(lint.RunLintVerb(args, lintStart))
 		printStartupWarnings()
 		os.Exit(code)
 	}
@@ -858,3 +858,13 @@ func userHome() string {
 // liveProjectNote is the live session's top bar's words when the verb moved to
 // the project root first (design-docs/ProjectRoot.md).
 var liveProjectNote string
+
+// screenStatus is the exit status of a verb that ran a screen: a screen that
+// could not start (no terminal) is a failure even when the verb itself
+// returned 0.
+func screenStatus(code int) int {
+	if code == 0 && uikit.TUIFailed() {
+		return 1
+	}
+	return code
+}

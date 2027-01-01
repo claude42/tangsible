@@ -16,7 +16,6 @@ package host
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"code.aw.net/claude/tangsible/internal/config"
@@ -547,6 +546,6 @@ func RunHostDetailStandalone(hostname, playbook string, rest []string, stubPath 
 	app.SetRoot(pages, true).SetFocus(tabs.Primitive())
 	sigApp.Store(app)
 	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "TUI error:", err)
+		uikit.ReportTUIError(err)
 	}
 }

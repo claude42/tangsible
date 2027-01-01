@@ -16,7 +16,6 @@ package eeinspect
 
 import (
 	"fmt"
-	"os"
 	"time"
 
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -126,6 +125,6 @@ func runTUI(res *Result, start func(apply func(change func()))) {
 
 	app.SetRoot(pages, true).SetFocus(tabs.Primitive())
 	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "TUI error:", err)
+		uikit.ReportTUIError(err)
 	}
 }
