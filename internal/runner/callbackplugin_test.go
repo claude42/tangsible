@@ -191,3 +191,69 @@ func TestResolveCallbackPluginDirExtractsTheEmbeddedPlugin(t *testing.T) {
 		t.Error("extracted plugin differs from the embedded one")
 	}
 }
+
+// With no usable cache every run used to leave a tangsible-plugin-* directory
+// in the temp directory (cron jobs and bare CI containers have no HOME).
+// CleanupPluginDirs removes the ones this process made, and only those: the
+// cache directory is shared with other runs.
+func TestCleanupPluginDirsRemovesTheFallbackAndSparesTheCache(t *testing.T) {
+	t.Cleanup(CleanupPluginDirs)
+	tmp := t.TempDir()
+	cache := t.TempDir()
+
+	cached, err := extractPlugin([]byte("plugin v1"), cache, tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallback1, err := extractPlugin([]byte("plugin v1"), "", tmp) // no cache home
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallback2, err := extractPlugin([]byte("plugin v1"), "", tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fallback1 == fallback2 {
+		t.Fatal("two fallback directories share a name: the test checks nothing")
+	}
+	for _, d := range []string{cached, fallback1, fallback2} {
+		if _, err := os.Stat(d); err != nil {
+			t.Fatalf("%s: %v", d, err)
+		}
+	}
+
+	CleanupPluginDirs()
+	for _, d := range []string{fallback1, fallback2} {
+		if _, err := os.Stat(d); !os.IsNotExist(err) {
+			t.Errorf("fallback %s is still there (%v)", d, err)
+		}
+	}
+	if _, err := os.Stat(cached); err != nil {
+		t.Errorf("the shared cache directory was removed: %v", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(tmp, "tangsible-plugin-*")); len(left) != 0 {
+		t.Errorf("left in the temp directory: %v", left)
+	}
+	CleanupPluginDirs() // twice is fine
+}
+
+// A cache that cannot be written falls back too, and that copy goes as well.
+func TestCleanupPluginDirsAlsoCoversAnUnwritableCache(t *testing.T) {
+	t.Cleanup(CleanupPluginDirs)
+	tmp := t.TempDir()
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := extractPlugin([]byte("plugin v1"), blocker, tmp) // a cache home that is a file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(dir, tmp) {
+		t.Fatalf("expected the fallback under %s, got %s", tmp, dir)
+	}
+	CleanupPluginDirs()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("%s is still there", dir)
+	}
+}

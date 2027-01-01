@@ -81,8 +81,8 @@ func hasCallbackPlugin(dir string) bool {
 // extractPlugin writes content as the plugin file into a directory named
 // after its hash, so versions never overwrite each other: under
 // <cacheHome>/tangsible/ if that works, else (no usable home or a read-only
-// cache) a fresh private directory below tmpDir - which is not cleaned up,
-// it holds one small file. The directory holds nothing but the plugin:
+// cache) a fresh private directory below tmpDir, which CleanupPluginDirs
+// removes when the process ends. The directory holds nothing but the plugin:
 // ansible loads every .py file in a callback plugin directory.
 func extractPlugin(content []byte, cacheHome, tmpDir string) (string, error) {
 	return extractPluginFile(content, callbackPluginFile, "plugin-", cacheHome, tmpDir)
@@ -105,12 +105,35 @@ func extractPluginFile(content []byte, file, dirPrefix, cacheHome, tmpDir string
 	}
 	dir, err := os.MkdirTemp(tmpDir, "tangsible-plugin-")
 	if err == nil {
+		fallbackMu.Lock()
+		fallbackDirs = append(fallbackDirs, dir)
+		fallbackMu.Unlock()
 		if err = writePluginFile(dir, file, content); err == nil {
 			return dir, nil
 		}
 	}
 	failures = append(failures, err.Error())
 	return "", fmt.Errorf("could not extract the %s plugin: %s", file, strings.Join(failures, "; "))
+}
+
+var (
+	fallbackMu   sync.Mutex
+	fallbackDirs []string
+)
+
+// CleanupPluginDirs removes the plugin directories this process had to make
+// in the temp directory because there was no usable cache (no HOME, a
+// read-only cache): every run would otherwise leave one behind, which adds up
+// for a cron job. The cached directory is shared with other runs and stays.
+// Safe to call more than once; call it before the process exits.
+func CleanupPluginDirs() {
+	fallbackMu.Lock()
+	dirs := fallbackDirs
+	fallbackDirs = nil
+	fallbackMu.Unlock()
+	for _, d := range dirs {
+		_ = os.RemoveAll(d)
+	}
 }
 
 // writePluginFile makes dir hold exactly content as the plugin file. An

@@ -66,6 +66,9 @@ func Main(build BuildInfo) {
 		switchcmd.RunCleanups()
 		os.Exit(code)
 	}
+	// The callback plugin's temp directory (made when there is no cache)
+	// must go before a switch of verb or a signal ends the process.
+	switchcmd.AtSwitch(runner.CleanupPluginDirs)
 	// The shell completion scripts' hidden entry point (completions/,
 	// internal/complete): no config, no ansible-config, no output but the
 	// candidates.
@@ -312,6 +315,7 @@ func Main(build BuildInfo) {
 			code = eeinit.RunEEVerb(args)
 		}
 		printStartupWarnings()
+		runner.CleanupPluginDirs()
 		os.Exit(code)
 	}
 	if v == config.VerbRequirements {
@@ -359,12 +363,14 @@ func Main(build BuildInfo) {
 		applyColors()
 		code := screenStatus(lint.RunLintVerb(args, lintStart))
 		printStartupWarnings()
+		runner.CleanupPluginDirs()
 		os.Exit(code)
 	}
 	if v == config.VerbVault {
 		applyColors()
 		code := vault.RunVaultVerb(args)
 		printStartupWarnings()
+		runner.CleanupPluginDirs()
 		os.Exit(code)
 	}
 
@@ -377,6 +383,8 @@ func Main(build BuildInfo) {
 	// through exitCleanly, which runs it explicitly first.
 	cleanups := &cleanupSet{}
 	defer cleanups.run()
+	// The callback plugin's temp directory, made when there is no cache.
+	cleanups.add(runner.CleanupPluginDirs)
 	// A closing terminal ends a launcher's container (debug, a capturing run)
 	// and tangsible at once: its scratch must not depend on which of the two
 	// is quicker. Returns at once when there is none.
@@ -853,6 +861,7 @@ func finish(code int) {
 			code = 1
 		}
 	}
+	runner.CleanupPluginDirs()
 	os.Exit(code)
 }
 
