@@ -24,6 +24,7 @@
 
 ### Fixed
 
+- The Debian and RPM packages no longer depend on `ansible-core`, and the Debian package now includes the README.
 - A task that adds a host key to `~/.ssh/known_hosts` now works in an execution environment.
 - `tangsible test` now stops at once when Molecule or Ansible is missing, instead of first asking about inotify instances.
 - With rootless docker, SSH now connects to the hosts as your user instead of root.

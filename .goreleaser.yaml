@@ -25,6 +25,7 @@ before:
     # Not under dist/: GoReleaser refuses a non-empty dist/ even after hooks
     # ran. Gitignored.
     - sh -c 'rm -rf pkg-gz && mkdir pkg-gz && for f in man/*.1 Changelog.md; do gzip -9n -c "$f" > "pkg-gz/$(basename "$f").gz"; done'
+    - sh -c 'printf "tangsible ({{ .Version }}-1) stable; urgency=medium\n\n  * Release {{ .Version }}. The changes are in changelog.gz (upstream).\n\n -- Tangsible Maintainer <tangsible@aw.net>  %s\n" "$(date -R)" | gzip -9n -c > pkg-gz/changelog.Debian.gz'
 
 builds:
   - id: tangsible
@@ -109,7 +110,7 @@ nfpms:
     bindir: /usr/bin
     # tangsible shells out to ansible-playbook/-doc/-inventory/-config,
     # all shipped by ansible-core.
-    dependencies:
+    suggests:
       - ansible-core
     rpm:
       group: Development/Tools
@@ -128,7 +129,13 @@ nfpms:
           mode: 0644
       - src: README.md
         dst: /usr/share/doc/tangsible/README.md
+        packager: deb
+        file_info:
+          mode: 0644
+      - src: README.md
+        dst: /usr/share/doc/tangsible/README.md
         type: doc
+        packager: rpm
         file_info:
           mode: 0644
       # Debian-only: the copyright file and the changelog's Debian name.
@@ -139,6 +146,11 @@ nfpms:
           mode: 0644
       - src: pkg-gz/Changelog.md.gz
         dst: /usr/share/doc/tangsible/changelog.gz
+        packager: deb
+        file_info:
+          mode: 0644
+      - src: pkg-gz/changelog.Debian.gz
+        dst: /usr/share/doc/tangsible/changelog.Debian.gz
         packager: deb
         file_info:
           mode: 0644
