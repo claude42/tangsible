@@ -262,3 +262,79 @@ func TestEnterProjectRoot(t *testing.T) {
 		}
 	})
 }
+
+// An ansible.cfg in the home directory (or in a world-writable one) is not a
+// project: a shell started anywhere below $HOME must not move there, and the
+// arguments must come back untouched.
+func TestEnter_NeverMovesIntoHome(t *testing.T) {
+	top := t.TempDir()
+	home := filepath.Join(top, "home")
+	work := filepath.Join(home, "scratch")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "ansible.cfg"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	in := []string{"-i", "hosts", "site.yml"}
+	for v := range projectVerbs {
+		if args, to := Enter(v, in, work, home); to != "" || !reflect.DeepEqual(args, in) {
+			t.Errorf("%s: got %q, %q; want no move into the home directory", v, args, to)
+		}
+	}
+}
+
+// A directory with a run history of its own is a project of its own: rerun
+// there repeats what was run there, whatever ansible.cfg lies above.
+func TestEnter_RerunStaysWhereItWasRun(t *testing.T) {
+	top := t.TempDir()
+	proj := filepath.Join(top, "proj")
+	sub := filepath.Join(proj, "sub")
+	if err := os.MkdirAll(filepath.Join(sub, config.TangsibleDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{filepath.Join(proj, "ansible.cfg"), filepath.Join(sub, config.TangsibleDir, "state.toml")} {
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if args, to := Enter(config.VerbRerun, []string{"site.yml"}, sub, top); to != "" || !reflect.DeepEqual(args, []string{"site.yml"}) {
+		t.Errorf("rerun with its own history: got %q, %q; want to stay", args, to)
+	}
+	// run has no such exception: the history is keyed by the root.
+	if _, to := Enter(config.VerbRun, []string{"site.yml"}, sub, top); to != proj {
+		t.Errorf("run moved to %q, want %q", to, proj)
+	}
+}
+
+// Whatever a verb is given, rebasing must neither panic nor lose arguments:
+// no arguments, only flags, a flag missing its value, an empty string.
+func TestEnter_OddArgumentsKeepTheirCount(t *testing.T) {
+	top := t.TempDir()
+	proj := filepath.Join(top, "proj")
+	sub := filepath.Join(proj, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proj, "ansible.cfg"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for v := range projectVerbs {
+		for _, in := range [][]string{nil, {"-v"}, {"-i"}, {"--limit"}, {""}, {"--"}, {"-", "-"}} {
+			if v == config.VerbTest && len(in) == 0 {
+				continue // test adds the role you stand in; covered above
+			}
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("%s %q: panic %v", v, in, r)
+					}
+				}()
+				args, _ := Enter(v, in, sub, top)
+				if len(args) < len(in) {
+					t.Errorf("%s %q: arguments lost, got %q", v, in, args)
+				}
+			}()
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -112,6 +113,93 @@ func TestPositionalIndex(t *testing.T) {
 		i := PositionalIndex(args, 0)
 		if !ok || i < 0 || args[i] != pb {
 			t.Errorf("PositionalIndex(%q, 0) = %d, but the splitter takes %q", args, i, pb)
+		}
+	}
+}
+
+// Every way an option can be written: the value of a path option is rebased,
+// the value of any other option is not, even if a file of that name exists.
+func TestRebaseArgs_SpellingsAndNonPaths(t *testing.T) {
+	root := t.TempDir()
+	cwd := filepath.Join(root, "sub")
+	outside := t.TempDir()
+	for _, d := range []string{cwd, filepath.Join(root, "mods"), filepath.Join(root, "mods2")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{
+		filepath.Join(root, "hosts"), filepath.Join(root, "vars.yml"), filepath.Join(root, "key.pem"),
+		filepath.Join(root, "vault.pw"), filepath.Join(root, "a,b"), filepath.Join(outside, "other-hosts"), filepath.Join(cwd, "local.yml"),
+	} {
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outRel, err := filepath.Rel(cwd, filepath.Join(outside, "other-hosts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	outAbs := filepath.Join(outside, "other-hosts")
+	sub := func(f string) string { return filepath.Join("sub", f) }
+
+	for _, tc := range []struct {
+		name     string
+		in, want []string
+	}{
+		{"long option, value in the next argument", []string{"--inventory", "../hosts"}, []string{"--inventory", "hosts"}},
+		{"long option with =", []string{"--inventory=../hosts"}, []string{"--inventory=hosts"}},
+		{"short option, attached value", []string{"-i../hosts"}, []string{"-ihosts"}},
+		{"short option bundled after a flag", []string{"-vi", "../hosts"}, []string{"-vi", "hosts"}},
+		{"an alias spelling", []string{"--inventory-file", "../hosts"}, []string{"--inventory-file", "hosts"}},
+		{"a host list is not a path", []string{"-i", "web1,web2,"}, []string{"-i", "web1,web2,"}},
+		{"a host list with a comma even if a file of that name exists", []string{"-i", "../a,b"}, []string{"-i", "../a,b"}},
+		{"the value of an option may look like an option", []string{"--tags", "-i", "../hosts"}, []string{"--tags", "-i", "../hosts"}},
+		{"-e @file is a path", []string{"-e", "@../vars.yml"}, []string{"-e", "@vars.yml"}},
+		{"-e key=value is not", []string{"-e", "a=b"}, []string{"-e", "a=b"}},
+		{"-e with a file of that name but no @", []string{"-e", "../vars.yml"}, []string{"-e", "../vars.yml"}},
+		{"--extra-vars=@file", []string{"--extra-vars=@../vars.yml"}, []string{"--extra-vars=@vars.yml"}},
+		{"vault id: label@file", []string{"--vault-id", "prod@../vault.pw"}, []string{"--vault-id", "prod@vault.pw"}},
+		{"vault id: a bare file", []string{"--vault-id", "../vault.pw"}, []string{"--vault-id", "vault.pw"}},
+		{"vault id: prompt stays", []string{"--vault-id", "prod@prompt"}, []string{"--vault-id", "prod@prompt"}},
+		{"key and password files", []string{"--private-key", "../key.pem", "--vault-password-file=../vault.pw"}, []string{"--private-key", "key.pem", "--vault-password-file=vault.pw"}},
+		{"module path is a colon list", []string{"-M", "../mods:../mods2:nowhere"}, []string{"-M", "mods:mods2:nowhere"}},
+		{"a value of another option is never a path", []string{"--limit", "../hosts", "-t", "../vars.yml", "--tags=../hosts"}, []string{"--limit", "../hosts", "-t", "../vars.yml", "--tags=../hosts"}},
+		{"-l is a limit", []string{"-l", "../hosts"}, []string{"-l", "../hosts"}},
+		{"a value that names nothing stays as typed", []string{"-i", "nowhere"}, []string{"-i", "nowhere"}},
+		{"~ is left to the shell's and ansible's expansion", []string{"-i", "~/hosts"}, []string{"-i", "~/hosts"}},
+		{"an absolute path stays", []string{"-i", outAbs}, []string{"-i", outAbs}},
+		{"outside the root it becomes absolute", []string{"-i", outRel}, []string{"-i", outAbs}},
+		{"after -- nothing is touched", []string{"-i", "../hosts", "--", "-i", "../hosts"}, []string{"-i", "hosts", "--", "-i", "../hosts"}},
+		{"an option at the very end has no value to rebase", []string{"-i"}, []string{"-i"}},
+		{"a lone dash", []string{"-", "../hosts"}, []string{"-", "../hosts"}},
+		{"the cwd's own file, for the path option", []string{"-e", "@local.yml"}, []string{"-e", "@" + sub("local.yml")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := append([]string(nil), tc.in...)
+			got := RebaseArgs(in, cwd, root)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("RebaseArgs(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			if !reflect.DeepEqual(in, tc.in) {
+				t.Errorf("the input was modified: %q", in)
+			}
+		})
+	}
+}
+
+// The path-option tables must not lag behind ansible-playbook: every option
+// that takes a value and is named here is also a value flag, or its value
+// would be taken for a playbook.
+func TestPathOptionsAreValueFlags(t *testing.T) {
+	for name := range pathOptions {
+		if !ansiblePlaybookValueFlags[name] {
+			t.Errorf("%s is a path option but not in ansiblePlaybookValueFlags", name)
+		}
+	}
+	for b := range pathShorts {
+		if !strings.ContainsRune(ansiblePlaybookValueShorts, rune(b)) {
+			t.Errorf("-%c is a path option but not in ansiblePlaybookValueShorts", b)
 		}
 	}
 }
