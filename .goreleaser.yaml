@@ -108,10 +108,19 @@ nfpms:
     license: Apache-2.0
     section: admin
     bindir: /usr/bin
-    # tangsible shells out to ansible-playbook/-doc/-inventory/-config,
-    # all shipped by ansible-core.
-    suggests:
-      - ansible-core
+    # Nothing is required: tangsible runs either with a local ansible-core
+    # (ansible-playbook/-doc/-inventory/-config) or in an execution
+    # environment, which needs a container engine. Both are only suggested.
+    # rpm has no alternatives in Suggests, and docker's package name varies.
+    overrides:
+      deb:
+        suggests:
+          - ansible-core
+          - podman | docker.io
+      rpm:
+        suggests:
+          - ansible-core
+          - podman
     rpm:
       group: Development/Tools
     contents:

@@ -24,8 +24,9 @@ Building from source instead of the tarball: `go build .` for the binary;
 Each release also carries `tangsible_<version>_<arch>.deb` and
 `tangsible-<version>-1.<arch>.rpm` (amd64/x86_64, arm64/aarch64), built by
 GoReleaser's `nfpms` block in `.goreleaser.yaml` with the layout above (plus
-a gzipped changelog and `examples/` under `/usr/share/doc/tangsible/`). Both
-depend on `ansible-core` (Debian 12+/Ubuntu 22.04+, Fedora, RHEL 8+).
+a gzipped changelog and `examples/` under `/usr/share/doc/tangsible/`). Neither
+has dependencies: both suggest `ansible-core` and a container engine (the deb
+`podman | docker.io`, the rpm `podman`).
 
 Per format: the deb gets a Debian-format `copyright`
 (`packaging/deb/copyright`) and `changelog.gz`; the rpm gets `LICENSE` under
@@ -83,7 +84,9 @@ The binary/CLI and the bundled `callback/tangsible_events.py` are both
 
 ## Runtime dependencies
 
-No bundled/vendored Ansible - tangsible always shells out to a locally
-installed **ansible-core**, specifically `ansible-playbook`,
-`ansible-doc`, `ansible-inventory`, and `ansible-config` (all part of the
-`ansible-core` distribution).
+No bundled/vendored Ansible. Without an execution environment tangsible
+shells out to a locally installed **ansible-core**: `ansible-playbook`,
+`ansible-doc`, `ansible-inventory` and `ansible-config`. With one, the
+container engine (podman or docker; Apple's `container` on macOS) runs them.
+`test`, `requirements` and `ee` need the local ansible-core in any case.
+Packages therefore only suggest these.
