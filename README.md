@@ -95,7 +95,7 @@ Download an archive from [Releases](https://code.aw.net/claude/tangsible/release
 
 ### Debian / Ubuntu
 
-Releases are published to an APT repository for Debian 12+ and Ubuntu 22.04+ (amd64 and arm64). The package does not install `ansible-core`: install it separately, or run playbooks in an execution environment.
+Releases are published to an APT repository for Debian 12+ and Ubuntu 22.04+ (amd64 and arm64). The package suggests `ansible-core` and `podman`/`docker.io` but does not install them. Install `ansible-core` to run playbooks on the host, or a container engine to use an execution environment.
 
 ```sh
 sudo curl -fsSL https://code.aw.net/api/packages/claude/debian/repository.key \
