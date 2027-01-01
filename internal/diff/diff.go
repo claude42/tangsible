@@ -118,6 +118,18 @@ func LastRunID(cfg config.StateConfig, playbook, role string) string {
 	return ""
 }
 
+// CurrentRunID is the run on screen, which is never offered against itself:
+// what ownRunID says when it knows (a revisit session shows a saved run, not
+// the newest one), else the newest run on record (LastRunID).
+func CurrentRunID(cfg config.StateConfig, playbook, role string, ownRunID func() (string, bool)) string {
+	if ownRunID != nil {
+		if id, known := ownRunID(); known {
+			return id
+		}
+	}
+	return LastRunID(cfg, playbook, role)
+}
+
 // RunDiffFlow is the 'd' key's own entry point (tui.go's SetInputCapture,
 // design-docs/Diff.md) - called from inside app.Suspend, so it owns the
 // real terminal for as long as it runs and hands it back automatically on
@@ -127,7 +139,7 @@ func LastRunID(cfg config.StateConfig, playbook, role string) string {
 // keeps picking runs to compare against - the same "list <-> detail" loop
 // shape RunRevisitVerb already uses, one level down (a diff tree instead
 // of a full live NewLiveTUI).
-func RunDiffFlow(currentState *playbook.PlaybookState, targetPlaybook, targetRole, currentTags, currentHosts string, currentSourceIndex source.TaskSourceIndex) {
+func RunDiffFlow(currentState *playbook.PlaybookState, targetPlaybook, targetRole, currentTags, currentHosts string, currentSourceIndex source.TaskSourceIndex, ownRunID func() (string, bool)) {
 	// lastSelectedRunID carries the previously-picked candidate into the
 	// next RunRevisitListTUI call, same reasoning as RunRevisitVerb's own
 	// (revisit.go): closing a diff view (Esc/q) puts the cursor back on
@@ -135,7 +147,7 @@ func RunDiffFlow(currentState *playbook.PlaybookState, targetPlaybook, targetRol
 	var lastSelectedRunID string
 	for {
 		cfg, _ := config.PruneMissingRunLogs(config.TangsibleStatePath)
-		currentRunID := LastRunID(cfg, targetPlaybook, targetRole)
+		currentRunID := CurrentRunID(cfg, targetPlaybook, targetRole, ownRunID)
 		candidates := ResolveDiffCandidates(targetPlaybook, targetRole, currentTags, currentHosts, currentRunID, cfg)
 		if len(candidates) == 0 {
 			return // nothing comparable on record - silent no-op, same

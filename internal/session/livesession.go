@@ -137,6 +137,7 @@ type liveSession struct {
 	// bare-tree's "back to the revisit list" case, targetPlaybook/
 	// targetRole feed diff.RunDiffFlow's own 'd' key handling.
 	revisitReturn              func()
+	revisitRunID               string // the saved run a revisit session shows, until a re-run replaces it
 	targetPlaybook, targetRole string
 	// passthroughArgs is this session's own current-generation passthrough
 	// args - needed by showOutputWithOrigin's Resolved/File async fetches

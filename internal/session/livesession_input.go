@@ -655,7 +655,7 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 			return nil
 		}
 		s.app.Suspend(func() {
-			diff.RunDiffFlow(s.state, s.targetPlaybook, s.targetRole, s.initialTags, s.initialHosts, s.sourceIndex)
+			diff.RunDiffFlow(s.state, s.targetPlaybook, s.targetRole, s.initialTags, s.initialHosts, s.sourceIndex, s.diffOwnRunID)
 		})
 		return nil
 	case event.Key() == tcell.KeyRight:
@@ -684,4 +684,15 @@ func (s *liveSession) handleTreeKey(event *tcell.EventKey) *tcell.EventKey {
 		return nil
 	}
 	return event
+}
+
+// diffOwnRunID is the run on screen as diff mode must leave it out of the
+// candidates. known is false when it is the newest run on record (a live
+// session's own); a revisit session shows a saved run - "" for one imported
+// from a file - until a re-run replaces it.
+func (s *liveSession) diffOwnRunID() (runID string, known bool) {
+	if s.revisitActive {
+		return s.revisitRunID, true
+	}
+	return "", false
 }

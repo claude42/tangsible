@@ -47,6 +47,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	startWithRerunDialog, showDialogAtStartup := c.StartWithRerunDialog, c.ShowDialogAtStartup
 	requestRerun, passthroughArgs, progH := c.RequestRerun, c.PassthroughArgs, c.ProgH
 	revisitReturn, targetPlaybook, targetRole := c.RevisitReturn, c.TargetPlaybook, c.TargetRole
+	revisitRunID := c.RevisitRunID
 	pendingSpawned, debugCfg, statsCSVName := c.PendingSpawned, c.Debug, c.StatsCSVName
 
 	// s (*liveSession, livesession.go) holds every piece of state this
@@ -84,6 +85,7 @@ func NewLiveTUI(c tuiconfig.Config) (*tview.Application, func(playbook.RawEvent)
 	s.initialSkipTags = initialSkipTags
 	s.initialHosts = initialHosts
 	s.revisitReturn = revisitReturn
+	s.revisitRunID = revisitRunID
 	s.targetPlaybook = targetPlaybook
 	s.targetRole = targetRole
 	// debug.mode is derived from debugCfg.BPS rather than taking its own

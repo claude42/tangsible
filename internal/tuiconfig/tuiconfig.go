@@ -172,6 +172,11 @@ type Config struct {
 	// candidates against it.
 	TargetPlaybook, TargetRole string
 
+	// RevisitRunID is the saved run a revisit session shows ("" for a run
+	// imported from a file, which has none). Diff mode leaves that run out of
+	// its candidates: the newest run is not the one on screen there.
+	RevisitRunID string
+
 	// View is a "view" session's static data (design-docs/View.md): the
 	// playbook's plays and tasks as ansible parses them, from which State was
 	// seeded. nil for every other verb.

@@ -926,7 +926,8 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 	}
 
 	app, applyLive = newLiveTUI(tuiconfig.Config{
-		State: state, PlaybookName: displayName, IsRole: e.Role != "", Molecule: e.Test != "", TestNoAsserts: testNoAsserts,
+		RevisitRunID: e.RunID,
+		State:        state, PlaybookName: displayName, IsRole: e.Role != "", Molecule: e.Test != "", TestNoAsserts: testNoAsserts,
 		ProcH: &procH, ProcessDone: &processDone, Quitting: &quitting,
 		ExitCode: &exitCode, LastStderr: &lastStderr, OutLog: &outLog, ProgH: &progH,
 		SourceIndex: sourceIndex,

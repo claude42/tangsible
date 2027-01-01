@@ -44,6 +44,7 @@
 - A Molecule test stopped with Ctrl-C now marks the interrupted stage in its summary instead of a check mark.
 - `tangsible ee init` now stops with an error when the playbook is not valid YAML instead of writing an empty draft.
 - An `$EDITOR` or `$VISUAL` with arguments, such as `code --wait`, now works when you press `e`.
+- Comparing a run opened from `tangsible revisit` no longer offers that run against itself.
 - The Services tab of `tangsible host` now shows why a module was skipped instead of an error.
 - `tangsible run --plain` now reports settings in `config.toml` that were ignored.
 - A run without a home directory no longer leaves a temporary directory behind.

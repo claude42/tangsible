@@ -653,3 +653,42 @@ func TestApplyColorConfig(t *testing.T) {
 		t.Errorf("DiffChromeStyle's own background wasn't rebuilt from the overridden DiffChromeColor")
 	}
 }
+
+// Diff mode leaves the run on screen out of its candidates. A revisit session
+// shows a saved run, which is not the newest one: taking the newest as "the
+// run on screen" offered the open run against itself and hid the newest.
+func TestCurrentRunID(t *testing.T) {
+	cfg := config.StateConfig{History: []config.PlaybookHistory{{
+		Playbook:    "p.yml",
+		Invocations: []config.InvocationRecord{{RunID: "old"}, {RunID: "mid"}, {RunID: "new"}},
+	}}}
+	known := func(id string) func() (string, bool) { return func() (string, bool) { return id, true } }
+	unknown := func() (string, bool) { return "", false }
+
+	cases := []struct {
+		name string
+		own  func() (string, bool)
+		want string
+	}{
+		{"a live session: the newest run on record", unknown, "new"},
+		{"no function at all: the newest", nil, "new"},
+		{"a revisited saved run", known("old"), "old"},
+		{"an imported run has none: nothing is left out", known(""), ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := CurrentRunID(cfg, "p.yml", "", c.own); got != c.want {
+				t.Errorf("CurrentRunID = %q, want %q", got, c.want)
+			}
+		})
+	}
+
+	// and the candidates follow: viewing the oldest run offers the other two
+	var ids []string
+	for _, e := range ResolveDiffCandidates("p.yml", "", "", "", CurrentRunID(cfg, "p.yml", "", known("old")), cfg) {
+		ids = append(ids, e.RunID)
+	}
+	if len(ids) != 2 || ids[0] == "old" || ids[1] == "old" {
+		t.Errorf("candidates while viewing old = %v, want mid and new", ids)
+	}
+}
