@@ -744,6 +744,7 @@ concern (it was a single 2,700-line `host.go`):
   `RenderHostPlays`), `RunAnsibleInventoryHost`, the heading helpers.
 - **stubs.go** - the stub playbooks (setup, summary, ping) and
   `FetchHostPing`.
+- **screenscope.go** - ties every tool the verbs run to the screen: `toolOutput`, `endScreen` (stop them on quit, wait for them).
 - **facts.go** - fetching facts: `runHostStub*`, `FetchHostFacts` (fact-cache
   fast path), extra mounts.
 - **extrafacts.go** - the Packages and Services tabs: one play and one run

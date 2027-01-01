@@ -23,7 +23,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"code.aw.net/claude/tangsible/internal/execerr"
 	"code.aw.net/claude/tangsible/internal/playbook"
@@ -141,7 +140,7 @@ func runHostStub(stubPath, hostname string, rest []string, extraEnv []string) (j
 // runHostStubEvents is runHostStub returning every ok/failed/unreachable
 // result for hostname, in task order (never empty without an error).
 func runHostStubEvents(stubPath, hostname string, rest []string, extraEnv []string) ([]json.RawMessage, error) {
-	return runHostStubEventsCtx(context.Background(), stubPath, hostname, rest, extraEnv)
+	return runHostStubEventsCtx(screenContext(), stubPath, hostname, rest, extraEnv)
 }
 
 // runHostStubEventsCtx is runHostStubEvents that stops the run (SIGTERM, which
@@ -156,7 +155,7 @@ func runHostStubEventsCtx(ctx context.Context, stubPath, hostname string, rest [
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, runErr := runner.OutputContext(ctx, cmd, 3*time.Second)
+	out, runErr := trackedOutput(ctx, cmd)
 
 	var raw json.RawMessage
 	var events []json.RawMessage
@@ -300,7 +299,7 @@ func FetchHostFacts(stubPath, hostname string, rest []string, skipLiveGather boo
 	// container start, so the live gather starts at once, beside the cache
 	// check, and is stopped when the cache turns out to answer. On the host
 	// the check is cheap and the gather stays behind it.
-	ctx, stopLive := context.WithCancel(context.Background())
+	ctx, stopLive := context.WithCancel(screenContext())
 	defer stopLive()
 	type liveOutcome struct {
 		res hostFactsResult
@@ -373,7 +372,11 @@ func FetchHostFacts(stubPath, hostname string, rest []string, skipLiveGather boo
 // ansible.builtin.mount_facts (2.18+).
 var mountFactsAvailable = sync.OnceValue(func() bool {
 	cmd, err := runner.NewToolCommand("ansible-doc", []string{"-t", "module", "ansible.builtin.mount_facts"}, runner.ToolOptions{NoHosts: true})
-	return err == nil && cmd.Run() == nil
+	if err != nil {
+		return false
+	}
+	_, runErr := toolOutput(cmd)
+	return runErr == nil
 })
 
 // fetchHostFactsLive runs stubPath against hostname (see FetchHostFacts).

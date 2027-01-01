@@ -396,6 +396,7 @@ func RunInventoryVerb(args []string) int {
 	}
 	defer os.Remove(stubPath)
 	defer CleanupExtraStubs()
+	defer endScreen() // runs first: the stubs it reads go afterwards
 	switchcmd.AtSwitch(CleanupExtraStubs)
 
 	pingStubPath, err := WriteHostPingStub()

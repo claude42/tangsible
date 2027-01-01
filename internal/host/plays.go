@@ -49,10 +49,11 @@ func FetchHostPlayEntries(playbook string, rest []string, hostname string) (entr
 	if err != nil {
 		return nil, "", err
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
+	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	stdoutBytes, err := toolOutput(cmd)
+	stdout := bytes.NewBuffer(stdoutBytes)
+	if err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = execerr.Fallback("ansible-playbook", err)
@@ -158,7 +159,7 @@ func runAnsibleInventoryHostOnce(hostname string, rest []string, env []string) (
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := toolOutput(cmd)
 	if err != nil {
 		return nil, execerr.Failed("ansible-inventory", "ansible-inventory --host", err, stderr.String())
 	}

@@ -83,6 +83,7 @@ func RunHostVerb(args []string) int {
 	}
 	defer os.Remove(stubPath)
 	defer CleanupExtraStubs()
+	defer endScreen() // runs first: the stubs it reads go afterwards
 	switchcmd.AtSwitch(CleanupExtraStubs)
 
 	RunHostDetailStandalone(hostname, playbook, rest, stubPath)
@@ -119,6 +120,7 @@ func RunHostsVerb(args []string) int {
 	}
 	defer os.Remove(stubPath)
 	defer CleanupExtraStubs()
+	defer endScreen() // runs first: the stubs it reads go afterwards
 	switchcmd.AtSwitch(CleanupExtraStubs)
 
 	pingStubPath, err := WriteHostPingStub()

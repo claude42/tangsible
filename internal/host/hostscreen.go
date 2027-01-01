@@ -143,6 +143,9 @@ const maxConcurrentPings = 16
 // independent of the others.
 func startPings(app *tview.Application, hosts []string, stubPath string, rest []string, set func(host string, ok bool)) {
 	runBounded(hosts, maxConcurrentPings, func(h string) {
+		if screenContext().Err() != nil {
+			return // the screen is closing: no new process
+		}
 		ok := FetchHostPing(stubPath, h, rest)
 		app.QueueUpdateDraw(func() { set(h, ok) })
 	})

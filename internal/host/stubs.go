@@ -165,7 +165,7 @@ func FetchHostPing(stubPath, hostname string, rest []string) bool {
 	if err != nil {
 		return false
 	}
-	out, _ := cmd.Output()
+	out, _ := toolOutput(cmd)
 
 	ok := false
 	playbook.ScanEvents(out, func(ev playbook.RawEvent) {
