@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/ee"
 )
 
 // OutputContext is cmd.Output that stops the command when ctx ends: SIGTERM,
@@ -39,5 +42,23 @@ func OutputContext(ctx context.Context, cmd *exec.Cmd, grace time.Duration) ([]b
 	}()
 	err := cmd.Wait()
 	close(done)
+	if name := appleToolContainer(cmd); name != "" && ctx.Err() != nil {
+		// Stopped, Apple's client does not get to remove its --rm container:
+		// it would stay behind, stopped.
+		rmCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		_ = exec.CommandContext(rmCtx, ee.EngineContainer, "rm", "-f", name).Run()
+		cancel()
+	}
 	return out.Bytes(), err
+}
+
+// appleToolContainer is the name NewToolCommand gave a container of Apple's
+// container ("container run --rm -i --name NAME ..."), "" for any other
+// command.
+func appleToolContainer(cmd *exec.Cmd) string {
+	a := cmd.Args
+	if filepath.Base(cmd.Path) != ee.EngineContainer || len(a) < 6 || a[1] != "run" || a[4] != "--name" {
+		return ""
+	}
+	return a[5]
 }

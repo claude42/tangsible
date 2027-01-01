@@ -1658,6 +1658,13 @@ under `ee.ContainerPlugin`).
   for `ansible-inventory --host`, 0.26 s against 0.72 s for `ansible-playbook
   --version`. A long-lived container with `exec` would pay the start once; not
   done.
+- **Stopped tool containers of Apple's container.** Its client, not a
+  service, removes a `--rm` container, once the process in it has ended. A
+  client that `OutputContext` stops (the screen closes while pings run) never
+  gets there, and the container stayed, stopped: 14 of them after a `q` 3 s
+  into 20 pings. `NewToolCommand` therefore names Apple's containers, and
+  `OutputContext` removes a stopped one by that name (`container rm -f`,
+  `appleToolContainer`). A normal end removes nothing.
 - **The Variables tab joins late.** Whether it exists depends on the image's
   ansible-core (`ansiblever.HostOrigins`, a container). In an EE the screen
   opens without it and `host/origins.go` adds it when the probe answers

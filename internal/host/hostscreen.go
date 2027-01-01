@@ -14,6 +14,8 @@
 package host
 
 import (
+	"code.aw.net/claude/tangsible/internal/ee"
+	"code.aw.net/claude/tangsible/internal/runner"
 	"sync"
 	"sync/atomic"
 
@@ -137,12 +139,35 @@ func (h *hostScreen) handleMouse(event *tcell.EventMouse, action tview.MouseActi
 // all together: 2000 exhausted a 40 GB machine.
 const maxConcurrentPings = 16
 
-// startPings pings every host, at most maxConcurrentPings at a time and in
+// maxConcurrentApplePings is maxConcurrentPings for Apple's container, where
+// each container is a VM of its own: 20 hosts on a 10-core Mac took about
+// 14 s with 8 as with 16, with 1.2 GB less memory (3.5 GB for 16 VMs).
+const maxConcurrentApplePings = 8
+
+// pingLimit is the bound for the engine of the active execution environment
+// ("" without one).
+func pingLimit(engine string) int {
+	if engine == ee.EngineContainer {
+		return maxConcurrentApplePings
+	}
+	return maxConcurrentPings
+}
+
+// activeEngine is the engine of the active execution environment, "" on the
+// host.
+func activeEngine() string {
+	if s := runner.ExecutionEnvironment(); s != nil {
+		return s.Engine
+	}
+	return ""
+}
+
+// startPings pings every host, at most pingLimit at a time and in
 // list order (the rows on screen come first), and calls set on the event loop
 // as each result lands: a row shows its dot the moment its own ping is in,
 // independent of the others.
 func startPings(app *tview.Application, hosts []string, stubPath string, rest []string, set func(host string, ok bool)) {
-	runBounded(hosts, maxConcurrentPings, func(h string) {
+	runBounded(hosts, pingLimit(activeEngine()), func(h string) {
 		if screenContext().Err() != nil {
 			return // the screen is closing: no new process
 		}
