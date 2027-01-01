@@ -172,12 +172,22 @@ func runHostStubEventsCtx(ctx context.Context, stubPath, hostname string, rest [
 	// points straight at the real cause instead of leaving it a mystery.
 	otherHosts := map[string]bool{}
 	eventCount := 0
+	// A skipped result is no ok/failed/unreachable one, but it is an answer:
+	// service_facts, for one, skips itself where there is no service manager
+	// (most containers, so any execution environment).
+	var skipped json.RawMessage
 	nonJSONLines := playbook.ScanEvents(out, func(ev playbook.RawEvent) {
 		eventCount++
 		for h := range ev.Hosts {
 			if h != hostname {
 				otherHosts[h] = true
 			}
+		}
+		if ev.Event == "v2_runner_on_skipped" {
+			if hostRaw, ok := ev.Hosts[hostname]; ok {
+				skipped = hostRaw
+			}
+			return
 		}
 		if !playbook.IsHostResultEvent(ev.Event) {
 			return
@@ -188,6 +198,9 @@ func runHostStubEventsCtx(ctx context.Context, stubPath, hostname string, rest [
 		}
 	})
 
+	if raw == nil && skipped != nil {
+		return nil, skippedError(skipped)
+	}
 	if raw == nil {
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" && runErr != nil {
@@ -212,6 +225,32 @@ func runHostStubEventsCtx(ctx context.Context, stubPath, hostname string, rest [
 	}
 
 	return events, nil
+}
+
+// hostSkippedError says that the stub's task was skipped on the host: the run
+// worked, but the module had nothing to report. The text is the module's own
+// reason (its msg or skip_reason), or empty.
+type hostSkippedError struct{ reason string }
+
+func (e *hostSkippedError) Error() string {
+	if e.reason == "" {
+		return "the task was skipped on this host"
+	}
+	return e.reason
+}
+
+// skippedError is the hostSkippedError for one host's skipped result.
+func skippedError(raw json.RawMessage) error {
+	var r struct {
+		Msg        string `json:"msg"`
+		SkipReason string `json:"skip_reason"`
+	}
+	_ = json.Unmarshal(raw, &r)
+	reason := strings.TrimSpace(r.Msg)
+	if reason == "" {
+		reason = strings.TrimSpace(r.SkipReason)
+	}
+	return &hostSkippedError{reason: reason}
 }
 
 // FetchHostFacts first checks whether a fresh fact-cache entry already

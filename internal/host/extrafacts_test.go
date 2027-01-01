@@ -90,3 +90,57 @@ func TestFetchHostExtraFacts_FailedIsContent(t *testing.T) {
 		t.Errorf("got %q, %v", got, err)
 	}
 }
+
+// service_facts skips itself where there is no service manager (a container,
+// so any execution environment): the tab says why, it is not an error whose
+// text is whatever ansible printed to stderr. The event is the one a real
+// EE produced.
+func TestFetchHostExtraFacts_SkippedShowsTheModulesReason(t *testing.T) {
+	t.Cleanup(CleanupExtraStubs)
+	fakeBin(t, map[string]string{"ansible-inventory": `exit 1`, "ansible-playbook": `echo "[WARNING]: Host 'h1' is using the discovered Python interpreter" >&2
+echo '{"_event":"v2_runner_on_skipped","hosts":{"h1":{"action":"ansible.builtin.service_facts","changed":false,"msg":"Failed to find any services. This can be due to privileges or some other configuration issue.","skipped":true}}}'`})
+	got, err := FetchHostExtraFacts(servicesKind, "h1", nil, false)
+	if err != nil {
+		t.Fatalf("a skipped result is content, not an error: %v", err)
+	}
+	for _, want := range []string{"Skipped", "Failed to find any services"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
+	}
+	if strings.Contains(got, "WARNING") || strings.Contains(got, "Error") {
+		t.Errorf("stderr noise in the tab: %q", got)
+	}
+}
+
+// A skipped result with no message of its own still says it was skipped.
+func TestFetchHostExtraFacts_SkippedWithoutAMessage(t *testing.T) {
+	t.Cleanup(CleanupExtraStubs)
+	fakeBin(t, map[string]string{"ansible-inventory": `exit 1`, "ansible-playbook": `echo '{"_event":"v2_runner_on_skipped","hosts":{"h1":{"skipped":true}}}'`})
+	got, err := FetchHostExtraFacts(packagesKind, "h1", nil, false)
+	if err != nil || !strings.Contains(got, "Skipped") || !strings.Contains(got, "skipped on this host") {
+		t.Errorf("got %q, %v", got, err)
+	}
+	// and with skip_reason instead of msg
+	fakeBin(t, map[string]string{"ansible-inventory": `exit 1`, "ansible-playbook": `echo '{"_event":"v2_runner_on_skipped","hosts":{"h1":{"skipped":true,"skip_reason":"Conditional result was False"}}}'`})
+	got, _ = FetchHostExtraFacts(packagesKind, "h1", nil, false)
+	if !strings.Contains(got, "Conditional result was False") {
+		t.Errorf("skip_reason not shown: %q", got)
+	}
+}
+
+// A result that is not a skip still wins over an earlier skipped event, and a
+// run with no result at all is still an error.
+func TestFetchHostExtraFacts_OkAfterASkipIsStillOk_NothingAtAllIsStillAnError(t *testing.T) {
+	t.Cleanup(CleanupExtraStubs)
+	fakeBin(t, map[string]string{"ansible-inventory": `exit 1`, "ansible-playbook": `echo '{"_event":"v2_runner_on_skipped","hosts":{"h1":{"skipped":true}}}'
+echo '{"_event":"v2_runner_on_ok","hosts":{"h1":{"ansible_facts":{"packages":{"vim":[{"version":"9"}]}}}}}'`})
+	got, err := FetchHostExtraFacts(packagesKind, "h1", nil, false)
+	if err != nil || !strings.Contains(got, "vim") || strings.Contains(got, "Skipped") {
+		t.Errorf("ok after skip: %q, %v", got, err)
+	}
+	fakeBin(t, map[string]string{"ansible-inventory": `exit 1`, "ansible-playbook": `echo "boom" >&2`})
+	if _, err := FetchHostExtraFacts(packagesKind, "h1", nil, false); err == nil {
+		t.Error("no result at all must stay an error")
+	}
+}

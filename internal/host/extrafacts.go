@@ -16,6 +16,7 @@ package host
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -119,6 +120,12 @@ func FetchHostExtraFacts(kind extraFactKind, hostname string, rest []string, ski
 	}
 	raw, err := runHostStub(stub, hostname, rest, nil)
 	if err != nil {
+		// Skipped is content, like failed: the module says why it has
+		// nothing (no service manager in a container, say).
+		var skipped *hostSkippedError
+		if errors.As(err, &skipped) {
+			return fmt.Sprintf("[%s::b]Skipped[-::-]\n\n%s\n", uikit.OutcomeSkippedColor, tview.Escape(skipped.Error())), nil
+		}
 		return "", err
 	}
 	res := playbook.DecodeHostResult(raw)
