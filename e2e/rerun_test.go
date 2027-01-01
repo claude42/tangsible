@@ -150,6 +150,9 @@ func startTmuxSession(t *testing.T) *tmuxSession {
 		t.Fatalf("tmux new-session: %v\n%s", err, out)
 	}
 	s := &tmuxSession{name: name, t: t}
+	// tmux 3.2a (RHEL 9, Alma 9) ignores -x/-y of a detached session and
+	// makes the window 80x23; resize-window (tmux 2.9 and later) is honored.
+	exec.Command("tmux", "resize-window", "-t", "="+name+":", "-x", "160", "-y", "45").Run() // best-effort
 	t.Cleanup(func() {
 		exec.Command("tmux", "kill-session", "-t", "="+s.name).Run() // best-effort
 	})

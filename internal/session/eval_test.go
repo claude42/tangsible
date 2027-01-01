@@ -40,6 +40,9 @@ func TestEvalExpression_Live(t *testing.T) {
 		}
 		return jinjaeval.Text(raw)
 	}
+	if _, err := eval(`1`); err != nil && strings.Contains(err.Error(), "eval needs ansible-core") {
+		t.Skip(err) // the product refuses eval before ansible-core 2.22: nothing to test
+	}
 	for expr, want := range map[string]string{
 		`reg.stdout ~ "-" ~ item`: "x1-a",
 		`cfg.port + 1`:            "8081",
