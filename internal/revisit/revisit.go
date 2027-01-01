@@ -766,6 +766,12 @@ func OpenRevisitEntry(e RevisitEntry, newLiveTUI NewLiveTUIFunc, startWithRerunD
 			return
 		}
 	}
+	if len(state.Plays) == 0 {
+		// Nothing replayed (an export with no readable events): an empty
+		// tree reading "completed successfully" would be a lie.
+		fmt.Fprintln(os.Stderr, "tangsible: the saved run holds no readable events")
+		return
+	}
 
 	// playbook is what a rerun (Phase 3, below) would actually spawn -
 	// e.Playbook itself for a plain playbook entry, or a freshly generated

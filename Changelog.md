@@ -35,6 +35,7 @@
 - A `state.toml` that cannot be read is now kept as `state.toml.corrupt` instead of being overwritten.
 - The recap no longer says a host failed when its only failures were ignored with `ignore_errors`.
 - `tangsible hosts`, `inventory` and `template` now show why an inventory could not be read instead of "no hosts found".
+- `tangsible revisit` no longer lists a saved run whose log is empty or unreadable as a success.
 
 ### Changed
 

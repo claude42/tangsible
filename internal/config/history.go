@@ -15,6 +15,9 @@
 package config
 
 import (
+	"bufio"
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -643,6 +646,12 @@ func pruneMissingRunLogs(path string) (StateConfig, error) {
 			if _, err := os.Stat(jsonlPath); os.IsNotExist(err) {
 				inv.RunID = ""
 				changed = true
+			} else if err == nil && !runLogHasEvent(jsonlPath) {
+				// Empty, truncated before its first event, or not a log at
+				// all: revisit would replay nothing and call it a success.
+				inv.RunID = ""
+				changed = true
+				addPendingWarnings([]string{fmt.Sprintf("tangsible: the saved run data of %s (%s) holds no readable event and is left out: %s", h.Playbook+h.Role, inv.Time, jsonlPath)})
 			}
 		}
 	}
@@ -651,4 +660,29 @@ func pruneMissingRunLogs(path string) (StateConfig, error) {
 		return cfg, nil
 	}
 	return cfg, WriteState(path, cfg)
+}
+
+// runLogHasEvent reports whether the run log at path has at least one line
+// that is an event (a JSON object with an "_event" field), looking at no more
+// than its first few lines: a log that starts with garbage is not one.
+func runLogHasEvent(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return true // not ours to judge: the caller only asks about files it found
+	}
+	defer f.Close()
+	r := bufio.NewReaderSize(f, 64*1024)
+	for range 50 {
+		line, err := r.ReadBytes('\n')
+		var ev struct {
+			Event string `json:"_event"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(line), &ev) == nil && ev.Event != "" {
+			return true
+		}
+		if err != nil {
+			return false
+		}
+	}
+	return false
 }

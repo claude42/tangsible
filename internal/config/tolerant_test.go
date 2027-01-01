@@ -117,3 +117,55 @@ func TestReadState_CorruptFileIsKeptAsBackup(t *testing.T) {
 		t.Errorf("warnings = %q, want one naming the backup", pendingWarnings)
 	}
 }
+
+// A saved run that holds no event is left out of the revisit list: replaying
+// it would show an empty "successful" run.
+func TestPruneMissingRunLogs_UnreadableLogIsLeftOut(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".tangsible", "state.toml")
+	ids := map[string]string{
+		"good":      "{\"_event\":\"v2_playbook_on_play_start\",\"play\":{}}\n",
+		"empty":     "",
+		"garbage":   "\x00\x01not json at all\n\xff\xfe",
+		"truncated": "{\"_event\":\"v2_playbook_on",
+		"one-line":  strings.Repeat("x", 300000),
+		"no-event":  "{\"other\":1}\n{\"other\":2}\n",
+	}
+	order := []string{"good", "empty", "garbage", "truncated", "one-line", "no-event"}
+	for _, name := range order {
+		if err := AppendInvocation(path, "site.yml", "", name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := ReadState(path)
+	recs := cfg.History[0].Invocations
+	for i, name := range order {
+		id := "run-" + name
+		recs[i].RunID = id
+		jp, _ := RunLogPaths(path, id)
+		if err := os.MkdirAll(filepath.Dir(jp), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(jp, []byte(ids[name]), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := WriteState(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	pendingWarnings = nil
+	t.Cleanup(func() { pendingWarnings = nil })
+
+	got, err := PruneMissingRunLogs(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range order {
+		kept := got.History[0].Invocations[i].RunID != ""
+		if kept != (name == "good") {
+			t.Errorf("%s: kept=%v", name, kept)
+		}
+	}
+	if len(pendingWarnings) != len(order)-1 {
+		t.Errorf("%d warnings, want %d: %q", len(pendingWarnings), len(order)-1, pendingWarnings)
+	}
+}
