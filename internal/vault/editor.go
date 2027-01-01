@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -50,7 +49,7 @@ type editorFunc func(ctx context.Context, path string) error
 // confirmed directly (a minimal repro outside this codebase never
 // observed the signal), not just inferred.
 func realEditor(ctx context.Context, path string) error {
-	cmd := exec.CommandContext(ctx, editor.Preferred(), path)
+	cmd := editor.Command(ctx, path, 0)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }

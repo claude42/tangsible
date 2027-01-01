@@ -26,11 +26,13 @@
 package editor
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -47,6 +49,24 @@ func Preferred() string {
 		return v
 	}
 	return "vi"
+}
+
+// Command returns the command that opens path in the user's editor, at line
+// when the editor takes +LINE (0 for none). The value of $VISUAL or $EDITOR
+// may carry arguments or quoting ("code --wait", "emacsclient -t", "vim -u
+// NONE"), so one that is more than a plain program name is run by the shell,
+// as git does; a plain one is run directly.
+func Command(ctx context.Context, path string, line int) *exec.Cmd {
+	prog := Preferred()
+	if !strings.ContainsAny(prog, " \t\n\"'\\$`;&|<>()*?~#!{}[]") {
+		return exec.CommandContext(ctx, prog, ArgsAt(prog, path, line)...)
+	}
+	name := prog
+	if f := strings.Fields(prog); len(f) > 0 {
+		name = strings.Trim(f[0], `"'`)
+	}
+	args := append([]string{"-c", prog + ` "$@"`, prog}, ArgsAt(name, path, line)...)
+	return exec.CommandContext(ctx, "sh", args...)
 }
 
 // ArgsAt returns the arguments that open path at line (1-based) in program, for
@@ -92,8 +112,7 @@ var signalGrace = 500 * time.Millisecond
 // SIGHUP arrives.
 func Edit(suspend func(func()) bool, path string, line int, dir string) {
 	suspend(func() {
-		prog := Preferred()
-		cmd := exec.Command(prog, ArgsAt(prog, path, line)...)
+		cmd := Command(context.Background(), path, line)
 		cmd.Dir = dir
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		sigs := make(chan os.Signal, 2)
