@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "tangsible" "1" "2026-12-30" "Tangsible" "Tangsible Manual"
+.TH "tangsible" "1" "2027-01-01" "Tangsible" "Tangsible Manual"
 .PP
 .SH NAME
 .PP
@@ -215,7 +215,7 @@ The base \fBtangsible ee init\fR builds its draft on (see \fBtangsible-ee\fR(1))
 .RE
 \fBengine\fR
 .RS 4
-\fB"podman"\fR (default), \fB"docker"\fR or \fB"container"\fR (Apple'\&s container, the default on macOS when installed).\& With a rootless docker daemon (\fBDOCKER_HOST\fR points at it if needed) the container runs as root, which is you.\& With a rootful one it runs as your user.\& It covers running and all \fBee\fR commands; \fB"container"\fR covers \fBrun\fR, \fBrerun\fR, \fBrole\fR, \fBdebug\fR, \fBlint\fR and the \fBee\fR commands except \fBee push\fR only, ignores \fBselinux\fR and the \fBz\fR and \fBZ\fR mount options, and does not accept \fBnetwork = "host"\fR or the \fBO\fR option.\&
+\fB"podman"\fR (default), \fB"docker"\fR or \fB"container"\fR (Apple'\&s container, the default on macOS when installed).\& On macOS only \fB"container"\fR is supported.\& With a rootless docker daemon (\fBDOCKER_HOST\fR points at it if needed) the container runs as root, which is you.\& With a rootful one it runs as your user.\& It covers running and all \fBee\fR commands; \fB"container"\fR covers \fBrun\fR, \fBrerun\fR, \fBrole\fR, \fBdebug\fR, \fBlint\fR and the \fBee\fR commands except \fBee push\fR only, ignores \fBselinux\fR and the \fBz\fR and \fBZ\fR mount options, and does not accept \fBnetwork = "host"\fR or the \fBO\fR option.\&
 .PP
 .RE
 \fBnetwork\fR
