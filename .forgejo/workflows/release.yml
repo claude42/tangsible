@@ -15,7 +15,9 @@
 # final step copies the same dist/ artifacts onto the GitHub mirror's
 # release, since a git push-mirror replicates refs but not release assets.
 # Needs a GitHub PAT (Contents: read+write on claude42/tangsible) stored as
-# the Forgejo Actions secret GH_MIRROR_TOKEN.
+# the Forgejo Actions secret GH_MIRROR_TOKEN. The Homebrew formula is pushed
+# to claude42/homebrew-tangsible with a second PAT, HOMEBREW_TAP_TOKEN
+# (Contents: read+write on that repository).
 
 name: release
 
@@ -58,6 +60,8 @@ jobs:
           # write:package token for the Debian registry (uploads: in
           # .goreleaser.yaml).
           PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+          # GitHub token for the Homebrew tap (brews: in .goreleaser.yaml).
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
 
       - name: Mirror artifacts to the GitHub release
         run: |

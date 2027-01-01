@@ -173,6 +173,40 @@ nfpms:
         file_info:
           mode: 0644
 
+# Homebrew formula, committed to the tap claude42/homebrew-tangsible (users:
+# `brew install claude42/tangsible/tangsible`, PACKAGING.md). The archives
+# are fetched from the GitHub mirror's release, which the workflow fills
+# after this run. Needs HOMEBREW_TAP_TOKEN: a GitHub token with Contents:
+# read+write on the tap repository only. A pre-release tag (vX.Y.Z-rc1) does
+# not touch the tap.
+brews:
+  - name: tangsible
+    ids: [tangsible]
+    repository:
+      owner: claude42
+      name: homebrew-tangsible
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    url_template: "https://github.com/claude42/tangsible/releases/download/{{ .Tag }}/{{ .ArtifactName }}"
+    homepage: https://code.aw.net/claude/tangsible
+    description: TUI wrapper for ansible-playbook
+    license: Apache-2.0
+    skip_upload: auto
+    commit_author:
+      name: Tangsible Release
+      email: tangsible@aw.net
+    install: |
+      bin.install "tangsible"
+      man1.install Dir["man/*.1"]
+      bash_completion.install "completions/tangsible.bash" => "tangsible"
+      fish_completion.install "completions/tangsible.fish"
+    caveats: |
+      tangsible works with a local Ansible installation, or with execution
+      environments, which need podman or docker on Linux or Apple's container
+      on macOS. `tangsible test`, `requirements` and `ee` need a local Ansible.
+    test: |
+      assert_match "tangsible #{version}", shell_output("#{bin}/tangsible version")
+
 checksum:
   name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
   algorithm: sha256

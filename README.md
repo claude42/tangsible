@@ -110,6 +110,14 @@ sudo apt install tangsible
 
 Each release also includes `.deb` and `.rpm` packages for manual installation.
 
+### Homebrew
+
+```sh
+brew install claude42/tangsible/tangsible
+```
+
+Works on macOS and Linux. Ansible is not installed with it.
+
 ### Go install
 
 ```sh

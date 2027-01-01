@@ -54,6 +54,17 @@ rejected, so re-running a finished release job fails at the upload step;
 delete the version first (`DELETE /api/packages/claude/debian/pool/stable/
 main/tangsible/<version>/<arch>`). The `.rpm` isn't uploaded yet.
 
+## Homebrew tap
+
+`brews:` in `.goreleaser.yaml` commits `Formula/tangsible.rb` to
+`claude42/homebrew-tangsible` on every release that is not a pre-release. The
+formula downloads the archives from the GitHub mirror's release (the workflow's
+last step uploads them, moments after the formula is pushed) and has no
+dependencies: Ansible and a container engine are named in its `caveats`.
+
+Needs the Forgejo Actions secret `HOMEBREW_TAP_TOKEN`: a fine-grained GitHub
+token for that one repository with `Contents: Read and write`.
+
 ## The callback plugin
 
 Nothing to install: `callback/tangsible_events.py` is compiled into the

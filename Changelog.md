@@ -9,6 +9,7 @@
 
 ### Added
 
+- tangsible can now be installed with Homebrew on macOS and Linux.
 - `o`, `s` and `r` now also work while a result is open in `run`, `rerun`, `role` and `debug`, and `r` in `view`.
 - Execution environments now work on macOS with Apple's container for `run`, `rerun`, `role`, `debug`, `lint` and the `ee` commands except `ee push`.
 - On macOS, execution environments can now wait for IPv6, for hosts reachable only over IPv6.
