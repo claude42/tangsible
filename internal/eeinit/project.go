@@ -1,9 +1,14 @@
 package eeinit
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"code.aw.net/claude/tangsible/internal/source"
 )
@@ -160,4 +165,19 @@ func appendNew(dst, add []Plugin) []Plugin {
 		}
 	}
 	return dst
+}
+
+// CheckPlaybookYAML reports a playbook that is not YAML. The scan skips a file
+// that does not parse, so without this check a playbook with a typo in it gave
+// a draft of nothing, and exit status 0.
+func CheckPlaybookYAML(playbook string) error {
+	data, err := os.ReadFile(playbook)
+	if err != nil {
+		return fmt.Errorf("playbook %s: %w", playbook, errors.Unwrap(err))
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("playbook %s is not valid YAML: %s", playbook, strings.TrimPrefix(err.Error(), "yaml: "))
+	}
+	return nil
 }

@@ -244,6 +244,9 @@ func runInit(opts Options, stdout, stderr io.Writer) error {
 	if _, err := os.Stat(playbook); err != nil {
 		return fmt.Errorf("playbook %s: %w", playbook, errors.Unwrap(err))
 	}
+	if err := CheckPlaybookYAML(playbook); err != nil {
+		return err
+	}
 	settings := config.EEFromSettings(config.MergedSettingsConfig())
 	if _, err := exec.LookPath(settings.Engine); err != nil {
 		if msg := execerr.NotFoundMessage(settings.Engine, err); msg != "" {
