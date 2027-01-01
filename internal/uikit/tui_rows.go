@@ -106,6 +106,10 @@ func StatusRowTextFor(subject string, code int, hadUnreachable bool, userInterru
 		return "[" + StatusBenignColor + "]" + subject + " completed - one or more hosts were unreachable[-]"
 	case code == userInterruptedCode:
 		return "[" + OutcomeFailedColor + "]" + subject + " stopped, press q again to quit tangsible.[-]"
+	case code < 0:
+		// Go's own code for a process that never started or died of a
+		// signal: a number that means nothing to the user.
+		return fmt.Sprintf("[%s]%s failed[-]", OutcomeFailedColor, subject)
 	default:
 		return fmt.Sprintf("[%s]%s failed (exit code %d)[-]", OutcomeFailedColor, subject, code)
 	}

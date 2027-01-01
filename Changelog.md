@@ -36,6 +36,8 @@
 - The recap no longer says a host failed when its only failures were ignored with `ignore_errors`.
 - `tangsible hosts`, `inventory` and `template` now show why an inventory could not be read instead of "no hosts found".
 - `tangsible revisit` no longer lists a saved run whose log is empty or unreadable as a success.
+- The closing line no longer shows "exit code -1" when ansible-playbook could not be started.
+- A tab in a debug message is now shown as spaces in the recap instead of disappearing.
 
 ### Changed
 

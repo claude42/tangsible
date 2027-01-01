@@ -101,7 +101,9 @@ func debugMessageText(m map[string]interface{}) (string, bool) {
 	if text == "" {
 		return "", false
 	}
-	return text, true
+	// A row is drawn cell by cell: a tab has no cell of its own and would
+	// vanish ("a\tb" -> "ab").
+	return strings.ReplaceAll(text, "\t", "    "), true
 }
 
 func flag(m map[string]interface{}, key string) bool {

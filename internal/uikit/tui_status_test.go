@@ -59,6 +59,11 @@ func TestStatusRowTextAndGenuineFailure(t *testing.T) {
 		})
 	}
 
+	// Go's -1 (never started, or killed) is not shown as an exit code.
+	if got := StatusRowText(-1, false, 99); !strings.Contains(got, "failed") || strings.Contains(got, "-1") || strings.Contains(got, "exit code") {
+		t.Errorf("statusRowText(-1) = %q, want a failure without a code", got)
+	}
+
 	// The generic-failure message should also include the actual exit code
 	// number, not just the word "failed".
 	if got := StatusRowText(2, false, 99); !strings.Contains(got, "2") {

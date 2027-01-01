@@ -34,6 +34,7 @@ func TestDebugMessagesOf(t *testing.T) {
 		{"msg string", `{"action":"debug","changed":false,"msg":"hello"}`, []string{"hello"}},
 		{"fully qualified action", `{"action":"ansible.builtin.debug","msg":"hello"}`, []string{"hello"}},
 		{"legacy action", `{"action":"ansible.legacy.debug","msg":"hello"}`, []string{"hello"}},
+		{"tab is kept as spaces", `{"action":"debug","msg":"a\tb"}`, []string{"a    b"}},
 		{"msg list", `{"action":"debug","msg":["a","b"]}`, []string{"a\nb"}},
 		{"msg dict", `{"action":"debug","msg":{"k":1}}`, []string{"{\n  \"k\": 1\n}"}},
 		{"var form", `{"action":"debug","_ansible_no_log":false,"_ansible_verbose_always":true,"changed":false,"foo":[1,2]}`, []string{"[\n  1,\n  2\n]"}},
