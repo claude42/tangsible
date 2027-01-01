@@ -209,8 +209,10 @@ func (s *liveSession) currentMainBottomBarText() string {
 	}
 	if s.debug.mode {
 		// design-docs/DebugMode.md's "Stage 1" keys - no existing tree
-		// binding to collide with/replace, so just appended.
-		text += s.debugBottomBarHint()
+		// binding to collide with/replace. First: in two panes the tree's
+		// bar is only as wide as the tree and cuts off its end, and the
+		// session's state (paused, running, finished) matters most.
+		text = s.debugBottomBarHint() + " " + strings.TrimPrefix(text, " ")
 	}
 	return text
 }

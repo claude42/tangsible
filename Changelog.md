@@ -59,6 +59,7 @@
 - `:eval` now needs ansible-core 2.22 or newer, because older releases show vaulted values in clear.
 - Without Ansible installed and no execution environment set, `tangsible run` and its sibling commands now say how to fix it.
 - `:eval` without a host now asks you to name one when Ansible is not installed.
+- `tangsible debug` now shows its keys and state first in the bottom bar, so they stay visible beside an open result.
 
 ### Fixed
 

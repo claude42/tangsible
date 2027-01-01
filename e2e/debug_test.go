@@ -370,19 +370,19 @@ func TestE2E_Debug_WatchSetReachesTaskArguments(t *testing.T) {
 	s.waitFor("F12: redo", 5*time.Second)
 
 	// The tree row carries the task's own stdout: "Changed (<stdout>; ...)".
+	// Wait for the row itself: right after F12 the bar still shows the
+	// pause's "F12: redo" while the redo runs.
 	s.send("F12")
-	s.waitForFieldValue("Task:", "echo task", 20*time.Second)
+	s.waitFor("Changed (world;", 20*time.Second) // the redone task echoed the set value
+	s.waitForFieldValue("Task:", "echo task", 5*time.Second)
 	s.send("Escape")
-	got := s.waitFor("F12: redo", 5*time.Second)
-	if row := lineContaining(got, "Changed ("); !strings.Contains(row, "Changed (world;") {
-		t.Errorf("the redone task should have echoed the set value %q, got row %q:\n%s", "world", row, got)
-	}
+	s.waitFor("F11: step", 5*time.Second)
 
 	// F11 steps on to the later task, which must see the original value.
 	s.send("F11")
 	stepToResult(s) // the hook backend stops before the later task; its result is one step on
 	s.waitForFieldValue("Task:", "later task", 20*time.Second)
-	got = s.waitFor("later-", 20*time.Second)
+	got := s.waitFor("later-", 20*time.Second)
 	if !strings.Contains(got, "later-hello") {
 		t.Errorf("a set must not reach later tasks (want later-hello):\n%s", got)
 	}
