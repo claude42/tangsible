@@ -22,6 +22,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"code.aw.net/claude/tangsible/internal/varscrawl"
 )
 
 func waitForPID(t *testing.T, path string) int {
@@ -115,5 +117,43 @@ func TestNothingStartsOnceTheScreenIsClosing(t *testing.T) {
 	fakeBin(t, map[string]string{"ansible-playbook": `echo '{"_event":"v2_runner_on_ok","hosts":{"h1":{}}}'`})
 	if !FetchHostPing("stub.yml", "h1", nil) {
 		t.Error("the next screen cannot run anything")
+	}
+}
+
+// The Variables tab's crawl is one of them: a crawl still running when the
+// screen closes is stopped with it.
+func TestEndScreenStopsAVariablesCrawl(t *testing.T) {
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "pid")
+	py := filepath.Join(dir, "fakepython")
+	if err := os.WriteFile(py, []byte("#!/bin/sh\necho $$ > "+pidFile+"\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// the crawl runs under the interpreter ansible-playbook's shebang names
+	if err := os.WriteFile(filepath.Join(dir, "ansible-playbook"), []byte("#!"+py+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Cleanup(endScreen)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := varscrawl.RunWith(toolOutput, "h1", "", nil)
+		done <- err
+	}()
+	pid := waitForPID(t, pidFile)
+
+	endScreen()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("an interrupted crawl reported success")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the crawl is still running after endScreen")
+	}
+	if !processGone(pid) {
+		t.Errorf("process %d is still alive after endScreen", pid)
 	}
 }

@@ -243,8 +243,8 @@ process (a container in an EE), and an inventory of 2000 hosts once started
 2000 of them and exhausted a 40 GB machine. A row updates independently the
 moment its own result lands - no batching, no "wait for all to finish" gate.
 
-Every tool the verbs start (`toolOutput`, `trackedOutput`, `screenscope.go`)
-ends with the screen: `endScreen` cancels a context, `runner.OutputContext`
+Every tool the verbs start (`toolOutput`, `trackedOutput`, `screenscope.go`;
+the Variables tab's crawl too, `Pane.SetCrawlRunner`) ends with the screen: `endScreen` cancels a context, `runner.OutputContext`
 sends SIGTERM (for a container the engine's client passes it on) and SIGKILL
 after 3 s, and the verb waits until they are gone before it exits. Without
 it the pings in flight outlived tangsible by the SSH timeout and its retries

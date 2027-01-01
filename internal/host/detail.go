@@ -241,6 +241,7 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 	originsPending := settleOrigins(app)
 	if variablesTabEnabled() {
 		varsPane = variables.New(app, hostname, playbook, rest, varsCache)
+		varsPane.SetCrawlRunner(toolOutput)
 		varsView = varsPane.Primitive()
 	}
 
@@ -478,6 +479,7 @@ func BuildHostDetailPrimitive(app *tview.Application, stubPath, hostname, playbo
 		// The Variables tab joins once the ansible-core is known to offer it.
 		originsState.upgrade = func() {
 			varsPane = variables.New(app, hostname, playbook, rest, varsCache)
+			varsPane.SetCrawlRunner(toolOutput)
 			tabs.SetTabs(
 				HostDetailTabNames(),
 				detailTabViews(summaryView, factsView, varsPane.Primitive(), groupsView, playsView, packagesView, servicesView, hostVarsView),

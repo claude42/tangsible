@@ -23,6 +23,7 @@ package variables
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -72,6 +73,7 @@ type Pane struct {
 	rest     []string
 	base     string
 	cache    *Cache
+	crawl    func(*exec.Cmd) ([]byte, error) // how the crawl's command runs: SetCrawlRunner
 
 	loading bool
 	err     error
@@ -107,7 +109,7 @@ func New(app *tview.Application, hostname, playbook string, rest []string, cache
 		playbook = "" // the default playbook may not exist: only the inventory side is listed
 	}
 	base, _ := os.Getwd()
-	p := &Pane{app: app, hostname: hostname, playbook: playbook, rest: rest, base: base, cache: cache, clipboard: uikit.CopyToClipboard}
+	p := &Pane{app: app, hostname: hostname, playbook: playbook, rest: rest, base: base, cache: cache, clipboard: uikit.CopyToClipboard, crawl: (*exec.Cmd).Output}
 	p.list = uikit.NewTreeList()
 	p.info = tview.NewTextView().SetDynamicColors(true)
 	p.info.SetTextStyle(uikit.BarStyle)
@@ -163,6 +165,10 @@ func (r *paneRoot) BodyTextView() *tview.TextView {
 	return r.p.plain
 }
 
+// SetCrawlRunner sets how the crawl's command is run and waited for (default
+// cmd.Output): the host verbs pass one that stops it when their screen closes.
+func (p *Pane) SetCrawlRunner(run func(*exec.Cmd) ([]byte, error)) { p.crawl = run }
+
 // Primitive is what goes into the tab bar's page.
 func (p *Pane) Primitive() tview.Primitive { return p.root }
 
@@ -172,7 +178,7 @@ func (p *Pane) load() {
 	gen := p.gen
 	p.loading, p.err = true, nil
 	go func() {
-		res, err := varscrawl.Run(p.hostname, p.playbook, p.rest)
+		res, err := varscrawl.RunWith(p.crawl, p.hostname, p.playbook, p.rest)
 		p.app.QueueUpdateDraw(func() {
 			if gen != p.gen {
 				return // read again meanwhile

@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"sort"
@@ -183,6 +184,13 @@ func compact(raw json.RawMessage) []byte {
 // a virtualenv), python3 inside the active execution environment, which the
 // crawl then runs in like the tools of a real run.
 func Run(hostname, playbook string, rest []string) (Result, error) {
+	return RunWith((*exec.Cmd).Output, hostname, playbook, rest)
+}
+
+// RunWith is Run with the command's own start and wait in the caller's hands:
+// run is cmd.Output, or a version that stops the command when a screen closes
+// (stderr is already set on cmd).
+func RunWith(run func(*exec.Cmd) ([]byte, error), hostname, playbook string, rest []string) (Result, error) {
 	dir, err := runner.ResolveCallbackPluginDir()
 	if err != nil {
 		return Result{}, err
@@ -203,14 +211,14 @@ func Run(hostname, playbook string, rest []string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
+	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	out, err := run(cmd)
+	if err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return Result{}, errors.New(msg)
 		}
 		return Result{}, fmt.Errorf("couldn't run %s: %w", python, err)
 	}
-	return Parse(stdout.Bytes())
+	return Parse(out)
 }
