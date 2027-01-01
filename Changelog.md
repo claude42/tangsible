@@ -34,6 +34,7 @@
 - A config value of the wrong type now costs only that setting instead of the whole `config.toml`, and the warning is shown once.
 - A `state.toml` that cannot be read is now kept as `state.toml.corrupt` instead of being overwritten.
 - The recap no longer says a host failed when its only failures were ignored with `ignore_errors`.
+- `tangsible hosts`, `inventory` and `template` now show why an inventory could not be read instead of "no hosts found".
 
 ### Changed
 

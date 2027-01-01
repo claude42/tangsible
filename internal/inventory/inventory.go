@@ -186,7 +186,28 @@ func ListInventoryRawContext(ctx context.Context, passthroughArgs []string) (map
 		}
 		return nil, fmt.Errorf("ansible-inventory --list didn't produce valid JSON (%v) - it printed:\n%s", err, snippet)
 	}
+	if err := parseFailure(raw, stderr.String()); err != nil {
+		return nil, err
+	}
 	return raw, nil
+}
+
+// parseFailure turns ansible-inventory's silent failure into an error: an
+// inventory no plugin can read (an unclosed "[group", a host line the ini
+// parser chokes on) is a warning on stderr and exit status 0, with an empty
+// inventory on stdout - "no hosts found" would then hide the reason. Only
+// with no host at all: a warning beside a usable inventory (one broken
+// source of several) stays a warning. Wording: design-docs/
+// AnsibleInternals.md.
+func parseFailure(raw map[string]json.RawMessage, stderr string) error {
+	if len(FlattenInventoryHosts(raw)) > 0 || !strings.Contains(stderr, "Failed to parse inventory") {
+		return nil
+	}
+	msg := strings.TrimSpace(stderr)
+	if lines := strings.Split(msg, "\n"); len(lines) > 12 {
+		msg = strings.Join(lines[:12], "\n") + "\n..."
+	}
+	return fmt.Errorf("ansible could not read the inventory:\n%s", msg)
 }
 
 // ListHostVarsExport runs `ansible-inventory --list --export`, forwarding
