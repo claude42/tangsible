@@ -36,7 +36,8 @@ go test ./...                     # unit tests; -run <Name> for one
 "$(head -1 "$(command -v ansible-playbook)" | sed 's/^#! *//')" -m unittest discover -s internal/debughooks/tests
                                   # debug hook launcher (design-docs/DebugHooks.md): same interpreter rule;
                                   #   real ansible-playbook runs, slow-ish (~1 min)
-go test -tags e2e ./...           # + tmux-driven e2e (e2e/rerun_test.go; needs tmux, ansible-playbook;
+go test -timeout 30m -tags e2e ./...  # + tmux-driven e2e (e2e/rerun_test.go; needs tmux, ansible-playbook;
+                                  #   close to 10 min on a Mac: go test's default limit cuts it off;
                                   #   the EE tests skip without TANGSIBLE_EE_IMAGE: use make test-ee)
 make test-ee                      # the tests that need a real EE image (podman): $TANGSIBLE_EE_IMAGE, else a
                                   #   community-ee-base image already in podman's store (the host's ansible-core
