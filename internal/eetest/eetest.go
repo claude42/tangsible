@@ -1,6 +1,6 @@
 // Package eetest is what the tests that start a real container share: which
-// engine to use ($TANGSIBLE_EE_ENGINE, "podman" unless set to "docker" or
-// "container", Apple's), the
+// engine to use ($TANGSIBLE_EE_ENGINE: "podman", "docker" or "container",
+// Apple's; unset, "container" on macOS and "podman" elsewhere), the
 // image ($TANGSIBLE_EE_IMAGE), and skipping when either is missing. Test
 // helpers only; nothing else imports it.
 package eetest
@@ -11,14 +11,23 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
-// Engine is the engine the tests run: $TANGSIBLE_EE_ENGINE, else podman.
+// Engine is the engine the tests run: $TANGSIBLE_EE_ENGINE, else Apple's
+// container on macOS and podman elsewhere.
 func Engine() string {
 	switch e := os.Getenv("TANGSIBLE_EE_ENGINE"); e {
-	case "", "podman":
+	case "":
+		// As tangsible's own default: on macOS only Apple's container is
+		// supported (ee.EngineSupported).
+		if runtime.GOOS == "darwin" {
+			return "container"
+		}
+		return "podman"
+	case "podman":
 		return "podman"
 	case "docker", "container":
 		return e

@@ -20,6 +20,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -30,7 +31,14 @@ import (
 // function giving the calls so far, in order, as "state message" or "release".
 func fakeHerdr(t *testing.T) (sock string, got func() []string) {
 	t.Helper()
-	sock = filepath.Join(t.TempDir(), "herdr.sock")
+	// Not in t.TempDir(): on macOS its path alone is near the 104 bytes a
+	// socket's path may have, and bind fails with "invalid argument".
+	dir, err := os.MkdirTemp("/tmp", "herdr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock = filepath.Join(dir, "herdr.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

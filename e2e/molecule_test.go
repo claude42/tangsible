@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -796,6 +797,9 @@ func TestE2E_Molecule_SeveralRoles(t *testing.T) {
 // ansible-playbook: the report carries Molecule's own message, not just "failed".
 func TestE2E_Molecule_FailureTextOfMoleculeItself(t *testing.T) {
 	requireE2ETools(t)
+	if runtime.GOOS == "darwin" {
+		t.Skip("tangsible test is refused on macOS")
+	}
 	if _, err := exec.LookPath("molecule"); err != nil {
 		t.Skip("molecule not installed")
 	}
