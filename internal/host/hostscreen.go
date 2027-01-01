@@ -14,6 +14,7 @@
 package host
 
 import (
+	"sync"
 	"sync/atomic"
 
 	"code.aw.net/claude/tangsible/internal/uikit"
@@ -130,14 +131,51 @@ func (h *hostScreen) handleMouse(event *tcell.EventMouse, action tview.MouseActi
 	return event, action
 }
 
-// startPings pings every host at once, one goroutine each, and calls set on
-// the event loop as each result lands: a row shows its dot the moment its own
-// ping is in, independent of the others.
+// maxConcurrentPings bounds the pings that run at once. Each one is an
+// ansible-playbook process (a container in an execution environment), and an
+// inventory of a few hundred hosts, let alone thousands, must not start them
+// all together: 2000 exhausted a 40 GB machine.
+const maxConcurrentPings = 16
+
+// startPings pings every host, at most maxConcurrentPings at a time and in
+// list order (the rows on screen come first), and calls set on the event loop
+// as each result lands: a row shows its dot the moment its own ping is in,
+// independent of the others.
 func startPings(app *tview.Application, hosts []string, stubPath string, rest []string, set func(host string, ok bool)) {
-	for _, h := range hosts {
+	runBounded(hosts, maxConcurrentPings, func(h string) {
+		ok := FetchHostPing(stubPath, h, rest)
+		app.QueueUpdateDraw(func() { set(h, ok) })
+	})
+}
+
+// runBounded calls do for every name, in order, from at most limit goroutines
+// at once, and returns at once. The returned channel is closed when the last
+// call has returned.
+func runBounded(names []string, limit int, do func(name string)) <-chan struct{} {
+	queue := make(chan string)
+	var wg sync.WaitGroup
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > len(names) {
+		limit = len(names)
+	}
+	for i := 0; i < limit; i++ {
+		wg.Add(1)
 		go func() {
-			ok := FetchHostPing(stubPath, h, rest)
-			app.QueueUpdateDraw(func() { set(h, ok) })
+			defer wg.Done()
+			for n := range queue {
+				do(n)
+			}
 		}()
 	}
+	go func() {
+		for _, n := range names {
+			queue <- n
+		}
+		close(queue)
+	}()
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	return done
 }
