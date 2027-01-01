@@ -205,7 +205,7 @@ Tangsible presents plays, tasks and hosts in a navigable tree. Outcomes such as 
 
 Filter by outcome or search task names, source and output. Keyboard and mouse navigation are supported, as are desktop notifications, terminal-title progress, clipboard integration and state reporting to the [herdr](https://herdr.dev) multiplexer.
 
-With `--plain`, or when stdout is not a terminal, `run` and `rerun` print ansible-playbook's own output instead. The exit status is ansible-playbook's.
+With `--plain`, or when stdout is not a terminal, `run` and `rerun` print ansible-playbook's own output instead. The exit status is ansible-playbook's. In the terminal UI it is 0 on success (also with unreachable hosts) and 1 on failure.
 
 ### Browse without running
 
