@@ -260,9 +260,9 @@ func ReadState(path string) StateConfig {
 // whichever of the two was given - every invocation of every verb funnels
 // through here, which is what makes this the single place that keeps it
 // current (see stateConfig's own doc comment). Reads the file fresh and
-// writes the whole thing back - state.toml isn't expected to be edited
-// concurrently by more than one tangsible process at this project's target
-// scale, so no locking is attempted.
+// writes the whole thing back, under withStateLock: several tangsible
+// processes in one project (a parallel build) must not lose each other's
+// records.
 //
 // The new record's own Time is stamped here (RFC3339, this generation's own
 // start) rather than threaded in from the caller - every call site wants
@@ -310,6 +310,21 @@ func AppendInvocation(path, playbook, role, argsString string) error {
 // AppendInvocationEE is AppendInvocation that also records the run's
 // execution environment (InvocationRecord.EE).
 func AppendInvocationEE(path, playbook, role, argsString, ee string) error {
+	var evicted []InvocationRecord
+	err := withStateLock(path, func() (err error) {
+		evicted, err = appendInvocation(path, playbook, role, argsString, ee)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for _, e := range evicted {
+		DeleteRunLog(path, e.RunID)
+	}
+	return nil
+}
+
+func appendInvocation(path, playbook, role, argsString, ee string) ([]InvocationRecord, error) {
 	cfg := ReadState(path)
 
 	next := InvocationRecord{Args: argsString, Time: time.Now().UTC().Format(time.RFC3339), EE: ee}
@@ -339,12 +354,9 @@ func AppendInvocationEE(path, playbook, role, argsString, ee string) error {
 	}
 
 	if err := WriteState(path, cfg); err != nil {
-		return err
+		return nil, err
 	}
-	for _, e := range evicted {
-		DeleteRunLog(path, e.RunID)
-	}
-	return nil
+	return evicted, nil
 }
 
 // FinalizeInvocation fills in the two fields appendInvocation's own call
@@ -363,6 +375,10 @@ func AppendInvocationEE(path, playbook, role, argsString, ee string) error {
 // entry keeps an unset exit code and isn't revisitable, never fatal to the
 // run itself.
 func FinalizeInvocation(path, playbook, role string, exitCode int, runID string) error {
+	return withStateLock(path, func() error { return finalizeInvocation(path, playbook, role, exitCode, runID) })
+}
+
+func finalizeInvocation(path, playbook, role string, exitCode int, runID string) error {
 	cfg := ReadState(path)
 
 	match, _ := historyTarget(playbook, role)
@@ -401,6 +417,10 @@ func updateInvocation(path, runID string, change func(*InvocationRecord)) error 
 	if runID == "" {
 		return nil
 	}
+	return withStateLock(path, func() error { return updateInvocationLocked(path, runID, change) })
+}
+
+func updateInvocationLocked(path, runID string, change func(*InvocationRecord)) error {
 	cfg := ReadState(path)
 	for i := range cfg.History {
 		for j := range cfg.History[i].Invocations {
@@ -423,6 +443,10 @@ func DeleteInvocation(path, runID string) error {
 	if runID == "" {
 		return nil
 	}
+	return withStateLock(path, func() error { return deleteInvocation(path, runID) })
+}
+
+func deleteInvocation(path, runID string) error {
 	cfg := ReadState(path)
 	for i := range cfg.History {
 		h := &cfg.History[i]
@@ -578,6 +602,15 @@ func LastInvocationRecord(cfg StateConfig, playbook string) (InvocationRecord, b
 // saved *data* still exists - clearing the whole record would quietly
 // degrade that unrelated feature as a side effect.
 func PruneMissingRunLogs(path string) (StateConfig, error) {
+	var cfg StateConfig
+	err := withStateLock(path, func() (err error) {
+		cfg, err = pruneMissingRunLogs(path)
+		return err
+	})
+	return cfg, err
+}
+
+func pruneMissingRunLogs(path string) (StateConfig, error) {
 	cfg := ReadState(path)
 
 	changed := false

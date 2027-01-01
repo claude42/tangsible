@@ -152,7 +152,8 @@ func TestWriteStateLeavesNoTempFileBehind(t *testing.T) {
 		t.Fatalf("reading .tangsible/: %v", err)
 	}
 	for _, e := range entries {
-		if e.Name() != "state.toml" {
+		// runs/ holds the lock file of the history (statelock.go).
+		if e.Name() != "state.toml" && e.Name() != "runs" {
 			t.Errorf(".tangsible/ contains unexpected leftover entry %q, want only state.toml", e.Name())
 		}
 	}
