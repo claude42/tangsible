@@ -237,9 +237,11 @@ the whole tab on it made it feel hung for no reason.
 Each row shows a connectivity dot leading the hostname (`<dot>  <name>`,
 not trailing it): gray while that row's own `ansible.builtin.ping`
 (`HostPingStubYAML`) is still in flight, green once it succeeds, red
-otherwise. Every row's ping fires concurrently the instant the list
-renders and updates independently the moment its own result lands - no
-batching, no "wait for all to finish" gate.
+otherwise. The pings start the instant the list renders, in list order and
+at most `maxConcurrentPings` (16) at a time: each is an ansible-playbook
+process (a container in an EE), and an inventory of 2000 hosts once started
+2000 of them and exhausted a 40 GB machine. A row updates independently the
+moment its own result lands - no batching, no "wait for all to finish" gate.
 
 Two-pane behavior here is unified with the run drill-down's own
 (design-docs/TwoPanedLayout.md) and with `tangsible inventory`'s

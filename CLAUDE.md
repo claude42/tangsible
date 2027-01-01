@@ -172,7 +172,9 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   SIGINT); 4 = unreachable *or* parse error, disambiguated by
   `state.HadUnreachable`. `uikit.GenuineFailure` is the shared predicate.
 - **Target scale ~10 hosts**: eager fetches, full rebuilds per event, no
-  pagination are deliberate.
+  pagination are deliberate. A process per host is not: `hosts`/`inventory`
+  ping at most `maxConcurrentPings` hosts at once (2000 at once exhausted a
+  40 GB machine), and any new per-host fan-out must be bounded the same way.
 
 ## Event pipeline (`internal/runner`, `internal/playbook`)
 
@@ -184,7 +186,8 @@ backgrounds. Plain text uses `standard_text` (view-wide via `SetTextColor`, or
   from ansible.posix itself into it - write additions from the documented
   behavior. `ResolveCallbackPluginDir`
   returns `$TANGSIBLE_CALLBACK_DIR` or the copy extracted once per
-  version to `$XDG_CACHE_HOME/tangsible/plugin-<hash>/`; `CallbackPluginEnv` *unions* it into the user's
+  version to `$XDG_CACHE_HOME/tangsible/plugin-<hash>/` (no usable cache: a
+  temp directory that `runner.CleanupPluginDirs` removes at exit); `CallbackPluginEnv` *unions* it into the user's
   `ANSIBLE_CALLBACK_PLUGINS`, never overwrites; the plugin is
   `CALLBACK_NEEDS_ENABLED = False`, so `ANSIBLE_CALLBACKS_ENABLED` is left
   alone (no `ansible-config` call before spawn). `ANSIBLE_JSON_INDENT=0` everywhere.

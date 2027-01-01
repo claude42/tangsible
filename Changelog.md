@@ -39,6 +39,11 @@
 - `tangsible revisit` no longer lists a saved run whose log is empty or unreadable as a success.
 - The closing line no longer shows "exit code -1" when ansible-playbook could not be started.
 - A tab in a debug message is now shown as spaces in the recap instead of disappearing.
+- `tangsible hosts` and `inventory` now ping a few hosts at a time instead of all at once.
+- The Services tab of `tangsible host` now shows why a module was skipped instead of an error.
+- `tangsible run --plain` now reports settings in `config.toml` that were ignored.
+- A run without a home directory no longer leaves a temporary directory behind.
+- An execution environment image without Ansible now gets a message that names the missing program.
 
 ### Changed
 

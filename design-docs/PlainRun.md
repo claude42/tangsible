@@ -10,6 +10,8 @@ stdout that is no terminal selects it too (CI, a pipe), as for `test`
   stdout, stderr lines to stderr (`OutputLog.Mirror`). Color codes are kept
   on a terminal and stripped otherwise (`plainWriter`): the run forces color
   for the `o` view.
+- Settings that were ignored (an unknown key, a value of the wrong kind) are
+  printed to stderr after the run, as the screen does when it closes.
 - No report of our own, unlike `test`: ansible's recap is the summary. The
   events are drained and saved to `.tangsible/runs`, so `revisit` and a later
   `rerun` know the run.
