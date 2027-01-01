@@ -36,6 +36,10 @@ func AtSwitch(f func()) {
 	cleanMu.Unlock()
 }
 
+// RunCleanups runs what AtSwitch registered, last first, once: for a process
+// that ends without going through its deferred functions.
+func RunCleanups() { runCleanups() }
+
 func runCleanups() {
 	cleanMu.Lock()
 	fs := cleaners

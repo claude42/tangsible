@@ -27,6 +27,7 @@ import (
 
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/inventory"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"github.com/rivo/tview"
 )
 
@@ -82,6 +83,7 @@ func RunHostVerb(args []string) int {
 	}
 	defer os.Remove(stubPath)
 	defer CleanupExtraStubs()
+	switchcmd.AtSwitch(CleanupExtraStubs)
 
 	RunHostDetailStandalone(hostname, playbook, rest, stubPath)
 	return signalExit()
@@ -117,6 +119,7 @@ func RunHostsVerb(args []string) int {
 	}
 	defer os.Remove(stubPath)
 	defer CleanupExtraStubs()
+	switchcmd.AtSwitch(CleanupExtraStubs)
 
 	pingStubPath, err := WriteHostPingStub()
 	if err != nil {

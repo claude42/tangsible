@@ -33,6 +33,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/credfile"
 	"code.aw.net/claude/tangsible/internal/diff"
+	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/eebuild"
 	"code.aw.net/claude/tangsible/internal/eeinit"
 	"code.aw.net/claude/tangsible/internal/eeinspect"
@@ -59,6 +60,12 @@ import (
 )
 
 func Main(build BuildInfo) {
+	// A termination signal while an editor has the terminal ends the process
+	// here, after the verb's scratch is removed (internal/editor).
+	editor.Terminate = func(code int) {
+		switchcmd.RunCleanups()
+		os.Exit(code)
+	}
 	// The shell completion scripts' hidden entry point (completions/,
 	// internal/complete): no config, no ansible-config, no output but the
 	// candidates.

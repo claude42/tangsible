@@ -396,6 +396,7 @@ func RunInventoryVerb(args []string) int {
 	}
 	defer os.Remove(stubPath)
 	defer CleanupExtraStubs()
+	switchcmd.AtSwitch(CleanupExtraStubs)
 
 	pingStubPath, err := WriteHostPingStub()
 	if err != nil {

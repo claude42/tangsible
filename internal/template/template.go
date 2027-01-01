@@ -625,6 +625,7 @@ func RunTemplateVerb(args []string) int {
 		return 1
 	}
 	defer removeScratchDir(scratchDir)
+	switchcmd.AtSwitch(func() { removeScratchDir(scratchDir) }) // exec and a signal during an editor skip the defer
 	outputPath := filepath.Join(scratchDir, "out")
 	if abs, err := filepath.Abs(templatePath); err == nil {
 		roleDir, _ := RoleDir(templatePath)

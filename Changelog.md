@@ -28,6 +28,8 @@
 - `tangsible test` now stops at once when Molecule or Ansible is missing, instead of first asking about inotify instances.
 - With rootless docker, SSH now connects to the hosts as your user instead of root.
 - Closing the terminal during `tangsible debug` in an execution environment no longer leaves temporary files behind.
+- `tangsible view` and `debug` no longer crash without a terminal, and the other screens now exit with an error there.
+- Closing the terminal while an editor is open now also ends tangsible and removes its temporary files.
 
 ### Changed
 

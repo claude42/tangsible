@@ -32,6 +32,7 @@ import (
 	"code.aw.net/claude/tangsible/internal/config"
 	"code.aw.net/claude/tangsible/internal/editor"
 	"code.aw.net/claude/tangsible/internal/herdr"
+	"code.aw.net/claude/tangsible/internal/switchcmd"
 	"code.aw.net/claude/tangsible/internal/uikit"
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -813,6 +814,7 @@ func runLintTUI(cwd, project string, named, dirs []string, fixSetting []string, 
 				m.UseImage(image)
 			}
 			mirror.Store(m)
+			switchcmd.AtSwitch(m.Close) // a signal during an editor and a verb switch skip the defer
 			runMu.Lock()
 			if len(named) > 0 && len(dirs) == 0 {
 				found = named
