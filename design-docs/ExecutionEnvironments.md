@@ -1340,7 +1340,14 @@ What `ee.Build` does differently for it:
   `passwdShell` therefore also appends `Host *` / `User <name>` to
   `/etc/ssh/ssh_config`: read after a mounted `~/.ssh/config`, whose entries
   win, and below ansible's `-o User=`. This fixed rootless docker too, which
-  connected as root.
+  connected as root. The redirect's own error is silenced too
+  (`2>/dev/null >>/etc/ssh/ssh_config`): an image without `/etc/ssh` printed
+  "can't create /etc/ssh/ssh_config: nonexistent directory" before the run.
+- **A program the image lacks.** Every wrapper ends in `ee.execChecked`, which
+  says "tangsible: ansible-playbook is not in this image" and exits 127. As
+  root without the IPv6 wait no wrapper runs, so `execChecked` is a wrapper of
+  its own there: Apple's container alone says only "failed to find target
+  executable" and "failed to start process", and exits 1.
 - `--ssh` instead of mounting `SSH_AUTH_SOCK` (it sets `SSH_AUTH_SOCK` itself).
 - `--rosetta` when the image has no variant for the Mac's architecture
   (`ee.NeedsRosetta` on `container image inspect`, once per image,
@@ -1429,7 +1436,7 @@ Linux host: rootless podman's network carries the host's IPv6 from the start. `e
 user wrapper: plain `sh` over `/proc/net/if_inet6` (a global address on an
 interface other than `lo`, flags without 0x40 tentative and 0x08 failed) and
 `/proc/net/ipv6_route` (a default route not on `lo`, which always has an
-all-zero reject route), at most 10 s, then `exec`. Checked: 5 of 5
+all-zero reject route), at most 10 s, then `execChecked` (see below). Checked: 5 of 5
 connections right after the loop worked, without it none did.
 
 Only containers that may connect to a managed host wait: the run (and the

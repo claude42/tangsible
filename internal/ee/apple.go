@@ -105,11 +105,12 @@ func BuildArches(base []string, hostArch string) []string {
 // until /proc/net shows a global address that is no longer tentative (flags
 // 0x40, duplicate address detection still running: "No route to host"; 0x08
 // failed) and a default route on an interface other than lo (lo always
-// carries an all-zero reject route), then becomes the command. Plain sh and /proc only: no grep or ip in every image.
+// carries an all-zero reject route), then becomes the command (execChecked:
+// or says which program the image lacks). Plain sh and /proc only: no grep or ip in every image.
 const waitIPv6Shell = `i=0; while [ $i -lt 100 ]; do a=; r=
 while read -r x _ _ _ f d; do case $x in fe80*) ;; *) [ "$d" != lo ] && [ $((0x$f & 0x48)) -eq 0 ] && a=1 ;; esac; done </proc/net/if_inet6 2>/dev/null
 while read -r x l _ _ _ _ _ _ _ d; do [ "$x$l" = 0000000000000000000000000000000000 ] && [ "$d" != lo ] && r=1; done </proc/net/ipv6_route 2>/dev/null
-[ "$a$r" = 11 ] && break; sleep 0.1; i=$((i+1)); done; exec "$@"`
+[ "$a$r" = 11 ] && break; sleep 0.1; i=$((i+1)); done; ` + execChecked
 
 // appleFileMounts resolves what Apple's container cannot do: when a file and
 // the directory holding it are both mounted, the directory's mount is lost

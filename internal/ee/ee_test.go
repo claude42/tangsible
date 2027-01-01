@@ -1315,6 +1315,24 @@ func TestBuildAppleContainer(t *testing.T) {
 		}
 	}
 	in.Engine, in.WaitForIPv6 = "container", false
+	// As root no user wrapper runs: a wrapper of its own checks the program
+	// (Apple's container alone says only "failed to start process"), or the
+	// wait does.
+	in.RunAsRoot = true
+	wantRoot := []string{"img:1", "sh", "-c", execChecked, "sh", "ansible-playbook", "site.yml"}
+	if got := build(t, in).Argv; !reflect.DeepEqual(got[len(got)-len(wantRoot):], wantRoot) {
+		t.Errorf("as root: argv = %q\nwant tail %q", got, wantRoot)
+	}
+	in.WaitForIPv6 = true
+	wantRootV6 := []string{"img:1", "sh", "-c", waitIPv6Shell, "sh", "ansible-playbook", "site.yml"}
+	if got := build(t, in).Argv; !reflect.DeepEqual(got[len(got)-len(wantRootV6):], wantRootV6) || !strings.HasSuffix(waitIPv6Shell, execChecked) {
+		t.Errorf("as root with the wait: argv = %q\nwant tail %q, the wait ending in execChecked", got, wantRootV6)
+	}
+	in.RunAsRoot, in.WaitForIPv6 = false, false
+	// An image without /etc/ssh: the redirect's own error is silenced too.
+	if !strings.Contains(passwdShell, `2>/dev/null >>/etc/ssh/ssh_config`) {
+		t.Errorf("passwdShell: %s", passwdShell)
+	}
 	// No agent, an image of the host's architecture: neither flag.
 	in.SSHAuthSock, in.Rosetta = "", false
 	for _, a := range build(t, in).Argv {
