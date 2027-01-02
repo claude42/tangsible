@@ -87,4 +87,10 @@ jobs:
 
       - name: Show the log of a failed run
         if: failure()
-        run: tail -n 300 /tmp/e2e.log
+        # go test -v prints a failure's message and the captured screen where
+        # the test ran, long before the end: show the lines before each
+        # failure, then the end (a panic or a timeout is there).
+        run: |
+          grep -B80 -E '^\s*--- FAIL' /tmp/e2e.log | cut -c1-300 || true
+          echo "=== end of the log"
+          tail -n 40 /tmp/e2e.log

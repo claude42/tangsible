@@ -36,5 +36,10 @@ echo "=== end-to-end tests"
 status=0
 go test -tags e2e -timeout 30m -v ./e2e/... >/tmp/e2e.log 2>&1 || status=$?
 grep -E '^(\s*--- (FAIL|SKIP)|FAIL|ok)' /tmp/e2e.log || true
-if [ $status -ne 0 ]; then tail -n 300 /tmp/e2e.log; fi
+if [ $status -ne 0 ]; then
+	# a failure's message and screen are printed where the test ran, not at the end
+	grep -B80 -E '^\s*--- FAIL' /tmp/e2e.log | cut -c1-300 || true
+	echo "=== end of the log"
+	tail -n 40 /tmp/e2e.log
+fi
 exit $status
